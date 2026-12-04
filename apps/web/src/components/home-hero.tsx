@@ -1,80 +1,131 @@
-'use client';
-
 import Link from 'next/link';
-import { motion, useScroll, useTransform } from 'framer-motion';
-import { useRef } from 'react';
+import { CheckCircleIcon } from '@heroicons/react/24/solid';
+
+/**
+ * Home hero.
+ *
+ * A server component on purpose. The previous hero was a client component that
+ * ran three scroll-linked framer transforms and filled the whole viewport, so
+ * the first thing a visitor saw was decoration and the page's real content sat
+ * below a "Scroll to explore" button. This version states the offer, gives two
+ * clear next steps and shows what the product makes, all above the fold, with
+ * no JavaScript.
+ */
+
+const proofPoints = ['Party-neutral', 'Accessibility built in', 'You approve before anything goes live'];
 
 export function HomeHero() {
-  const heroRef = useRef<HTMLElement | null>(null);
-  const { scrollYProgress } = useScroll({
-    target: heroRef,
-    offset: ['start start', 'end start'],
-  });
-
-  const backgroundY = useTransform(scrollYProgress, [0, 1], [0, 140]);
-  const orbY = useTransform(scrollYProgress, [0, 1], [0, -80]);
-  const contentY = useTransform(scrollYProgress, [0, 1], [0, 90]);
-  const contentOpacity = useTransform(scrollYProgress, [0, 1], [1, 0.78]);
-
   return (
-    <section ref={heroRef} className="relative min-h-screen snap-start px-6 pb-16 pt-28 overflow-hidden flex items-center">
-      <motion.div style={{ y: backgroundY }} className="absolute inset-0 bg-gradient-to-br from-blue-50 via-purple-50 to-pink-50 opacity-70" />
-      <motion.div
-        style={{ y: orbY }}
-        className="absolute top-0 right-0 w-1/2 h-1/2 bg-gradient-to-br from-blue-400/20 to-purple-600/20 blur-3xl rounded-full"
-      />
-      <motion.div
-        style={{ y: orbY }}
-        className="absolute bottom-0 left-0 w-1/2 h-1/2 bg-gradient-to-tr from-pink-400/20 to-blue-600/20 blur-3xl rounded-full"
+    <section className="relative overflow-hidden px-6 pb-20 pt-32 md:pb-28 md:pt-40">
+      <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-br from-blue-50 via-white to-purple-50" />
+      <div
+        aria-hidden="true"
+        className="absolute -right-40 -top-40 -z-10 h-[32rem] w-[32rem] rounded-full bg-gradient-to-br from-blue-400/20 to-purple-500/20 blur-3xl"
       />
 
-      <motion.div style={{ y: contentY, opacity: contentOpacity }} className="relative max-w-6xl mx-auto text-center">
-        <div className="inline-block mb-4 px-4 py-2 bg-blue-100 text-blue-700 rounded-full text-sm font-medium">
-          ✨ Powered by Multi-LLM AI Pipeline
+      <div className="mx-auto grid max-w-7xl items-center gap-14 lg:grid-cols-[1.05fr_1fr]">
+        <div className="text-center lg:text-left">
+          <p className="mb-5 inline-flex items-center rounded-full bg-blue-100 px-4 py-1.5 text-sm font-medium text-blue-800">
+            For candidates, causes and parties of every stripe
+          </p>
+
+          <h1 className="mb-6 text-5xl font-bold leading-[1.08] tracking-tight text-gray-900 md:text-6xl">
+            Campaign websites in minutes,{' '}
+            <span className="bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">not weeks</span>
+          </h1>
+
+          <p className="mx-auto mb-10 max-w-xl text-lg leading-relaxed text-gray-600 md:text-xl lg:mx-0">
+            Tell us about your race. CampaignSites drafts a complete, accessible site from designer-built sections,
+            connects it to your fundraising and CRM tools, and waits for your approval before it goes live.
+          </p>
+
+          <div className="flex flex-col items-center justify-center gap-3 sm:flex-row lg:justify-start">
+            <Link
+              href="/get-started"
+              className="w-full rounded-full bg-gradient-to-r from-blue-600 to-purple-600 px-8 py-4 text-center text-lg font-semibold text-white shadow-lg shadow-blue-500/20 transition hover:shadow-xl hover:shadow-blue-500/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 sm:w-auto"
+            >
+              Start your site
+            </Link>
+            <a
+              href="#how-it-works"
+              className="w-full rounded-full border border-gray-300 bg-white px-8 py-4 text-center text-lg font-semibold text-gray-800 transition hover:border-gray-400 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 sm:w-auto"
+            >
+              See how it works
+            </a>
+          </div>
+
+          <ul className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm text-gray-600 lg:justify-start">
+            {proofPoints.map((point) => (
+              <li key={point} className="inline-flex items-center gap-1.5">
+                <CheckCircleIcon className="h-5 w-5 text-green-600" aria-hidden="true" />
+                {point}
+              </li>
+            ))}
+          </ul>
         </div>
 
-        <h1 className="text-6xl md:text-7xl font-bold mb-6 leading-tight">
-          <span className="bg-gradient-to-r from-gray-900 via-blue-900 to-purple-900 bg-clip-text text-transparent">
-            Campaign websites
-          </span>
-          <br />
-          <span className="bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">in minutes, not weeks</span>
-        </h1>
-
-        <p className="text-xl md:text-2xl text-gray-600 mb-12 max-w-3xl mx-auto leading-relaxed">
-          Build beautiful, effective campaign websites with AI. Party-neutral platform with deep integrations to ActBlue, Anedot,
-          Salesforce, and HubSpot.
-        </p>
-
-        <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
-          <Link
-            href="/get-started"
-            className="px-8 py-4 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-full text-lg font-semibold hover:shadow-2xl hover:scale-105 transition"
-          >
-            Start Building Free
-          </Link>
-          <Link
-            href="/product"
-            className="px-8 py-4 bg-white border-2 border-gray-300 text-gray-700 rounded-full text-lg font-semibold hover:border-gray-400 hover:shadow-lg transition"
-          >
-            Explore Product
-          </Link>
-        </div>
-
-        <div className="mt-14">
-          <a
-            href="#home-content"
-            className="group inline-flex items-center gap-3 rounded-full border border-blue-200/80 bg-white/90 px-5 py-3 text-sm font-semibold text-blue-700 shadow-lg shadow-blue-100/70 ring-1 ring-blue-100 backdrop-blur-sm transition hover:-translate-y-0.5 hover:bg-white hover:shadow-xl hover:shadow-blue-200/70"
-          >
-            <span className="tracking-wide">Scroll to explore</span>
-            <span className="inline-flex h-7 w-7 items-center justify-center text-blue-700 animate-bounce group-hover:animate-none group-hover:scale-110 transition-transform">
-              <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                <path d="M12 5v14m0 0l-6-6m6 6l6-6" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </span>
-          </a>
-        </div>
-      </motion.div>
+        <SitePreview />
+      </div>
     </section>
+  );
+}
+
+/**
+ * A drawing of the kind of site the product produces. Decorative: it carries no
+ * information a screen reader user needs, so it is hidden from assistive tech.
+ * The candidate is fictional.
+ */
+function SitePreview() {
+  return (
+    <div aria-hidden="true" className="relative mx-auto w-full max-w-lg lg:max-w-none">
+      <div className="absolute -inset-4 -z-10 rounded-[2rem] bg-gradient-to-br from-blue-500/15 to-purple-500/15 blur-2xl" />
+      <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl shadow-gray-900/10">
+        <div className="flex items-center gap-2 border-b border-gray-100 bg-gray-50 px-4 py-3">
+          <span className="h-3 w-3 rounded-full bg-red-300" />
+          <span className="h-3 w-3 rounded-full bg-yellow-300" />
+          <span className="h-3 w-3 rounded-full bg-green-300" />
+          <span className="ml-3 flex-1 truncate rounded-md bg-white px-3 py-1 text-xs text-gray-500 ring-1 ring-gray-200">
+            alvarezforcouncil.org
+          </span>
+        </div>
+
+        <div className="flex items-center justify-between px-6 py-4">
+          <span className="text-sm font-bold tracking-tight text-[#1e3a5f]">ALVAREZ</span>
+          <div className="flex items-center gap-4 text-xs text-gray-500">
+            <span className="hidden sm:inline">Issues</span>
+            <span className="hidden sm:inline">Events</span>
+            <span className="hidden sm:inline">Volunteer</span>
+            <span className="rounded-full bg-[#c2410c] px-3 py-1.5 font-semibold text-white">Donate</span>
+          </div>
+        </div>
+
+        <div className="bg-gradient-to-br from-[#1e3a5f] to-[#2c5282] px-6 py-10 text-white">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-blue-200">District 4 · City Council</p>
+          <p className="mb-3 text-3xl font-bold leading-tight">Maria Alvarez</p>
+          <p className="mb-6 max-w-xs text-sm text-blue-100">Safer streets, open budgets, and a city hall that answers the phone.</p>
+          <div className="flex gap-2">
+            <span className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#1e3a5f]">Join the campaign</span>
+            <span className="rounded-full border border-white/50 px-4 py-2 text-xs font-semibold">Find your polling place</span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-3 px-6 py-6">
+          {['Public safety', 'Housing', 'Transparency'].map((issue) => (
+            <div key={issue} className="rounded-lg bg-gray-50 p-3">
+              <div className="mb-2 h-1.5 w-6 rounded-full bg-[#c2410c]" />
+              <p className="text-xs font-semibold text-gray-800">{issue}</p>
+              <div className="mt-2 space-y-1">
+                <div className="h-1.5 w-full rounded bg-gray-200" />
+                <div className="h-1.5 w-2/3 rounded bg-gray-200" />
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="border-t border-gray-100 px-6 py-3 text-[10px] text-gray-500">
+          Paid for by Alvarez for Council
+        </div>
+      </div>
+    </div>
   );
 }
