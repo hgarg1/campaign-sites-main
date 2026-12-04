@@ -11,3 +11,13 @@ build
 .env
 .env.*
 !.env.example
+
+# Legacy local uploads (intake briefs, CVs). Uploads now live in the stored_files
+# table; anything left here must never be deployed as a public asset.
+apps/web/public/uploads
+
+# Written by prisma/seed-master-tenants.ts. Credentials: never upload.
+master-tenant-credentials.json
+
+# Component screenshot gallery (generated, ~78 MB); no build needs it.
+packages/site-components/.gallery

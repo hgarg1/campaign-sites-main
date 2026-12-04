@@ -9,7 +9,8 @@
     "lint": "next lint",
     "clean": "rm -rf .next",
     "test": "jest",
-    "sim": "tsx --tsconfig tsconfig.json src/sim/main.ts"
+    "sim": "tsx --tsconfig tsconfig.json src/sim/main.ts",
+    "secrets:encrypt-integrations": "tsx --tsconfig tsconfig.json src/scripts/encrypt-integration-configs.ts"
   },
   "dependencies": {
     "@headlessui/react": "^1.7.18",

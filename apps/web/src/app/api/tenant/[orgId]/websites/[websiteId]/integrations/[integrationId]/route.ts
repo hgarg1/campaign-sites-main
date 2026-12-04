@@ -1,76 +1,98 @@
-import { cookies } from 'next/headers';
+import { Prisma } from '@prisma/client';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
-import { isDatabaseEnabled } from '@/lib/runtime-config';
-import { parseAndVerifySessionToken } from '@/lib/session-auth';
+import { authorizeWebsiteRequest } from '@/lib/website-access';
+import {
+  aadFor,
+  decryptConfig,
+  encryptConfig,
+  IntegrationSecretsDecryptError,
+  IntegrationSecretsUnavailableError,
+  mergeConfigUpdate,
+  needsEncryption,
+  serializeIntegration,
+} from '@/lib/integration-secrets';
 
 export const dynamic = 'force-dynamic';
 
-async function getAuthUserId(): Promise<string | null> {
-  const cookieStore = await cookies();
-  const sessionToken = cookieStore.get('campaignsites_session')?.value;
-  if (!sessionToken) return null;
-  const parsed = parseAndVerifySessionToken(sessionToken);
-  return parsed?.userId ?? null;
-}
+type Params = { params: { orgId: string; websiteId: string; integrationId: string } };
 
-async function verifyOrgMember(userId: string, orgId: string, requiredRoles?: string[]) {
-  const member = await prisma.organizationMember.findFirst({
-    where: { userId, organizationId: orgId },
+/** Authorizes the website, then finds the integration only within that website. */
+async function loadIntegration(params: Params['params']) {
+  const access = await authorizeWebsiteRequest({
+    orgId: params.orgId,
+    websiteId: params.websiteId,
+    permission: { resource: 'integrations', action: 'update' },
   });
-  if (!member) return null;
-  if (requiredRoles && !requiredRoles.includes(member.role)) return null;
-  return member;
+  if (!access.ok) return { ok: false as const, response: access.response };
+
+  const integration = await prisma.integration.findFirst({
+    where: { id: params.integrationId, websiteId: access.website!.id },
+  });
+  if (!integration) {
+    return { ok: false as const, response: NextResponse.json({ error: 'Not found' }, { status: 404 }) };
+  }
+  return { ok: true as const, integration };
 }
 
-export async function PATCH(
-  req: NextRequest,
-  { params }: { params: { orgId: string; websiteId: string; integrationId: string } }
-) {
-  if (!isDatabaseEnabled()) {
-    return NextResponse.json({ error: 'Database unavailable' }, { status: 503 });
-  }
-
-  const userId = await getAuthUserId();
-  if (!userId) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
-
-  const member = await verifyOrgMember(userId, params.orgId, ['OWNER', 'ADMIN']);
-  if (!member) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-
+export async function PATCH(req: NextRequest, { params }: Params) {
   try {
+    const result = await loadIntegration(params);
+    if (!result.ok) return result.response;
+    const { integration } = result;
+
     const body = await req.json();
-    const { isActive, config } = body;
+    const { isActive, config } = body ?? {};
+    const aad = aadFor(integration.websiteId, integration.provider);
+
+    const data: Prisma.IntegrationUpdateInput = {};
+    if (typeof isActive === 'boolean') data.isActive = isActive;
+
+    if (config !== undefined) {
+      data.config = encryptConfig(mergeConfigUpdate(readStoredOrEmpty(integration.config, aad), config), aad);
+    } else if (needsEncryption(integration.config) && process.env.INTEGRATION_CONFIG_KEY) {
+      // Opportunistically encrypt a legacy plaintext row whenever it is touched.
+      data.config = encryptConfig(decryptConfig(integration.config, aad), aad);
+    }
 
     const updated = await prisma.integration.update({
-      where: { id: params.integrationId },
-      data: {
-        ...(isActive !== undefined && { isActive }),
-        ...(config !== undefined && { config }),
-      },
+      where: { id: integration.id },
+      data,
     });
 
-    return NextResponse.json(updated);
-  } catch {
+    return NextResponse.json(serializeIntegration(updated));
+  } catch (error) {
+    if (error instanceof IntegrationSecretsUnavailableError) {
+      return NextResponse.json(
+        { error: 'Saving integration credentials is not available yet. Contact support.' },
+        { status: 503 }
+      );
+    }
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
 
-export async function DELETE(
-  req: NextRequest,
-  { params }: { params: { orgId: string; websiteId: string; integrationId: string } }
-) {
-  if (!isDatabaseEnabled()) {
-    return NextResponse.json({ error: 'Database unavailable' }, { status: 503 });
-  }
-
-  const userId = await getAuthUserId();
-  if (!userId) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
-
-  const member = await verifyOrgMember(userId, params.orgId, ['OWNER', 'ADMIN']);
-  if (!member) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-
+/**
+ * The stored config to merge an update into. If the envelope was sealed with a
+ * key that has since been retired, its values are unrecoverable; the update
+ * then replaces them rather than failing forever. A missing key altogether is
+ * different (nothing could be re-encrypted either) and still raises.
+ */
+function readStoredOrEmpty(stored: unknown, aad: string) {
   try {
-    await prisma.integration.delete({ where: { id: params.integrationId } });
+    return decryptConfig(stored, aad);
+  } catch (error) {
+    if (error instanceof IntegrationSecretsDecryptError) return {};
+    throw error;
+  }
+}
+
+export async function DELETE(_req: NextRequest, { params }: Params) {
+  try {
+    const result = await loadIntegration(params);
+    if (!result.ok) return result.response;
+
+    await prisma.integration.delete({ where: { id: result.integration.id } });
     return new NextResponse(null, { status: 204 });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

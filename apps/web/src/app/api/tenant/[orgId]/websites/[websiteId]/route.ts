@@ -1,115 +1,98 @@
-import { cookies } from 'next/headers';
+import { Prisma } from '@prisma/client';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
-import { isDatabaseEnabled } from '@/lib/runtime-config';
-import { parseAndVerifySessionToken } from '@/lib/session-auth';
+import { authorizeWebsiteRequest } from '@/lib/website-access';
+import { isValidSlug } from '@/lib/website-slug';
 
 export const dynamic = 'force-dynamic';
 
-async function getAuthUserId(): Promise<string | null> {
-  const cookieStore = await cookies();
-  const sessionToken = cookieStore.get('campaignsites_session')?.value;
-  if (!sessionToken) return null;
-  const parsed = parseAndVerifySessionToken(sessionToken);
-  return parsed?.userId ?? null;
-}
+type Params = { params: { orgId: string; websiteId: string } };
 
-async function verifyOrgMember(userId: string, orgId: string, requiredRoles?: string[]) {
-  const member = await prisma.organizationMember.findFirst({
-    where: { userId, organizationId: orgId },
+const WEBSITE_INCLUDE = {
+  organization: { select: { id: true, name: true, slug: true } },
+  user: { select: { id: true, name: true, email: true } },
+} as const;
+
+export async function GET(_req: NextRequest, { params }: Params) {
+  const access = await authorizeWebsiteRequest({
+    orgId: params.orgId,
+    websiteId: params.websiteId,
+    permission: { resource: 'websites', action: 'read' },
   });
-  if (!member) return null;
-  if (requiredRoles && !requiredRoles.includes(member.role)) return null;
-  return member;
-}
-
-export async function GET(
-  req: NextRequest,
-  { params }: { params: { orgId: string; websiteId: string } }
-) {
-  if (!isDatabaseEnabled()) {
-    return NextResponse.json({ error: 'Database unavailable' }, { status: 503 });
-  }
-
-  const userId = await getAuthUserId();
-  if (!userId) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
-
-  const member = await verifyOrgMember(userId, params.orgId);
-  if (!member) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  if (!access.ok) return access.response;
 
   try {
-    const website = await prisma.website.findFirst({
-      where: { id: params.websiteId, organizationId: params.orgId },
-      include: {
-        organization: { select: { id: true, name: true, slug: true } },
-        user: { select: { id: true, name: true, email: true } },
-      },
+    const website = await prisma.website.findUnique({
+      where: { id: access.website!.id },
+      include: WEBSITE_INCLUDE,
     });
-
     if (!website) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-
     return NextResponse.json(website);
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
 
-export async function PATCH(
-  req: NextRequest,
-  { params }: { params: { orgId: string; websiteId: string } }
-) {
-  if (!isDatabaseEnabled()) {
-    return NextResponse.json({ error: 'Database unavailable' }, { status: 503 });
+export async function PATCH(req: NextRequest, { params }: Params) {
+  const access = await authorizeWebsiteRequest({
+    orgId: params.orgId,
+    websiteId: params.websiteId,
+    permission: { resource: 'websites', action: 'update' },
+  });
+  if (!access.ok) return access.response;
+
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
-  const userId = await getAuthUserId();
-  if (!userId) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
-
-  const member = await verifyOrgMember(userId, params.orgId, ['OWNER', 'ADMIN']);
-  if (!member) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  const data: Prisma.WebsiteUpdateInput = {};
+  if (typeof body.name === 'string' && body.name.trim()) data.name = body.name.trim().slice(0, 120);
+  if (typeof body.slug === 'string' && body.slug.trim()) {
+    const slug = body.slug.trim();
+    if (!isValidSlug(slug)) {
+      return NextResponse.json(
+        { error: 'slug may contain only lowercase letters, numbers and hyphens (max 48)' },
+        { status: 400 }
+      );
+    }
+    data.slug = slug;
+  }
+  if (body.domain === null || typeof body.domain === 'string') {
+    const domain = typeof body.domain === 'string' ? body.domain.trim().toLowerCase() : '';
+    data.domain = domain ? domain.slice(0, 253) : null;
+  }
 
   try {
-    const body = await req.json();
-    const { name, slug, domain } = body;
-
+    // access.website is already scoped to params.orgId.
     const updated = await prisma.website.update({
-      where: { id: params.websiteId },
-      data: {
-        ...(name && { name }),
-        ...(slug && { slug }),
-        ...(domain !== undefined && { domain }),
-      },
-      include: {
-        organization: { select: { id: true, name: true, slug: true } },
-        user: { select: { id: true, name: true, email: true } },
-      },
+      where: { id: access.website!.id },
+      data,
+      include: WEBSITE_INCLUDE,
     });
-
     return NextResponse.json(updated);
-  } catch {
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      return NextResponse.json({ error: 'That slug is already taken' }, { status: 409 });
+    }
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
 
-export async function DELETE(
-  req: NextRequest,
-  { params }: { params: { orgId: string; websiteId: string } }
-) {
-  if (!isDatabaseEnabled()) {
-    return NextResponse.json({ error: 'Database unavailable' }, { status: 503 });
-  }
-
-  const userId = await getAuthUserId();
-  if (!userId) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
-
-  const member = await verifyOrgMember(userId, params.orgId, ['OWNER', 'ADMIN']);
-  if (!member) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+export async function DELETE(_req: NextRequest, { params }: Params) {
+  const access = await authorizeWebsiteRequest({
+    orgId: params.orgId,
+    websiteId: params.websiteId,
+    permission: { resource: 'websites', action: 'delete' },
+  });
+  if (!access.ok) return access.response;
 
   try {
-    await prisma.website.delete({ where: { id: params.websiteId } });
+    await prisma.website.delete({ where: { id: access.website!.id } });
     return new NextResponse(null, { status: 204 });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
-

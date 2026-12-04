@@ -199,6 +199,9 @@ model Website {
   slug           String         @unique
   domain         String?
   templateId     String?
+  /// What the create wizard collected: templateKey, organization, stateDistrict,
+  /// campaignType, description. Input to site generation.
+  campaignInfo   Json?
   status         WebsiteStatus  @default(DRAFT)
   publishedAt    DateTime?
   createdAt      DateTime       @default(now())
@@ -411,6 +414,23 @@ model JobApplication {
   @@index([jobOpeningId])
   @@index([email])
   @@map("job_applications")
+}
+
+/// Private uploads (intake briefs, logos, compliance documents, job application
+/// CVs). Rows referencing a file store `stored-file:<id>` in their *FilePath
+/// column. Never served from /public; reading one requires an authorized route.
+model StoredFile {
+  id        String   @id @default(cuid())
+  purpose   String   // intake.brief | intake.logo | intake.compliance | careers.resume | careers.cv
+  fileName  String
+  mimeType  String
+  sizeBytes Int
+  sha256    String
+  data      Bytes
+  createdAt DateTime @default(now())
+
+  @@index([purpose, createdAt])
+  @@map("stored_files")
 }
 
 // Blog Newsletter Subscribers
