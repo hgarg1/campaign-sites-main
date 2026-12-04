@@ -1,4 +1,4 @@
-import { version as reactVersion, type CSSProperties } from 'react';
+import { version as reactVersion, type CSSProperties, type ReactNode } from 'react';
 import type { Background, LayoutFormat, LayoutSection } from '@campaignsites/site-spec';
 import { CardView } from './cards';
 import { Media, Section, SectionHead } from './primitives';
@@ -24,7 +24,7 @@ const DEFAULT_BG: Partial<Record<LayoutFormat, Background>> = {
   mosaic: 'deep',
 };
 
-const Cell = ({ i, children, style }: { i: number; children: React.ReactNode; style?: CSSProperties }) => (
+const Cell = ({ i, children, style }: { i: number; children: ReactNode; style?: CSSProperties }) => (
   <li className={`cs-cell cs-cell--${i + 1}`} style={style}>
     {children}
   </li>
@@ -39,7 +39,7 @@ export function LayoutView({ section: s }: { section: LayoutSection }) {
       <CardView card={card} />
     </Cell>
   ));
-  const wrap = (inner: React.ReactNode, opts: { bleed?: boolean } = {}) => (
+  const wrap = (inner: ReactNode, opts: { bleed?: boolean } = {}) => (
     <Section type="layout" variant={f} style={s.style} defaultBg={DEFAULT_BG[f] ?? 'surface'} id={s.id} bleed={opts.bleed}>
       {inner}
     </Section>

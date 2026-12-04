@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { Page, PageSection, SiteSpec } from '@campaignsites/site-spec';
 import { AnnouncementBar, Footer, Header, MobileDonateBar } from './chrome';
 import { defaultSiteContext, SiteContextProvider, type SiteContextValue } from '#site-context';
@@ -53,7 +54,7 @@ export interface SiteRootProps {
   spec: SiteSpec;
   theme?: Theme;
   context?: Partial<SiteContextValue>;
-  children: React.ReactNode;
+  children: ReactNode;
   /** Inline the theme stylesheet (true for standalone renders; the app may hoist it instead). */
   inlineTheme?: boolean;
 }
