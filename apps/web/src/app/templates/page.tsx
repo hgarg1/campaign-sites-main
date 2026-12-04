@@ -1,6 +1,13 @@
 import { MarketingLayout } from '../../components/marketing-layout';
 import Link from 'next/link';
 import { FullScreenHero } from '../../components/full-screen-hero';
+import { pageMetadata } from '@/lib/seo';
+
+export const metadata = pageMetadata({
+  title: "Campaign website templates",
+  description: "Mobile-friendly templates for every kind of campaign, from local races to statewide parties, customizable to match your brand.",
+  path: "/templates",
+});
 
 export default function TemplatesPage() {
   return (

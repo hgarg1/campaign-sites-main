@@ -1,4 +1,11 @@
 import { MarketingLayout } from '../../components/marketing-layout';
+import { pageMetadata } from '@/lib/seo';
+
+export const metadata = pageMetadata({
+  title: "Privacy policy",
+  description: "What CampaignSites collects, why we collect it, and how campaign teams and their supporters stay in control of their data.",
+  path: "/privacy",
+});
 
 export default function PrivacyPage() {
   return (

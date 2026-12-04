@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { SITE_URL } from '@/lib/seo';
 
 const ADMIN_PATHS = ['/admin/portal'];
 const TENANT_PATHS = ['/tenant'];
@@ -22,6 +23,20 @@ const TENANT_EXEMPT_PATHS = ['/tenant/suspended', '/tenant-chooser'];
  */
 export function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname;
+
+  // One public host. Production is also reachable on *.vercel.app aliases
+  // (e.g. web-tau-eight-27.vercel.app) that serve the whole site with a 200;
+  // send those to the canonical domain so search engines see one site. The
+  // deployment's own immutable URL (VERCEL_URL) is left alone: it sits behind
+  // Vercel Authentication and is how a specific deployment gets inspected.
+  const host = request.headers.get('host') ?? '';
+  if (
+    process.env.VERCEL_ENV === 'production' &&
+    host.endsWith('.vercel.app') &&
+    host !== process.env.VERCEL_URL
+  ) {
+    return NextResponse.redirect(`${SITE_URL}${path}${request.nextUrl.search}`, 308);
+  }
 
   if (ADMIN_PATHS.some((adminPath) => path.startsWith(adminPath))) {
     // Presence check only — bounces obviously-anonymous traffic without a

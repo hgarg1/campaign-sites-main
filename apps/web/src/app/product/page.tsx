@@ -1,6 +1,13 @@
 import Link from 'next/link';
 import { MarketingLayout } from '../../components/marketing-layout';
 import { FullScreenHero } from '../../components/full-screen-hero';
+import { pageMetadata } from '@/lib/seo';
+
+export const metadata = pageMetadata({
+  title: "Product",
+  description: "How CampaignSites turns a campaign brief into a reviewed, published website: AI-assisted drafting, automated checks and publishing in one workflow.",
+  path: "/product",
+});
 
 export default function ProductPage() {
   return (

@@ -7,7 +7,7 @@ import { getEffectiveStatus } from '@/lib/ancestry';
 import { DEFAULT_THEME } from '@/lib/tenant-theme';
 import { resolveEffectiveTheme, themeStyle } from '@/lib/tenant-theme-server';
 
-export const metadata = { title: 'Tenant Portal | CampaignSites' };
+export const metadata = { title: 'Tenant Portal', robots: { index: false, follow: false } };
 
 export default async function TenantPortalLayout({
   children,

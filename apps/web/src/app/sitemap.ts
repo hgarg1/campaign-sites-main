@@ -1,0 +1,79 @@
+import type { MetadataRoute } from 'next';
+import { getActiveJobs, getPublishedPosts } from '@/lib/public-content';
+import { SITE_URL } from '@/lib/seo';
+
+/**
+ * /sitemap.xml
+ *
+ * Static marketing routes plus every published blog post and active job
+ * opening, read from Postgres. Regenerated at most hourly (ISR), so a new post
+ * appears within the hour without a deploy. If the database is unreachable the
+ * content lists come back empty and the sitemap still serves the static routes.
+ *
+ * Only indexable pages belong here: sign-in, onboarding and account pages carry
+ * `noindex` and are left out, and /admin, /tenant and /api are disallowed in
+ * robots.txt.
+ *
+ * `lastModified` is set only where it is known. Stamping static pages with the
+ * build time would claim every page changed on every deploy, and search engines
+ * learn to ignore a sitemap's dates when they are wrong.
+ */
+export const revalidate = 3600;
+
+const STATIC_ROUTES: { path: string; changeFrequency: 'weekly' | 'monthly' | 'yearly'; priority: number }[] = [
+  { path: '/', changeFrequency: 'weekly', priority: 1 },
+  { path: '/features', changeFrequency: 'monthly', priority: 0.8 },
+  { path: '/product', changeFrequency: 'monthly', priority: 0.8 },
+  { path: '/pricing', changeFrequency: 'monthly', priority: 0.8 },
+  { path: '/templates', changeFrequency: 'monthly', priority: 0.7 },
+  { path: '/integrations', changeFrequency: 'monthly', priority: 0.7 },
+  { path: '/get-started', changeFrequency: 'monthly', priority: 0.7 },
+  { path: '/about', changeFrequency: 'monthly', priority: 0.5 },
+  { path: '/contact', changeFrequency: 'yearly', priority: 0.5 },
+  { path: '/security', changeFrequency: 'monthly', priority: 0.5 },
+  { path: '/privacy', changeFrequency: 'yearly', priority: 0.3 },
+  { path: '/terms', changeFrequency: 'yearly', priority: 0.3 },
+];
+
+function latest(dates: string[]): Date | undefined {
+  if (dates.length === 0) return undefined;
+  return new Date(Math.max(...dates.map((d) => new Date(d).getTime())));
+}
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const [posts, jobs] = await Promise.all([getPublishedPosts(), getActiveJobs()]);
+
+  const staticEntries: MetadataRoute.Sitemap = STATIC_ROUTES.map((route) => ({
+    url: `${SITE_URL}${route.path === '/' ? '' : route.path}`,
+    changeFrequency: route.changeFrequency,
+    priority: route.priority,
+  }));
+
+  return [
+    ...staticEntries,
+    {
+      url: `${SITE_URL}/blog`,
+      lastModified: latest(posts.map((p) => p.updatedAt)),
+      changeFrequency: 'weekly',
+      priority: 0.7,
+    },
+    ...posts.map((post) => ({
+      url: `${SITE_URL}/blog/${encodeURIComponent(post.slug)}`,
+      lastModified: new Date(post.updatedAt),
+      changeFrequency: 'monthly' as const,
+      priority: 0.6,
+    })),
+    {
+      url: `${SITE_URL}/careers`,
+      lastModified: latest(jobs.map((j) => j.updatedAt)),
+      changeFrequency: 'weekly',
+      priority: 0.5,
+    },
+    ...jobs.map((job) => ({
+      url: `${SITE_URL}/careers/${encodeURIComponent(job.slug)}`,
+      lastModified: new Date(job.updatedAt),
+      changeFrequency: 'weekly' as const,
+      priority: 0.4,
+    })),
+  ];
+}

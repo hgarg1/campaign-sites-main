@@ -1,6 +1,13 @@
 import { MarketingLayout } from '../../components/marketing-layout';
 import Link from 'next/link';
 import { FullScreenHero } from '../../components/full-screen-hero';
+import { pageMetadata } from '@/lib/seo';
+
+export const metadata = pageMetadata({
+  title: "Integrations",
+  description: "Connect your campaign site to ActBlue, Anedot, Salesforce and HubSpot so donations and supporter sign-ups land where your team already works.",
+  path: "/integrations",
+});
 
 export default function IntegrationsPage() {
   return (

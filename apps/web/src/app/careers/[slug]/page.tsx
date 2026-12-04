@@ -1,5 +1,8 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { cache } from 'react';
+import { pageMetadata } from '@/lib/seo';
 import { prisma } from '@/lib/database';
 import { cacheGet, cacheSet } from '../../../lib/redis';
 import { MarketingLayout } from '../../../components/marketing-layout';
@@ -23,23 +26,22 @@ interface JobDetail {
   createdAt: Date;
 }
 
-export default async function CareerDetailPage({
-  params,
-}: {
-  params: { slug: string };
-}) {
+type Params = { params: { slug: string } };
+
+/** Shared by generateMetadata and the page, so the opening is read once per request. */
+const getJob = cache(async (slug: string): Promise<JobDetail | null> => {
   if (!isDatabaseEnabled()) {
-    notFound();
+    return null;
   }
 
-  const cacheKey = `careers:job:v1:${params.slug}`;
+  const cacheKey = `careers:job:v1:${slug}`;
 
   let job = await cacheGet<JobDetail>(cacheKey);
 
   if (!job) {
     job = await prisma.jobOpening.findFirst({
       where: {
-        slug: params.slug,
+        slug,
         active: true,
       },
       select: {
@@ -64,6 +66,35 @@ export default async function CareerDetailPage({
       await cacheSet(cacheKey, job, 3600);
     }
   }
+
+  return job;
+});
+
+/*
+ * No JobPosting structured data: Google requires applicant location
+ * requirements for remote roles, which most openings are, and the schema has
+ * nothing to fill them from. Invalid or invented job markup risks a manual
+ * action, so this page ships plain metadata until JobOpening carries that data.
+ */
+export async function generateMetadata({ params }: Params): Promise<Metadata> {
+  const job = await getJob(params.slug);
+  if (!job) {
+    return { title: 'Role not found', robots: { index: false, follow: true } };
+  }
+
+  const summary = job.description.replace(/\s+/g, ' ').trim();
+  const description =
+    summary.length > 155 ? `${summary.slice(0, 152).replace(/\s+\S*$/, '')}…` : summary;
+
+  return pageMetadata({
+    title: `${job.title} · Careers`,
+    description,
+    path: `/careers/${encodeURIComponent(job.slug)}`,
+  });
+}
+
+export default async function CareerDetailPage({ params }: Params) {
+  const job = await getJob(params.slug);
 
   if (!job) {
     notFound();

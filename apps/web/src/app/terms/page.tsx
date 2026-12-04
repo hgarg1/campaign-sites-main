@@ -1,4 +1,11 @@
 import { MarketingLayout } from '../../components/marketing-layout';
+import { pageMetadata } from '@/lib/seo';
+
+export const metadata = pageMetadata({
+  title: "Terms of service",
+  description: "The terms that govern access to and use of CampaignSites by campaign organizations, their staff and authorized users.",
+  path: "/terms",
+});
 
 export default function TermsPage() {
   return (

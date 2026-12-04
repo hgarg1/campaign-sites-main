@@ -1,4 +1,11 @@
 import { MarketingLayout } from '../../components/marketing-layout';
+import { pageMetadata } from '@/lib/seo';
+
+export const metadata = pageMetadata({
+  title: "Security",
+  description: "How CampaignSites protects campaign and supporter data with layered controls across identity, infrastructure, data and audit logging.",
+  path: "/security",
+});
 
 export default function SecurityPage() {
   return (

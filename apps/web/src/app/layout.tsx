@@ -3,10 +3,34 @@ import { Analytics } from '@vercel/analytics/next';
 import './globals.css';
 import { ToastProvider } from '@/components/admin/shared/ToastContext';
 import { MotionProvider } from '@/components/ui/MotionProvider';
+import { DEFAULT_DESCRIPTION, DEFAULT_OG_IMAGE, SITE_NAME, SITE_URL } from '@/lib/seo';
 
+/*
+ * Defaults only. There is deliberately no `alternates.canonical` here: a
+ * canonical set at the root is inherited by every page that does not set its
+ * own, which would point them all at the home page. Pages set theirs through
+ * `pageMetadata()` in lib/seo.ts.
+ */
 export const metadata: Metadata = {
-  title: 'CampaignSites - AI-Powered Campaign Website Builder',
-  description: 'Create beautiful, effective campaign websites in minutes with AI',
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: `${SITE_NAME} · Campaign websites in minutes, not weeks`,
+    template: `%s · ${SITE_NAME}`,
+  },
+  description: DEFAULT_DESCRIPTION,
+  applicationName: SITE_NAME,
+  openGraph: {
+    type: 'website',
+    siteName: SITE_NAME,
+    locale: 'en_US',
+    description: DEFAULT_DESCRIPTION,
+    images: [DEFAULT_OG_IMAGE],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    description: DEFAULT_DESCRIPTION,
+    images: [DEFAULT_OG_IMAGE.url],
+  },
   icons: {
     icon: [
       { url: '/favicon.svg', type: 'image/svg+xml' },

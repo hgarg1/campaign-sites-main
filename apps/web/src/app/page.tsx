@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import type { Metadata } from 'next';
 import type { ComponentType, SVGProps } from 'react';
 import {
   ArrowRightIcon,
@@ -13,6 +14,41 @@ import {
 } from '@heroicons/react/24/outline';
 import { MarketingLayout } from '../components/marketing-layout';
 import { HomeHero } from '../components/home-hero';
+import { DEFAULT_DESCRIPTION, SITE_NAME, SITE_URL, jsonLd, pageMetadata } from '@/lib/seo';
+
+export const metadata: Metadata = {
+  ...pageMetadata({
+    title: 'Campaign websites in minutes, not weeks',
+    description: DEFAULT_DESCRIPTION,
+    path: '/',
+  }),
+  title: { absolute: `${SITE_NAME} · Campaign websites in minutes, not weeks` },
+};
+
+/*
+ * Organization and WebSite tell search engines the brand name and home URL
+ * (WebSite is what feeds the site name shown above results). No logo: Google
+ * wants a raster logo and the brand mark only exists as SVG.
+ */
+const structuredData = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'Organization',
+      '@id': `${SITE_URL}/#organization`,
+      name: SITE_NAME,
+      url: SITE_URL,
+      description: DEFAULT_DESCRIPTION,
+    },
+    {
+      '@type': 'WebSite',
+      '@id': `${SITE_URL}/#website`,
+      name: SITE_NAME,
+      url: SITE_URL,
+      publisher: { '@id': `${SITE_URL}/#organization` },
+    },
+  ],
+};
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>;
 
@@ -128,6 +164,7 @@ const focusRing =
 export default function Home() {
   return (
     <MarketingLayout>
+      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(structuredData)} />
       <HomeHero />
 
       <section id="how-it-works" aria-labelledby="how-heading" className="scroll-mt-20 bg-white px-6 py-20 md:py-28">

@@ -4,8 +4,10 @@ import { redirect } from 'next/navigation';
 import { getSessionUserFromToken } from '@/lib/session-auth';
 
 export const metadata = {
-  title: 'Admin Portal | CampaignSites',
+  // The root layout's title template appends "· CampaignSites".
+  title: 'Admin Portal',
   description: 'System administration dashboard for CampaignSites',
+  robots: { index: false, follow: false },
 };
 
 // Every admin page is gated on a verified session, so none of this tree may be
