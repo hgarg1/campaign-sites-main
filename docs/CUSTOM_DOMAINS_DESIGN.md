@@ -29,40 +29,34 @@ consent screen and applies the records. The current spec is v2.3; an IETF versio
 | Supporting providers (domainconnect.org list): GoDaddy, IONOS, Cloudflare, Vercel, WordPress.com, Plesk, NameSilo, Simply.com and others. Squarespace Domains is reported as an implementer (unverified). Not found as supporters: Namecheap, Porkbun, Route 53, Network Solutions, Wix, Hover, Gandi, Hostinger and others. | The manual path is a first-class feature, not an afterthought. |
 | Cloudflare ignores `state`, requires `sig` last plus `key`, and rejects APEXCNAME. | CSRF protection cannot depend on `state` (§5). The template uses plain A/CNAME records. |
 
-## 3. Template
+## 3. Templates
 
-Our `providerId` is the platform domain, `campaign-sites.com` ([ADR 0001](./adr/0001-renderer-hosting-and-platform-domain.md)); `serviceId` is `website`. The file is
-`campaign-sites.com.website.json` in the Domain-Connect/Templates repo.
+Our `providerId` is the platform domain, `campaign-sites.com` ([ADR 0001](./adr/0001-renderer-hosting-and-platform-domain.md)).
+There are **two services**, because a CNAME at `@` is only allowed when the template sets
+`hostRequired`, and that flag applies to the whole template (linter DCTL1012):
 
-```json
-{
-  "providerId": "campaign-sites.com",
-  "providerName": "CampaignSites",
-  "serviceId": "website",
-  "serviceName": "Campaign website",
-  "version": 1,
-  "logoUrl": "https://campaign-sites.com/brand/logo.svg",
-  "description": "Points a domain or subdomain at a campaign site hosted by CampaignSites (Vercel).",
-  "variableDescription": "ip: Vercel recommendedIPv4 rank 1 for the project; target: Vercel recommendedCNAME rank 1; vercelverify: _vercel TXT challenge from the add-domain API",
-  "syncPubKeyDomain": "campaign-sites.com",
-  "syncRedirectDomain": "campaign-sites.com",
-  "records": [
-    { "groupId": "apex",   "type": "A",     "host": "@",       "pointsTo": "%ip%",     "ttl": 600 },
-    { "groupId": "apex",   "type": "CNAME", "host": "www",     "pointsTo": "%target%", "ttl": 600 },
-    { "groupId": "sub",    "type": "CNAME", "host": "@",       "pointsTo": "%target%", "ttl": 600 },
-    { "groupId": "verify", "type": "TXT",   "host": "_vercel", "data": "%vercelverify%", "ttl": 600,
-      "txtConflictMatchingMode": "None" }
-  ]
-}
-```
+| File (in `infra/domain-connect/`, then the Templates repo) | Groups | Use |
+|---|---|---|
+| `campaign-sites.com.website.json` | `apex` (A at `@`, CNAME at `www`), `verify` (TXT at `_vercel`) | `janesmith.com`; `groupId=verify` alone when Vercel asks for a TXT challenge |
+| `campaign-sites.com.website-subdomain.json` | one CNAME at `@`, `hostRequired: true` | `vote.janesmith.com` with `host=vote` |
 
-Record hosts are relative to the applied `host`:
-- **Apex** (`janesmith.com`): `groupId=apex`. This gives A at `@` and a CNAME at `www`; one of
-  the two redirects to the other on Vercel.
-- **Subdomain** (`vote.janesmith.com`): `host=vote&groupId=sub`. This puts a CNAME at `vote`. A
-  CNAME at `@` is valid here only because it is applied under a host.
-- **Verification** (only when Vercel asks): `groupId=verify` with no `host`, because it must sit at
-  `_vercel.<apex>`. `None` conflict mode leaves other `_vercel` values in place.
+Variables: `%ip%` and `%target%` are Vercel's rank-1 `recommendedIPv4` and `recommendedCNAME` for the
+renderer project; `%vercelverify%` is the `_vercel` value from the add-domain response. TTL 600.
+
+- **Apex** (`janesmith.com`): `website` with `groupId=apex`. Vercel redirects `www` to the apex
+  (or the other way round).
+- **Subdomain** (`vote.janesmith.com`): `website-subdomain` with `host=vote`.
+- **Verification** (only when Vercel asks): `website` with `groupId=verify` and no `host`, because
+  it must sit at `_vercel.<apex>`. `None` conflict mode leaves other `_vercel` values in place.
+
+**Linter status (2026-12-04, dc-template-linter version 131):** both pass
+`-merge-or-fail -tolerate warn` once `logoUrl` resolves (checked against a reachable copy; the only
+finding today is DCTL1010 because campaign-sites.com DNS is not live yet). With `-cloudflare`
+they pass with notes: Cloudflare ignores `syncRedirectDomain` and `hostRequired`, does not
+support TXT conflict matching, and needs CNAME flattening for a CNAME at a zone apex. Run both
+checks in a throwaway local Linux container (not GitHub CI): `go install` the pinned linter
+(`github.com/Domain-Connect/dc-template-linter@v0.0.0-20260921163445-6e8ca43761a9`), then
+`-merge-or-fail -tolerate warn` and `-cloudflare -tolerate warn` on each file.
 
 The template **never touches MX, SPF, DKIM or any other record**, so the campaign's email keeps
 working. This is stated on our consent explainer screen.
@@ -92,7 +86,7 @@ link goes in the PR). Every later change bumps `version`.
   providers' caches expire. Rotation needs no template change, because `syncPubKeyDomain` stays
   the same.
 - **Tested against** the protocol's public signature tester (exampleservice.domainconnect.org/sig)
-  in CI or before release.
+  in a local container before release.
 
 ## 5. Flow
 
@@ -107,10 +101,10 @@ Tenant enters "janesmith.com" (or vote.janesmith.com)
  ├─ 3. Records: GET /v6/domains/{domain}/config → recommendedIPv4[rank1], recommendedCNAME[rank1]
  ├─ 4. Preflight DNS (our resolver, short timeouts): NS, existing A/AAAA/CNAME at host, CAA, Cloudflare proxy hints
  ├─ 5. Discover: TXT _domainconnect.<apex> → GET https://{value}/v2/{apex}/settings
- │       has urlSyncUX AND GET {urlAPI}/v2/domainTemplates/providers/{us}/services/website → 2xx ?
+ │       has urlSyncUX AND GET {urlAPI}/v2/domainTemplates/providers/{us}/services/{website|website-subdomain} → 2xx ?
  │       ├─ yes → show "Connect automatically with {providerDisplayName ?? providerName}"
  │       └─ no  → manual guide for the detected provider (by NS), with copy-ready records
- ├─ 6. Apply (sync): signed URL to {urlSyncUX}/v2/domainTemplates/providers/{us}/services/website/apply
+ ├─ 6. Apply (sync): signed URL to {urlSyncUX}/v2/domainTemplates/providers/{us}/services/{service}/apply
  │       ?domain=&host=&ip=&target=[&vercelverify=]&groupId=&redirect_uri=&state=
  │       opened as a popup sized {width}×{height}, or as a full redirect on mobile
  ├─ 7. Return: /domains/connect/callback  — error=access_denied/user_cancel → "cancelled";

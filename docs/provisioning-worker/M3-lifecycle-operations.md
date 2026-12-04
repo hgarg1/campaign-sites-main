@@ -65,11 +65,15 @@ one-click Reconnect (PW-313) or updated manual records.
 - Depends on: PW-303.
 
 ### PW-311 · Domain Connect template and signing keys — M
-Write `campaign-sites.com.website.json` (groups `apex`, `sub`, `verify`; A, CNAME and TXT only;
+Write `campaign-sites.com.website.json` (groups `apex`, `verify`) and `campaign-sites.com.website-subdomain.json` (`hostRequired`; A, CNAME and TXT only;
 never MX). Generate the RS256 key pair, publish `_dcpubkeyv1.campaign-sites.com` TXT records, and
 store the private key as a sensitive secret (or in Vercel KMS, if it supports raw RS256 signing).
-Add a signing module and run the template linter in CI. Open the PR to Domain-Connect/Templates.
-- [ ] `dc-template-linter -merge-or-fail -tolerate warn` passes in CI. The online editor test
+Add a signing module and run the template linter in a throwaway local container. Open the PR to Domain-Connect/Templates.
+**Status 2026-12-04:** the templates are written as two services (`website`, `website-subdomain`;
+see [CUSTOM_DOMAINS_DESIGN §3](../CUSTOM_DOMAINS_DESIGN.md)) and lint clean apart from the logo
+reachability check, which waits on DNS. The linter runs in a throwaway local container, not
+GitHub CI. Keys and signing are next.
+- [ ] `dc-template-linter -merge-or-fail -tolerate warn` passes (local container run). The online editor test
       passes for an apex and a subdomain, and its results link is in the PR.
 - [ ] Signed URLs verify in the protocol's signature tester. `sig` is the last parameter.
 - [ ] A key-rotation runbook exists (`_dcpubkeyv2` published alongside v1).
