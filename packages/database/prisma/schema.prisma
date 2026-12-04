@@ -194,31 +194,174 @@ enum MemberRole {
 
 // Campaign Website
 model Website {
-  id             String         @id @default(cuid())
-  name           String
-  slug           String         @unique
-  domain         String?
-  templateId     String?
+  id           String        @id @default(cuid())
+  name         String
+  slug         String        @unique
+  domain       String?
+  templateId   String?
   /// What the create wizard collected: templateKey, organization, stateDistrict,
   /// campaignType, description. Input to site generation.
-  campaignInfo   Json?
-  status         WebsiteStatus  @default(DRAFT)
-  publishedAt    DateTime?
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
-  
+  campaignInfo Json?
+  /// Pipeline status the UI shows (building, failed …). It does not say whether
+  /// the site is live: that is `liveReleaseId != null && mode == NORMAL`, so a
+  /// live site can rebuild, or fail a rebuild, without going down.
+  status       WebsiteStatus @default(DRAFT)
+  publishedAt  DateTime?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  /// The release the renderer serves. Publish, unpublish and rollback move this
+  /// pointer; releases themselves never change. The foreign key is
+  /// (liveReleaseId, id) → (release.id, release.websiteId), so a site can only
+  /// point at one of its own releases.
+  liveReleaseId String?
+  /// The provisioning run in flight, null when idle. Set with a conditional
+  /// update (where activeRunId is null), which is what allows one run per site.
+  activeRunId   String?
+  /// Renderer mode, switched without a rebuild.
+  mode          SiteMode  @default(NORMAL)
+  /// From the intake; drives the election lifecycle (PW-410).
+  electionDate  DateTime?
+  archivedAt    DateTime?
+
   organizationId String
   userId         String
-  
-  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  template       Template?      @relation(fields: [templateId], references: [id])
-  
-  buildJobs      BuildJob[]
-  integrations   Integration[]
-  pages          Page[]
-  
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  template     Template?    @relation(fields: [templateId], references: [id])
+  liveRelease  SiteRelease? @relation("WebsiteLiveRelease", fields: [liveReleaseId, id], references: [id, websiteId], onDelete: Restrict, onUpdate: Restrict)
+
+  buildJobs    BuildJob[]
+  integrations Integration[]
+  pages        Page[]
+  releases     SiteRelease[] @relation("WebsiteReleases")
+  domains      SiteDomain[]
+
+  @@unique([liveReleaseId, id])
+  @@index([mode])
   @@map("websites")
+}
+
+enum SiteMode {
+  NORMAL
+  MAINTENANCE
+  SUSPENDED
+  ARCHIVED
+}
+
+/// An immutable, validated snapshot of a site: what the renderer serves.
+/// Rows are written once by assembly (PW-208) and only their status changes.
+model SiteRelease {
+  id           String        @id @default(cuid())
+  websiteId    String
+  /// Validated SiteSpec (packages/site-spec), including its version.
+  spec         Json
+  /// Effective theme resolved at release time (org inheritance applied).
+  theme        Json
+  /// Public wiring only: donate URLs, form ids, embed URLs. Never credentials.
+  integrations Json
+  /// sha256 of the canonical spec, theme and integrations. With websiteId it
+  /// is the run idempotency key.
+  specHash     String
+  status       ReleaseStatus @default(READY)
+  /// Verification results (pages 200, disclaimer present, axe, budget). A
+  /// release is publishable only when this records a pass.
+  verification Json?
+  verifiedAt   DateTime?
+  /// The provisioning run that produced it; null for backfilled releases.
+  runId        String?
+  createdBy    String
+  approvedBy   String?
+  approvedAt   DateTime?
+  /// First time it went live. Rollback to it later does not change this.
+  publishedAt  DateTime?
+  createdAt    DateTime      @default(now())
+
+  website Website  @relation("WebsiteReleases", fields: [websiteId], references: [id], onDelete: Cascade)
+  liveFor Website? @relation("WebsiteLiveRelease")
+
+  @@unique([id, websiteId])
+  @@index([websiteId, createdAt])
+  @@index([websiteId, specHash])
+  @@map("site_releases")
+}
+
+enum ReleaseStatus {
+  READY
+  LIVE
+  SUPERSEDED
+  REJECTED
+}
+
+/// A host name that serves a site: a verified custom domain. The platform
+/// subdomain (<slug>.campaign-sites.harshit-garg.com) comes from Website.slug
+/// and has no row. See docs/CUSTOM_DOMAINS_DESIGN.md §5.
+model SiteDomain {
+  id               String               @id @default(cuid())
+  websiteId        String
+  /// Lower-case, punycode. Unique across the platform.
+  hostname         String               @unique
+  status           DomainStatus         @default(PENDING)
+  /// Canonical host for the site: others redirect to it. At most one per site
+  /// (enforced by a partial unique index in the migration).
+  isPrimary        Boolean              @default(false)
+  connectMethod    DomainConnectMethod?
+  /// sha256 of the Domain Connect `state` nonce. Never the nonce itself.
+  connectStateHash String?
+  /// Vercel's verification challenges and the last config check result.
+  verification     Json?
+  lastCheckedAt    DateTime?
+  activatedAt      DateTime?
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  website Website @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@index([websiteId])
+  @@index([status, lastCheckedAt])
+  @@map("site_domains")
+}
+
+enum DomainStatus {
+  PENDING
+  AWAITING_DNS
+  VERIFYING
+  ACTIVE
+  MISCONFIGURED
+  CONFLICT
+  REMOVING
+}
+
+enum DomainConnectMethod {
+  DOMAIN_CONNECT
+  MANUAL
+  PURCHASED
+}
+
+/// Background work that is not a build: domain checks, org cascades, intake
+/// processing, integration health, lifecycle steps. Shown on the admin Jobs page
+/// next to BuildJob rows.
+model OpsJob {
+  id          String    @id @default(cuid())
+  /// domain.verify | org.cascade | intake.process | integration.health | site.lifecycle | …
+  kind        String
+  subjectType String
+  subjectId   String
+  status      JobStatus @default(PENDING)
+  /// Workflow run id when the job runs as a workflow.
+  runId       String?
+  attempt     Int       @default(1)
+  error       String?
+  result      Json?
+  createdAt   DateTime  @default(now())
+  startedAt   DateTime?
+  completedAt DateTime?
+
+  @@index([kind, status])
+  @@index([subjectType, subjectId])
+  @@index([status, createdAt])
+  @@map("ops_jobs")
 }
 
 enum WebsiteStatus {
