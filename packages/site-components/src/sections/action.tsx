@@ -1,5 +1,5 @@
 import type { SectionOf } from '@campaignsites/site-spec';
-import { useSite } from '../context';
+import { useSite } from '#site-context';
 import { Icon } from '../icons';
 import { Button, daysBetween, formatDate, formatMoney, Media, Section, SectionHead } from '../primitives';
 

@@ -53,7 +53,10 @@ runtime). At on-demand pricing ($0.02 per 1,000 events), 1,000 builds cost about
 events. Hobby includes 50,000 events a month. Function time and model tokens dominate the cost,
 not orchestration.
 
-## Open check (PW-201)
+## Open check (PW-201): passed 2026-12-04
+
+Workflow 5.9 runs a two-step workflow with a hook in `apps/web` on Next 14.2, locally and on a
+Vercel preview. The workflows live in `apps/web`. The original check follows.
 
 `@workflow/next` declares `peerDependencies: { next: ">13" }`, so the web app's Next.js 14.1 is
 inside the range. No doc says 14.x is tested, though, and the troubleshooting guide covers

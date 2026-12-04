@@ -202,6 +202,10 @@ model Website {
   /// What the create wizard collected: templateKey, organization, stateDistrict,
   /// campaignType, description. Input to site generation.
   campaignInfo Json?
+  /// Site-level part of the working SiteSpec: `site`, `theme`, `chrome` and
+  /// `integrations`. Page content lives in Page rows (content.sections). A
+  /// release is assembled from both (PW-107); the editor (PW-115) writes them.
+  siteDraft    Json?
   /// Pipeline status the UI shows (building, failed …). It does not say whether
   /// the site is live: that is `liveReleaseId != null && mode == NORMAL`, so a
   /// live site can rebuild, or fail a rebuild, without going down.
@@ -283,7 +287,9 @@ model SiteRelease {
 
   @@unique([id, websiteId])
   @@index([websiteId, createdAt])
-  @@index([websiteId, specHash])
+  /// One release per distinct spec per site: re-submitting the same spec
+  /// returns the existing release instead of a duplicate (PW-107).
+  @@unique([websiteId, specHash])
   @@map("site_releases")
 }
 

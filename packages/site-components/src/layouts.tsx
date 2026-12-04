@@ -1,7 +1,13 @@
-import type { CSSProperties } from 'react';
+import { version as reactVersion, type CSSProperties } from 'react';
 import type { Background, LayoutFormat, LayoutSection } from '@campaignsites/site-spec';
 import { CardView } from './cards';
 import { Media, Section, SectionHead } from './primitives';
+
+/**
+ * `inert` is a boolean prop from React 19; React 18 only passes it through as a
+ * string attribute. Either way the output is `inert=""`.
+ */
+const INERT = (Number(reactVersion.split('.')[0]) >= 19 ? { inert: true } : { inert: '' }) as Record<string, unknown>;
 
 /**
  * Layouts arrange cards. Standard formats (stack, split, grid, sidebar, rail,
@@ -189,7 +195,7 @@ export function LayoutView({ section: s }: { section: LayoutSection }) {
               {items}
               {/* The duplicate run makes the loop seamless; screen readers get one copy. */}
               {c.cards.map((card, i) => (
-                <li key={`d${i}`} className="cs-l-ticker__item" aria-hidden="true" {...{ inert: '' }}>
+                <li key={`d${i}`} className="cs-l-ticker__item" aria-hidden="true" {...INERT}>
                   <CardView card={card} />
                 </li>
               ))}

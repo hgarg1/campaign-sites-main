@@ -1,5 +1,5 @@
 import type { SectionOf } from '@campaignsites/site-spec';
-import { useSite } from '../context';
+import { useSite } from '#site-context';
 import { Button, daysBetween, Eyebrow, formatDate, Media, Section } from '../primitives';
 
 type Hero = SectionOf<'hero'>;

@@ -1,6 +1,6 @@
 import type { Page, PageSection, SiteSpec } from '@campaignsites/site-spec';
 import { AnnouncementBar, Footer, Header, MobileDonateBar } from './chrome';
-import { defaultSiteContext, SiteContextProvider, type SiteContextValue } from './context';
+import { defaultSiteContext, SiteContextProvider, type SiteContextValue } from '#site-context';
 import { LayoutView } from './layouts';
 import { BioSection, EndorsementsSection, TestimonialsSection } from './sections/story';
 import { HeroSection } from './sections/hero';

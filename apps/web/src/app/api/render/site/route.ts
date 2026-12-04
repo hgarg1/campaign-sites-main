@@ -1,0 +1,71 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { prisma } from '@/lib/database';
+import { hasRendererAuth, rendererSecret } from '@/lib/renderer';
+
+export const dynamic = 'force-dynamic';
+
+const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/;
+const HOST = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+
+/**
+ * GET /api/render/site?slug=… or ?host=… (renderer only; see lib/renderer.ts).
+ *
+ * Always 200 with `found`, so the renderer can cache "no such site" under the
+ * same tag and drop it when the site goes live. Only the live release of a site
+ * in NORMAL mode is returned; other modes return the mode without content.
+ */
+export async function GET(req: NextRequest) {
+  if (!rendererSecret()) return NextResponse.json({ error: 'Renderer access is not configured' }, { status: 503 });
+  if (!hasRendererAuth(req.headers.get('authorization'))) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  const slug = req.nextUrl.searchParams.get('slug')?.toLowerCase() ?? null;
+  const host = req.nextUrl.searchParams.get('host')?.toLowerCase() ?? null;
+  if ((slug === null) === (host === null) || (slug !== null && !SLUG.test(slug)) || (host !== null && !HOST.test(host))) {
+    return NextResponse.json({ error: 'Pass exactly one valid slug or host' }, { status: 400 });
+  }
+
+  try {
+    let websiteId: string | null = null;
+    if (slug) {
+      websiteId = (await prisma.website.findUnique({ where: { slug }, select: { id: true } }))?.id ?? null;
+    } else {
+      const domain = await prisma.siteDomain.findUnique({ where: { hostname: host! }, select: { websiteId: true, status: true } });
+      websiteId = domain?.status === 'ACTIVE' ? domain.websiteId : null;
+    }
+
+    const website = websiteId
+      ? await prisma.website.findUnique({
+          where: { id: websiteId },
+          select: {
+            id: true,
+            slug: true,
+            mode: true,
+            liveRelease: { select: { id: true, spec: true, createdAt: true } },
+            domains: { where: { status: 'ACTIVE' }, select: { hostname: true, isPrimary: true } },
+          },
+        })
+      : null;
+
+    if (!website || !website.liveRelease) {
+      return NextResponse.json({ found: false }, { headers: { 'cache-control': 'no-store' } });
+    }
+
+    const primary = website.domains.find((d) => d.isPrimary)?.hostname ?? null;
+    return NextResponse.json(
+      {
+        found: true,
+        websiteId: website.id,
+        slug: website.slug,
+        mode: website.mode,
+        primaryHost: primary,
+        hostnames: website.domains.map((d) => d.hostname),
+        release: website.mode === 'NORMAL' ? website.liveRelease : null,
+      },
+      { headers: { 'cache-control': 'no-store' } },
+    );
+  } catch {
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  }
+}

@@ -1,0 +1,6 @@
+/* Renderer-owned pages (404, mode notices, the deployment index). Campaign
+   sites are styled by @campaignsites/site-components, not by this file. */
+.notice { box-sizing: border-box; min-height: 100vh; max-width: 36rem; margin: 0 auto; padding: 4rem 1.5rem; display: flex; flex-direction: column; justify-content: center; font-family: system-ui, sans-serif; line-height: 1.5; color: #1a1c20; }
+.notice h1 { font-size: 1.6rem; margin: 0 0 .5rem; }
+.notice code { font-size: .9em; }
+.notice .muted { color: #555b66; }

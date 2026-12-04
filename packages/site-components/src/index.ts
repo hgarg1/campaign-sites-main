@@ -1,5 +1,5 @@
 export * from './theme';
-export * from './context';
+export * from '#site-context';
 export * from './primitives';
 export * from './icons';
 export * from './placeholders';

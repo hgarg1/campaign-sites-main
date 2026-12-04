@@ -53,8 +53,9 @@ It was applied to a scratch Postgres 18 with every migration. Same-site pointing
       `email_send_logs.variables` is nullable in the database and required in the schema.
 - [x] `Website.status` keeps its current meaning. Whether a site is live is derived from
       `liveReleaseId != null && mode == NORMAL`.
-- [ ] Existing `PUBLISHED` sites are backfilled: no release exists yet, so the PW-107 backfill
-      creates one from their current pages.
+- [x] Existing `PUBLISHED` sites are backfilled: no release exists yet, so the PW-107 backfill
+      creates one from their current pages (`pnpm --filter @campaignsites/web releases:backfill`,
+      dry run unless `--apply`). Production has no websites yet, so there is nothing to backfill.
 - Depends on: none.
 
 ### PW-103 · `SiteSpec` schema package — M
@@ -248,9 +249,20 @@ Remaining:
 Middleware resolves the host name to a website (cached), then renders the live `SiteRelease`
 with ISR using cache tag `site:<websiteId>`. Handles the `MAINTENANCE`, `SUSPENDED` and `ARCHIVED`
 modes, an unknown host (404), and security headers (CSP, HSTS, frame-ancestors).
-- [ ] Resolving a host and rendering a page needs no database query when the cache is warm.
-- [ ] `revalidateTag('site:<id>')` updates the live page within a minute.
-- [ ] Unknown hosts and sites with no live release return 404 and do not leak which hosts exist.
+**Status 2026-12-04: built and QA'd locally** (not yet live: needs `RENDERER_SECRET` on both
+projects and a web deploy). One change from the plan: **the renderer never touches the
+database.** It asks the web app, `GET /api/render/site?slug=|host=` with a shared bearer secret,
+and caches the answer with `force-cache` under the tags `site-slug:<slug>` and
+`site-host:<host>` (one tag per way a site is reached, so no id lookup is needed to purge).
+The web app purges through `POST /.well-known/campaign-sites/revalidate` on the renderer.
+Pages are ISR with a one-hour safety revalidate. Mode notices, `noindex` on misses, canonical
+URLs, CSP, HSTS (no `includeSubDomains`) and frame-ancestors are in.
+- [x] Resolving a host and rendering a page needs no database query when the cache is warm.
+      With the web app stopped, cached pages kept serving; a never-seen site returns 500, never a
+      false 404.
+- [x] Revalidation updates the live page: the next request after a publish is served stale while
+      it regenerates, the one after is fresh. Mode changes purge immediately (`expire: 0`).
+- [x] Unknown hosts and sites with no live release return 404 and do not leak which hosts exist.
 - [ ] A load test at the agreed election-day request rate is served from cache.
 - Depends on: PW-101, PW-102, PW-104.
 
@@ -284,9 +296,15 @@ Remaining: templates, `GET /api/templates`, the wizard, and the parent-org lock.
 `POST /websites/:id/releases` builds a release from the site's `Page` rows and effective theme
 (inherited via `tenant-theme-server`), runs deterministic validation, and stores an immutable
 `SiteRelease` with its spec hash. This is the manual path that the M2 pipeline also ends with.
-- [ ] A spec that fails validation returns field-level errors, and no release is stored.
-- [ ] The same inputs produce the same `specHash`, and no duplicate release is created.
-- [ ] A one-off backfill creates releases for sites that are already `PUBLISHED`.
+**Status 2026-12-04: built.** `apps/web/src/lib/site-release.ts` and
+`GET|POST /api/tenant/:orgId/websites/:websiteId/releases`. The site-level part of the spec
+(site facts, theme, chrome, integrations) lives in the new `Website.siteDraft` column (migration
+`20261204100000_add_website_site_draft`); the theme falls back to the party's starting look.
+- [x] A spec that fails validation returns field-level errors (422), and no release is stored.
+- [x] The same inputs produce the same `specHash`, whatever the row or key order, and
+      `@@unique([websiteId, specHash])` returns the existing release instead of a duplicate, even
+      under a race.
+- [x] A one-off backfill creates releases for sites that are already `PUBLISHED`.
 - Depends on: PW-102, PW-103.
 
 ### PW-108 · Publish, unpublish and rollback as pointer moves — M

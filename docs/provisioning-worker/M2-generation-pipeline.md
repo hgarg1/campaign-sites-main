@@ -21,7 +21,13 @@ UI already shows them.
 This story is now only the hosting check. `@workflow/next` declares `next >13`, but Next.js 14.1
 is untested. If the spike fails in `apps/web`, upgrade `apps/web` to Next 16 as a separate step.
 Never host the workflows in `apps/sites`: the renderer holds no secrets.
-- [ ] A spike branch runs a two-step workflow with a hook end to end on a preview deployment.
+- [x] A spike branch runs a two-step workflow with a hook end to end on a preview deployment.
+      **Passed 2026-12-04** (branch `spike/pw-201-workflow`, commit `ab72751`): `workflow` 5.9 /
+      `@workflow/next` 5.1 on Next 14.2, locally and on Vercel. **Host the workflows in
+      `apps/web`; no Next upgrade needed.** Carry over when PW-203 adds Workflow for real:
+      wrap `next.config.js` with `withWorkflow`, exclude `.well-known/workflow/` from the
+      middleware matcher, add `src/app/.well-known/workflow/**` to Turborepo's build outputs and
+      gitignore it. Do not carry over the spike's `vercel.json` (it dropped migrations and the cron).
 - [x] An ADR records the decision (**D7**) and the reasons: ADR 0002.
 
 ### PW-202 · `packages/provisioning-core` — S

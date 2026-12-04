@@ -5,6 +5,12 @@
   "description": "Server-rendered React sections, layouts, cards, chrome and the theme engine for public campaign sites.",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
+  "imports": {
+    "#site-context": {
+      "react-server": "./src/context.server.tsx",
+      "default": "./src/context.tsx"
+    }
+  },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -16,8 +22,8 @@
     "@campaignsites/site-spec": "workspace:*"
   },
   "peerDependencies": {
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0"
+    "react": "^18.2.0 || ^19.0.0",
+    "react-dom": "^18.2.0 || ^19.0.0"
   },
   "devDependencies": {
     "@fontsource-variable/archivo": "^5.1.0",

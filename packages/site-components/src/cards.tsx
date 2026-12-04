@@ -1,5 +1,5 @@
 import type { Card, CardOf } from '@campaignsites/site-spec';
-import { useSite } from './context';
+import { useSite } from '#site-context';
 import { Icon } from './icons';
 import { Button, daysBetween, formatDate, Media, parseLocal } from './primitives';
 

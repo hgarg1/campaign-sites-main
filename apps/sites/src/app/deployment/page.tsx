@@ -5,7 +5,7 @@ export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 export default function DeploymentIndex() {
   return (
-    <main>
+    <main className="notice">
       <h1>Campaign sites renderer</h1>
       <p>
         This deployment serves sites by host name, such as <code>jordan-avery.campaign-sites.harshit-garg.com</code>.

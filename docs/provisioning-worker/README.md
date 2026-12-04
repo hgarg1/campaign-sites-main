@@ -40,11 +40,17 @@ These come from design §10. A story that depends on one cannot finish until the
 | D4 Data residency: honor non-US choices or remove them | PW-310 |
 | D5 Plan limits and premium entitlements per tier (proposal in SITE_EXPERIENCE_DESIGN §5) | PW-409, PW-412, PW-413 |
 | D6 Post-election default and retention | PW-410, PW-308 |
-| ~~D7 Orchestrator~~: **decided** 2026-12-03, Vercel Workflow + Queues ([ADR 0002](../adr/0002-pipeline-on-vercel-workflow.md)). PW-201 still checks Next.js 14.1 support. | — |
+| ~~D7 Orchestrator~~: **decided** 2026-12-03, Vercel Workflow + Queues ([ADR 0002](../adr/0002-pipeline-on-vercel-workflow.md)). PW-201 confirmed it runs in `apps/web` on Next 14 (2026-12-04). | — |
 | D8 Sell domains through the platform (pricing, ownership after the campaign, transfer-out) | PW-315 |
 | D9 Budget for DNS-provider onboarding if a provider requires a contract or fee | PW-312 |
 
-## Hosting and schema (done 2026-12-03, uncommitted)
+## Renderer serving real sites (done 2026-12-04)
+
+- **PW-107:** releases are built from `Website.siteDraft` and the page rows, validated, hashed and stored once per hash. Backfill script included.
+- **PW-105:** the renderer serves the live release through the web app's render API, cached by tag; publish and mode changes purge it. QA'd end to end locally against a seeded demo site. Going live needs `RENDERER_SECRET`, `RENDERER_ORIGIN` and `WEB_ORIGIN` set and a web deploy.
+- **PW-201:** the Workflow spike passed on Next 14; workflows will live in `apps/web`.
+
+## Hosting and schema (done 2026-12-03)
 
 - **PW-101:** the platform domain is `campaign-sites.harshit-garg.com`. The renderer is its own Vercel project. Wildcard TLS works through `_acme-challenge` delegation, with Namecheap keeping DNS. Release previews get their own `*.preview.` zone. See [ADR 0001](../adr/0001-renderer-hosting-and-platform-domain.md). The placeholder `apps/sites` (Next 16) is built and tested locally. The DNS records and the Vercel project are still to be created.
 - **PW-102:** `SiteRelease`, `SiteDomain`, `OpsJob` and the new `Website` fields, in migration `20261203100000_add_site_releases_domains_ops_jobs`. It was applied to a scratch database and its constraints exercised.

@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import type { Background, Cta, MediaRef, SectionStyle } from '@campaignsites/site-spec';
-import { useSite } from './context';
+import { useSite } from '#site-context';
 import { Icon } from './icons';
 import { isPlaceholder, Placeholder } from './placeholders';
 

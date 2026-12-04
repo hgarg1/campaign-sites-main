@@ -10,7 +10,7 @@ export default async function ReleasePreviewPlaceholder({
 }) {
   const { releaseId } = await params;
   return (
-    <main>
+    <main className="notice">
       <h1>Release preview</h1>
       <p className="muted">
         Release <code>{releaseId}</code>. Previews need a signed link from the dashboard.

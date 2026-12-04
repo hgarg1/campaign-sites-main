@@ -1,5 +1,5 @@
 import type { Chrome } from '@campaignsites/site-spec';
-import { useSite } from './context';
+import { useSite } from '#site-context';
 import { Icon } from './icons';
 import { Button, Media } from './primitives';
 import { Socials } from './sections/info';
