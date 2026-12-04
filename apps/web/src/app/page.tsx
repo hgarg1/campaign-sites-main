@@ -1,12 +1,15 @@
 import Link from 'next/link';
 import type { ComponentType, SVGProps } from 'react';
 import {
+  ArrowRightIcon,
+  BanknotesIcon,
   BoltIcon,
   BuildingLibraryIcon,
   ClipboardDocumentCheckIcon,
   LinkIcon,
   PaintBrushIcon,
   ScaleIcon,
+  UserGroupIcon,
 } from '@heroicons/react/24/outline';
 import { MarketingLayout } from '../components/marketing-layout';
 import { HomeHero } from '../components/home-hero';
@@ -92,9 +95,31 @@ const aiPrinciples = [
   },
 ];
 
-const integrations = [
-  { category: 'Fundraising', names: ['ActBlue', 'Anedot'] },
-  { category: 'CRM', names: ['Salesforce', 'HubSpot'] },
+/*
+ * What each connection does is limited to what `packages/integrations` actually
+ * implements: donation forms/pages for the processors, contacts and lists for
+ * the CRMs. Names are set as text with a neutral monogram, not vendor logos, so
+ * the section never reads as an endorsement.
+ */
+const integrations: { category: string; summary: string; icon: Icon; tools: { name: string; does: string }[] }[] = [
+  {
+    category: 'Fundraising',
+    summary: 'Every Donate button goes straight to your processor.',
+    icon: BanknotesIcon,
+    tools: [
+      { name: 'ActBlue', does: 'Donation forms' },
+      { name: 'Anedot', does: 'Donation pages' },
+    ],
+  },
+  {
+    category: 'CRM',
+    summary: 'Sign-ups land in the system your team already works from.',
+    icon: UserGroupIcon,
+    tools: [
+      { name: 'Salesforce', does: 'Contacts and campaign members' },
+      { name: 'HubSpot', does: 'Contacts, lists and forms' },
+    ],
+  },
 ];
 
 const focusRing =
@@ -192,34 +217,69 @@ export default function Home() {
         </div>
       </section>
 
-      <section aria-labelledby="integrations-heading" className="border-y border-gray-200 bg-gray-50 px-6 py-16">
-        <div className="mx-auto flex max-w-7xl flex-col items-center gap-8 lg:flex-row lg:justify-between">
+      <section
+        aria-labelledby="integrations-heading"
+        className="relative overflow-hidden border-y border-gray-200 bg-gray-50 px-6 py-20 md:py-24"
+      >
+        <div
+          aria-hidden="true"
+          className="absolute -bottom-32 -left-32 h-96 w-96 rounded-full bg-gradient-to-tr from-blue-300/20 to-purple-300/20 blur-3xl"
+        />
+
+        <div className="relative mx-auto grid max-w-7xl items-center gap-12 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16">
           <div className="text-center lg:text-left">
-            <h2 id="integrations-heading" className="mb-2 text-2xl font-bold text-gray-900">
+            <p className="mb-3 text-sm font-semibold uppercase tracking-widest text-blue-700">Integrations</p>
+            <h2 id="integrations-heading" className="mb-4 text-4xl font-bold tracking-tight text-gray-900 md:text-5xl">
               Works with the tools you already use
             </h2>
-            <Link href="/integrations" className={`rounded font-semibold text-blue-700 hover:text-blue-800 ${focusRing}`}>
-              All integrations <span aria-hidden="true">→</span>
+            <p className="mx-auto mb-8 max-w-md text-lg leading-relaxed text-gray-600 lg:mx-0">
+              Keep your processor and your CRM. Your site connects to them, so money and supporters end up where
+              your team already looks.
+            </p>
+            <Link
+              href="/integrations"
+              className={`group inline-flex items-center gap-2 rounded-full border border-gray-300 bg-white px-6 py-3 font-semibold text-gray-900 transition hover:border-blue-300 hover:text-blue-700 ${focusRing}`}
+            >
+              See all integrations
+              <ArrowRightIcon className="h-4 w-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
             </Link>
           </div>
 
-          <dl className="flex flex-wrap justify-center gap-8 sm:gap-12">
-            {integrations.map((group) => (
-              <div key={group.category} className="text-center lg:text-left">
-                <dt className="mb-3 text-xs font-semibold uppercase tracking-widest text-gray-500">{group.category}</dt>
-                <dd className="flex flex-wrap justify-center gap-3">
-                  {group.names.map((name) => (
-                    <span
-                      key={name}
-                      className="rounded-full border border-gray-200 bg-white px-5 py-2 text-base font-semibold text-gray-800"
-                    >
-                      {name}
-                    </span>
+          <div className="grid gap-5 sm:grid-cols-2">
+            {integrations.map(({ icon: CategoryIcon, ...group }) => (
+              <div
+                key={group.category}
+                className="flex flex-col rounded-2xl border border-gray-200 bg-white p-6 shadow-sm shadow-gray-900/5"
+              >
+                <div className="mb-5 flex items-start gap-4">
+                  <span className="inline-flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-purple-600 text-white">
+                    <CategoryIcon className="h-6 w-6" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <h3 className="text-lg font-bold text-gray-900">{group.category}</h3>
+                    <p className="text-sm leading-relaxed text-gray-600">{group.summary}</p>
+                  </div>
+                </div>
+
+                <ul className="mt-auto divide-y divide-gray-100 rounded-xl border border-gray-100 bg-gray-50/60">
+                  {group.tools.map((tool) => (
+                    <li key={tool.name} className="flex items-center gap-3 px-4 py-3">
+                      <span
+                        aria-hidden="true"
+                        className="inline-flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-white text-sm font-bold text-gray-700 ring-1 ring-gray-200"
+                      >
+                        {tool.name.charAt(0)}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="font-semibold text-gray-900">{tool.name}</p>
+                        <p className="text-sm text-gray-500">{tool.does}</p>
+                      </div>
+                    </li>
                   ))}
-                </dd>
+                </ul>
               </div>
             ))}
-          </dl>
+          </div>
         </div>
       </section>
 
