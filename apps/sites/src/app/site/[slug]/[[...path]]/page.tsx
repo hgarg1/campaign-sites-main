@@ -3,7 +3,7 @@ import { getSiteBySlug } from '@/lib/site-data';
 import { SiteView, siteMetadata } from '@/lib/render-site';
 
 /**
- * <slug>.campaign-sites.harshit-garg.com (the proxy rewrites here). Rendered on
+ * <slug>.campaign-sites.com (the proxy rewrites here). Rendered on
  * first request, then served from cache: the data is tagged per site and the
  * page re-renders at most hourly so countdowns stay current.
  */

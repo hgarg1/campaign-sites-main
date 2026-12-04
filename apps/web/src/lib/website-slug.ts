@@ -5,7 +5,7 @@ export const SLUG_MAX_LENGTH = 48;
 const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
 
 /**
- * Labels under the platform domain (campaign-sites.harshit-garg.com) that a
+ * Labels under the platform domain (campaign-sites.com) that a
  * campaign can never take: hosts we use or may use ("preview" is the release
  * preview zone, see docs/adr/0001-renderer-hosting-and-platform-domain.md), and
  * names people trust for mail, login or officialdom. apps/sites keeps its own
@@ -19,7 +19,7 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   'cdn', 'static', 'assets', 'media', 'img', 'images', 'files', 'uploads',
   'status', 'docs', 'help', 'support', 'blog', 'news', 'about', 'legal', 'security',
   'domainconnect', 'autodiscover', 'autoconfig', 'well-known',
-  'campaign-sites', 'campaignsites', 'official', 'vote', 'elections', 'fec',
+  'campaign-sites', 'campaignsites', 'renderer', 'official', 'vote', 'elections', 'fec',
 ]);
 
 /**

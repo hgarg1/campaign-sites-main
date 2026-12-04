@@ -22,7 +22,7 @@ describe('siteMetadata', () => {
   const live = { found: true as const, websiteId: 'w', slug: 'jordan', mode: 'NORMAL' as const, primaryHost: null, hostnames: [], release: { id: 'r', spec, createdAt: '' } };
 
   it('canonicalizes to the platform subdomain, or the primary custom domain', () => {
-    expect(siteMetadata(live, ['about']).alternates?.canonical).toBe('https://jordan.campaign-sites.harshit-garg.com/about');
+    expect(siteMetadata(live, ['about']).alternates?.canonical).toBe('https://jordan.campaign-sites.com/about');
     expect(siteMetadata({ ...live, primaryHost: 'averyforsenate.com' }, undefined).alternates?.canonical).toBe('https://averyforsenate.com/');
   });
 

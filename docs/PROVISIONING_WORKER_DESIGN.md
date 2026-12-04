@@ -128,7 +128,7 @@ The business has needs a generic site builder does not:
 ### 4.1 Shared renderer (`apps/sites`)
 
 - A new Next.js app, deployed as **its own Vercel project** ([ADR 0001](./adr/0001-renderer-hosting-and-platform-domain.md)), that serves every campaign site by host name:
-  `<slug>.campaign-sites.harshit-garg.com` and verified custom domains.
+  `<slug>.campaign-sites.com` and verified custom domains.
 - Middleware resolves the host to a `websiteId`, using a cached lookup with Redis or Runtime Cache in front of
   Postgres. It rewrites to `/_site/[websiteId]/[...path]`.
 - Component model, design directions and the premium approach: [`SITE_EXPERIENCE_DESIGN.md`](./SITE_EXPERIENCE_DESIGN.md).
@@ -137,7 +137,7 @@ The business has needs a generic site builder does not:
   footer and the disclaimer are not editable section content; the renderer always renders them.
 - ISR with cache tag `site:<websiteId>`. Publishing calls `revalidateTag`, so election-day traffic is
   served from cache and the database is not on the hot path.
-- A non-live release can be previewed at `<releaseId>.preview.campaign-sites.harshit-garg.com` with a signed token.
+- A non-live release can be previewed at `<releaseId>.preview.campaign-sites.com` with a signed token.
 - Maintenance, suspended and archived states are renderer modes chosen from the `Website` row, so
   they need no rebuild.
 
@@ -358,7 +358,7 @@ Every write route scopes by `{ id, organizationId }` (bug 1) and checks `checkMe
 
 1. **Foundations (no AI).** Fix bugs 1–5. Provision Blob storage and the AI Gateway. Add the schema
    from §6. Build `apps/sites` with the section library, the disclaimer footer and host routing on
-   `<slug>.campaign-sites.harshit-garg.com`. Make publish, unpublish and rollback move release pointers. Seed
+   `<slug>.campaign-sites.com`. Make publish, unpublish and rollback move release pointers. Seed
    templates as `SiteSpec` skeletons. *Exit criterion: a template-only site can be published and
    served, with no LLM involved.*
 2. **Pipeline.** Workflow setup (after the Next 14 compatibility check); stages 1–6; `LLMLog`

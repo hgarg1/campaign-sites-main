@@ -301,7 +301,7 @@ enum ReleaseStatus {
 }
 
 /// A host name that serves a site: a verified custom domain. The platform
-/// subdomain (<slug>.campaign-sites.harshit-garg.com) comes from Website.slug
+/// subdomain (<slug>.campaign-sites.com) comes from Website.slug
 /// and has no row. See docs/CUSTOM_DOMAINS_DESIGN.md §5.
 model SiteDomain {
   id               String               @id @default(cuid())

@@ -23,7 +23,7 @@ consent screen and applies the records. The current spec is v2.3; an IETF versio
 | Vercel does not support IPv6 with third-party DNS. | We never add AAAA records. An existing AAAA at the host sends IPv6 visitors to the old server, so preflight warns about it (§6). |
 | `_vercel` TXT verification is needed only when the domain is used by another Vercel account or team. It always lives at `_vercel.<apex>`, and several values can coexist. | It is a separate, optional template group. We apply it only when the add-domain call returns a `verification` entry. |
 | Sync flow: the user is redirected to the provider, consents, and is redirected back. A redirect without an error **does not prove** the records were applied. | We always confirm by polling Vercel's domain config. The redirect only tells the UI to start checking. |
-| Templates must be signed (`syncPubKeyDomain`); the linter requires it. Signing is RS256 with the public key published in TXT. | We hold one RSA key pair. The private key signs server-side, and the public key is published at `_dcpubkeyv1.campaign-sites.harshit-garg.com`. |
+| Templates must be signed (`syncPubKeyDomain`); the linter requires it. Signing is RS256 with the public key published in TXT. | We hold one RSA key pair. The private key signs server-side, and the public key is published at `_dcpubkeyv1.campaign-sites.com`. |
 | Async (OAuth) flow needs a separate manual onboarding with each provider and few support it. Cloudflare is sync-only. | **Sync flow only.** Because records are tied to a project, not to a deploy, they rarely need to change. When they do, we ask the user to click "Reconnect" (one more sync). |
 | Each provider onboards a template manually and on its own schedule. Some require a contract or charge a fee. Cloudflare picks up template updates in about 8h after initial onboarding. | Template submission and provider onboarding is an **ops track that starts early** (in the M1 timeframe), because calendar time, not engineering, is the bottleneck. |
 | Supporting providers (domainconnect.org list): GoDaddy, IONOS, Cloudflare, Vercel, WordPress.com, Plesk, NameSilo, Simply.com and others. Squarespace Domains is reported as an implementer (unverified). Not found as supporters: Namecheap, Porkbun, Route 53, Network Solutions, Wix, Hover, Gandi, Hostinger and others. | The manual path is a first-class feature, not an afterthought. |
@@ -31,21 +31,21 @@ consent screen and applies the records. The current spec is v2.3; an IETF versio
 
 ## 3. Template
 
-Our `providerId` is the platform domain, `campaign-sites.harshit-garg.com` ([ADR 0001](./adr/0001-renderer-hosting-and-platform-domain.md)); `serviceId` is `website`. The file is
-`campaign-sites.harshit-garg.com.website.json` in the Domain-Connect/Templates repo.
+Our `providerId` is the platform domain, `campaign-sites.com` ([ADR 0001](./adr/0001-renderer-hosting-and-platform-domain.md)); `serviceId` is `website`. The file is
+`campaign-sites.com.website.json` in the Domain-Connect/Templates repo.
 
 ```json
 {
-  "providerId": "campaign-sites.harshit-garg.com",
+  "providerId": "campaign-sites.com",
   "providerName": "CampaignSites",
   "serviceId": "website",
   "serviceName": "Campaign website",
   "version": 1,
-  "logoUrl": "https://campaign-sites.harshit-garg.com/brand/logo.svg",
+  "logoUrl": "https://campaign-sites.com/brand/logo.svg",
   "description": "Points a domain or subdomain at a campaign site hosted by CampaignSites (Vercel).",
   "variableDescription": "ip: Vercel recommendedIPv4 rank 1 for the project; target: Vercel recommendedCNAME rank 1; vercelverify: _vercel TXT challenge from the add-domain API",
-  "syncPubKeyDomain": "campaign-sites.harshit-garg.com",
-  "syncRedirectDomain": "campaign-sites.harshit-garg.com",
+  "syncPubKeyDomain": "campaign-sites.com",
+  "syncRedirectDomain": "campaign-sites.com",
   "records": [
     { "groupId": "apex",   "type": "A",     "host": "@",       "pointsTo": "%ip%",     "ttl": 600 },
     { "groupId": "apex",   "type": "CNAME", "host": "www",     "pointsTo": "%target%", "ttl": 600 },
@@ -82,7 +82,7 @@ link goes in the PR). Every later change bumps `version`.
   - **Private key:** a sensitive Vercel environment variable (`DOMAIN_CONNECT_PRIVATE_KEY`). Vercel
     KMS (beta, managed signing keys) is worth evaluating instead, so the private key never sits in
     env. Verify first that it can do raw RS256 message signatures.
-  - **Public key:** TXT records at `_dcpubkeyv1.campaign-sites.harshit-garg.com`, split across records as
+  - **Public key:** TXT records at `_dcpubkeyv1.campaign-sites.com`, split across records as
     `p=1,a=RS256,d=…`, `p=2,…` as the spec requires.
 - **What is signed:** the apply query string, everything after `?` except `sig` and `key`, with
   each value URL-encoded. Then append `&key=_dcpubkeyv1&sig=<base64>`, in that order: Cloudflare

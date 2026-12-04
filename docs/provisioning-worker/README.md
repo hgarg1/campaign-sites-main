@@ -52,7 +52,7 @@ These come from design §10. A story that depends on one cannot finish until the
 
 ## Hosting and schema (done 2026-12-03)
 
-- **PW-101:** the platform domain is `campaign-sites.harshit-garg.com`. The renderer is its own Vercel project. Wildcard TLS works through `_acme-challenge` delegation, with Namecheap keeping DNS. Release previews get their own `*.preview.` zone. See [ADR 0001](../adr/0001-renderer-hosting-and-platform-domain.md). The placeholder `apps/sites` (Next 16) is built and tested locally. The DNS records and the Vercel project are still to be created.
+- **PW-101:** the platform domain is `campaign-sites.com`. The renderer is its own Vercel project. Wildcard TLS works through `_acme-challenge` delegation, with Cloudflare keeping DNS. Release previews get their own `*.preview.` zone. See [ADR 0001](../adr/0001-renderer-hosting-and-platform-domain.md). The placeholder `apps/sites` (Next 16) is built and tested locally. The DNS records and the Vercel project are still to be created.
 - **PW-102:** `SiteRelease`, `SiteDomain`, `OpsJob` and the new `Website` fields, in migration `20261203100000_add_site_releases_domains_ops_jobs`. It was applied to a scratch database and its constraints exercised.
 - **D7:** Vercel Workflow + Queues ([ADR 0002](../adr/0002-pipeline-on-vercel-workflow.md)).
 

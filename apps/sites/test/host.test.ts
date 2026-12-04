@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeHost, resolveHost } from '../src/lib/host';
 
-const P = 'campaign-sites.harshit-garg.com';
+const P = 'campaign-sites.com';
 const r = (host: string, opts = {}) => resolveHost(host, { platformDomain: P, ...opts });
 
 describe('resolveHost', () => {

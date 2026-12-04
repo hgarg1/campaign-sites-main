@@ -3,13 +3,13 @@
  * Pure and dependency-free so the proxy can run it on every request and tests
  * can cover it without Next.js. See docs/adr/0001-renderer-hosting-and-platform-domain.md.
  *
- *   <slug>.campaign-sites.harshit-garg.com                  → a campaign site
- *   <releaseId>.preview.campaign-sites.harshit-garg.com     → a release preview (token-gated, noindex)
- *   campaign-sites.harshit-garg.com                         → the platform app (another project)
+ *   <slug>.campaign-sites.com                  → a campaign site
+ *   <releaseId>.preview.campaign-sites.com     → a release preview (token-gated, noindex)
+ *   campaign-sites.com                         → the platform app (another project)
  *   anything else                                           → a candidate custom domain
  */
 
-export const DEFAULT_PLATFORM_DOMAIN = 'campaign-sites.harshit-garg.com';
+export const DEFAULT_PLATFORM_DOMAIN = 'campaign-sites.com';
 
 /** Same rules as apps/web/src/lib/website-slug.ts. Keep the two in step. */
 export const SLUG_MAX_LENGTH = 48;
@@ -25,7 +25,7 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   'cdn', 'static', 'assets', 'media', 'img', 'images', 'files', 'uploads',
   'status', 'docs', 'help', 'support', 'blog', 'news', 'about', 'legal', 'security',
   'domainconnect', 'autodiscover', 'autoconfig', 'well-known',
-  'campaign-sites', 'campaignsites', 'official', 'vote', 'elections', 'fec',
+  'campaign-sites', 'campaignsites', 'renderer', 'official', 'vote', 'elections', 'fec',
 ]);
 
 export function isServableSlug(slug: string): boolean {

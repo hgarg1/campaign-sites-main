@@ -1,6 +1,6 @@
 # M1 — Serve and publish sites (no AI)
 
-**Goal:** a campaign website made from a template is live at `<slug>.campaign-sites.harshit-garg.com`, served by
+**Goal:** a campaign website made from a template is live at `<slug>.campaign-sites.com`, served by
 one shared renderer. Publish, unpublish and rollback are instant pointer moves over immutable
 releases. Nothing in this milestone calls an LLM. It builds the rails the pipeline will publish onto.
 
@@ -23,15 +23,15 @@ Choose where `apps/sites` runs (a Vercel Service in the existing project, or its
 and the platform domain for default subdomains. Set up the wildcard domain.
 
 **Status 2026-12-03: decided and built locally.**
-- Platform domain: `campaign-sites.harshit-garg.com`.
+- Platform domain: `campaign-sites.com`.
 - The renderer is its own Vercel project.
-- Release previews live under `*.preview.campaign-sites.harshit-garg.com`.
-- Wildcard TLS works through `_acme-challenge` NS delegation, so Namecheap keeps the zone.
+- Release previews live under `*.preview.campaign-sites.com`.
+- Wildcard TLS works through `_acme-challenge` NS delegation, so Cloudflare keeps the zone (moved from `campaign-sites.harshit-garg.com` on Namecheap, 2026-12-04).
 
-`apps/sites` (Next 16) holds the host resolver (9 tests), the proxy and placeholder routes. Reserved slugs are refused by the web app and the renderer. Remaining: commit, create the Vercel project, add the domains and the Namecheap records listed in the ADR, then check production.
+`apps/sites` (Next 16) holds the host resolver (9 tests), the proxy and placeholder routes. Reserved slugs are refused by the web app and the renderer. Remaining: commit, create the Vercel project, add the domains and the Cloudflare records listed in the ADR, then check production.
 - [x] A short ADR records the choice, the wildcard DNS and TLS setup, and how preview hosts are
       separated from live hosts: [ADR 0001](../adr/0001-renderer-hosting-and-platform-domain.md).
-- [ ] A placeholder page answers on `anything.campaign-sites.harshit-garg.com` in production, and
+- [ ] A placeholder page answers on `anything.campaign-sites.com` in production, and
       on the preview deployment with `?__site=anything`. Per-tenant preview hostnames are
       Enterprise-only on Vercel. Verified locally with Host headers.
 
@@ -318,7 +318,7 @@ entry. The website page shows "Live" separately from pipeline status, plus a rel
 - Depends on: PW-105, PW-107.
 
 ### PW-109 · Preview non-live releases — S
-Serve any release at `<releaseId>.preview.campaign-sites.harshit-garg.com`, gated by a short-lived signed
+Serve any release at `<releaseId>.preview.campaign-sites.com`, gated by a short-lived signed
 token issued to org members. Responses carry `noindex`.
 - [ ] Without a valid token, a preview returns 404.
 - [ ] Preview links expire. Search engines are told not to index them.

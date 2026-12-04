@@ -26,7 +26,7 @@ export const slugTag = (slug: string) => `site-slug:${slug}`;
 export const hostTag = (host: string) => `site-host:${host.toLowerCase()}`;
 
 function webOrigin(): string {
-  return process.env.WEB_ORIGIN || 'https://campaign-sites.harshit-garg.com';
+  return process.env.WEB_ORIGIN || 'https://campaign-sites.com';
 }
 
 async function fetchSite(query: string, tag: string): Promise<LiveSite> {

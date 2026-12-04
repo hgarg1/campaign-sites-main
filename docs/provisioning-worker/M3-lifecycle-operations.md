@@ -65,8 +65,8 @@ one-click Reconnect (PW-313) or updated manual records.
 - Depends on: PW-303.
 
 ### PW-311 · Domain Connect template and signing keys — M
-Write `campaign-sites.harshit-garg.com.website.json` (groups `apex`, `sub`, `verify`; A, CNAME and TXT only;
-never MX). Generate the RS256 key pair, publish `_dcpubkeyv1.campaign-sites.harshit-garg.com` TXT records, and
+Write `campaign-sites.com.website.json` (groups `apex`, `sub`, `verify`; A, CNAME and TXT only;
+never MX). Generate the RS256 key pair, publish `_dcpubkeyv1.campaign-sites.com` TXT records, and
 store the private key as a sensitive secret (or in Vercel KMS, if it supports raw RS256 signing).
 Add a signing module and run the template linter in CI. Open the PR to Domain-Connect/Templates.
 - [ ] `dc-template-linter -merge-or-fail -tolerate warn` passes in CI. The online editor test
