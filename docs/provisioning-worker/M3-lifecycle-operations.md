@@ -1,0 +1,171 @@
+# M3 — Lifecycle and tenancy operations
+
+**Goal:** sites follow the state of their organization tree without anyone doing it by hand.
+Suspensions take sites down and back up, custom domains attach and verify, a parent's rebrand
+reaches its descendants, intake submissions become onboarded campaigns, and deleted sites leave
+nothing dangling.
+
+**Exit criteria**
+- Suspending a parent org shows the suspended notice on exactly its descendants' sites within
+  minutes, and reactivating restores them.
+- A tenant whose DNS is at an onboarded provider (Cloudflare first) connects a custom domain in
+  one consent screen, with no records copied by hand. Everyone else follows a guided manual
+  setup that reports progress record by record. In both cases the site goes live with TLS, and
+  unverified domains are never served.
+- An intake submission produces a draft website, an onboarding email and team invites.
+
+---
+
+### PW-301 · Domain event helper — S
+Add `emitDomainEvent(type, payload)`, called from the admin suspend, deactivate and reactivate
+routes, the tenant child-suspend routes, and `lib/governance.ts` `executeAction` (`SUSPEND`,
+`DEACTIVATE`, `REACTIVATE`, `UPDATE_BRANDING`, `UPDATE_INTEGRATIONS`, `SET_CHILD_POLICY`). It
+starts the matching workflow and records an `OpsJob`.
+- [ ] Every state-changing path emits exactly one event. A structural test lists the call sites.
+- [ ] If the event cannot be started, the triggering action still succeeds, the failure is logged,
+      and a sweep retries it (PW-309).
+
+### PW-302 · Org state cascade — M
+On suspend, deactivate or reactivate, walk `OrganizationAncestry` to every descendant. Set
+`Website.mode` from each org's effective status, and revalidate the affected sites in batches.
+- [ ] A site whose org has two co-parents stays suspended while either parent is suspended,
+      matching `getEffectiveStatus`.
+- [ ] `src/sim` scenarios: suspend a mid-tree node, reactivate it, and re-parent while suspended.
+- Depends on: PW-301, PW-105.
+
+Custom domains follow [`../CUSTOM_DOMAINS_DESIGN.md`](../CUSTOM_DOMAINS_DESIGN.md): Domain
+Connect (sync flow, signed) where the DNS provider supports it, and a guided manual path everywhere
+else. **PW-311 and PW-312 are an ops track that starts in the M1 timeframe**, because DNS-provider
+onboarding takes calendar time we do not control.
+
+### PW-303 · Domain attach and state machine — M
+`SiteDomain` endpoints and the state machine (`PENDING → AWAITING_DNS → VERIFYING → ACTIVE`, plus
+`MISCONFIGURED`, `CONFLICT`, `REMOVING`). Normalize the input (lower-case, IDN to punycode) and
+split apex from host with the Public Suffix List. Attach to the renderer project with
+`POST /v10/projects/{id}/domains`: apex plus `www`, one redirecting to the other, or just the
+subdomain. Read the project-specific records from `GET /v6/domains/{domain}/config`. Removal
+detaches the domain and starts the cleanup reminders.
+- [ ] A host can belong to only one website, platform-wide (database constraint).
+- [ ] A 409 from Vercel (domain in another project) becomes `CONFLICT` with guidance, not a 500.
+- [ ] Record values always come from the config endpoint; no IP or CNAME is hard-coded.
+- [ ] The renderer serves only `ACTIVE` domains.
+- Depends on: PW-105, PW-102.
+
+### PW-304 · Verification loop and daily re-check — M
+After connect or manual setup, poll the domain config until `misconfigured=false` and the domain
+is verified (calling `…/verify` when a TXT challenge exists) and TLS is issued, then move to
+`ACTIVE`. A daily schedule re-checks `ACTIVE` domains. It detects record drift, TLS problems and
+changes to Vercel's recommended records, then marks the domain `MISCONFIGURED` and offers a
+one-click Reconnect (PW-313) or updated manual records.
+- [ ] Activation happens only through this verification, never through the Domain Connect
+      redirect.
+- [ ] Polling uses backoff and stops after a bounded window with a clear "still waiting for DNS"
+      state.
+- [ ] A misconfigured domain alerts the org once per incident, not every day.
+- Depends on: PW-303.
+
+### PW-311 · Domain Connect template and signing keys — M
+Write `campaign-sites.harshit-garg.com.website.json` (groups `apex`, `sub`, `verify`; A, CNAME and TXT only;
+never MX). Generate the RS256 key pair, publish `_dcpubkeyv1.campaign-sites.harshit-garg.com` TXT records, and
+store the private key as a sensitive secret (or in Vercel KMS, if it supports raw RS256 signing).
+Add a signing module and run the template linter in CI. Open the PR to Domain-Connect/Templates.
+- [ ] `dc-template-linter -merge-or-fail -tolerate warn` passes in CI. The online editor test
+      passes for an apex and a subdomain, and its results link is in the PR.
+- [ ] Signed URLs verify in the protocol's signature tester. `sig` is the last parameter.
+- [ ] A key-rotation runbook exists (`_dcpubkeyv2` published alongside v1).
+- [ ] The PR is merged, or the `verify` group is dropped if reviewers refuse the bare-variable
+      TXT value.
+- Depends on: PW-101 (platform domain = `providerId`). **Start during M1.**
+
+### PW-312 · DNS provider onboarding (ops) — S effort, long calendar
+For each supporting provider, get our template onboarded. Cloudflare: email
+domain-connect@cloudflare.com with the template, key FQDNs, an SVG logo, default proxy
+**DNS-only**, and a test account. Then GoDaddy, IONOS, Vercel DNS, WordPress.com and Squarespace.
+Record terms (contract or fee) and status (`not started → requested → testing → live`) for each.
+- [ ] A status table is kept up to date in the domains design doc.
+- [ ] Each provider goes through an end-to-end test on a real test domain before it is enabled.
+- [ ] A per-provider feature flag enables "Connect automatically", and staged rollout is supported.
+- Depends on: PW-311.
+
+### PW-313 · Domain Connect discovery and connect flow — M
+Look up `TXT _domainconnect.<apex>`, then `GET https://{host}/v2/{apex}/settings`, then check that
+`urlSyncUX` exists and the template-support query returns 2xx. If so, show "Connect automatically
+with {providerDisplayName}". Build the signed apply URL with the per-domain variables and the right
+group, and open it as a popup at the provider's width and height, or as a full redirect on mobile.
+The callback handles `access_denied`/`user_cancel` and other errors, then hands off to the PW-304
+verification loop.
+- [ ] Discovery has short timeouts and caches results. Any failure falls back to the manual
+      path, never to an error page.
+- [ ] The callback cannot activate anything (Cloudflare ignores `state`). A forged callback only
+      starts a verification poll for the signed-in user's own pending domain. A test covers this.
+- [ ] "Reconnect" reuses the same flow with the current recommended values.
+- [ ] Discovery and apply events are logged per provider, with the success rate visible to admins.
+- Depends on: PW-303, PW-304, PW-311.
+
+### PW-314 · Guided manual setup and DNS preflight — M
+For providers without Domain Connect: copy-ready records with a "delete these conflicting records"
+list. Provider detection by nameserver, with short guides and deep links (Namecheap, Route 53,
+Porkbun, Squarespace, Wix, Hover, Network Solutions, Gandi). Preflight warnings for an existing
+AAAA (Vercel has no IPv6, so it would split traffic), a restrictive CAA, Cloudflare-proxied
+records, an apex CNAME without flattening, and a parked or expired domain. Status is shown record
+by record.
+- [ ] Each warning has a fixture test from real-world zone examples.
+- [ ] The page re-checks automatically and shows found, missing or wrong for each record.
+- [ ] The guides never tell the user to change MX or email records.
+- Depends on: PW-303.
+
+### PW-315 · Buy a domain through the platform (optional) — M
+For campaigns without a domain: search, price and register through the Vercel Domains registrar
+API. The domain uses Vercel DNS and attaches with no records to set. Cover renewal, ownership
+after the campaign, and transfer-out.
+- [ ] Ownership and transfer-out terms are shown before purchase.
+- [ ] Renewal reminders are wired into the election lifecycle (PW-410).
+- Depends on: **D8**, PW-303.
+
+### PW-305 · Inherited-change fan-out — M
+When a parent changes branding, integrations or child policy, find the descendant sites whose
+effective theme or policy changed and re-run assemble → release, with no LLM calls. Each site's
+approval policy decides whether the new release auto-publishes. Work is processed in batches.
+- [ ] A state-party rebrand across N county and campaign sites costs no LLM tokens.
+- [ ] Sites whose effective theme did not change are skipped (compared by `specHash`).
+- Depends on: PW-301, PW-208.
+
+### PW-306 · Intake processing — M
+For each `GetStartedIntake`: create a `DRAFT` website (`campaignInfo`, `electionDate`, the brief
+linked), send the onboarding email the API already promises, send `teamInvites` through the
+existing invite flow, notify platform admins, and set the intake to `processed`.
+- [ ] Re-processing the same intake creates nothing twice.
+- [ ] Invalid invite emails are reported to the owner and do not fail the intake.
+- Depends on: PW-301 (event pattern); the M2 pipeline if the intake should also build.
+
+### PW-307 · Upload hardening and authorized downloads — M
+Uploads currently trust the client's MIME type and accept SVG. Sniff the content's magic bytes;
+reject SVG or sanitize it; scan for malware (choose a provider); add an authorized download
+route for `stored_files` for org owners and for admins with the right permission.
+- [ ] A renamed executable or HTML file is rejected, whatever its declared type.
+- [ ] Downloads are served with `Content-Disposition: attachment` and `nosniff`, and are audited.
+- [ ] No route serves a stored file without an authorization check (a structural test enforces this).
+
+### PW-308 · Website teardown — M
+Deleting a site detaches its domains, purges its cache tags, deletes previews and stored files
+after a retention window, revokes provider webhooks, and keeps release snapshots for the retention
+period. Change website deletion to a soft delete with a scheduled hard delete.
+- [ ] After teardown, the domain is detached from the renderer project. The org gets the
+      list of records to delete (the Domain Connect sync flow has no revert), and reminders run
+      for 30 days while the records still point at us.
+- [ ] The retention period comes from config and has been approved (**D6**).
+- Depends on: PW-303.
+
+### PW-309 · Hygiene sweeps — M
+Add Vercel Schedules for: reaping runs stuck `IN_PROGRESS`; redacting or expiring `LLMLog` prompts
+after N days; deleting orphaned `stored_files`; deleting stale previews; retrying failed domain
+events. Move the legacy `governance-sweep` cron to Schedules.
+- [ ] Each sweep is idempotent, bounded per run, and reports counts to `ServerLog`.
+- [ ] No `crons` entry remains in `vercel.json`.
+
+### PW-310 · Data residency — S to L, depending on D4
+The intake offers EU, Canada, UK and Australia residency, but storage and serving are single-region.
+Either implement region-pinned resources for the regions offered, or remove the option and contact
+anyone who already chose it.
+- [ ] The intake offers only options the platform actually honors.
+- Depends on: **D4**.
