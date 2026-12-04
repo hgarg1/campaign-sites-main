@@ -1,0 +1,149 @@
+import { z } from 'zod';
+import { cta, donateUrl, href, isoDate, mediaRef, social, text } from './common';
+import { CONTENT_SECTIONS } from './sections';
+import { EXOTIC_LAYOUTS, layoutSection } from './layouts';
+import { PARTIES, themeInput } from './theme';
+import { checkVariantLimits } from './limits';
+
+export const pageSection = z.discriminatedUnion('type', [...CONTENT_SECTIONS, layoutSection]);
+export type PageSection = z.infer<typeof pageSection>;
+
+export const HEADER_VARIANTS = ['solid', 'transparent', 'centered'] as const;
+export const FOOTER_VARIANTS = ['standard', 'compact', 'expanded'] as const;
+
+export const chrome = z
+  .object({
+    header: z.object({
+      variant: z.enum(HEADER_VARIANTS),
+      logo: mediaRef.optional(),
+      nav: z.array(z.object({ label: text(24), href })).max(6),
+      cta: cta.optional(),
+    }),
+    announcement: z
+      .object({ text: text(120), href: href.optional(), tone: z.enum(['brand', 'accent', 'deep']) })
+      .optional(),
+    mobileDonateBar: z.object({ enabled: z.boolean(), label: text(20) }),
+    footer: z.object({
+      variant: z.enum(FOOTER_VARIANTS),
+      /** The legal "Paid for by" line. Required; comes from compliance config. */
+      paidForBy: text(200),
+      disclaimers: z.array(text(400)).max(3).default([]),
+      tagline: text(120).optional(),
+      links: z.array(z.object({ label: text(30), href })).max(10).default([]),
+      socials: z.array(social).max(8).default([]),
+      address: z.array(text(80)).max(4).optional(),
+      signup: z.object({ heading: text(48), submitLabel: text(20), consent: text(320) }).optional(),
+    }),
+  })
+  .strict();
+export type Chrome = z.infer<typeof chrome>;
+
+export const page = z
+  .object({
+    slug: z.string().regex(/^(|[a-z0-9-]{1,40})$/),
+    title: text(70),
+    description: text(160).optional(),
+    sections: z.array(pageSection).min(1).max(16),
+  })
+  .strict();
+export type Page = z.infer<typeof page>;
+
+export const siteSpec = z
+  .object({
+    version: z.literal(1),
+    site: z.object({
+      name: text(60),
+      candidateName: text(60),
+      office: text(80),
+      jurisdiction: text(80).optional(),
+      party: z.enum(PARTIES).optional(),
+      electionDate: isoDate.optional(),
+      locale: z.enum(['en-US', 'es-US']).default('en-US'),
+    }),
+    theme: themeInput,
+    chrome,
+    integrations: z
+      .object({ donateUrl: donateUrl.optional(), volunteerHref: href.optional() })
+      .default({}),
+    pages: z.array(page).min(1).max(12),
+  })
+  .strict();
+export type SiteSpec = z.infer<typeof siteSpec>;
+export type SiteSpecInput = z.input<typeof siteSpec>;
+
+export type Severity = 'error' | 'warning';
+export interface SpecIssue {
+  severity: Severity;
+  path: string;
+  message: string;
+}
+
+const MAX_EXOTIC_PER_PAGE = 2;
+
+/** Rules about how sections combine on a page. Errors block release; warnings show in the editor. */
+export function lintComposition(spec: SiteSpec): SpecIssue[] {
+  const issues: SpecIssue[] = [];
+  const slugs = new Set<string>();
+  spec.pages.forEach((p, pi) => {
+    const at = (si: number, rest = '') => `pages[${pi}].sections[${si}]${rest}`;
+    if (slugs.has(p.slug)) issues.push({ severity: 'error', path: `pages[${pi}].slug`, message: `Duplicate page slug "${p.slug}"` });
+    slugs.add(p.slug);
+
+    const heroes = p.sections.filter((s) => s.type === 'hero').length;
+    if (heroes > 1) issues.push({ severity: 'error', path: `pages[${pi}]`, message: 'A page can have one hero' });
+    if (p.slug === '' && p.sections[0]?.type !== 'hero') {
+      issues.push({ severity: 'error', path: at(0), message: 'The home page starts with a hero' });
+    }
+    if (p.slug === '' && !p.sections.some((s) => s.type === 'donate' || s.type === 'donationGoal')) {
+      issues.push({ severity: 'warning', path: `pages[${pi}]`, message: 'The home page has no donate section' });
+    }
+
+    const exotic = p.sections.filter(
+      (s) => s.type === 'layout' && (EXOTIC_LAYOUTS as readonly string[]).includes(s.variant)
+    ).length;
+    if (exotic > MAX_EXOTIC_PER_PAGE) {
+      issues.push({
+        severity: 'error',
+        path: `pages[${pi}]`,
+        message: `At most ${MAX_EXOTIC_PER_PAGE} exotic layouts per page (got ${exotic}); they lose impact when stacked`,
+      });
+    }
+
+    p.sections.forEach((s, si) => {
+      for (const li of checkVariantLimits(s)) {
+        issues.push({ severity: 'error', path: at(si, `.content.${li.path}`), message: li.message });
+      }
+      const prev = p.sections[si - 1];
+      if (!prev) return;
+      if (prev.type === s.type && s.type !== 'layout') {
+        issues.push({ severity: 'warning', path: at(si), message: `Two ${s.type} sections in a row` });
+      }
+      const bg = s.style?.background ?? 'surface';
+      const prevBg = prev.style?.background ?? 'surface';
+      if (bg === prevBg && bg !== 'surface' && bg !== 'alt') {
+        issues.push({ severity: 'warning', path: at(si), message: `Two ${bg} bands in a row merge into one` });
+      }
+    });
+  });
+  if (!slugs.has('')) issues.push({ severity: 'error', path: 'pages', message: 'There is no home page (slug "")' });
+  return issues;
+}
+
+export type ParseResult =
+  | { ok: true; spec: SiteSpec; warnings: SpecIssue[] }
+  | { ok: false; issues: SpecIssue[] };
+
+/** Validate shape, then variant limits and composition. */
+export function parseSiteSpec(input: unknown): ParseResult {
+  const parsed = siteSpec.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      issues: parsed.error.issues.map((i) => ({ severity: 'error', path: i.path.join('.'), message: i.message })),
+    };
+  }
+  const issues = lintComposition(parsed.data);
+  const errors = issues.filter((i) => i.severity === 'error');
+  if (errors.length) return { ok: false, issues };
+  return { ok: true, spec: parsed.data, warnings: issues };
+}
