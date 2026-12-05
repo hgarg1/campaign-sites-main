@@ -9,3 +9,4 @@ export * from './donate';
 export * from './provenance';
 export * from './media';
 export * from './placeholders';
+export * from './compliance';

@@ -17,7 +17,7 @@ export const STAFF_ONLY_CONTENT: Partial<Record<string, readonly string[] | '*'>
   donationGoal: ['goal', 'raised', 'asOf', 'deadline'],
 };
 
-export const STAFF_ONLY_SITE_FIELDS = ['site.electionDate', 'chrome.footer.paidForBy', 'integrations.donateUrl'] as const;
+export const STAFF_ONLY_SITE_FIELDS = ['site.electionDate', 'chrome.footer.paidForBy', 'compliance', 'integrations.donateUrl'] as const;
 
 export function isStaffOnly(sectionType: string, field: string): boolean {
   const rule = STAFF_ONLY_CONTENT[sectionType];

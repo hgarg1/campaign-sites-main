@@ -7,6 +7,7 @@ import { TenantLayout } from '@/components/tenant/shared';
 import { useTenantWebsite } from '@/hooks/useTenantWebsites';
 import { PageLoading } from '@/components/ui/Skeleton';
 import { ReleasesPanel } from '@/components/tenant/ReleasesPanel';
+import { CompliancePanel } from '@/components/tenant/CompliancePanel';
 
 function StatusBadge({ status }: { status: string }) {
   const classes: Record<string, string> = {
@@ -115,6 +116,8 @@ export default function WebsiteDetailPage() {
           </div>
 
           <ReleasesPanel orgId={orgId} websiteId={websiteId} slug={website.slug} onChanged={refetch} />
+
+          <CompliancePanel orgId={orgId} websiteId={websiteId} />
 
           <div className="bg-white rounded-xl border border-gray-200 p-6">
             <h3 className="text-lg font-semibold text-gray-900 mb-4">Edit Website</h3>

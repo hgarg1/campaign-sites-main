@@ -6,6 +6,7 @@ import { PARTIES, themeInput } from './theme';
 import { checkVariantLimits } from './limits';
 import { CURRENT_SPEC_VERSION, migrate } from './migrate';
 import { refcode } from './donate';
+import { compliance } from './compliance';
 
 export const pageSection = z.discriminatedUnion('type', [...CONTENT_SECTIONS, layoutSection]);
 export type PageSection = z.infer<typeof pageSection>;
@@ -30,7 +31,7 @@ export const chrome = z
     mobileDonateBar: z.object({ enabled: z.boolean(), label: text(20) }),
     footer: z.object({
       variant: z.enum(FOOTER_VARIANTS),
-      /** The legal "Paid for by" line. Required; comes from compliance config. */
+      /** The legal "Paid for by" line, composed from `compliance` (PW-110). */
       paidForBy: text(200),
       disclaimers: z.array(text(400)).max(3).default([]),
       tagline: text(120).optional(),
@@ -81,6 +82,8 @@ export const siteSpec = z
         refcode: refcode.optional(),
       })
       .default({}),
+    /** Who pays for and authorized the site; checked by checkCompliance (PW-110). */
+    compliance: compliance.optional(),
     pages: z.array(page).min(1).max(12),
   })
   .strict();

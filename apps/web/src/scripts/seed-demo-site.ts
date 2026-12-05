@@ -53,7 +53,13 @@ async function main() {
     create: { name: 'Avery for Senate (demo)', slug: 'avery-for-senate-demo', partyAffiliation: 'DEMOCRAT' } as never,
   });
 
-  const siteDraft = { site: home.site, theme: home.theme, chrome: home.chrome, integrations: home.integrations };
+  const siteDraft = {
+    site: home.site,
+    theme: home.theme,
+    chrome: home.chrome,
+    integrations: home.integrations,
+    compliance: { jurisdiction: 'US-FED', authorization: 'candidate-committee', committeeName: 'Avery for Senate' },
+  };
   const website = await prisma.website.upsert({
     where: { slug: 'jordan-avery' },
     update: { siteDraft },

@@ -1,6 +1,17 @@
 import { createHash } from 'node:crypto';
 import { Prisma, type SiteRelease } from '@prisma/client';
-import { CURRENT_SPEC_VERSION, migrate, PARTIES, parseSiteSpec, type Party, type SiteSpec, type SpecIssue } from '@campaignsites/site-spec';
+import {
+  checkCompliance,
+  compliance as complianceSchema,
+  CURRENT_SPEC_VERSION,
+  disclaimerText,
+  migrate,
+  PARTIES,
+  parseSiteSpec,
+  type Party,
+  type SiteSpec,
+  type SpecIssue,
+} from '@campaignsites/site-spec';
 import { PARTY_LOOKS } from '@campaignsites/site-components/src/theme/parties';
 import { prisma } from '@/lib/database';
 import { applySiteDesignLock, resolveSiteDesignLock, type SiteDesignLock } from '@/lib/site-design-lock';
@@ -60,14 +71,25 @@ export function assembleSpecInput({ website, org, pages, lock }: AssemblyInput):
     return sa === '' ? -1 : sb === '' ? 1 : sa.localeCompare(sb);
   });
 
+  // PW-110: the footer's "Paid for by" line is always composed from the
+  // compliance settings, never typed, so it cannot drift from them.
+  const compliance = complianceSchema.safeParse(draft.compliance);
+  let chrome = draft.chrome;
+  if (compliance.success && isObj(chrome) && isObj(chrome.footer)) {
+    const line = disclaimerText(compliance.data);
+    if (line) chrome = { ...chrome, footer: { ...chrome.footer, paidForBy: line } };
+  }
+
   return {
     version: CURRENT_SPEC_VERSION,
     site,
     // A party's starting look until the campaign picks its own; a lock set
     // after the draft was written still wins.
     theme: applySiteDesignLock((isObj(draft.theme) ? draft.theme : PARTY_LOOKS[party ?? 'NONPARTISAN'].theme) as Obj, lock ?? null),
-    chrome: draft.chrome,
+    chrome,
     integrations: draft.integrations ?? {},
+    // An invalid block is passed through so validation names its fields.
+    ...(draft.compliance !== undefined ? { compliance: draft.compliance } : {}),
     pages: ordered.map((p) => {
       const content = isObj(p.content) ? p.content : {};
       const seo = isObj(p.seo) ? p.seo : {};
@@ -108,7 +130,12 @@ export function buildSpec(input: AssemblyInput): BuildResult {
   }
   const parsed = parseSiteSpec(assembleSpecInput(input));
   if (!parsed.ok) return { ok: false, issues: parsed.issues };
-  return { ok: true, spec: parsed.spec, hash: specHash(parsed.spec), warnings: parsed.warnings };
+  // PW-110: no release without the disclaimer facts its jurisdiction requires.
+  const compliance = checkCompliance(parsed.spec);
+  const blocking = compliance.filter((i) => i.severity === 'error');
+  if (blocking.length) return { ok: false, issues: blocking };
+  const warnings = [...parsed.warnings, ...compliance.filter((i) => i.severity === 'warning')];
+  return { ok: true, spec: parsed.spec, hash: specHash(parsed.spec), warnings };
 }
 
 export type CreateReleaseResult =

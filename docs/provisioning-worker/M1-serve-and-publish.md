@@ -410,9 +410,28 @@ clean URL, so the token does not linger in history or referrers. Preview pages a
 Capture the committee or "paid for by" details in website settings. Add the deterministic check
 `checkCompliance(spec, jurisdiction)` that blocks a release when required disclaimer data is
 missing. The rule text comes from config, not from code.
-- [ ] Publishing without the required data fails with a message saying exactly what is missing.
-- [ ] The renderer's footer shows the disclaimer on every page.
-- [ ] Counsel has signed off the rule set for the launch jurisdictions.
+
+**Status 2026-12-05: built.**
+- Rules and every message live in `packages/site-spec/src/compliance-rules.json`. It holds
+  `US-FED` plus a `DEFAULT` used for any state without its own entry. Each jurisdiction has a
+  template and required facts for each of three cases: the candidate's committee pays, another
+  committee pays with the candidate's authorization, or no candidate authorized it.
+- Adding a state, or making a state require the treasurer, is a JSON edit. No code changes.
+- `checkCompliance(spec, jurisdiction)` and `disclaimerText` are in `site-spec/src/compliance.ts`.
+  The spec gains an optional `compliance` block (no version bump).
+- Staff enter the details in the Compliance panel on the website page, through
+  `GET|PUT /api/tenant/:orgId/websites/:websiteId/compliance`. Saves are audited.
+- The release builder always composes `chrome.footer.paidForBy` from the settings, so the line
+  cannot drift. A release missing a required fact is refused with the message from the rules.
+- Every release warns while a jurisdiction's `reviewed` is null.
+- [x] Publishing without the required data fails with a message saying exactly what is missing
+      (for example "Add the committee's full street address. It is required for federal office
+      (FEC) when no candidate authorized the site.").
+- [x] The renderer's footer shows the disclaimer on every page, legal pages included, in all three
+      footer variants (`site-components/test/disclaimer.test.tsx`).
+- [ ] Counsel has signed off the rule set for the launch jurisdictions. **Open, D2.** The shipped
+      rules follow the general shape of federal disclaimers and are a starting point only: counsel
+      must confirm them and add each launch state, then set `reviewed`.
 - Depends on: PW-107, **D2**.
 
 ### PW-111 · Production configuration and runbook — S

@@ -1,0 +1,53 @@
+{
+  "$comment": "PW-110: disclaimer rules. Data, not code: counsel edits this file (D2). Each jurisdiction lists, per authorization, the disclaimer template and the facts it needs. A state with no entry uses DEFAULT. 'reviewed' stays null until counsel signs off; until then every release warns.",
+  "version": "2026-12-05",
+  "jurisdictions": {
+    "US-FED": {
+      "name": "federal office (FEC)",
+      "reviewed": null,
+      "authorizations": {
+        "candidate-committee": {
+          "template": "Paid for by {committeeName}",
+          "required": ["committeeName"]
+        },
+        "authorized-by-candidate": {
+          "template": "Paid for by {committeeName} and authorized by {authorizedBy}",
+          "required": ["committeeName", "authorizedBy"]
+        },
+        "not-authorized": {
+          "template": "Paid for by {committeeName} ({contact}). Not authorized by any candidate or candidate's committee.",
+          "required": ["committeeName", "address", "phoneOrWebsite"]
+        }
+      }
+    },
+    "DEFAULT": {
+      "name": "state and local office",
+      "reviewed": null,
+      "authorizations": {
+        "candidate-committee": {
+          "template": "Paid for by {committeeName}",
+          "required": ["committeeName"]
+        },
+        "authorized-by-candidate": {
+          "template": "Paid for by {committeeName} and authorized by {authorizedBy}",
+          "required": ["committeeName", "authorizedBy"]
+        },
+        "not-authorized": {
+          "template": "Paid for by {committeeName} ({contact}). Not authorized by any candidate or candidate's committee.",
+          "required": ["committeeName", "address", "phoneOrWebsite"]
+        }
+      }
+    }
+  },
+  "messages": {
+    "missing": "Add the committee details in Compliance settings: who pays for the site and who authorized it.",
+    "committeeName": "Add the name of the committee that pays for the site. It is required for {jurisdiction}.",
+    "authorizedBy": "Add the name of the candidate or candidate committee that authorized the site. It is required for {jurisdiction}.",
+    "treasurer": "Add the committee treasurer's name. It is required for {jurisdiction}.",
+    "address": "Add the committee's full street address. It is required for {jurisdiction} when no candidate authorized the site.",
+    "phoneOrWebsite": "Add the committee's phone number or website. It is required for {jurisdiction} when no candidate authorized the site.",
+    "footer": "The footer's \"Paid for by\" line does not match the Compliance settings. Save the settings again to update it.",
+    "unknownJurisdiction": "Choose the jurisdiction of the race in Compliance settings.",
+    "unreviewed": "The disclaimer rules for {jurisdiction} have not been reviewed by counsel yet."
+  }
+}
