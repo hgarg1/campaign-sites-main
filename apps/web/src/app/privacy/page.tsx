@@ -24,7 +24,7 @@ export default function PrivacyPage() {
             {[
               { label: 'Last updated', value: 'March 2, 2026' },
               { label: 'Response SLA', value: '< 72 hours' },
-              { label: 'Data requests', value: 'privacy@campaignsites.com' },
+              { label: 'Data requests', value: 'privacy@campaign-sites.com' },
             ].map((item) => (
               <div key={item.label} className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
                 <p className="text-xs text-gray-500 mb-1">{item.label}</p>

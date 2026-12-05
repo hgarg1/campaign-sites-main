@@ -194,28 +194,182 @@ enum MemberRole {
 
 // Campaign Website
 model Website {
-  id             String         @id @default(cuid())
-  name           String
-  slug           String         @unique
-  domain         String?
-  templateId     String?
-  status         WebsiteStatus  @default(DRAFT)
-  publishedAt    DateTime?
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
-  
+  id           String        @id @default(cuid())
+  name         String
+  slug         String        @unique
+  domain       String?
+  templateId   String?
+  /// What the create wizard collected: templateKey, organization, stateDistrict,
+  /// campaignType, description. Input to site generation.
+  campaignInfo Json?
+  /// Site-level part of the working SiteSpec: `site`, `theme`, `chrome` and
+  /// `integrations`. Page content lives in Page rows (content.sections). A
+  /// release is assembled from both (PW-107); the editor (PW-115) writes them.
+  siteDraft    Json?
+  /// Pipeline status the UI shows (building, failed …). It does not say whether
+  /// the site is live: that is `liveReleaseId != null && mode == NORMAL`, so a
+  /// live site can rebuild, or fail a rebuild, without going down.
+  status       WebsiteStatus @default(DRAFT)
+  publishedAt  DateTime?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  /// The release the renderer serves. Publish, unpublish and rollback move this
+  /// pointer; releases themselves never change. The foreign key is
+  /// (liveReleaseId, id) → (release.id, release.websiteId), so a site can only
+  /// point at one of its own releases.
+  liveReleaseId String?
+  /// The provisioning run in flight, null when idle. Set with a conditional
+  /// update (where activeRunId is null), which is what allows one run per site.
+  activeRunId   String?
+  /// Renderer mode, switched without a rebuild.
+  mode          SiteMode  @default(NORMAL)
+  /// From the intake; drives the election lifecycle (PW-410).
+  electionDate  DateTime?
+  archivedAt    DateTime?
+
   organizationId String
   userId         String
-  
-  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  template       Template?      @relation(fields: [templateId], references: [id])
-  
-  buildJobs      BuildJob[]
-  integrations   Integration[]
-  pages          Page[]
-  
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  template     Template?    @relation(fields: [templateId], references: [id])
+  liveRelease  SiteRelease? @relation("WebsiteLiveRelease", fields: [liveReleaseId, id], references: [id, websiteId], onDelete: Restrict, onUpdate: Restrict)
+
+  buildJobs    BuildJob[]
+  integrations Integration[]
+  pages        Page[]
+  releases     SiteRelease[] @relation("WebsiteReleases")
+  domains      SiteDomain[]
+  assets       SiteAsset[]
+  formSubmissions FormSubmission[]
+
+  @@unique([liveReleaseId, id])
+  @@index([mode])
   @@map("websites")
+}
+
+enum SiteMode {
+  NORMAL
+  MAINTENANCE
+  SUSPENDED
+  ARCHIVED
+}
+
+/// An immutable, validated snapshot of a site: what the renderer serves.
+/// Rows are written once by assembly (PW-208) and only their status changes.
+model SiteRelease {
+  id           String        @id @default(cuid())
+  websiteId    String
+  /// Validated SiteSpec (packages/site-spec), including its version.
+  spec         Json
+  /// Effective theme resolved at release time (org inheritance applied).
+  theme        Json
+  /// Public wiring only: donate URLs, form ids, embed URLs. Never credentials.
+  integrations Json
+  /// sha256 of the canonical spec, theme and integrations. With websiteId it
+  /// is the run idempotency key.
+  specHash     String
+  status       ReleaseStatus @default(READY)
+  /// Verification results (pages 200, disclaimer present, axe, budget). A
+  /// release is publishable only when this records a pass.
+  verification Json?
+  verifiedAt   DateTime?
+  /// The provisioning run that produced it; null for backfilled releases.
+  runId        String?
+  createdBy    String
+  approvedBy   String?
+  approvedAt   DateTime?
+  /// First time it went live. Rollback to it later does not change this.
+  publishedAt  DateTime?
+  createdAt    DateTime      @default(now())
+
+  website Website  @relation("WebsiteReleases", fields: [websiteId], references: [id], onDelete: Cascade)
+  liveFor Website? @relation("WebsiteLiveRelease")
+
+  @@unique([id, websiteId])
+  @@index([websiteId, createdAt])
+  /// One release per distinct spec per site: re-submitting the same spec
+  /// returns the existing release instead of a duplicate (PW-107).
+  @@unique([websiteId, specHash])
+  @@map("site_releases")
+}
+
+enum ReleaseStatus {
+  READY
+  LIVE
+  SUPERSEDED
+  REJECTED
+}
+
+/// A host name that serves a site: a verified custom domain. The platform
+/// subdomain (<slug>.campaign-sites.com) comes from Website.slug
+/// and has no row. See docs/CUSTOM_DOMAINS_DESIGN.md §5.
+model SiteDomain {
+  id               String               @id @default(cuid())
+  websiteId        String
+  /// Lower-case, punycode. Unique across the platform.
+  hostname         String               @unique
+  status           DomainStatus         @default(PENDING)
+  /// Canonical host for the site: others redirect to it. At most one per site
+  /// (enforced by a partial unique index in the migration).
+  isPrimary        Boolean              @default(false)
+  connectMethod    DomainConnectMethod?
+  /// sha256 of the Domain Connect `state` nonce. Never the nonce itself.
+  connectStateHash String?
+  /// Vercel's verification challenges and the last config check result.
+  verification     Json?
+  lastCheckedAt    DateTime?
+  activatedAt      DateTime?
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  website Website @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@index([websiteId])
+  @@index([status, lastCheckedAt])
+  @@map("site_domains")
+}
+
+enum DomainStatus {
+  PENDING
+  AWAITING_DNS
+  VERIFYING
+  ACTIVE
+  MISCONFIGURED
+  CONFLICT
+  REMOVING
+}
+
+enum DomainConnectMethod {
+  DOMAIN_CONNECT
+  MANUAL
+  PURCHASED
+}
+
+/// Background work that is not a build: domain checks, org cascades, intake
+/// processing, integration health, lifecycle steps. Shown on the admin Jobs page
+/// next to BuildJob rows.
+model OpsJob {
+  id          String    @id @default(cuid())
+  /// domain.verify | org.cascade | intake.process | integration.health | site.lifecycle | …
+  kind        String
+  subjectType String
+  subjectId   String
+  status      JobStatus @default(PENDING)
+  /// Workflow run id when the job runs as a workflow.
+  runId       String?
+  attempt     Int       @default(1)
+  error       String?
+  result      Json?
+  createdAt   DateTime  @default(now())
+  startedAt   DateTime?
+  completedAt DateTime?
+
+  @@index([kind, status])
+  @@index([subjectType, subjectId])
+  @@index([status, createdAt])
+  @@map("ops_jobs")
 }
 
 enum WebsiteStatus {
@@ -258,9 +412,20 @@ model BuildJob {
   startedAt  DateTime?
   completedAt DateTime?
   createdAt  DateTime      @default(now())
-  
+  /// The provisioning workflow run this stage belongs to (PW-203). One run has a row per stage.
+  runId      String?
+  /// Bumped when a step is retried, so a retried step can tell it is not the first try.
+  attempt    Int           @default(1)
+  /// Measured model spend for this stage (PW-204 fills it from LLMLog).
+  costUsd    Decimal?      @db.Decimal(10, 4)
+  /// The release this stage produced or acted on, when it has one.
+  releaseId  String?
+
   website    Website       @relation(fields: [websiteId], references: [id], onDelete: Cascade)
-  
+
+  @@index([websiteId, createdAt])
+  @@index([status, createdAt])
+  @@index([runId])
   @@map("build_jobs")
 }
 
@@ -284,16 +449,31 @@ enum JobStatus {
 model LLMLog {
   id          String   @id @default(cuid())
   buildJobId  String
-  provider    String   // openai, anthropic, google
+  provider    String   // the model id's provider prefix (anthropic, openai, google...)
   model       String
   prompt      String   @db.Text
   response    String   @db.Text
   tokenCount  Int?
   latency     Int?     // milliseconds
   createdAt   DateTime @default(now())
-  
+  /// PW-204: the pipeline task (ingest, art_direction, generate, audit, verify).
+  stage          String?
+  organizationId String?
+  inputTokens    Int?
+  outputTokens   Int?
+  /// The gateway's figure for the call, or an estimate from the configured price.
+  costUsd        Decimal?  @db.Decimal(10, 6)
+  /// AI Gateway generation id, for looking the call up in the gateway's logs.
+  generationId   String?
+  /// Set when the call failed; the row is written either way.
+  error          String?   @db.Text
+  /// When prompt and response were blanked for retention (the row and its numbers stay).
+  redactedAt     DateTime?
+
   buildJob    BuildJob @relation(fields: [buildJobId], references: [id], onDelete: Cascade)
-  
+
+  @@index([organizationId, createdAt])
+  @@index([buildJobId])
   @@map("llm_logs")
 }
 
@@ -411,6 +591,49 @@ model JobApplication {
   @@index([jobOpeningId])
   @@index([email])
   @@map("job_applications")
+}
+
+/// Private uploads (intake briefs, logos, compliance documents, job application
+/// CVs). Rows referencing a file store `stored-file:<id>` in their *FilePath
+/// column. Never served from /public; reading one requires an authorized route.
+model StoredFile {
+  id        String   @id @default(cuid())
+  purpose   String   // intake.brief | intake.logo | intake.compliance | careers.resume | careers.cv
+  fileName  String
+  mimeType  String
+  sizeBytes Int
+  sha256    String
+  data      Bytes
+  createdAt DateTime @default(now())
+
+  @@index([purpose, createdAt])
+  @@map("stored_files")
+}
+
+/// PW-114: an image uploaded for a website. The bytes are the sanitized,
+/// normalized upload (EXIF and other metadata removed, orientation applied);
+/// they never change, so derived crops can be cached forever. The spec refers
+/// to it as `asset:<id>`.
+model SiteAsset {
+  id             String   @id @default(cuid())
+  websiteId      String
+  organizationId String
+  kind           String   // portrait | cutout | landscape | square | logo
+  alt            String   @default("")
+  mimeType       String
+  width          Int
+  height         Int
+  hasAlpha       Boolean  @default(false)
+  sizeBytes      Int
+  sha256         String
+  data           Bytes
+  createdById    String?
+  createdAt      DateTime @default(now())
+
+  website Website @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@index([websiteId, createdAt])
+  @@map("site_assets")
 }
 
 // Blog Newsletter Subscribers
@@ -1279,4 +1502,30 @@ model EmailSendLog {
   @@index([recipient])
   @@index([createdAt])
   @@map("email_send_logs")
+}
+
+/// PW-116: a sign-up, volunteer or contact form sent from a live site. The
+/// fields are the fixed set for the kind. The consent wording is copied from the
+/// live release the person saw (never from the request); email consent is
+/// given at createdAt, SMS consent only when its own box was ticked. The IP is
+/// kept only as a keyed one-way hash, for rate limiting.
+model FormSubmission {
+  id               String    @id @default(cuid())
+  websiteId        String
+  releaseId        String?
+  kind             String
+  fields           Json
+  emailConsentText String    @db.Text
+  smsConsentText   String?   @db.Text
+  smsConsentAt     DateTime?
+  ipHash           String
+  userAgent        String?
+  pagePath         String?
+  createdAt        DateTime  @default(now())
+
+  website Website @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@index([websiteId, createdAt])
+  @@index([websiteId, ipHash, createdAt])
+  @@map("form_submissions")
 }

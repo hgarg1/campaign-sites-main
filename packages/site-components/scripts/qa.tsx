@@ -1,0 +1,363 @@
+/**
+ * PW-117: the design QA harness. Renders every section variant and layout in
+ * each of the 4 directions × 5 token sets (base, long, short, dark, light),
+ * serves them over HTTP the way the renderer does (external CSS, self-hosted
+ * fonts, gzip), and checks them in Chrome:
+ *
+ *   axe       WCAG 2.2 A/AA on every page, at 1280px and 390px;
+ *   overflow  no piece pushes content past its own edges at either width;
+ *   pixels    every piece in the base set matches its baseline in
+ *             qa-baselines/ (pixelmatch, half-resolution shots);
+ *   budgets   Lighthouse (default mobile profile: mid-range phone, throttled
+ *             network and CPU) on a reference home page per direction:
+ *             LCP < 2.5s, CLS < 0.1.
+ *
+ * Baselines are only comparable with the Chrome and fonts that made them, so
+ * they are made and checked in the same Linux container CI uses:
+ *
+ *   scripts/qa-docker.sh            run the harness as CI does
+ *   scripts/qa-docker.sh --update   rewrite the baselines (review the diff)
+ *
+ * Elsewhere, pass --no-pixels (axe, overflow and budgets still run).
+ * Flags: --only <party>, --set <token set>, --no-lighthouse. Report: .gallery/qa/report.json,
+ * with current shots and diffs for failures in .gallery/qa/out.
+ */
+import { createReadStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import { extname, join, normalize, resolve } from 'node:path';
+import { createGzip } from 'node:zlib';
+import { renderToStaticMarkup } from 'react-dom/server';
+import puppeteer, { type Browser, type Page } from 'puppeteer-core';
+import { PNG } from 'pngjs';
+import type Pixelmatch from 'pixelmatch';
+import { LAYOUT_FORMATS, siteSpec, type LayoutSection, type Party, type Section, type SiteSpec } from '@campaignsites/site-spec';
+import { buildTheme, LayoutView, SectionView, SitePage, SiteRoot } from '../src';
+import { sampleLayouts, sampleSections, sampleSite, SAMPLE, SECTION_KEYS } from '../src/fixtures';
+import { EXTREME_THEMES, extremeSection, TOKEN_SETS, type TokenSet } from './extremes';
+import { buildPreviewAssets, OUT as PREVIEW_DIR } from './preview-assets';
+
+const ROOT = resolve(__dirname, '..');
+const OUT = join(ROOT, '.gallery', 'qa');
+const PAGES = join(OUT, 'pages');
+const CURRENT = join(OUT, 'out');
+const BASELINES = join(ROOT, 'qa-baselines');
+
+/** One look per direction. */
+const PARTIES: Party[] = ['DEMOCRAT', 'REPUBLICAN', 'LIBERTARIAN', 'GREEN'];
+const VIEWPORTS = { desktop: { width: 1280, height: 900 }, mobile: { width: 390, height: 844, isMobile: true, hasTouch: true } } as const;
+type Mode = keyof typeof VIEWPORTS;
+/**
+ * Pixel baselines: the base set at both widths. The extreme sets are content and palette stress
+ * tests; axe and the overflow check catch what breaks there, without 100+ MB of baselines.
+ */
+const pixelModes = (set: TokenSet): Mode[] => (set === 'base' ? ['desktop', 'mobile'] : []);
+/** Shots are taken at half resolution (layout is unchanged): a quarter of the bytes, and layout breaks still show. */
+const SHOT_SCALE = 0.5;
+/** Share of a piece's pixels allowed to differ (antialiasing noise), after pixelmatch's own per-pixel threshold. */
+const MAX_DIFF_RATIO = 0.0005;
+export const BUDGETS = { lcpMs: 2500, cls: 0.1 } as const;
+
+const CHROME =
+  process.env.CHROME_PATH ??
+  ['C:/Program Files/Google/Chrome/Application/chrome.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].find((p) =>
+    existsSync(p),
+  );
+const AXE = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
+const flag = (name: string) => process.argv.includes(`--${name}`);
+const arg = (name: string) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i > -1 ? process.argv[i + 1] : undefined;
+};
+
+type Failure = { page: string; check: 'axe' | 'overflow' | 'pixels' | 'budget' | 'render'; detail: string };
+
+// ---------------------------------------------------------------- pages
+
+const STABLE_CSS = `body{margin:0;background:#e9e9ec}.shot{margin:0 0 32px;background:#fff}`;
+
+function doc(title: string, body: string, themeCss = ''): string {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title><link rel="stylesheet" href="/site.css">${themeCss ? `<style>${themeCss}</style>` : ''}<style>${STABLE_CSS}</style></head><body>${body}</body></html>`;
+}
+
+function sectionsFor(party: Party, set: TokenSet): Array<{ key: string; section: Section | LayoutSection }> {
+  const s = sampleSections(party);
+  const layouts = sampleLayouts();
+  const all = [...SECTION_KEYS.map((key) => ({ key, section: s[key] as Section | LayoutSection })), ...LAYOUT_FORMATS.map((f) => ({ key: `layout.${f}`, section: layouts[f] as Section | LayoutSection }))];
+  return set === 'long' || set === 'short' ? all.map(({ key, section }) => ({ key, section: extremeSection(section, set) })) : all;
+}
+
+function siteFor(party: Party, set: TokenSet, sections: Array<Section | LayoutSection>): SiteSpec {
+  const input = sampleSite(party, sections);
+  if (set === 'dark' || set === 'light') input.theme = { ...input.theme, ...EXTREME_THEMES[set] };
+  return siteSpec.parse(input);
+}
+
+/** Every piece of one direction × token set, each in its own .shot. */
+function qaPage(party: Party, set: TokenSet): { html: string; keys: string[] } {
+  const pieces = sectionsFor(party, set);
+  const spec = siteFor(party, set, [pieces[0].section]);
+  const theme = buildTheme(spec.theme);
+  const ctx = { today: SAMPLE.today };
+  const parts = pieces.map(({ key, section }) => {
+    const node = section.type === 'layout' ? <LayoutView section={section as LayoutSection} /> : <SectionView section={section as Section} />;
+    return `<div class="shot" data-shot="${key}">${renderToStaticMarkup(
+      <SiteRoot spec={spec} theme={theme} context={ctx} inlineTheme={false}>
+        {node}
+      </SiteRoot>,
+    )}</div>`;
+  });
+  return { html: doc(`${party} ${set}`, parts.join('\n'), theme.css), keys: pieces.map((p) => p.key) };
+}
+
+/** The reference site for the budgets: a full home page as the renderer serves it. */
+function referencePage(party: Party): string {
+  const s = sampleSections(party);
+  const l = sampleLayouts();
+  const spec = siteFor(party, 'base', [
+    s['hero.splitPortrait'],
+    s['stats.counters'],
+    s['issues.cardGrid'],
+    l.bento,
+    s['endorsements.logoWall'],
+    s['events.list'],
+    s['donate.band'],
+    s['signup.inline'],
+  ]);
+  const body = renderToStaticMarkup(<SitePage spec={spec} page={spec.pages[0]} context={{ today: SAMPLE.today }} />);
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${spec.site.name}</title><meta name="description" content="Reference site"><link rel="stylesheet" href="/site.css"></head><body style="margin:0">${body}</body></html>`;
+}
+
+// ---------------------------------------------------------------- server
+
+const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.json': 'application/json' };
+
+function serve(css: string): Promise<{ server: Server; origin: string }> {
+  const server = createServer((req, res) => {
+    const path = decodeURIComponent((req.url ?? '/').split('?')[0]);
+    const send = (type: string, body: Buffer | string | (() => NodeJS.ReadableStream)) => {
+      const compress = /text|json/.test(type) && /\bgzip\b/.test(String(req.headers['accept-encoding']));
+      res.writeHead(200, { 'content-type': type, 'cache-control': 'public, max-age=31536000', ...(compress ? { 'content-encoding': 'gzip' } : {}) });
+      const stream = typeof body === 'function' ? body() : null;
+      if (compress) {
+        const gz = createGzip();
+        gz.pipe(res);
+        if (stream) stream.pipe(gz);
+        else gz.end(body as Buffer | string);
+      } else if (stream) stream.pipe(res);
+      else res.end(body as Buffer | string);
+    };
+    if (path === '/site.css') return send(TYPES['.css'], css);
+    const base = path.startsWith('/site-preview/') ? PREVIEW_DIR : PAGES;
+    const rel = path.startsWith('/site-preview/') ? path.slice('/site-preview/'.length) : path.slice(1);
+    const file = normalize(join(base, rel));
+    if (!file.startsWith(base) || !existsSync(file) || !statSync(file).isFile()) {
+      res.writeHead(404).end();
+      return;
+    }
+    send(TYPES[extname(file)] ?? 'application/octet-stream', () => createReadStream(file));
+  });
+  return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok({ server, origin: `http://127.0.0.1:${(server.address() as { port: number }).port}` })));
+}
+
+// ---------------------------------------------------------------- checks
+
+async function axe(page: Page): Promise<string[]> {
+  await page.addScriptTag({ content: AXE });
+  return page.evaluate(async () => {
+    const r = await (window as any).axe.run(document, { elementRef: true, runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } });
+    return r.violations.map((v: any) => {
+      const where = v.nodes.slice(0, 3).map((n: any) => {
+        const c = n.any?.[0]?.data;
+        const colors = c?.fgColor ? ` (${c.fgColor} on ${c.bgColor}, ${c.contrastRatio}:1)` : '';
+        return `${n.element?.closest?.('.shot')?.dataset.shot ?? n.target.join(' ')}: ${n.target.join(' ').slice(-80)}${colors}`;
+      });
+      return `${v.id} (${v.impact}): ${where.join(' | ')}`;
+    });
+  });
+}
+
+/** Pieces with an element that sticks out past the piece's edges, outside any element that clips or scrolls. */
+async function overflow(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    for (const shot of document.querySelectorAll<HTMLElement>('.shot')) {
+      const edge = shot.getBoundingClientRect();
+      for (const el of shot.querySelectorAll<HTMLElement>('*')) {
+        const r = el.getBoundingClientRect();
+        if (!r.width || (r.right <= edge.right + 1 && r.left >= edge.left - 1)) continue;
+        let clipped = false;
+        for (let p = el.parentElement; p && p !== shot; p = p.parentElement) {
+          const s = getComputedStyle(p);
+          if (s.overflowX !== 'visible' || s.clipPath !== 'none') {
+            clipped = true;
+            break;
+          }
+        }
+        if (!clipped && getComputedStyle(el).position !== 'fixed') {
+          out.push(`${shot.dataset.shot}: ${el.tagName.toLowerCase()}.${[...el.classList].join('.')} spans ${Math.round(r.left)}–${Math.round(r.right)}px of ${Math.round(edge.width)}px`);
+          break;
+        }
+      }
+    }
+    return out;
+  });
+}
+
+/**
+ * Differing pixels in a pixelmatch diff mask, leaving out isolated seam rows: a row that differs
+ * across (nearly) its full width with no difference just above or below. Chrome sometimes draws
+ * one at a tile edge in half-resolution shots; a real change never looks like that.
+ */
+export function countDiffs(mask: PNG, w: number, h: number): number {
+  const rows = Array.from({ length: h }, (_, y) => {
+    let n = 0;
+    for (let x = 0; x < w; x++) if (mask.data[(y * w + x) * 4 + 3]) n++;
+    return n;
+  });
+  return rows.reduce((sum, n, y) => (n >= w * 0.9 && !rows[y - 1] && !rows[y + 1] ? sum : sum + n), 0);
+}
+
+async function comparePixels(page: Page, keys: string[], dir: string, update: boolean, pixelmatch: typeof Pixelmatch): Promise<string[]> {
+  const problems: string[] = [];
+  const baseDir = join(BASELINES, dir);
+  mkdirSync(baseDir, { recursive: true });
+  for (const key of keys) {
+    const el = await page.$(`.shot[data-shot="${key}"]`);
+    if (!el) {
+      problems.push(`${key}: not rendered`);
+      continue;
+    }
+    const shot = Buffer.from(await el.screenshot({ type: 'png' }));
+    const file = join(baseDir, `${key}.png`);
+    if (update) {
+      writeFileSync(file, shot);
+      continue;
+    }
+    const save = (name: string, data: Buffer) => {
+      mkdirSync(join(CURRENT, dir), { recursive: true });
+      writeFileSync(join(CURRENT, dir, name), data);
+    };
+    if (!existsSync(file)) {
+      problems.push(`${key}: no baseline (run the harness with --update in the QA container)`);
+      save(`${key}.png`, shot);
+      continue;
+    }
+    const a = PNG.sync.read(readFileSync(file));
+    const b = PNG.sync.read(shot);
+    // A piece that starts on a half device pixel (half-resolution shots) can round its edge row
+    // and its size by one pixel either way, so a 1px wobble is allowed and the border is skipped.
+    if (Math.abs(a.width - b.width) > 1 || Math.abs(a.height - b.height) > 1) {
+      problems.push(`${key}: size changed from ${a.width}×${a.height} to ${b.width}×${b.height}`);
+      save(`${key}.png`, shot);
+      continue;
+    }
+    const w = Math.min(a.width, b.width) - 2;
+    const h = Math.min(a.height, b.height) - 2;
+    if (w < 1 || h < 1) continue;
+    const inner = (img: PNG) => {
+      const out = new PNG({ width: w, height: h });
+      PNG.bitblt(img, out, 1, 1, w, h, 0, 0);
+      return out.data;
+    };
+    const diff = new PNG({ width: w, height: h });
+    pixelmatch(inner(a), inner(b), diff.data, w, h, { threshold: 0.1, diffMask: true });
+    const n = countDiffs(diff, w, h);
+    if (n > w * h * MAX_DIFF_RATIO) {
+      problems.push(`${key}: ${n} pixels differ`);
+      save(`${key}.png`, shot);
+      save(`${key}.diff.png`, PNG.sync.write(diff));
+    }
+  }
+  return problems;
+}
+
+async function budgets(browser: Browser, url: string): Promise<{ lcpMs: number; cls: number }> {
+  const { default: lighthouse } = await import('lighthouse');
+  const port = Number(new URL(browser.wsEndpoint()).port);
+  const result = await lighthouse(url, { port, output: 'json', logLevel: 'error', onlyCategories: ['performance'] });
+  const audits = result!.lhr.audits;
+  return { lcpMs: audits['largest-contentful-paint'].numericValue ?? Infinity, cls: audits['cumulative-layout-shift'].numericValue ?? Infinity };
+}
+
+// ---------------------------------------------------------------- main
+
+async function main() {
+  if (!CHROME) throw new Error('Chrome not found; set CHROME_PATH');
+  const update = flag('update');
+  const pixels = !flag('no-pixels');
+  const only = arg('only')?.toUpperCase();
+  const parties = only ? PARTIES.filter((p) => p === only) : PARTIES;
+  const onlySet = arg('set');
+  const sets = onlySet ? TOKEN_SETS.filter((t) => t === onlySet) : TOKEN_SETS;
+  const { default: pixelmatch } = await import('pixelmatch');
+
+  rmSync(OUT, { recursive: true, force: true });
+  mkdirSync(PAGES, { recursive: true });
+  const failures: Failure[] = [];
+  const plan: Array<{ name: string; party: Party; set: TokenSet; keys: string[] }> = [];
+  for (const party of parties) {
+    for (const set of sets) {
+      const name = `${party.toLowerCase()}-${set}`;
+      try {
+        const { html, keys } = qaPage(party, set);
+        writeFileSync(join(PAGES, `${name}.html`), html);
+        plan.push({ name, party, set, keys });
+      } catch (e) {
+        failures.push({ page: name, check: 'render', detail: (e as Error).message.slice(0, 500) });
+      }
+    }
+    writeFileSync(join(PAGES, `ref-${party.toLowerCase()}.html`), referencePage(party));
+  }
+
+  const { css } = buildPreviewAssets();
+  const { server, origin } = await serve(css);
+  const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, protocolTimeout: 300_000, args: ['--hide-scrollbars', '--no-sandbox', '--font-render-hinting=none', '--disable-gpu', '--force-color-profile=srgb'] });
+  const report: Record<string, unknown> = {};
+  try {
+    for (const p of plan) {
+      for (const mode of ['desktop', 'mobile'] as const) {
+        const label = `${p.name}@${VIEWPORTS[mode].width}`;
+        const page = await browser.newPage();
+        await page.setViewport({ deviceScaleFactor: pixelModes(p.set).includes(mode) ? SHOT_SCALE : 1, ...VIEWPORTS[mode] });
+        await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+        await page.goto(`${origin}/${p.name}.html`, { waitUntil: 'networkidle0' });
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+          for (const img of document.images) img.loading = 'eager';
+        });
+        for (const v of await axe(page)) failures.push({ page: label, check: 'axe', detail: v });
+        for (const v of await overflow(page)) failures.push({ page: label, check: 'overflow', detail: v });
+        if ((pixels || update) && pixelModes(p.set).includes(mode)) {
+          for (const v of await comparePixels(page, p.keys, `${p.name}/${mode}`, update, pixelmatch)) failures.push({ page: label, check: 'pixels', detail: v });
+        }
+        await page.close();
+      }
+      console.log(`${p.name} checked`);
+    }
+    if (!flag('no-lighthouse') && !update) {
+      for (const party of parties) {
+        const label = `ref-${party.toLowerCase()}`;
+        const m = await budgets(browser, `${origin}/${label}.html`);
+        report[label] = m;
+        console.log(`${label}: LCP ${Math.round(m.lcpMs)}ms, CLS ${m.cls.toFixed(3)}`);
+        if (m.lcpMs >= BUDGETS.lcpMs) failures.push({ page: label, check: 'budget', detail: `LCP ${Math.round(m.lcpMs)}ms ≥ ${BUDGETS.lcpMs}ms` });
+        if (m.cls >= BUDGETS.cls) failures.push({ page: label, check: 'budget', detail: `CLS ${m.cls.toFixed(3)} ≥ ${BUDGETS.cls}` });
+      }
+    }
+  } finally {
+    await browser.close();
+    server.close();
+  }
+
+  writeFileSync(join(OUT, 'report.json'), JSON.stringify({ chrome: CHROME, budgets: report, failures }, null, 2));
+  for (const f of failures) console.log(`FAIL ${f.page} [${f.check}] ${f.detail}`);
+  const pieces = plan.reduce((n, p) => n + p.keys.length, 0);
+  console.log(`${plan.length} pages (${pieces} pieces) × 2 widths${update ? ', baselines written' : ''}; ${failures.length} failures`);
+  if (failures.length && !update) process.exit(1);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

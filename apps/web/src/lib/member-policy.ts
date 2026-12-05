@@ -35,9 +35,41 @@ function matchesDefault(permissions: PermissionEntry[], resource: string, action
 }
 
 /**
+ * Layer 2 on its own: does the member's base role (or custom role) grant this?
+ * Callers must check the policy ceiling (layer 1) separately; this answers only
+ * for the role, so it can be paired with `enforceSystemPolicy`, which explains
+ * a policy denial to the user rather than returning a bare boolean.
+ */
+export function memberRoleAllows(
+  member: {
+    role: string;
+    customRole?: { permissions: unknown } | null;
+  },
+  resource: string,
+  action: string
+): boolean {
+  // OWNERs and ADMINs pass if policy allows
+  if (member.role === 'OWNER' || member.role === 'ADMIN') return true;
+
+  // MEMBER with custom role: check custom role permission list
+  if (member.customRole) {
+    const perms = Array.isArray(member.customRole.permissions)
+      ? (member.customRole.permissions as PermissionEntry[])
+      : [];
+    return matchesDefault(perms, resource, action);
+  }
+
+  // MEMBER without custom role: use default MEMBER permissions
+  return matchesDefault(MEMBER_DEFAULT_PERMISSIONS, resource, action);
+}
+
+/**
  * Check if a member is allowed to perform action on resource.
  * Returns true = allowed, false = denied.
- * Fails open only for policy engine errors (to avoid blocking all operations during outages).
+ *
+ * Fails CLOSED on policy engine errors, matching `enforceSystemPolicy`: failing
+ * open would mean a database hiccup silently lifts every system and parent-org
+ * restriction.
  */
 export async function checkMemberPermission(
   orgId: string,
@@ -62,20 +94,9 @@ export async function checkMemberPermission(
 
     if (!member) return false;
 
-    // OWNERs and ADMINs pass if policy allows
-    if (member.role === 'OWNER' || member.role === 'ADMIN') return true;
-
-    // MEMBER with custom role: check custom role permission list
-    if (member.customRole) {
-      const perms = member.customRole.permissions as unknown as PermissionEntry[];
-      return matchesDefault(perms, resource, action);
-    }
-
-    // MEMBER without custom role: use default MEMBER permissions
-    return matchesDefault(MEMBER_DEFAULT_PERMISSIONS, resource, action);
+    return memberRoleAllows(member, resource, action);
   } catch {
-    // Fail open — don't block on policy engine unavailability
-    return true;
+    return false;
   }
 }
 
@@ -103,6 +124,8 @@ export async function getMemberEffectivePermissions(
     { resource: 'branding', action: 'update' },
     { resource: 'integrations', action: 'read' },
     { resource: 'integrations', action: 'update' },
+    { resource: 'submissions', action: 'read' },
+    { resource: 'submissions', action: 'export' },
     { resource: 'billing', action: 'read' },
     { resource: 'billing', action: 'update' },
   ];

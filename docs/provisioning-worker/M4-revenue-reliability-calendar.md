@@ -1,0 +1,126 @@
+# M4 — Revenue, reliability and the campaign calendar
+
+**Goal:** the money paths work and are watched. Usage is metered and plans are enforced. Live
+sites are monitored, and every site moves through the election lifecycle on schedule. The legacy
+worker scaffolding is retired.
+
+**Exit criteria**
+- A broken donate link on a live site alerts the campaign within an hour.
+- Contributions from supported processors reach the configured CRM, with retries and a visible
+  failure state.
+- The usage page and admin cost views show metered numbers, and plan limits are enforced.
+- Sites switch to their chosen post-election mode without anyone stepping in.
+- Premium entitlements (directions, variants, languages, experiments) follow the org's plan.
+
+---
+
+### PW-401 · Fix org-level integrations — M
+`/api/tenant/[orgId]/integrations/**` calls `(prisma as any).organizationIntegration`, a model that
+does not exist. The list always comes back empty, and create and test return 500. Add the model
+(with encrypted config, reusing `integration-secrets`) and define how org-level integrations are
+inherited by websites. If that is not wanted, remove the org-level surface.
+- [ ] No route uses `prisma as any`.
+- [ ] Org-level credentials are encrypted and redacted the same way website-level ones are.
+- [ ] The rule for an org-level integration versus a website-level one is documented and tested.
+
+### PW-402 · Credential validation and health status — M
+Validate credentials when they are saved (provider-specific checks, run as a step). Store
+`healthStatus` and `lastHealthAt`, and show them on the integrations page.
+- [ ] Invalid credentials are flagged within a minute of saving, with the provider's reason.
+- [ ] Validation calls never log credential values.
+- Depends on: PW-202.
+
+### PW-403 · Donation link health checks — M
+Every hour, check that each live site's donate URLs resolve to the expected processor page.
+Mark failures and alert the org and platform admins.
+- [ ] An alert fires once per incident, and a recovery notice follows.
+- [ ] Checks are rate-limited per processor host.
+- Depends on: PW-108.
+
+### PW-404 · Contribution webhooks — M
+Add `/api/webhooks/{actblue,anedot}`. Verify signatures (`ActBlueIntegration.verifyWebhook`
+currently returns `true`), store each event idempotently by provider event id, and start the sync
+workflow.
+- [ ] An unsigned or badly signed request is rejected and logged.
+- [ ] A replayed event is accepted, but only processed once.
+
+### PW-405 · CRM sync — L
+Push contributions and contacts to Salesforce or HubSpot according to the site's integrations, with
+retries and backoff, a dead-letter state after N attempts, and a UI to retry dead-lettered events.
+- [ ] Re-running a sync creates no duplicate CRM records (idempotent upserts).
+- [ ] Dead-lettered events are visible to the org and to admins with the failure reason.
+- Depends on: PW-404, PW-402.
+
+### PW-406 · WinRed integration — M
+Add a WinRed provider (donate URL validation, webhooks, health check), consistent with the
+platform's neutrality claim and with the intake, which already offers WinRed.
+- [ ] WinRed is supported at the same level as ActBlue across PW-402–405.
+- Depends on: **D3**, PW-404.
+
+### PW-407 · Live-site monitoring — M
+Run synthetic checks on every live site every 5–15 minutes: HTTP status, TLS expiry, disclaimer
+present, and served release hash matching `liveReleaseId`. Feed `/admin/portal/monitoring` and
+alerts, and replace the sample data in `api/admin/[...slug]`.
+- [ ] Defacement (a hash mismatch) and outages alert within one check interval.
+- [ ] The monitoring page shows no figure flagged `sample: true`.
+- Depends on: PW-105.
+
+### PW-408 · Usage metering — M
+Nightly per-org monthly rollups of builds, LLM cost, storage and bandwidth. Serve
+`/api/tenant/:org/usage`, which currently returns constants, and the admin cost views from them.
+- [ ] The tenant usage page matches the sum of `LLMLog.costUsd` and `BuildJob` counts for the period.
+- [ ] Rollups can be recomputed for any past month.
+- Depends on: PW-204.
+
+### PW-409 · Plan limits and entitlements — M
+Encode the Starter, Growth and Enterprise limits and entitlements as data: builds per month, LLM
+budget, sites, custom domains, and the premium features (directions, variant sets, image pipeline
+tier, custom fonts, languages, experiments, brand lock, human design review). See the
+[tier table](../SITE_EXPERIENCE_DESIGN.md#premium-as-a-product-tier). Enforce them at admission
+(PW-203), in the editor (locked variants show an upgrade prompt), and when adding domains (PW-303).
+- [ ] Hitting a limit produces a specific message, and an admin override exists.
+- [ ] Downgrading never breaks a live site. Releases that use features the new plan lacks keep
+      serving until the next edit.
+- Depends on: **D5**, PW-408.
+
+### PW-410 · Election lifecycle — L
+Schedule from `Website.electionDate`: a readiness check at T−14 days (domain, TLS, donate links,
+cache warm); a prompt at T+1 day to choose the post-election mode (thank-you, debt retirement,
+archive); the switch to that mode at the chosen date; domain-renewal and sunset reminders.
+- [ ] Changing the election date reschedules all pending steps.
+- [ ] Owners who make no choice get the default from **D6**, with notice beforehand.
+- Depends on: PW-108, PW-303, **D6**.
+
+### PW-412 · Multilingual sites — L
+Localized copies of pages (Spanish first) with a language toggle in the header, `hreflang` tags
+and per-language Open Graph images. The AI produces a draft translation, and a human must approve
+each language before it can be published.
+- [ ] A language cannot go live without a recorded human approval.
+- [ ] Legally required text (the disclaimer) uses approved translations from config, never machine
+      translation.
+- Depends on: PW-215, PW-409.
+
+### PW-413 · Experiments — M
+A/B test the hero headline, donate ask and CTA wording. Assign variants at the edge without
+breaking the cache, and measure donate click-through and form conversions. The campaign picks the
+winner and publishes it as a normal release.
+- [ ] Each experiment arm is a validated spec variant and passes the same audit.
+- [ ] Results show sample sizes and are not declared significant early.
+- Depends on: PW-108, PW-409.
+
+### PW-414 · Section pack 3: revenue — S
+Donation goal progress (totals come only from processor integration data, never typed in) and
+merch/store tiles that link out.
+
+**Status 2026-12-03: components built**: donation goal (bar, thermometer) and merch tiles.
+Each shows the amount raised, the goal and the days left, computed from the build date. The goal
+data still has to come from PW-404 webhooks, and the staleness check is not done.
+- [ ] The goal section hides itself when integration data is stale or unavailable.
+- Depends on: PW-404, PW-112.
+
+### PW-411 · Retire the legacy scaffolding — S
+Remove the `apps/worker` stub (unless PW-201 chose BullMQ), the `LLMRing` and `Auditor` classes in
+`packages/ai-pipeline`, and the worker service in `docker-compose.yml`. Update `README.md`,
+`docs/ARCHITECTURE.md` and `docs/AI_PIPELINE.md` to describe what actually runs.
+- [ ] No doc describes per-site Dockerfiles, Terraform or LLM-generated code.
+- [ ] `pnpm build` and CI pass without the removed packages.

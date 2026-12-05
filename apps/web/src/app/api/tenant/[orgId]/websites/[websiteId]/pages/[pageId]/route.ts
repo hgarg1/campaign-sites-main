@@ -1,103 +1,83 @@
-import { cookies } from 'next/headers';
+import { Prisma } from '@prisma/client';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
-import { isDatabaseEnabled } from '@/lib/runtime-config';
-import { parseAndVerifySessionToken } from '@/lib/session-auth';
+import { authorizeWebsiteRequest, type WebsitePermission } from '@/lib/website-access';
+import { validatePageEdit } from '@/lib/site-editor';
 
 export const dynamic = 'force-dynamic';
 
-async function getAuthUserId(): Promise<string | null> {
-  const cookieStore = await cookies();
-  const sessionToken = cookieStore.get('campaignsites_session')?.value;
-  if (!sessionToken) return null;
-  const parsed = parseAndVerifySessionToken(sessionToken);
-  return parsed?.userId ?? null;
-}
+type Params = { params: { orgId: string; websiteId: string; pageId: string } };
 
-async function verifyOrgMember(userId: string, orgId: string, requiredRoles?: string[]) {
-  const member = await prisma.organizationMember.findFirst({
-    where: { userId, organizationId: orgId },
+/** Authorizes the website, then finds the page only within that website. */
+async function loadPage(params: Params['params'], permission: WebsitePermission) {
+  const access = await authorizeWebsiteRequest({
+    orgId: params.orgId,
+    websiteId: params.websiteId,
+    permission,
   });
-  if (!member) return null;
-  if (requiredRoles && !requiredRoles.includes(member.role)) return null;
-  return member;
+  if (!access.ok) return { ok: false as const, response: access.response };
+
+  const page = await prisma.page.findFirst({
+    where: { id: params.pageId, websiteId: access.website!.id },
+  });
+  if (!page) {
+    return { ok: false as const, response: NextResponse.json({ error: 'Not found' }, { status: 404 }) };
+  }
+  return { ok: true as const, page };
 }
 
-export async function GET(
-  req: NextRequest,
-  { params }: { params: { orgId: string; websiteId: string; pageId: string } }
-) {
-  if (!isDatabaseEnabled()) {
-    return NextResponse.json({ error: 'Database unavailable' }, { status: 503 });
-  }
-
-  const userId = await getAuthUserId();
-  if (!userId) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
-
-  const member = await verifyOrgMember(userId, params.orgId);
-  if (!member) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-
+export async function GET(_req: NextRequest, { params }: Params) {
   try {
-    const page = await prisma.page.findFirst({
-      where: { id: params.pageId, websiteId: params.websiteId },
-    });
-
-    if (!page) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-
-    return NextResponse.json(page);
+    const result = await loadPage(params, { resource: 'websites', action: 'read' });
+    if (!result.ok) return result.response;
+    return NextResponse.json(result.page);
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
 
-export async function PATCH(
-  req: NextRequest,
-  { params }: { params: { orgId: string; websiteId: string; pageId: string } }
-) {
-  if (!isDatabaseEnabled()) {
-    return NextResponse.json({ error: 'Database unavailable' }, { status: 503 });
-  }
-
-  const userId = await getAuthUserId();
-  if (!userId) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
-
-  const member = await verifyOrgMember(userId, params.orgId, ['OWNER', 'ADMIN']);
-  if (!member) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-
+export async function PATCH(req: NextRequest, { params }: Params) {
   try {
-    const body = await req.json();
-    const { path, title } = body;
+    const result = await loadPage(params, { resource: 'websites', action: 'update' });
+    if (!result.ok) return result.response;
+
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+    }
+
+    // PW-115: sections are validated against their schema and variant limits;
+    // invalid content is refused, never stored.
+    const edit = validatePageEdit(body, result.page);
+    if (!edit.ok) return NextResponse.json({ error: 'Some fields need fixing', issues: edit.issues }, { status: 422 });
 
     const updated = await prisma.page.update({
-      where: { id: params.pageId },
+      where: { id: result.page.id },
       data: {
-        ...(path && { path }),
-        ...(title && { title }),
+        ...(edit.data.title !== undefined && { title: edit.data.title }),
+        ...(edit.data.path !== undefined && { path: edit.data.path }),
+        ...(edit.data.content && { content: edit.data.content as Prisma.InputJsonValue }),
+        ...(edit.data.seo && { seo: edit.data.seo as Prisma.InputJsonValue }),
       },
     });
 
     return NextResponse.json(updated);
-  } catch {
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      return NextResponse.json({ error: 'A page with that path already exists' }, { status: 409 });
+    }
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
 
-export async function DELETE(
-  req: NextRequest,
-  { params }: { params: { orgId: string; websiteId: string; pageId: string } }
-) {
-  if (!isDatabaseEnabled()) {
-    return NextResponse.json({ error: 'Database unavailable' }, { status: 503 });
-  }
-
-  const userId = await getAuthUserId();
-  if (!userId) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
-
-  const member = await verifyOrgMember(userId, params.orgId, ['OWNER', 'ADMIN']);
-  if (!member) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-
+export async function DELETE(_req: NextRequest, { params }: Params) {
   try {
-    await prisma.page.delete({ where: { id: params.pageId } });
+    const result = await loadPage(params, { resource: 'websites', action: 'update' });
+    if (!result.ok) return result.response;
+
+    await prisma.page.delete({ where: { id: result.page.id } });
     return new NextResponse(null, { status: 204 });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

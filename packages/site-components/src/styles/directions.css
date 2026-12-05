@@ -1,0 +1,78 @@
+/* ==========================================================================
+   Direction flourishes: the details that make each direction feel designed
+   rather than re-colored. Tokens live in theme/directions.ts.
+   ========================================================================== */
+
+/* ---- Civic classic: rules, small caps, quiet authority ------------------- */
+[data-direction="civic-classic"] .cs-head .cs-h2::before { content: ""; display: block; width: 3rem; height: 3px; background: var(--hl); margin-bottom: 1.1rem; }
+[data-direction="civic-classic"] .cs-head--center .cs-h2::before,
+[data-direction="civic-classic"] [data-align="center"] .cs-h2::before { margin-inline: auto; }
+[data-direction="civic-classic"] .cs-eyebrow { display: inline-flex; align-items: center; gap: .75rem; }
+[data-direction="civic-classic"] .cs-eyebrow::before { content: ""; width: 1.75rem; height: 1px; background: currentColor; }
+[data-direction="civic-classic"] .cs-issue-card,
+[data-direction="civic-classic"] .cs-card { border-top: 4px solid var(--cs-brand); }
+[data-direction="civic-classic"] .cs-card[data-bg] { border-top-color: transparent; }
+[data-direction="civic-classic"] .cs-hero-statement__rule { height: 7px; background: none; border-top: 3px double var(--hl); border-bottom: 1px solid var(--hl); width: 8rem; }
+[data-direction="civic-classic"] .cs-footer { border-top: 6px solid var(--cs-accent); }
+[data-direction="civic-classic"] .cs-hero-split__shape { border-radius: 0; transform: none; inset: 6% -5% -5% 8%; background: repeating-linear-gradient(135deg, var(--cs-brand) 0 2px, transparent 2px 12px); opacity: .55; }
+[data-direction="civic-classic"] .cs-quote-card blockquote p,
+[data-direction="civic-classic"] .cs-pullquote p { font-style: italic; font-weight: 500; }
+
+/* ---- Bold grassroots: stamps, hard shadows, loud type -------------------- */
+[data-direction="bold-grassroots"] .cs-btn { box-shadow: 4px 4px 0 var(--fg); border-color: var(--fg); }
+[data-direction="bold-grassroots"] .cs-btn:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--fg); }
+[data-direction="bold-grassroots"] .cs-btn--secondary { box-shadow: none; }
+[data-direction="bold-grassroots"] .cs-eyebrow { display: inline-block; justify-self: start; padding: .3rem .6rem; background: var(--btn-bg); color: var(--btn-fg); transform: rotate(-1.5deg); }
+[data-direction="bold-grassroots"] .cs-head--center .cs-eyebrow { justify-self: center; }
+[data-direction="bold-grassroots"] .cs-issue-card,
+[data-direction="bold-grassroots"] .cs-card,
+[data-direction="bold-grassroots"] .cs-quote-card,
+[data-direction="bold-grassroots"] .cs-story,
+[data-direction="bold-grassroots"] .cs-steps__item,
+[data-direction="bold-grassroots"] .cs-event { border: 3px solid var(--fg); box-shadow: 6px 6px 0 var(--fg); }
+[data-direction="bold-grassroots"] .cs-card[data-bg] { border-color: var(--cs-ink); box-shadow: 6px 6px 0 var(--cs-ink); }
+[data-direction="bold-grassroots"] .cs-quote-card, [data-direction="bold-grassroots"] .cs-story, [data-direction="bold-grassroots"] .cs-steps__item { border-color: var(--cs-ink); box-shadow: 6px 6px 0 var(--cs-ink); }
+[data-direction="bold-grassroots"] .cs-hero-statement__rule { height: 14px; width: 10rem; border-radius: 0; transform: skewX(-20deg); }
+[data-direction="bold-grassroots"] .cs-hero-split__shape { border-radius: 0; transform: rotate(-4deg); background: var(--cs-accent); }
+[data-direction="bold-grassroots"] .cs-hero-split__photo { border: 4px solid var(--cs-ink); box-shadow: 10px 10px 0 var(--cs-ink); }
+[data-direction="bold-grassroots"] .cs-media { border-radius: 0; }
+[data-direction="bold-grassroots"] .cs-h2 { text-wrap: balance; }
+[data-direction="bold-grassroots"] .cs-badge { border-radius: 0; text-transform: uppercase; }
+[data-direction="bold-grassroots"] .cs-ladder__amt { border-width: 3px; border-color: var(--fg); }
+[data-direction="bold-grassroots"] .cs-hero--statement::after { background: repeating-linear-gradient(-45deg, color-mix(in oklab, var(--fg) 10%, transparent) 0 6px, transparent 6px 22px); border-radius: 0; inset: auto -5% -10% auto; transform: rotate(-8deg); }
+[data-direction="bold-grassroots"] .cs-accordion__item > summary { text-transform: uppercase; font-stretch: 85%; }
+[data-direction="bold-grassroots"] .cs-l-mosaic { gap: 4px; }
+
+/* ---- Modern minimal: soft depth, generous space, gradient glow ----------- */
+[data-direction="modern-minimal"] .cs-eyebrow { display: inline-flex; justify-self: start; align-items: center; gap: .5rem; padding: .35rem .8rem; border-radius: 999px; background: var(--soft); color: var(--soft-fg); font-size: .85rem; }
+[data-direction="modern-minimal"] .cs-eyebrow::before { content: ""; width: .45rem; height: .45rem; border-radius: 999px; background: var(--hl); }
+[data-direction="modern-minimal"] .cs-head--center .cs-eyebrow, [data-direction="modern-minimal"] [data-align="center"] .cs-eyebrow { justify-self: center; }
+[data-direction="modern-minimal"] .cs-issue-card, [data-direction="modern-minimal"] .cs-card { border-color: transparent; box-shadow: var(--cs-shadow); }
+[data-direction="modern-minimal"] .cs-card { --card-bg: color-mix(in oklab, var(--fg) 3%, var(--bg)); }
+[data-direction="modern-minimal"] .cs-hero--statement::after { width: 70vw; inset: -30% -20% auto auto; background: radial-gradient(closest-side, color-mix(in oklab, var(--cs-accent) 55%, transparent), transparent); filter: blur(30px); opacity: .55; }
+[data-direction="modern-minimal"] .cs-hero--statement::before { content: ""; position: absolute; inset: auto auto -30% -10%; width: 50vw; aspect-ratio: 1; background: radial-gradient(closest-side, color-mix(in oklab, #fff 18%, transparent), transparent); pointer-events: none; }
+[data-direction="modern-minimal"] .cs-hero-split__shape { border-radius: 40% 60% 55% 45% / 50% 40% 60% 50%; transform: none; background: radial-gradient(circle at 30% 30%, var(--cs-accent), var(--cs-brand) 70%); inset: 6% -8% -4% 4%; }
+[data-direction="modern-minimal"] .cs-section + .cs-section[data-bg="surface"] { border-top: 1px solid color-mix(in oklab, var(--line) 50%, transparent); }
+[data-direction="modern-minimal"] .cs-issue-card__icon { border-radius: 999px; }
+[data-direction="modern-minimal"] .cs-hero-statement__rule { display: none; }
+
+/* ---- Hometown: paper, hand-drawn marks, warmth --------------------------- */
+[data-direction="hometown"] .cs-head .cs-h2 { position: relative; }
+[data-direction="hometown"] .cs-head .cs-h2::after {
+  content: ""; display: block; width: 7rem; height: 12px; margin-top: .6rem; background: var(--hl);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 12'%3E%3Cpath d='M2 8c14-6 24-6 38-1s26 5 40 0 26-5 38 0' fill='none' stroke='%23000' stroke-width='3.5' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat center / 100% 100%;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 12'%3E%3Cpath d='M2 8c14-6 24-6 38-1s26 5 40 0 26-5 38 0' fill='none' stroke='%23000' stroke-width='3.5' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat center / 100% 100%;
+}
+[data-direction="hometown"] .cs-head--center .cs-h2::after, [data-direction="hometown"] [data-align="center"] .cs-h2::after { margin-inline: auto; }
+[data-direction="hometown"] .cs-h1, [data-direction="hometown"] .cs-h2 { font-variation-settings: "SOFT" 100, "WONK" 1; }
+.cs-site[data-direction="hometown"], [data-direction="hometown"] [data-bg="surface"], [data-direction="hometown"] [data-bg="alt"] {
+  background-image: radial-gradient(color-mix(in oklab, var(--fg) 5%, transparent) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+[data-direction="hometown"] .cs-issue-card, [data-direction="hometown"] .cs-card { border-style: solid; }
+[data-direction="hometown"] .cs-hero-statement__rule { height: 14px; width: 9rem; border-radius: 0; background: var(--hl); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 12'%3E%3Cpath d='M2 8c14-6 24-6 38-1s26 5 40 0 26-5 38 0' fill='none' stroke='%23000' stroke-width='3.5' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat center / 100% 100%; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 12'%3E%3Cpath d='M2 8c14-6 24-6 38-1s26 5 40 0 26-5 38 0' fill='none' stroke='%23000' stroke-width='3.5' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat center / 100% 100%; }
+[data-direction="hometown"] .cs-hero-split__shape { border-radius: 46% 54% 42% 58% / 52% 44% 56% 48%; transform: rotate(-4deg); background: var(--cs-accent); }
+[data-direction="hometown"] .cs-hero-split__photo { border-radius: 200px 200px var(--cs-radius-lg) var(--cs-radius-lg); }
+[data-direction="hometown"] .cs-hero-collage__tile { border-radius: 4px; border-width: 10px 10px 36px; }
+[data-direction="hometown"] .cs-paidfor { border-radius: 6px; }
+[data-direction="hometown"] .cs-eyebrow { font-family: var(--cs-font-display); font-style: italic; font-size: 1.05rem; }

@@ -1,17 +1,33 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import { TenantLayout } from '@/components/tenant/shared';
 
-const TEMPLATES = [
-  { id: 'modern-campaign', name: 'Modern Campaign', description: 'Clean, modern design with bold visuals' },
-  { id: 'classic-political', name: 'Classic Political', description: 'Traditional layout with professional look' },
-  { id: 'grassroots', name: 'Grassroots Movement', description: 'Community-focused with donation integration' },
-  { id: 'issue-focused', name: 'Issue-Focused', description: 'Highlight key policy positions and messaging' },
-];
+interface TemplateOption {
+  id: string;
+  name: string;
+  description: string | null;
+  thumbnail: string | null;
+  tags: string[];
+  direction: string;
+  pages: string[];
+}
+interface DesignLock {
+  direction?: string;
+  brand?: string;
+  accent?: string;
+  sourceOrgName: string;
+}
+
+const DIRECTION_LABELS: Record<string, { label: string; note: string }> = {
+  'civic-classic': { label: 'Civic classic', note: 'Serif headlines, steady and formal' },
+  'bold-grassroots': { label: 'Bold grassroots', note: 'Heavy type, energetic and loud' },
+  'modern-minimal': { label: 'Modern minimal', note: 'Quiet, spacious and precise' },
+  hometown: { label: 'Hometown', note: 'Warm and neighborly' },
+};
 
 const CAMPAIGN_TYPES = ['Federal', 'State', 'Local', 'Ballot Initiative'];
 
@@ -30,6 +46,28 @@ export default function NewWebsitePage() {
   const [campaignType, setCampaignType] = useState('');
   const [description, setDescription] = useState('');
   const [templateId, setTemplateId] = useState('');
+  const [candidateName, setCandidateName] = useState('');
+  const [office, setOffice] = useState('');
+  const [direction, setDirection] = useState('');
+  const [templates, setTemplates] = useState<TemplateOption[] | null>(null);
+  const [directions, setDirections] = useState<string[]>([]);
+  const [lock, setLock] = useState<DesignLock | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch(`/api/tenant/${orgId}/templates`)
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        setTemplates(data.templates);
+        setDirections(data.directions);
+        setLock(data.lock);
+      })
+      .catch((err) => setLoadError(err instanceof Error ? err.message : 'Could not load templates'));
+  }, [orgId]);
+
+  const template = templates?.find((t) => t.id === templateId);
+  const effectiveDirection = lock?.direction ?? (direction || template?.direction || '');
 
   const canGoNext = step === 1
     ? campaignName.trim() !== ''
@@ -44,7 +82,17 @@ export default function NewWebsitePage() {
       const res = await fetch(`/api/tenant/${orgId}/websites`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: campaignName, organization, stateDistrict, campaignType, description, templateId }),
+        body: JSON.stringify({
+          name: campaignName,
+          candidateName,
+          office,
+          organization,
+          stateDistrict,
+          campaignType,
+          description,
+          templateId,
+          ...(lock?.direction ? {} : { direction: effectiveDirection }),
+        }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -92,27 +140,37 @@ export default function NewWebsitePage() {
               <motion.div key="step1" initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }} className="space-y-4">
                 <h2 className="text-xl font-bold text-gray-900 mb-6">Campaign Information</h2>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Campaign / Candidate Name *</label>
-                  <input type="text" value={campaignName} onChange={e => setCampaignName(e.target.value)} className={inputClass} placeholder="e.g. Jane Smith for Senate" />
+                  <label htmlFor="campaign-name" className="block text-sm font-medium text-gray-700 mb-1">Campaign / Candidate Name *</label>
+                  <input id="campaign-name" type="text" value={campaignName} onChange={e => setCampaignName(e.target.value)} className={inputClass} placeholder="e.g. Jane Smith for Senate" />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label htmlFor="candidate-name" className="block text-sm font-medium text-gray-700 mb-1">Candidate name</label>
+                    <input id="candidate-name" type="text" maxLength={80} value={candidateName} onChange={e => setCandidateName(e.target.value)} className={inputClass} placeholder="e.g. Jane Smith" />
+                  </div>
+                  <div>
+                    <label htmlFor="office" className="block text-sm font-medium text-gray-700 mb-1">Office sought</label>
+                    <input id="office" type="text" maxLength={80} value={office} onChange={e => setOffice(e.target.value)} className={inputClass} placeholder="e.g. State Senate" />
+                  </div>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Organization / Party</label>
-                  <input type="text" value={organization} onChange={e => setOrganization(e.target.value)} className={inputClass} placeholder="e.g. Democratic Party" />
+                  <label htmlFor="organization" className="block text-sm font-medium text-gray-700 mb-1">Organization / Party</label>
+                  <input id="organization" type="text" value={organization} onChange={e => setOrganization(e.target.value)} className={inputClass} placeholder="e.g. Democratic Party" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">State / District</label>
-                  <input type="text" value={stateDistrict} onChange={e => setStateDistrict(e.target.value)} className={inputClass} placeholder="e.g. California, District 12" />
+                  <label htmlFor="state-district" className="block text-sm font-medium text-gray-700 mb-1">State / District</label>
+                  <input id="state-district" type="text" value={stateDistrict} onChange={e => setStateDistrict(e.target.value)} className={inputClass} placeholder="e.g. California, District 12" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Campaign Type</label>
-                  <select value={campaignType} onChange={e => setCampaignType(e.target.value)} className={inputClass}>
+                  <label htmlFor="campaign-type" className="block text-sm font-medium text-gray-700 mb-1">Campaign Type</label>
+                  <select id="campaign-type" value={campaignType} onChange={e => setCampaignType(e.target.value)} className={inputClass}>
                     <option value="">Select type...</option>
                     {CAMPAIGN_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Brief Description</label>
-                  <textarea value={description} onChange={e => setDescription(e.target.value)} rows={3} className={inputClass} placeholder="Describe your campaign goals and platform..." />
+                  <label htmlFor="description" className="block text-sm font-medium text-gray-700 mb-1">Brief Description</label>
+                  <textarea id="description" value={description} onChange={e => setDescription(e.target.value)} rows={3} className={inputClass} placeholder="Describe your campaign goals and platform..." />
                 </div>
               </motion.div>
             )}
@@ -120,20 +178,55 @@ export default function NewWebsitePage() {
             {step === 2 && (
               <motion.div key="step2" initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }}>
                 <h2 className="text-xl font-bold text-gray-900 mb-6">Choose a Template</h2>
-                <div className="grid grid-cols-2 gap-4">
-                  {TEMPLATES.map(t => (
+                {loadError && <p className="text-sm text-red-600">{loadError}</p>}
+                {!templates && !loadError && <p className="text-sm text-gray-500">Loading templates…</p>}
+                <div className="grid grid-cols-2 gap-4" role="radiogroup" aria-label="Template">
+                  {templates?.map(t => (
                     <button type="button"
                       key={t.id}
+                      role="radio"
+                      aria-checked={templateId === t.id}
                       onClick={() => setTemplateId(t.id)}
-                      className={`p-4 rounded-xl border-2 text-left transition-colors ${
+                      className={`overflow-hidden rounded-xl border-2 text-left transition-colors ${
                         templateId === t.id ? 'border-brand bg-brand-50' : 'border-gray-200 hover:border-gray-300'
                       }`}
                     >
-                      <p className="font-semibold text-gray-900">{t.name}</p>
-                      <p className="text-xs text-gray-500 mt-1">{t.description}</p>
+                      {t.thumbnail && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={t.thumbnail} alt="" width={1280} height={800} loading="lazy" className="block aspect-[16/10] w-full border-b border-gray-200 object-cover object-top" />
+                      )}
+                      <div className="p-4">
+                        <p className="font-semibold text-gray-900">{t.name}</p>
+                        <p className="text-xs text-gray-500 mt-1">{t.description}</p>
+                        <p className="text-xs text-gray-400 mt-2">Pages: {t.pages.join(', ')}</p>
+                      </div>
                     </button>
                   ))}
                 </div>
+                {template && (
+                  <fieldset className="mt-8">
+                    <legend className="text-sm font-semibold text-gray-900 mb-3">Design direction</legend>
+                    {lock?.direction ? (
+                      <p className="rounded-lg bg-gray-50 p-3 text-sm text-gray-700">
+                        {lock.sourceOrgName} sets the design for its campaigns: <strong>{DIRECTION_LABELS[lock.direction]?.label ?? lock.direction}</strong>
+                        {lock.brand ? ' and its brand colors' : ''}.
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-3">
+                        {directions.map(d => (
+                          <label key={d} className={`cursor-pointer rounded-lg border-2 p-3 text-sm ${effectiveDirection === d ? 'border-brand bg-brand-50' : 'border-gray-200 hover:border-gray-300'}`}>
+                            <input type="radio" name="direction" value={d} checked={effectiveDirection === d} onChange={() => setDirection(d)} className="sr-only" />
+                            <span className="block font-medium text-gray-900">{DIRECTION_LABELS[d]?.label ?? d}{d === template.direction ? ' (template default)' : ''}</span>
+                            <span className="block text-xs text-gray-500">{DIRECTION_LABELS[d]?.note}</span>
+                          </label>
+                        ))}
+                      </div>
+                    )}
+                    {!lock?.direction && lock?.brand && (
+                      <p className="mt-3 text-xs text-gray-500">{lock.sourceOrgName} sets the brand colors for its campaigns.</p>
+                    )}
+                  </fieldset>
+                )}
               </motion.div>
             )}
 
@@ -145,7 +238,10 @@ export default function NewWebsitePage() {
                   {organization && <div className="flex justify-between"><span className="text-gray-600">Organization</span><span className="font-medium">{organization}</span></div>}
                   {stateDistrict && <div className="flex justify-between"><span className="text-gray-600">State/District</span><span className="font-medium">{stateDistrict}</span></div>}
                   {campaignType && <div className="flex justify-between"><span className="text-gray-600">Campaign Type</span><span className="font-medium">{campaignType}</span></div>}
-                  <div className="flex justify-between"><span className="text-gray-600">Template</span><span className="font-medium">{TEMPLATES.find(t => t.id === templateId)?.name}</span></div>
+                  <div className="flex justify-between"><span className="text-gray-600">Template</span><span className="font-medium">{template?.name}</span></div>
+                  <div className="flex justify-between"><span className="text-gray-600">Design</span><span className="font-medium">{DIRECTION_LABELS[effectiveDirection]?.label ?? effectiveDirection}</span></div>
+                  {candidateName && <div className="flex justify-between"><span className="text-gray-600">Candidate</span><span className="font-medium">{candidateName}</span></div>}
+                  {office && <div className="flex justify-between"><span className="text-gray-600">Office</span><span className="font-medium">{office}</span></div>}
                   {description && (
                     <div className="pt-2 border-t border-gray-200">
                       <p className="text-gray-600 mb-1">Description</p>
@@ -153,7 +249,10 @@ export default function NewWebsitePage() {
                     </div>
                   )}
                 </div>
-                {error && <p className="mt-4 text-sm text-red-600">{error}</p>}
+                <p className="mt-4 text-xs text-gray-500">
+                  The site starts with the template&apos;s pages and sample text in [brackets]. Replace the sample text and photos in the editor before publishing.
+                </p>
+                {error && <p className="mt-4 text-sm text-red-600" role="alert">{error}</p>}
               </motion.div>
             )}
           </AnimatePresence>
@@ -180,7 +279,7 @@ export default function NewWebsitePage() {
                 disabled={submitting}
                 className="bg-brand text-white hover:bg-brand-700 rounded-lg px-6 py-2 text-sm font-medium disabled:opacity-50"
               >
-                {submitting ? 'Launching...' : 'Launch AI Builder'}
+                {submitting ? 'Creating…' : 'Create site'}
               </button>
             )}
           </div>

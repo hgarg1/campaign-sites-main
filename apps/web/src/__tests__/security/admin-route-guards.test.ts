@@ -89,10 +89,57 @@ describe('tenant API route guards', () => {
       const handlers = [...source.matchAll(HANDLER)].map((m) => m[1]);
       if (handlers.length === 0) return;
 
+      // authorizeWebsiteRequest performs both the session and the membership check.
+      if (WEBSITE_GUARD.test(source)) return;
+
       expect(source).toMatch(/getAuthUserId|parseAndVerifySessionToken/);
       expect(source).toMatch(
         /verifyOrgAccess|verifyOrgAdmin|verifyOrgOwner|verifyOrgMember|verifyDescendantAccess/
       );
+    }
+  );
+});
+
+const WEBSITE_GUARD = /authorizeWebsiteRequest/;
+
+/**
+ * Website routes once checked membership of the URL's org and then wrote
+ * `where: { id: params.websiteId }`, letting one tenant publish or delete
+ * another's site. Every handler must authorize through authorizeWebsiteRequest
+ * (which scopes the website to the org), and no query may key off a raw URL id.
+ */
+describe('tenant website route guards', () => {
+  const routes = findRoutes(path.join(TENANT_API_DIR, '[orgId]', 'websites'));
+
+  it('finds website routes to check', () => {
+    expect(routes.length).toBeGreaterThan(0);
+  });
+
+  it.each(routes.map((r) => [path.relative(TENANT_API_DIR, r), r]))(
+    'every handler in %s authorizes through authorizeWebsiteRequest',
+    (_rel, full) => {
+      const source = fs.readFileSync(full, 'utf-8');
+      // Handlers may delegate to a local loader that calls the helper.
+      const delegates = /async function load\w+\([\s\S]*?authorizeWebsiteRequest/.test(source);
+      const unguarded = handlerSlices(source)
+        .filter((s) => !WEBSITE_GUARD.test(s.body) && !(delegates && /\bload\w+\(/.test(s.body)))
+        .map((s) => s.method);
+      expect(unguarded).toEqual([]);
+    }
+  );
+
+  it.each(routes.map((r) => [path.relative(TENANT_API_DIR, r), r]))(
+    '%s never queries by a raw URL id',
+    (_rel, full) => {
+      const source = fs.readFileSync(full, 'utf-8');
+      const rawIdQueries = [...source.matchAll(/where:\s*\{[^}]*\bparams\.(\w+)/g)]
+        .filter((m) => {
+          // Allowed only inside the org-scoped lookups the helpers perform.
+          const window = source.slice(m.index ?? 0, (m.index ?? 0) + 160);
+          return !/organizationId:|websiteId: access\.website/.test(window);
+        })
+        .map((m) => m[0]);
+      expect(rawIdQueries).toEqual([]);
     }
   );
 });

@@ -9,9 +9,16 @@
     "lint": "next lint",
     "clean": "rm -rf .next",
     "test": "jest",
-    "sim": "tsx --tsconfig tsconfig.json src/sim/main.ts"
+    "sim": "tsx --tsconfig tsconfig.json src/sim/main.ts",
+    "secrets:encrypt-integrations": "tsx --tsconfig tsconfig.json src/scripts/encrypt-integration-configs.ts",
+    "releases:backfill": "tsx --tsconfig tsconfig.json src/scripts/backfill-releases.ts",
+    "demo:seed": "tsx --tsconfig tsconfig.json src/scripts/seed-demo-site.ts"
   },
   "dependencies": {
+    "@campaignsites/database": "workspace:*",
+    "@campaignsites/provisioning-core": "workspace:*",
+    "@campaignsites/site-components": "workspace:*",
+    "@campaignsites/site-spec": "workspace:*",
     "@headlessui/react": "^1.7.18",
     "@heroicons/react": "^2.1.1",
     "@prisma/client": "^5.9.1",
@@ -32,7 +39,9 @@
     "react-markdown": "^9.0.1",
     "redis": "^4.6.10",
     "remark-gfm": "^4.0.0",
+    "sharp": "0.35.6",
     "tailwindcss": "^3.4.1",
+    "workflow": "^5.9.0",
     "zustand": "^4.5.0"
   },
   "devDependencies": {

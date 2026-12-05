@@ -1,50 +1,38 @@
-import { cookies } from 'next/headers';
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/database';
-import { isDatabaseEnabled } from '@/lib/runtime-config';
-import { parseAndVerifySessionToken } from '@/lib/session-auth';
+import { authorizeWebsiteRequest } from '@/lib/website-access';
+import { admitRun, refusalBody } from '@/lib/build-admission';
 
 export const dynamic = 'force-dynamic';
 
-async function getAuthUserId(): Promise<string | null> {
-  const cookieStore = await cookies();
-  const sessionToken = cookieStore.get('campaignsites_session')?.value;
-  if (!sessionToken) return null;
-  const parsed = parseAndVerifySessionToken(sessionToken);
-  return parsed?.userId ?? null;
-}
-
-async function verifyOrgMember(userId: string, orgId: string, requiredRoles?: string[]) {
-  const member = await prisma.organizationMember.findFirst({
-    where: { userId, organizationId: orgId },
-  });
-  if (!member) return null;
-  if (requiredRoles && !requiredRoles.includes(member.role)) return null;
-  return member;
-}
-
+/**
+ * PW-203: starts a provisioning run for the site.
+ *   202 { runId }                      the run started
+ *   409 { reason: 'run_active', runId } one is already running (runId is null while it starts)
+ *   403/429/503 { reason }             org_inactive, build_quota_exceeded, llm_budget_exceeded, start_failed
+ */
 export async function POST(
-  req: NextRequest,
+  _req: NextRequest,
   { params }: { params: { orgId: string; websiteId: string } }
 ) {
-  if (!isDatabaseEnabled()) {
-    return NextResponse.json({ error: 'Database unavailable' }, { status: 503 });
-  }
-
-  const userId = await getAuthUserId();
-  if (!userId) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
-
-  const member = await verifyOrgMember(userId, params.orgId);
-  if (!member) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  const access = await authorizeWebsiteRequest({
+    orgId: params.orgId,
+    websiteId: params.websiteId,
+    permission: { resource: 'websites', action: 'update' },
+  });
+  if (!access.ok) return access.response;
 
   try {
-    const updated = await prisma.website.update({
-      where: { id: params.websiteId },
-      data: { status: 'BUILDING' },
+    // access.website is already scoped to params.orgId.
+    const result = await admitRun({
+      websiteId: access.website!.id,
+      organizationId: params.orgId,
+      actorUserId: access.userId,
+      mode: 'rebuild',
+      source: 'tenant',
     });
-
-    return NextResponse.json({ message: 'Rebuild triggered', websiteId: updated.id, status: updated.status });
+    if (!result.ok) return NextResponse.json(refusalBody(result), { status: result.status });
+    return NextResponse.json({ runId: result.runId, websiteId: access.website!.id }, { status: 202 });
   } catch {
-    return NextResponse.json({ message: 'Rebuild triggered (mock)', websiteId: params.websiteId, status: 'BUILDING' });
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

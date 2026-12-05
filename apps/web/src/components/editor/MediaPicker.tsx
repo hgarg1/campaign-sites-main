@@ -1,0 +1,128 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { MEDIA_KINDS, mediaPath } from '@campaignsites/site-spec';
+
+/** PW-115: choose an uploaded image for a field, or upload one (PW-114 routes). */
+
+export interface PickedAsset {
+  id: string;
+  kind: string;
+  alt: string | null;
+  width: number;
+  height: number;
+}
+
+export function thumbUrl(mediaBase: string, id: string) {
+  return mediaPath(mediaBase, { id, ratio: '1x1', fx: 50, fy: 50, width: 320, format: 'webp' });
+}
+
+export function MediaPicker({
+  apiBase,
+  mediaBase,
+  kinds,
+  onPick,
+  onClose,
+}: {
+  apiBase: string;
+  mediaBase: string;
+  kinds?: string[];
+  onPick: (a: PickedAsset) => void;
+  onClose: () => void;
+}) {
+  const [assets, setAssets] = useState<PickedAsset[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [kind, setKind] = useState(kinds?.[0] ?? 'landscape');
+  const [alt, setAlt] = useState('');
+  const [attest, setAttest] = useState(false);
+  const [uploading, setUploading] = useState(false);
+
+  const load = useCallback(() => {
+    fetch(`${apiBase}/media`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((d) => setAssets(d.assets))
+      .catch(() => setError('Could not load images'));
+  }, [apiBase]);
+  useEffect(load, [load]);
+
+  const upload = async () => {
+    if (!file) return;
+    setUploading(true);
+    setError(null);
+    const form = new FormData();
+    form.set('file', file);
+    form.set('kind', kind);
+    form.set('alt', alt);
+    form.set('attestNotAi', String(attest));
+    try {
+      const res = await fetch(`${apiBase}/media`, { method: 'POST', body: form });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      onPick(data.asset);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Upload failed');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const usable = (a: PickedAsset) => !kinds || kinds.includes(a.kind);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-labelledby="media-picker-title">
+      <div className="max-h-[90vh] w-full max-w-3xl overflow-auto rounded-xl bg-white p-6 shadow-xl">
+        <div className="mb-4 flex items-center justify-between">
+          <h2 id="media-picker-title" className="text-lg font-semibold text-gray-900">Choose an image</h2>
+          <button type="button" onClick={onClose} className="text-sm text-gray-600 hover:text-gray-900">Close</button>
+        </div>
+        {kinds && <p className="mb-3 text-xs text-gray-500">This spot crops {kinds.join(' or ')} images well.</p>}
+        {error && <p className="mb-3 text-sm text-red-700" role="alert">{error}</p>}
+        <div className="grid grid-cols-4 gap-3">
+          {assets?.map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              disabled={!usable(a)}
+              onClick={() => onPick(a)}
+              className="overflow-hidden rounded-lg border border-gray-200 text-left hover:border-brand disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={thumbUrl(mediaBase, a.id)} alt={a.alt ?? ''} className="aspect-square w-full object-cover" loading="lazy" />
+              <span className="block px-2 py-1 text-xs text-gray-600">{a.kind}</span>
+            </button>
+          ))}
+          {assets?.length === 0 && <p className="col-span-4 text-sm text-gray-500">No images yet. Upload one below.</p>}
+        </div>
+
+        <fieldset className="mt-6 space-y-3 border-t border-gray-100 pt-4">
+          <legend className="text-sm font-semibold text-gray-900">Upload</legend>
+          <input aria-label="Image file" type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="text-sm" />
+          <div className="grid grid-cols-2 gap-3">
+            <label className="text-sm text-gray-700">
+              Kind
+              <select value={kind} onChange={(e) => setKind(e.target.value)} className="mt-1 block w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm">
+                {MEDIA_KINDS.map((k) => (
+                  <option key={k} value={k}>{k}</option>
+                ))}
+              </select>
+            </label>
+            <label className="text-sm text-gray-700">
+              Description (alt text)
+              <input value={alt} maxLength={200} onChange={(e) => setAlt(e.target.value)} className="mt-1 block w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm" />
+            </label>
+          </div>
+          {kind !== 'logo' && (
+            <label className="flex items-center gap-2 text-sm text-gray-700">
+              <input type="checkbox" checked={attest} onChange={(e) => setAttest(e.target.checked)} />
+              This is a real photo, not AI-generated.
+            </label>
+          )}
+          <button type="button" onClick={upload} disabled={!file || uploading} className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50">
+            {uploading ? 'Uploading…' : 'Upload and use'}
+          </button>
+        </fieldset>
+      </div>
+    </div>
+  );
+}

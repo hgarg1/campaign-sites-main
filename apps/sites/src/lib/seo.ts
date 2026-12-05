@@ -1,0 +1,162 @@
+/**
+ * PW-217: what makes a page share-ready. Pure functions (no Next.js), so the
+ * rules are tested directly:
+ *   - canonical origin: the primary custom domain, else <slug>.<platform>
+ *   - structured data: the campaign (Organization), the candidate (Person)
+ *     and the page's campaign events (Event), as one JSON-LD graph
+ *   - robots.txt and sitemap.xml per host: only a live site on its production
+ *     host is crawlable; previews, deployments and unknown hosts never are
+ *   - the Open Graph image path, keyed by release so it can be cached for good
+ */
+import { LEGAL_PAGES } from '@campaignsites/site-components';
+import type { Page, SiteSpec } from '@campaignsites/site-spec';
+import { DEFAULT_PLATFORM_DOMAIN, type HostTarget } from './host';
+import type { LiveSite } from './site-data';
+
+type FoundSite = Extract<LiveSite, { found: true }>;
+
+export function canonicalHost(site: FoundSite, platformDomain = process.env.PLATFORM_DOMAIN || DEFAULT_PLATFORM_DOMAIN): string {
+  return site.primaryHost ?? `${site.slug}.${platformDomain}`;
+}
+
+export function canonicalOrigin(site: FoundSite, platformDomain?: string): string {
+  return `https://${canonicalHost(site, platformDomain)}`;
+}
+
+export function pageUrl(origin: string, slug: string): string {
+  return `${origin}/${slug}`;
+}
+
+/** Home is `home` in image paths (an empty segment cannot be routed). */
+export function ogImagePath(releaseId: string, slug: string): string {
+  return `/cs-og/${releaseId}/${slug || 'home'}.png`;
+}
+
+export function slugFromOgFile(file: string): string | null {
+  const m = /^([a-z0-9-]{1,40})\.png$/.exec(file);
+  if (!m) return null;
+  return m[1] === 'home' ? '' : m[1];
+}
+
+/** A live site, in normal mode, with a release: the only thing worth indexing. */
+export function isLive(site: LiveSite): site is FoundSite & { release: NonNullable<FoundSite['release']> } {
+  return site.found && site.mode === 'NORMAL' && site.release !== null;
+}
+
+/** Only real sites on real hosts, and only in production, may be crawled. */
+export function isIndexableHost(target: HostTarget, production: boolean): boolean {
+  if (!production) return false;
+  return (target.kind === 'site' && target.via === 'subdomain') || target.kind === 'custom';
+}
+
+const DISALLOW_ALL = 'User-agent: *\nDisallow: /\n';
+
+export function robotsTxt(input: { target: HostTarget; production: boolean; site: LiveSite | null }): string {
+  const { target, production, site } = input;
+  if (!site || !isIndexableHost(target, production) || !isLive(site)) return DISALLOW_ALL;
+  // Pages a sent form lands on are noindex already; keeping crawlers off them saves the crawl.
+  return [
+    'User-agent: *',
+    'Allow: /',
+    'Disallow: /thanks',
+    'Disallow: /form-problem',
+    'Disallow: /api/',
+    '',
+    `Sitemap: ${canonicalOrigin(site)}/sitemap.xml`,
+    '',
+  ].join('\n');
+}
+
+function xmlEscape(s: string): string {
+  return s.replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' })[c]!);
+}
+
+/** Every page of the live release, plus the standard legal pages the site does not replace. */
+export function sitemapXml(site: FoundSite & { release: NonNullable<FoundSite['release']> }): string {
+  const origin = canonicalOrigin(site);
+  const spec = site.release.spec;
+  const lastmod = site.release.createdAt ? site.release.createdAt.slice(0, 10) : null;
+  const slugs = spec.pages.map((p) => p.slug);
+  for (const legal of Object.keys(LEGAL_PAGES)) if (!slugs.includes(legal)) slugs.push(legal);
+  const urls = slugs.map(
+    (slug) =>
+      `  <url><loc>${xmlEscape(pageUrl(origin, slug))}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}</url>`,
+  );
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
+}
+
+function absolute(origin: string, href: string | undefined): string | undefined {
+  if (!href) return undefined;
+  if (/^https?:\/\//i.test(href)) return href;
+  if (href.startsWith('/')) return `${origin}${href}`;
+  return undefined;
+}
+
+type JsonLd = Record<string, unknown>;
+
+/** Campaign events on this page, as schema.org Events organised by the campaign. */
+function pageEvents(page: Page | null, origin: string, orgId: string): JsonLd[] {
+  if (!page) return [];
+  const out: JsonLd[] = [];
+  for (const section of page.sections) {
+    if (section.type !== 'events') continue;
+    for (const item of section.content.items) {
+      out.push({
+        '@type': 'Event',
+        name: item.title,
+        startDate: item.start,
+        ...(item.end ? { endDate: item.end } : {}),
+        eventStatus: 'https://schema.org/EventScheduled',
+        eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
+        location: {
+          '@type': 'Place',
+          name: item.venue,
+          ...(item.city ? { address: item.city } : {}),
+        },
+        url: absolute(origin, item.href) ?? pageUrl(origin, page.slug),
+        organizer: { '@id': orgId },
+      });
+    }
+  }
+  return out;
+}
+
+export function structuredData(spec: SiteSpec, origin: string, page: Page | null): JsonLd {
+  const orgId = `${origin}/#campaign`;
+  const personId = `${origin}/#candidate`;
+  const sameAs = spec.chrome.footer.socials.map((s) => s.href);
+  const logo = absolute(origin, spec.chrome.header.logo?.src);
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'Organization',
+        '@id': orgId,
+        name: spec.site.name,
+        url: `${origin}/`,
+        ...(logo ? { logo } : {}),
+        ...(sameAs.length ? { sameAs } : {}),
+        ...(spec.site.contactEmail ? { email: spec.site.contactEmail } : {}),
+      },
+      {
+        '@type': 'Person',
+        '@id': personId,
+        name: spec.site.candidateName,
+        jobTitle: `Candidate for ${spec.site.office}`,
+        url: `${origin}/`,
+        affiliation: { '@id': orgId },
+        ...(sameAs.length ? { sameAs } : {}),
+      },
+      ...pageEvents(page, origin, orgId),
+    ],
+  };
+}
+
+/** JSON for a <script type="application/ld+json">, safe against closing the script early. */
+export function jsonLdText(data: unknown): string {
+  return JSON.stringify(data)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/[\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16)}`);
+}

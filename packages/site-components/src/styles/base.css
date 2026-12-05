@@ -1,0 +1,190 @@
+/* ==========================================================================
+   Base: reset, type, containers, contexts, buttons, media, forms.
+   Everything is scoped under .cs-site and driven by theme variables.
+   Context variables (--bg, --fg, --muted, --line, --hl, --link, --btn-*,
+   --soft*, --focus) are set per [data-bg] by the theme engine.
+   ========================================================================== */
+
+.cs-site {
+  --cs-max: 1200px;
+  --cs-gutter: clamp(1.25rem, 4vw, 2.5rem);
+  --cs-gap: clamp(1rem, 2.4vw, 1.75rem);
+  font-family: var(--cs-font-body);
+  font-size: var(--cs-body-size, 1.0625rem);
+  line-height: 1.6;
+  color: var(--fg);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow-x: clip;
+}
+.cs-site *,
+.cs-site *::before,
+.cs-site *::after { box-sizing: border-box; }
+.cs-site :where(h1, h2, h3, h4, p, ul, ol, dl, dd, figure, blockquote) { margin: 0; }
+.cs-site :where(ul, ol) { padding: 0; list-style: none; }
+.cs-site :where(img, svg) { display: block; max-width: 100%; }
+.cs-site :where(a) { color: inherit; }
+.cs-site :where(p a, .cs-prose a, dd a) { color: var(--link); text-underline-offset: 0.18em; }
+.cs-site :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 2px; }
+
+[data-bg] { background: var(--bg); color: var(--fg); }
+
+.cs-container { width: 100%; max-width: calc(var(--cs-max) + 2 * var(--cs-gutter)); margin-inline: auto; padding-inline: var(--cs-gutter); }
+.cs-section { position: relative; padding-block: var(--cs-space); }
+.cs-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.cs-skip { position: absolute; left: 1rem; top: -4rem; z-index: 100; padding: .6rem 1rem; background: var(--btn-bg); color: var(--btn-fg); }
+.cs-skip:focus { top: 1rem; }
+
+/* ---- Type ---------------------------------------------------------------- */
+.cs-h1, .cs-h2, .cs-h3, .cs-display {
+  font-family: var(--cs-font-display);
+  font-weight: var(--cs-display-weight);
+  font-stretch: var(--cs-display-stretch, 100%);
+  letter-spacing: var(--cs-display-tracking);
+  text-transform: var(--cs-display-case);
+  line-height: var(--cs-display-leading);
+  text-wrap: balance;
+}
+.cs-h1 { font-size: var(--cs-h1); }
+.cs-h2 { font-size: var(--cs-h2); }
+.cs-h3 { font-size: var(--cs-h3); line-height: 1.2; letter-spacing: calc(var(--cs-display-tracking) / 2); }
+.cs-eyebrow {
+  font-family: var(--cs-font-body);
+  font-size: .82rem;
+  font-weight: var(--cs-eyebrow-weight);
+  letter-spacing: var(--cs-eyebrow-tracking);
+  text-transform: var(--cs-eyebrow-case);
+  color: var(--hl);
+  margin-bottom: .9rem;
+}
+.cs-lede { font-size: clamp(1.1rem, 1.6vw, 1.3rem); line-height: 1.55; color: var(--muted); max-width: 46ch; text-wrap: pretty; }
+.cs-fine { font-size: .85rem; color: var(--muted); }
+.cs-prose { display: grid; gap: 1.1em; max-width: 66ch; }
+.cs-prose p { text-wrap: pretty; }
+
+.cs-head { display: grid; gap: .75rem; margin-bottom: clamp(2rem, 4vw, 3.25rem); max-width: 52rem; }
+.cs-head .cs-eyebrow { margin-bottom: 0; }
+.cs-head--center, [data-align="center"] .cs-head { text-align: center; margin-inline: auto; justify-items: center; }
+.cs-head--center .cs-lede, [data-align="center"] .cs-lede { margin-inline: auto; }
+
+/* ---- Buttons ------------------------------------------------------------- */
+.cs-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: clamp(1.5rem, 3vw, 2.25rem); }
+.cs-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .55rem;
+  min-height: 3rem; padding: .8rem 1.4rem;
+  font: inherit; font-size: 1rem; font-weight: var(--cs-btn-weight);
+  letter-spacing: var(--cs-btn-tracking); text-transform: var(--cs-btn-case);
+  line-height: 1.1; text-decoration: none; cursor: pointer;
+  border-radius: var(--cs-btn-radius); border: var(--cs-border) solid transparent;
+  transition: transform .15s ease, box-shadow .15s ease, background-color .15s ease;
+}
+.cs-btn--lg { min-height: 3.5rem; padding: 1rem 1.75rem; font-size: 1.0625rem; }
+.cs-btn--primary { background: var(--btn-bg); color: var(--btn-fg); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .06); }
+.cs-btn--primary:hover { transform: translateY(-1px); }
+.cs-btn--secondary { background: transparent; color: var(--fg); border-color: currentColor; }
+.cs-btn--secondary:hover { background: var(--soft); }
+.cs-btn--ghost { padding-inline: 0; min-height: auto; color: var(--link); }
+.cs-more { display: inline-flex; align-items: center; gap: .35rem; font-weight: 700; color: var(--link); text-decoration: none; margin-top: auto; }
+.cs-more:hover { text-decoration: underline; }
+.cs-stretch { text-decoration: none; }
+.cs-stretch::after { content: ""; position: absolute; inset: 0; }
+.cs-stretch:hover { text-decoration: underline; text-decoration-thickness: 2px; }
+
+/* ---- Media and treatments ------------------------------------------------ */
+.cs-media { position: relative; overflow: hidden; background: var(--cs-alt); border-radius: var(--cs-radius); isolation: isolate; }
+.cs-media > img, .cs-media > svg, .cs-media > picture > img { width: 100%; height: 100%; object-fit: cover; object-position: var(--focal, 50% 40%); }
+.cs-media > picture { display: contents; }
+.cs-media--contain { background: transparent; }
+.cs-media--contain > img, .cs-media--contain > svg, .cs-media--contain > picture > img { object-fit: contain; }
+.cs-media--cutout { background: transparent; overflow: visible; }
+.cs-media[data-treatment="mono"] > :not(picture), .cs-media[data-treatment="mono"] > picture > img { filter: grayscale(1) contrast(1.08); }
+.cs-media[data-treatment="warm"] > :not(picture), .cs-media[data-treatment="warm"] > picture > img { filter: sepia(.22) saturate(1.12) contrast(1.03); }
+/* Duotone: highlights take the accent, shadows the deep brand color. */
+.cs-media[data-treatment="duotone"] { background: var(--cs-accent); }
+.cs-media[data-treatment="duotone"] > :not(picture), .cs-media[data-treatment="duotone"] > picture > img { filter: grayscale(1) contrast(1.12) brightness(1.08); mix-blend-mode: multiply; }
+.cs-media[data-treatment="duotone"]::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1; background: var(--cs-deep); mix-blend-mode: lighten; }
+.cs-media--cutout[data-treatment="duotone"] { background: transparent; }
+.cs-media--cutout[data-treatment="duotone"]::after { display: none; }
+
+/* Placeholder art recolors with the theme. */
+.cs-site .ph-b { fill: var(--cs-brand); }
+.cs-site .ph-a { fill: var(--cs-accent); }
+.cs-site .ph-d { fill: var(--cs-deep); }
+.cs-site .ph-i { fill: var(--cs-ink); }
+.cs-site .ph-s { fill: var(--cs-surface); }
+.cs-site .ph-alt { fill: var(--cs-alt); }
+.cs-site .ph-sk { stroke: var(--cs-surface); }
+.cs-site .ph-sk-s { stroke: var(--cs-surface); }
+.cs-site .ph-sk-b { stroke: var(--cs-brand); }
+.cs-site .ph-sk-i { stroke: var(--cs-ink); }
+.cs-site .ph-sk-a { stroke: var(--cs-accent); }
+.cs-site .ph-stop-b { stop-color: var(--cs-brand); }
+.cs-site .ph-stop-d { stop-color: var(--cs-deep); }
+.cs-logomark { width: 100%; height: auto; max-width: 5.5rem; }
+.cs-logomark-text { font-family: var(--cs-font-display); font-weight: 800; font-size: 34px; letter-spacing: .02em; }
+
+.cs-avatar { width: 3rem; height: 3rem; flex: none; border-radius: 999px; }
+.cs-avatar--initials { display: grid; place-items: center; background: var(--soft); color: var(--soft-fg); font-weight: 800; font-size: .95rem; border-radius: 999px; }
+
+/* ---- Small pieces -------------------------------------------------------- */
+.cs-badge { display: inline-flex; align-items: center; padding: .2rem .6rem; border-radius: 999px; background: var(--soft); color: var(--soft-fg); font-size: .78rem; font-weight: 700; letter-spacing: .02em; }
+.cs-chips { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: 1.25rem; }
+.cs-chips a { display: inline-flex; min-width: 4.5rem; justify-content: center; padding: .6rem 1rem; border: var(--cs-border) solid currentColor; border-radius: var(--cs-btn-radius); font-weight: 800; text-decoration: none; }
+.cs-chips a:hover { background: var(--fg); color: var(--bg); }
+.cs-checks { display: grid; gap: .55rem; margin-top: 1rem; }
+.cs-checks li { display: flex; gap: .6rem; align-items: flex-start; }
+.cs-checks .cs-icon { color: var(--hl); flex: none; margin-top: .2rem; }
+.cs-progress { height: .9rem; border-radius: 999px; background: var(--soft); overflow: hidden; }
+.cs-progress span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--btn-bg), var(--hl)); }
+.cs-signature { font-family: var(--cs-font-display); font-style: italic; font-size: 1.5rem; margin-top: 1.5rem; color: var(--hl); }
+
+/* ---- Accordion (details/summary, no JS) ---------------------------------- */
+.cs-accordion { border-top: var(--cs-border) solid var(--line); }
+.cs-accordion__item { border-bottom: var(--cs-border) solid var(--line); }
+.cs-accordion__item > summary { display: flex; align-items: center; gap: .9rem; padding: 1.25rem .25rem; cursor: pointer; list-style: none; font-family: var(--cs-font-display); font-weight: var(--cs-display-weight); font-size: 1.2rem; line-height: 1.25; }
+.cs-accordion__item > summary::-webkit-details-marker { display: none; }
+.cs-accordion__item > summary .cs-icon { color: var(--hl); flex: none; }
+.cs-accordion__title { flex: 1; }
+.cs-accordion__chev { width: 1.6rem; height: 1.6rem; flex: none; border-radius: 999px; background: var(--soft); position: relative; transition: transform .2s ease; }
+.cs-accordion__chev::before, .cs-accordion__chev::after { content: ""; position: absolute; left: 50%; top: 50%; width: .7rem; height: 2px; background: var(--soft-fg); transform: translate(-50%, -50%); }
+.cs-accordion__chev::after { transform: translate(-50%, -50%) rotate(90deg); transition: transform .2s ease; }
+.cs-accordion__item[open] .cs-accordion__chev::after { transform: translate(-50%, -50%) rotate(0); }
+.cs-accordion__body { padding: 0 .25rem 1.5rem; display: grid; gap: .8rem; max-width: 70ch; color: var(--muted); }
+.cs-accordion__summary { color: var(--fg); font-weight: 600; }
+
+/* ---- Forms --------------------------------------------------------------- */
+.cs-form { display: grid; gap: 1rem; }
+.cs-form__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9rem; }
+.cs-field { display: grid; gap: .35rem; font-size: .9rem; font-weight: 650; }
+.cs-field--wide { grid-column: 1 / -1; }
+.cs-field small { font-weight: 400; color: var(--muted); }
+.cs-field :where(input, textarea) {
+  width: 100%; min-height: 3rem; padding: .7rem .9rem; font: inherit; font-weight: 400; font-size: 1rem;
+  color: var(--cs-ink); background: #fff; border: var(--cs-border) solid var(--line); border-radius: var(--cs-radius);
+}
+.cs-field :where(input, textarea):focus { outline: 3px solid var(--focus); outline-offset: 1px; border-color: transparent; }
+.cs-interests { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: .5rem; }
+.cs-interests legend { font-size: .9rem; font-weight: 650; margin-bottom: .5rem; padding: 0; }
+.cs-pill-check { position: relative; }
+.cs-pill-check input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+.cs-pill-check span { display: inline-block; padding: .45rem .9rem; border-radius: 999px; border: 1px solid var(--line); font-size: .9rem; }
+.cs-pill-check input:checked + span { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.cs-pill-check input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 2px; }
+.cs-consent { font-size: .78rem; line-height: 1.45; color: var(--muted); max-width: 70ch; }
+/* SMS consent is its own unticked box (PW-116). */
+.cs-consent--check { display: flex; gap: .6rem; align-items: flex-start; cursor: pointer; color: var(--fg); }
+.cs-consent--check input[type="checkbox"] { flex: none; width: 1.1rem; height: 1.1rem; margin: .1em 0 0; accent-color: var(--fg); }
+.cs-consent--check input[type="checkbox"]:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.cs-hp { position: absolute !important; left: -9999px !important; width: 1px; height: 1px; opacity: 0; }
+.cs-form--compact .cs-form__grid { grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); }
+.cs-form--inline { grid-template-columns: 1fr 8rem auto; align-items: end; }
+.cs-form--inline .cs-consent { grid-column: 1 / -1; }
+
+@media (max-width: 640px) {
+  .cs-form__grid { grid-template-columns: 1fr; }
+  .cs-form--inline { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cs-site *, .cs-site *::before, .cs-site *::after { transition: none !important; animation: none !important; }
+}

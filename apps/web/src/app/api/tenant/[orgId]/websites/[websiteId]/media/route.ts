@@ -1,0 +1,75 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { MEDIA_KINDS } from '@campaignsites/site-spec';
+import { prisma } from '@/lib/database';
+import { authorizeWebsiteRequest } from '@/lib/website-access';
+import { writeAuditLog } from '@/app/api/tenant/auth-utils';
+import { ASSET_SELECT, MAX_UPLOAD_BYTES, MediaRejected, processUpload, type MediaKind } from '@/lib/site-media';
+
+export const dynamic = 'force-dynamic';
+
+type Params = { params: { orgId: string; websiteId: string } };
+
+/** GET: the website's images, newest first (PW-114). */
+export async function GET(_req: NextRequest, { params }: Params) {
+  const access = await authorizeWebsiteRequest({ orgId: params.orgId, websiteId: params.websiteId, permission: { resource: 'websites', action: 'read' } });
+  if (!access.ok) return access.response;
+  const assets = await prisma.siteAsset.findMany({
+    where: { websiteId: access.website!.id },
+    orderBy: { createdAt: 'desc' },
+    select: ASSET_SELECT,
+    take: 200,
+  });
+  return NextResponse.json({ assets }, { headers: { 'cache-control': 'no-store' } });
+}
+
+/**
+ * POST multipart: file, kind, alt, attestNotAi ("true"). The image is sniffed,
+ * sanitized and normalized before it is stored; see lib/site-media.ts.
+ */
+export async function POST(req: NextRequest, { params }: Params) {
+  const access = await authorizeWebsiteRequest({ orgId: params.orgId, websiteId: params.websiteId, permission: { resource: 'websites', action: 'update' } });
+  if (!access.ok) return access.response;
+
+  let form: FormData;
+  try {
+    form = await req.formData();
+  } catch {
+    return NextResponse.json({ error: 'Send the image as multipart form data' }, { status: 400 });
+  }
+  const file = form.get('file');
+  const kind = String(form.get('kind') ?? '');
+  const alt = String(form.get('alt') ?? '').trim();
+  if (!(file instanceof File)) return NextResponse.json({ error: 'Choose an image to upload' }, { status: 400 });
+  if (!(MEDIA_KINDS as readonly string[]).includes(kind)) return NextResponse.json({ error: 'Pick what kind of image this is' }, { status: 400 });
+  if (alt.length > 200) return NextResponse.json({ error: 'Keep the description under 200 characters' }, { status: 400 });
+  if (file.size > MAX_UPLOAD_BYTES) return NextResponse.json({ error: 'Images can be up to 4 MB.' }, { status: 413 });
+
+  try {
+    const processed = await processUpload(Buffer.from(await file.arrayBuffer()), {
+      kind: kind as MediaKind,
+      attestedNotAi: form.get('attestNotAi') === 'true',
+    });
+    const asset = await prisma.siteAsset.create({
+      data: {
+        websiteId: access.website!.id,
+        organizationId: params.orgId,
+        kind,
+        alt,
+        mimeType: processed.mimeType,
+        width: processed.width,
+        height: processed.height,
+        hasAlpha: processed.hasAlpha,
+        sizeBytes: processed.sizeBytes,
+        sha256: processed.sha256,
+        data: processed.data,
+        createdById: access.userId,
+      },
+      select: ASSET_SELECT,
+    });
+    await writeAuditLog({ orgId: params.orgId, actorUserId: access.userId, action: 'website.media.upload', extra: { websiteId: access.website!.id, assetId: asset.id } });
+    return NextResponse.json({ asset, src: `asset:${asset.id}` }, { status: 201 });
+  } catch (e) {
+    if (e instanceof MediaRejected) return NextResponse.json({ error: e.message }, { status: 422 });
+    return NextResponse.json({ error: 'The upload failed. Try again.' }, { status: 500 });
+  }
+}

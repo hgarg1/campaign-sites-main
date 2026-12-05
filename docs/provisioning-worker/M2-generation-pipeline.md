@@ -1,0 +1,327 @@
+# M2 — Generation pipeline
+
+**Goal:** "Rebuild" (and the build at creation time) runs a durable pipeline. It reads the brief,
+generates a `SiteSpec`, audits it, assembles a release, verifies the preview, waits for approval
+when policy requires it, and publishes. Progress, cost, cancel and failures are real everywhere the
+UI already shows them.
+
+**Exit criteria**
+- From the wizard or a rebuild to a reviewable preview, with no manual steps; the median time is recorded.
+- Failed audits loop back with feedback, and a build that still fails ends `FAILED` with a readable reason.
+- The admin jobs, LLM provider and cost panels show only measured data.
+- An org over its LLM budget is refused at admission with a clear message.
+- Generated sites pass the composition lint, and staff can refine them in the visual editor.
+
+---
+
+### PW-201 · Orchestrator check and decision — S
+**D7 decided 2026-12-03: Vercel Workflow + Queues**
+([ADR 0002](../adr/0002-pipeline-on-vercel-workflow.md)). BullMQ and Daemons are rejected.
+
+This story is now only the hosting check. `@workflow/next` declares `next >13`, but Next.js 14.1
+is untested. If the spike fails in `apps/web`, upgrade `apps/web` to Next 16 as a separate step.
+Never host the workflows in `apps/sites`: the renderer holds no secrets.
+- [x] A spike branch runs a two-step workflow with a hook end to end on a preview deployment.
+      **Passed 2026-12-04** (branch `spike/pw-201-workflow`, commit `ab72751`): `workflow` 5.9 /
+      `@workflow/next` 5.1 on Next 14.2, locally and on Vercel. **Host the workflows in
+      `apps/web`; no Next upgrade needed.** Carry over when PW-203 adds Workflow for real:
+      wrap `next.config.js` with `withWorkflow`, exclude `.well-known/workflow/` from the
+      middleware matcher, add `src/app/.well-known/workflow/**` to Turborepo's build outputs and
+      gitignore it. Do not carry over the spike's `vercel.json` (it dropped migrations and the cron).
+- [x] An ADR records the decision (**D7**) and the reasons: ADR 0002.
+
+### PW-202 · `packages/provisioning-core` — S
+Move code that both the web app and the workflows need into one package: integration-secret
+decryption, effective-theme resolution, `SiteSpec` assembly, and the release and pointer helpers.
+
+**Status 2026-12-05: built** as `packages/provisioning-core`.
+- Contents: `integration-secrets`; `site-design-lock` (the effective site theme a parent's lock
+  imposes); `site-release` (spec assembly, hashing, `createRelease`); `site-publish` (publish,
+  unpublish and rollback pointer moves); `renderer` (renderer auth and cache purge).
+- No Next.js imports, so a workflow step can use it as is.
+- One Prisma client: the package uses `@campaignsites/database`, and `apps/web`'s `lib/database`
+  re-exports that same client. In jest the package name maps to the web module, so one
+  `jest.mock('@/lib/database')` covers both.
+- A failed renderer purge is now logged with `console.warn`; callers still get
+  `cacheRefreshed: false`.
+- The portal's own theme (`tenant-theme-server`) stays in the web app: workflows never need it.
+- [x] `apps/web` imports these from the package. There are no copies.
+- [x] The integration-secrets tests move with the code and still pass (vitest in the package;
+      CI runs them in the web job).
+- Depends on: PW-201.
+
+### PW-203 · Admission and run start — M
+`POST …/rebuild` (and create with `build: true`): authorize, require the org active, enforce
+quota and budget estimates, allow one active run per site (`activeRunId`, key
+`websiteId:specHash`), create `BuildJob` rows `PENDING`, start the run, and return `202 { runId }`.
+
+**Status 2026-12-05: built.**
+- `lib/build-admission.ts` (`admitRun`) is the one way to start a run. The tenant rebuild route
+  and create with `build: true` use it now; the admin rebuild (PW-212) will too.
+- **Limits** come from `SystemConfig` key `provisioning.limits`:
+  `{ buildsPerMonth, estimatedBuildUsd, llmBudgetUsdPerMonth }`. Defaults until plans exist
+  (D5): 50 builds, $5 per build, $500 a month.
+  - Builds are counted per org per UTC month: one `BUILDER` row per run, not counting
+    cancelled ones.
+  - Spend is the sum of `BuildJob.costUsd` (PW-204 fills it).
+  - These are estimates read before the slot is taken, so two sites of one org admitted at
+    the same instant can both pass.
+- **One run per site** is taken with one conditional update: `activeRunId IS NULL` →
+  `pending:<ms>:<uuid>`. The run's real id replaces it once the run has started; both admission
+  and the run's first step make that swap.
+  - Checked on Postgres: one of 20 concurrent updates wins, 3 rounds out of 3.
+  - A reservation older than 5 minutes was left by a request that died. The next admission
+    reclaims it.
+  - A run that dies without finishing still holds the slot until PW-210 adds cancel and reap.
+- **Refusals** carry a `reason`:
+  - `org_inactive` (403);
+  - `build_quota_exceeded` and `llm_budget_exceeded` (429);
+  - `run_active` (409, with `runId`, which is null while the other run is still starting);
+  - `start_failed` (503; the slot is released and the jobs are cancelled).
+- **The run** is `workflows/provision-site.ts`. One `BuildJob` per stage carries `runId`,
+  `attempt` and `releaseId`.
+  - Until generation lands, the run builds from the current draft:
+    - BUILDER and AUDITOR_1 complete as skipped (PW-205/206/207).
+    - CICD_BUILDER builds the release.
+    - AUDITOR_2 is skipped (PW-208).
+    - DEPLOYMENT goes live through the go-live policy (D1). If the actor lacks
+      `websites:publish`, the release is held instead.
+  - A final step closes the stage rows (the running stage fails, later ones are cancelled)
+    and frees the slot.
+  - The site's status after the run: PUBLISHED if live, otherwise DRAFT after success or
+    FAILED after failure.
+- Create with `build: true` answers `202 { …website, runId }`. If the run is refused, it answers
+  `201 { …website, build: { reason } }`: the site exists either way.
+- Not yet exercised end to end in a local World: a local run would publish with the
+  production settings in `.env.local`. The PW-201 spike covered the runtime on a preview
+  deployment.
+- [x] A second rebuild while one runs returns 409 and the current `runId`.
+- [x] Concurrent requests cannot start two runs (enforced by the database, not by checking first).
+- [x] Refusals for budget, quota or suspension return a specific `reason`.
+- Depends on: PW-201, PW-102.
+
+### PW-204 · Model gateway, model config and LLM logging — M
+Replace the hand-wired providers in `packages/ai-pipeline` (retired model IDs) with AI SDK calls
+through the AI Gateway. Model choices live in `SystemConfig`. One wrapper writes `LLMLog` with
+stage, org, input and output tokens, cost and latency. Add those columns.
+
+**Status 2026-12-05: built** in `packages/ai-pipeline` (AI SDK 7, plain `provider/model` strings
+through AI Gateway).
+- **`callModel(ctx, request)`** is the one way the pipeline calls a model.
+  - `ctx` is `{ buildJobId, organizationId, task }`, with task one of `ingest`,
+    `art_direction`, `generate`, `audit` or `verify`.
+  - The request is trusted `instructions` and `task` text plus untrusted `data` blocks, and
+    optionally a zod `schema` for structured output.
+  - The SDK's retries are off: a workflow step retry is a new call with its own row.
+- **Model config** comes from `SystemConfig` key `ai.models`: per task `{ model, fallbacks,
+  maxOutputTokens?, temperature?, price? }`. It is read at most every 30 seconds.
+  - An invalid entry falls back to that task's default, with a warning.
+  - Defaults, checked against the live model list on 2026-12-05:
+    - Claude Haiku 5.5 for ingest and verify.
+    - Claude Sonnet 5.5 for art direction and copy.
+    - GPT-5.6 Terra for audits: a different family from the copywriter.
+  - Each default has a gateway fallback model.
+- **`LLMLog`** gains `stage`, `organizationId`, `inputTokens`, `outputTokens`, `costUsd`,
+  `generationId`, `error` and `redactedAt`, indexed on `(organizationId, createdAt)` and
+  `buildJobId` (migration `20261205120000_llm_log_accounting`).
+  - Every call writes exactly one row, on failure too. An answer that fails its schema keeps
+    its usage.
+  - The call's cost is added to `BuildJob.costUsd` in the same transaction; admission's monthly
+    budget reads that. Cost is the gateway's figure, or an estimate from the configured
+    `price` when the gateway reports none.
+  - If the row cannot be written, the call fails: unrecorded spend would slip past the budget.
+- **Brief text as data.** Prompts are built from the trusted task followed by
+  `<untrusted_data source="…">` blocks.
+  - Look-alike tags inside the data are neutralised.
+  - The instructions always end with rules that data cannot change the task or format.
+  - `test/fixtures/prompt-injection-brief.txt` tries to close the block, fake an admin block
+    and redirect donations; the test checks it stays inside one quoted block.
+  - Whether a live model obeys the rules is for the PW-213 harness. Outputs are still
+    schema-checked, and releases still go through `parseSiteSpec` and the audits.
+- The hand-wired OpenAI, Anthropic and Google clients (retired model IDs) and their SDKs are
+  removed. `LLMRing` and `Auditor` keep only the `LLMProvider` interface until M4 deletes them.
+- Not yet called live: no gateway key is used locally, and nothing in the run calls a model
+  until PW-205. Auth on Vercel is OIDC; elsewhere it is `AI_GATEWAY_API_KEY`.
+- [x] Changing a model is a config change, not a deploy.
+- [x] Every model call in the pipeline produces exactly one `LLMLog` row.
+- [x] Prompts treat brief text as quoted data. A prompt-injection test fixture is included.
+- Depends on: PW-202.
+
+### PW-205 · Stage 1: ingest the brief — M
+Load the intake brief from `stored_files`, extract its text (PDF and DOCX), and extract structured
+facts (candidate, office, district, election date, issues, bio, committee name) with a schema.
+- [ ] Facts are validated by schema. Missing facts are listed, not invented.
+- [ ] A corrupt or unreadable file fails this stage with a message the user can act on.
+- Depends on: PW-204.
+
+### PW-206 · Stage 2: generate the spec — L
+Fill the plan from PW-214 section by section with structured output, using the facts and
+`Website.campaignInfo`. Copy is written to the chosen variant's field limits. Produce 2–3
+hero/tagline options for the user to choose from. This replaces the always-first-answer
+"consensus" ring.
+- [ ] The output always passes `parseSiteSpec()`, including the variant length limits. Invalid
+      output is retried within the stage.
+- [ ] Audit feedback (from PW-207) is used on the next attempt.
+- [ ] Generation cost is shown against the per-build budget.
+- Depends on: PW-205, PW-214.
+
+### PW-214 · Art direction and composition rules — M
+A step before copywriting picks the design direction (unless the org has locked one), the
+section variants and the section order. It chooses from the template skeleton and the available
+media: for example, "split portrait" only when a cut-out photo exists, and "countdown" only with an
+election date. The choice must pass the designer-written **composition lint**: alternating
+backgrounds, no two image-heavy sections in a row, a donate CTA within the first two mobile
+viewports, section counts in range. The same lint warns in the editor.
+- [ ] The rules are data that designers maintain, with a test per rule.
+- [ ] Generated plans always pass the lint. Staff edits that break it show a warning, not a block.
+- [ ] A media inventory (photo count, orientations, whether a cut-out exists) drives variant
+      eligibility.
+- Depends on: PW-205, PW-106, PW-114.
+
+### PW-215 · Visual editor v2 — L
+Upgrade the PW-115 editor: inline text editing on the live preview, drag-to-reorder, an
+in-place variant switcher, device preview, and undo/redo. Per-section AI actions ("tighten",
+"more urgent", "regenerate", "translate") run single-section steps whose output is validated
+against the schema like any other edit.
+- [ ] The preview is pixel-identical to the published page, using the same components package.
+- [ ] Section AI actions are metered to the org's budget and logged in `LLMLog`.
+- [ ] Edits still go through audit, assemble and release before going live.
+- Depends on: PW-115, PW-204.
+
+### PW-216 · Section pack 2 — M
+Add stats, news/press (with press kit), video (privacy-enhanced embeds from allow-listed hosts
+only), events (list, calendar, map; entered by staff), and testimonials (verified people only;
+the AI cannot invent quotes).
+
+**Status 2026-12-03: components built early**, alongside the M1 catalog. This story shrinks to
+wiring and the embed:
+- stats: counters, cards
+- news: card list, featured, press kit
+- video: featured, gallery
+- events: list, calendar, map
+- testimonials: quote grid, story cards
+
+Testimonials require `verified: true` in the schema, a value only staff input can set.
+Video links out to the provider today. The privacy-enhanced embed (a click-to-load facade) is
+still to do, and is now this story's main work.
+- [ ] Every new variant is in the variant gallery with visual regression and axe baselines.
+- [ ] Generation never invents testimonials or endorsements. Those sections are filled only from
+      staff input, and a test enforces it.
+- Depends on: PW-112, PW-117.
+
+### PW-217 · Share-ready pages — S
+Generate branded Open Graph images per page from the theme, add structured data (Person,
+Organization, Event), a sitemap and robots rules, and canonical URLs that follow the primary
+custom domain.
+
+**Status 2026-12-05: built** in `apps/sites`; the rules live in `lib/seo.ts`.
+- **Open Graph images.** `/cs-og/<releaseId>/<page|home>.png`, 1200×630, in the site's theme:
+  a brand band (a light surface for modern-minimal), an accent rule and contrast-checked text
+  from `buildTheme`.
+  - The URL carries the release id, so the image is cached as immutable and a publish gives
+    pages new URLs. Another release's id, a form landing page or a preview host gets a 404.
+  - The typeface is the image renderer's default: the site fonts ship as woff2 only, which it
+    cannot read.
+  - Every page's metadata names its image (`og:image`, `twitter:card=summary_large_image`)
+    on the canonical origin.
+- **Structured data.** Each page carries one JSON-LD graph: the campaign (`Organization`, with
+  footer socials as `sameAs`), the candidate (`Person`, affiliated with the campaign) and the
+  page's campaign events (`Event`, organised by the campaign).
+  - The script text is escaped so the data cannot close the tag.
+  - Events nested inside layout sections are not picked up yet.
+- **robots.txt per host.** A live site on its production host (platform subdomain or custom
+  domain) is crawlable and names its sitemap. Everything else gets `Disallow: /`:
+  - release previews;
+  - deployment URLs and every non-production deployment;
+  - unknown hosts and sites not in normal mode;
+  - any host whose site lookup fails.
+- **sitemap.xml** lists the live release's pages and the standard legal pages on the canonical
+  origin. On another host of the same site it redirects there.
+- **Canonical URLs** follow the primary custom domain (PW-105). Form landing pages are noindex,
+  with no image.
+- **Noindex:** release previews and every page of a non-production deployment carry
+  `X-Robots-Tag: noindex, nofollow` from the proxy. Preview pages also carry the robots meta tag.
+- **Manual test matrix (not yet run).** Paste a live page URL and a sub-page URL into each app
+  and check the title, description, image and domain shown:
+
+  | App | Home | Sub-page | After a re-publish |
+  | --- | --- | --- | --- |
+  | iMessage | | | |
+  | WhatsApp | | | |
+  | Facebook (Sharing Debugger) | | | |
+  | X / Twitter | | | |
+  | LinkedIn (Post Inspector) | | | |
+  | Slack | | | |
+  | Discord | | | |
+  | Signal | | | |
+  | Google Rich Results Test (structured data) | | | |
+
+- [ ] Link previews render correctly in the main messaging and social apps (manual test matrix).
+- [x] Preview hosts are never indexed (they carry `noindex`).
+- Depends on: PW-105.
+
+### PW-207 · Stage 3: audit — L
+Deterministic rules run first: schema, required pages, disclaimer data, link resolution, the donate
+host allow-list, PII and secret scanning, image alt text. Then an LLM reviews only the prose:
+unsupported claims, voting-logistics errors, tone, and platform neutrality. Critical findings
+loop back to stage 2 at most twice. This replaces `Auditor.parseAuditResponse`, which always passed.
+- [ ] Rule findings and LLM findings are stored separately on the `BuildJob` output.
+- [ ] A fixture with a missing disclaimer or an off-list donate URL always fails, whatever the
+      LLM says.
+- [ ] After the loop limit, the build fails with the remaining findings listed.
+- Depends on: PW-206, PW-110, **D2**.
+
+### PW-208 · Stage 4 assemble and stage 5 verification — M
+Resolve the inherited theme, wire public integration data (donate and embed URLs from
+the decrypted config; never secrets), write `Page` rows, and create the `SiteRelease`. Then render the
+preview and verify it: every page returns 200, the disclaimer renders, axe passes, and a
+performance budget is met.
+- [ ] A release never contains credential values. A test asserts this.
+- [ ] A verification failure keeps the release `READY` but not publishable, and lists the failures.
+- Depends on: PW-107, PW-109, PW-206.
+
+### PW-209 · Approval gate — M
+When the org's policy requires approval, the run waits on a hook keyed to the release. Approvers
+are notified, approve or reject through `POST …/releases/:rid/approve`, get a reminder after 48h,
+and the request expires after 7 days. A tenant setting controls auto-publish when the gate passes.
+
+**D1 (decided 2026-12-04):** by default there is no gate: once the job succeeds, the run calls
+`goLiveAfterJob()` (`apps/web/src/lib/go-live-policy.ts`) and the release goes live. The gate
+applies only when the policy engine says so: a system or parent-org policy that denies
+`websites:publish` or `websites:auto_publish` holds the release (`READY`, publishable by hand
+from the release history), and so does a suspended org or an unreadable policy engine. The
+approver flow below is for orgs whose policy requires it.
+- [ ] Only users the policy names as approvers can approve, and every decision is audited.
+- [ ] An expired request ends the run cleanly, and the release becomes `REJECTED`.
+- Depends on: PW-208, **D1**.
+
+### PW-210 · Progress, cancel and notifications — M
+Each step writes its `BuildJob` row (`IN_PROGRESS` → `COMPLETED`/`FAILED`). Cancel stops the run
+and marks the remaining stages `CANCELLED`. The tenant website page shows live progress. Emit
+`WEBSITE_BUILD_FAILED` and `WEBSITE_PUBLISHED`, with email.
+- [ ] `BuildJobsTimeline` shows the stages in order with durations and errors.
+- [ ] Cancelling mid-generation leaves the live release untouched.
+- [ ] `Website.status` returns to `PUBLISHED` after a failed rebuild of a live site, and to
+      `FAILED` otherwise.
+- Depends on: PW-203.
+
+### PW-211 · Admin jobs and LLM endpoints on real data — M
+Implement `/api/admin/jobs` (list, detail, queue-status, cancel), `/llm/providers`, `/llm/costs` and
+`/websites/:id/llm-logs` from `BuildJob` and `LLMLog`. Remove the fabricated numbers in
+`api/admin/[...slug]` (`jobs × 0.12` and similar).
+- [ ] Every number on the Jobs page traces to a query. Nothing is labelled as a sample.
+- [ ] The LLM log viewer redacts prompt content for admins who lack the logs permission.
+- Depends on: PW-204, PW-210.
+
+### PW-212 · Admin rebuild starts a run — S
+`api/admin/websites/[id]/rebuild` currently only writes an audit log. Make it start a run through
+the same admission path, with the admin's justification recorded.
+- [ ] The run shows as admin-initiated in the jobs list and in the audit trail.
+- Depends on: PW-203.
+
+### PW-213 · Pipeline test harness — M
+Integration tests for the workflow: the happy path, the audit loop, a budget stop, cancellation,
+an approval timeout, and a crash and resume mid-stage. Add pipeline scenarios to `src/sim`.
+- [ ] The tests run in CI without network access; models are stubbed at the gateway wrapper.
+- [ ] A resumed run makes no duplicate `LLMLog` rows or releases.
+- Depends on: PW-203 through PW-210.

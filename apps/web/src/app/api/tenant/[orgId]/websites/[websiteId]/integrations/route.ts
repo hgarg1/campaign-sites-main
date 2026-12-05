@@ -1,80 +1,72 @@
-import { cookies } from 'next/headers';
+import { IntegrationType } from '@prisma/client';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
-import { isDatabaseEnabled } from '@/lib/runtime-config';
-import { parseAndVerifySessionToken } from '@/lib/session-auth';
+import { authorizeWebsiteRequest } from '@/lib/website-access';
+import {
+  aadFor,
+  encryptConfig,
+  IntegrationSecretsUnavailableError,
+  normalizeConfig,
+  serializeIntegration,
+} from '@campaignsites/provisioning-core';
 
 export const dynamic = 'force-dynamic';
 
-async function getAuthUserId(): Promise<string | null> {
-  const cookieStore = await cookies();
-  const sessionToken = cookieStore.get('campaignsites_session')?.value;
-  if (!sessionToken) return null;
-  const parsed = parseAndVerifySessionToken(sessionToken);
-  return parsed?.userId ?? null;
-}
+type Params = { params: { orgId: string; websiteId: string } };
 
-async function verifyOrgMember(userId: string, orgId: string, requiredRoles?: string[]) {
-  const member = await prisma.organizationMember.findFirst({
-    where: { userId, organizationId: orgId },
+const TYPES = new Set<string>(Object.values(IntegrationType));
+
+export async function GET(_req: NextRequest, { params }: Params) {
+  const access = await authorizeWebsiteRequest({
+    orgId: params.orgId,
+    websiteId: params.websiteId,
+    permission: { resource: 'integrations', action: 'read' },
   });
-  if (!member) return null;
-  if (requiredRoles && !requiredRoles.includes(member.role)) return null;
-  return member;
-}
-
-export async function GET(
-  req: NextRequest,
-  { params }: { params: { orgId: string; websiteId: string } }
-) {
-  if (!isDatabaseEnabled()) {
-    return NextResponse.json({ error: 'Database unavailable' }, { status: 503 });
-  }
-
-  const userId = await getAuthUserId();
-  if (!userId) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
-
-  const member = await verifyOrgMember(userId, params.orgId);
-  if (!member) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  if (!access.ok) return access.response;
 
   try {
     const integrations = await prisma.integration.findMany({
-      where: { websiteId: params.websiteId },
+      where: { websiteId: access.website!.id },
       orderBy: { createdAt: 'desc' },
     });
 
-    return NextResponse.json({ data: integrations });
+    return NextResponse.json({ data: integrations.map(serializeIntegration) });
   } catch {
-    return NextResponse.json({ data: [] });
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
 
-export async function POST(
-  req: NextRequest,
-  { params }: { params: { orgId: string; websiteId: string } }
-) {
-  if (!isDatabaseEnabled()) {
-    return NextResponse.json({ error: 'Database unavailable' }, { status: 503 });
-  }
-
-  const userId = await getAuthUserId();
-  if (!userId) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
-
-  const member = await verifyOrgMember(userId, params.orgId, ['OWNER', 'ADMIN']);
-  if (!member) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+export async function POST(req: NextRequest, { params }: Params) {
+  const access = await authorizeWebsiteRequest({
+    orgId: params.orgId,
+    websiteId: params.websiteId,
+    permission: { resource: 'integrations', action: 'update' },
+  });
+  if (!access.ok) return access.response;
 
   try {
     const body = await req.json();
-    const { type, provider, config = {} } = body;
+    const { type, provider } = body ?? {};
 
-    if (!type || !provider) return NextResponse.json({ error: 'type and provider required' }, { status: 400 });
+    if (typeof type !== 'string' || !TYPES.has(type) || typeof provider !== 'string' || !provider) {
+      return NextResponse.json({ error: 'valid type and provider required' }, { status: 400 });
+    }
+
+    const websiteId = access.website!.id;
+    const config = encryptConfig(normalizeConfig(body.config), aadFor(websiteId, provider));
 
     const integration = await prisma.integration.create({
-      data: { type, provider, config, websiteId: params.websiteId, isActive: true },
+      data: { type: type as IntegrationType, provider, config, websiteId, isActive: true },
     });
 
-    return NextResponse.json(integration, { status: 201 });
-  } catch {
+    return NextResponse.json(serializeIntegration(integration), { status: 201 });
+  } catch (error) {
+    if (error instanceof IntegrationSecretsUnavailableError) {
+      return NextResponse.json(
+        { error: 'Saving integration credentials is not available yet. Contact support.' },
+        { status: 503 }
+      );
+    }
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

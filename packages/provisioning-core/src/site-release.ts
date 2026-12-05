@@ -1,0 +1,238 @@
+import { createHash } from 'node:crypto';
+import { Prisma, type SiteRelease } from '@campaignsites/database';
+import {
+  checkCompliance,
+  compliance as complianceSchema,
+  CURRENT_SPEC_VERSION,
+  disclaimerText,
+  migrate,
+  PARTIES,
+  parseSiteSpec,
+  type Party,
+  type SiteSpec,
+  type SpecIssue,
+} from '@campaignsites/site-spec';
+import { PARTY_LOOKS } from '@campaignsites/site-components/src/theme/parties';
+import { prisma } from '@campaignsites/database';
+import { applySiteDesignLock, resolveSiteDesignLock, type SiteDesignLock } from './site-design-lock';
+
+/**
+ * PW-107: a release is an immutable, validated SiteSpec snapshot.
+ *
+ * It is assembled from the site-level draft (`Website.siteDraft`: site, theme,
+ * chrome, integrations) and the pages (`Page.content.sections`). Nothing is
+ * invented: a fact the draft does not hold (candidate name, office, the "paid
+ * for by" line) becomes a field-level validation error, not a placeholder.
+ * Moves to packages/provisioning-core with PW-202.
+ */
+
+export interface AssemblyInput {
+  website: {
+    name: string;
+    electionDate: Date | null;
+    siteDraft: unknown;
+  };
+  org: { partyAffiliation: string | null };
+  pages: Array<{ path: string; title: string; content: unknown; seo: unknown }>;
+  /** A parent org's design lock (PW-106), applied over whatever the draft holds. */
+  lock?: SiteDesignLock | null;
+}
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v : undefined);
+
+function asParty(v: unknown): Party | undefined {
+  return typeof v === 'string' && (PARTIES as readonly string[]).includes(v) ? (v as Party) : undefined;
+}
+
+/** '/' → '', '/about' → 'about'. Deeper paths pass through and fail the slug rule. */
+export function pathToSlug(path: string): string {
+  return path.replace(/^\/+|\/+$/g, '');
+}
+
+/** The unvalidated SiteSpec input. Exported for tests and for the editor preview. */
+export function assembleSpecInput({ website, org, pages, lock }: AssemblyInput): Obj {
+  const draft = isObj(website.siteDraft) ? website.siteDraft : {};
+  const draftSite = isObj(draft.site) ? draft.site : {};
+  const party = asParty(draftSite.party) ?? asParty(org.partyAffiliation);
+
+  const site: Obj = {
+    ...draftSite,
+    name: str(draftSite.name) ?? website.name,
+    ...(party ? { party } : {}),
+  };
+  if (!site.electionDate && website.electionDate) site.electionDate = website.electionDate.toISOString().slice(0, 10);
+
+  // Home first, then by path, so the same pages always assemble in the same order.
+  const ordered = [...pages].sort((a, b) => {
+    const sa = pathToSlug(a.path);
+    const sb = pathToSlug(b.path);
+    return sa === '' ? -1 : sb === '' ? 1 : sa.localeCompare(sb);
+  });
+
+  // PW-110: the footer's "Paid for by" line is always composed from the
+  // compliance settings, never typed, so it cannot drift from them.
+  const compliance = complianceSchema.safeParse(draft.compliance);
+  let chrome = draft.chrome;
+  if (compliance.success && isObj(chrome) && isObj(chrome.footer)) {
+    const line = disclaimerText(compliance.data);
+    if (line) chrome = { ...chrome, footer: { ...chrome.footer, paidForBy: line } };
+  }
+
+  return {
+    version: CURRENT_SPEC_VERSION,
+    site,
+    // A party's starting look until the campaign picks its own; a lock set
+    // after the draft was written still wins.
+    theme: applySiteDesignLock((isObj(draft.theme) ? draft.theme : PARTY_LOOKS[party ?? 'NONPARTISAN'].theme) as Obj, lock ?? null),
+    chrome,
+    integrations: draft.integrations ?? {},
+    // An invalid block is passed through so validation names its fields.
+    ...(draft.compliance !== undefined ? { compliance: draft.compliance } : {}),
+    pages: ordered.map((p) => {
+      const content = isObj(p.content) ? p.content : {};
+      const seo = isObj(p.seo) ? p.seo : {};
+      return {
+        slug: pathToSlug(p.path),
+        title: p.title,
+        ...(str(seo.description) ? { description: seo.description } : {}),
+        ...(str(content.navLabel) ? { navLabel: content.navLabel } : {}),
+        ...(content.hideFromNav === true ? { hideFromNav: true } : {}),
+        sections: Array.isArray(content.sections) ? content.sections : [],
+      };
+    }),
+  };
+}
+
+/** JSON with object keys sorted at every level, so equal specs hash equally. */
+export function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  if (isObj(value)) {
+    return `{${Object.keys(value)
+      .filter((k) => value[k] !== undefined)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${canonicalJson(value[k])}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+}
+
+export function specHash(spec: SiteSpec): string {
+  return createHash('sha256').update(canonicalJson(spec)).digest('hex');
+}
+
+export type BuildResult = { ok: true; spec: SiteSpec; hash: string; warnings: SpecIssue[] } | { ok: false; issues: SpecIssue[] };
+
+export function buildSpec(input: AssemblyInput): BuildResult {
+  if (input.pages.length === 0) {
+    return { ok: false, issues: [{ severity: 'error', path: 'pages', message: 'The site has no pages' }] };
+  }
+  const parsed = parseSiteSpec(assembleSpecInput(input));
+  if (!parsed.ok) return { ok: false, issues: parsed.issues };
+  // PW-110: no release without the disclaimer facts its jurisdiction requires.
+  const compliance = checkCompliance(parsed.spec);
+  const blocking = compliance.filter((i) => i.severity === 'error');
+  if (blocking.length) return { ok: false, issues: blocking };
+  const warnings = [...parsed.warnings, ...compliance.filter((i) => i.severity === 'warning')];
+  return { ok: true, spec: parsed.spec, hash: specHash(parsed.spec), warnings };
+}
+
+export type CreateReleaseResult =
+  | { ok: true; created: boolean; release: SiteRelease; warnings: SpecIssue[] }
+  | { ok: false; reason: 'not_found' }
+  | { ok: false; reason: 'invalid'; issues: SpecIssue[] };
+
+async function buildFromDraft(websiteId: string): Promise<{ found: false } | { found: true; built: BuildResult }> {
+  const website = await prisma.website.findUnique({
+    where: { id: websiteId },
+    select: {
+      id: true,
+      name: true,
+      electionDate: true,
+      siteDraft: true,
+      organizationId: true,
+      organization: { select: { partyAffiliation: true } },
+      pages: { select: { path: true, title: true, content: true, seo: true } },
+    },
+  });
+  if (!website) return { found: false };
+  const lock = await resolveSiteDesignLock(website.organizationId);
+  return { found: true, built: buildSpec({ website, org: website.organization, pages: website.pages, lock }) };
+}
+
+/**
+ * PW-203: the hash a release built from the current draft would have, or null
+ * when the draft does not build (yet) or the site is gone. Used as the
+ * idempotency key of a provisioning run (`websiteId:specHash`).
+ */
+export async function draftSpecHash(websiteId: string): Promise<string | null> {
+  const r = await buildFromDraft(websiteId);
+  return r.found && r.built.ok ? r.built.hash : null;
+}
+
+/**
+ * Builds and stores a release. Idempotent: the same inputs give the same hash,
+ * and the (websiteId, specHash) unique key returns the existing release instead
+ * of inserting a duplicate, even when two requests race.
+ */
+export async function createRelease(
+  websiteId: string,
+  createdBy: string,
+  opts: { runId?: string } = {},
+): Promise<CreateReleaseResult> {
+  const loaded = await buildFromDraft(websiteId);
+  if (!loaded.found) return { ok: false, reason: 'not_found' };
+  const built = loaded.built;
+  if (!built.ok) return { ok: false, reason: 'invalid', issues: built.issues };
+
+  const where = { websiteId_specHash: { websiteId, specHash: built.hash } };
+  const existing = await prisma.siteRelease.findUnique({ where });
+  if (existing) return { ok: true, created: false, release: existing, warnings: built.warnings };
+
+  try {
+    const release = await prisma.siteRelease.create({
+      data: {
+        websiteId,
+        spec: built.spec as unknown as Prisma.InputJsonValue,
+        theme: built.spec.theme as unknown as Prisma.InputJsonValue,
+        integrations: built.spec.integrations as unknown as Prisma.InputJsonValue,
+        specHash: built.hash,
+        createdBy,
+        runId: opts.runId ?? null,
+      },
+    });
+    return { ok: true, created: true, release, warnings: built.warnings };
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      const raced = await prisma.siteRelease.findUnique({ where });
+      if (raced) return { ok: true, created: false, release: raced, warnings: built.warnings };
+    }
+    throw error;
+  }
+}
+
+/** What list and create responses expose: no spec body, which can be large. */
+export function releaseSummary(r: SiteRelease) {
+  return {
+    id: r.id,
+    status: r.status,
+    specHash: r.specHash,
+    createdBy: r.createdBy,
+    createdAt: r.createdAt,
+    approvedAt: r.approvedAt,
+    publishedAt: r.publishedAt,
+    verifiedAt: r.verifiedAt,
+  };
+}
+
+/**
+ * Releases keep the spec version they were built with. Readers upgrade old
+ * ones in memory (PW-103). Throws on a spec this code cannot read, so callers
+ * fail loudly instead of serving something half-understood.
+ */
+export function upgradeStoredSpec(spec: unknown): Record<string, unknown> {
+  const m = migrate(spec);
+  if (!m.ok) throw new Error(`Unreadable release spec: ${m.error}`);
+  return m.spec;
+}

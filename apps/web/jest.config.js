@@ -17,6 +17,13 @@ module.exports = {
     '^@/components/(.*)$': '<rootDir>/src/components/$1',
     '^@/lib/(.*)$': '<rootDir>/src/lib/$1',
     '^@/app/(.*)$': '<rootDir>/src/app/$1',
+    '^@/workflows/(.*)$': '<rootDir>/src/workflows/$1',
+    // The shared client (packages/database), used by @campaignsites/provisioning-core, resolves
+    // to the web app's own module, so jest.mock('@/lib/database') covers the package as well.
+    '^@campaignsites/database$': '<rootDir>/src/lib/database',
+    // ESM-only Workflow SDK: CommonJS stand-ins (jest-stubs/).
+    '^workflow$': '<rootDir>/jest-stubs/workflow.js',
+    '^workflow/api$': '<rootDir>/jest-stubs/workflow-api.js',
     '\\.(css|less|scss|sass)$': 'identity-obj-proxy',
   },
 

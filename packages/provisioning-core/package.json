@@ -1,0 +1,23 @@
+{
+  "name": "@campaignsites/provisioning-core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Code the web app and the provisioning workflows share: integration secrets, the site design lock, release assembly, publish pointers and renderer cache control.",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@campaignsites/database": "workspace:*",
+    "@campaignsites/site-components": "workspace:*",
+    "@campaignsites/site-spec": "workspace:*",
+    "zod": "^3.22.4"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "typescript": "^5.3.3",
+    "vitest": "^3.2.4"
+  }
+}

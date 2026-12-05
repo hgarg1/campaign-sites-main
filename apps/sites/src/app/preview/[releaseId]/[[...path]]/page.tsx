@@ -1,0 +1,42 @@
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { pageMeta, resolvePage, ResolvedPage } from '@/lib/render-site';
+import { getReleaseForPreview } from '@/lib/site-data';
+
+/**
+ * PW-109: <releaseId>.preview.<platform>. The proxy only rewrites here after a
+ * valid signed token, so this page renders any release, live or not.
+ */
+export const revalidate = 3600;
+export const dynamicParams = true;
+export function generateStaticParams() {
+  return [];
+}
+
+type Props = { params: Promise<{ releaseId: string; path?: string[] }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { releaseId, path } = await params;
+  const data = await getReleaseForPreview(releaseId);
+  const resolved = data.found ? resolvePage(data.release.spec, path) : null;
+  return {
+    title: resolved && data.found ? `Preview: ${pageMeta(data.release.spec, resolved).title} | ${data.release.spec.site.name}` : 'Preview',
+    robots: { index: false, follow: false },
+  };
+}
+
+export default async function ReleasePreview({ params }: Props) {
+  const { releaseId, path } = await params;
+  const data = await getReleaseForPreview(releaseId);
+  if (!data.found) notFound();
+  const resolved = resolvePage(data.release.spec, path);
+  if (!resolved) notFound();
+  return (
+    <>
+      <div className="preview-bar" role="status">
+        Preview of release <code>{data.release.id.slice(-8)}</code>. Only people with this link can see this page.
+      </div>
+      <ResolvedPage spec={data.release.spec} resolved={resolved} today={new Date().toISOString().slice(0, 10)} />
+    </>
+  );
+}

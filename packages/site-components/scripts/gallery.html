@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Campaign Component Gallery</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700;800&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a printer's proof book for campaign sites: precise, calm, the work speaks.
+   IDEA: the campaign style book a print shop hands over, one proof per piece, one tab per look.
+   PICTURE: the proofs themselves, the full home page first in a browser frame.
+   COLOUR: paper and ink; the selected look's deep color floods the masthead and its accent marks the active tab.
+   TYPE: Source Serif 4 titles, Public Sans text. LAYOUT: masthead band, sticky contents rail, proofs in one column. */
+:root{color-scheme:light dark;--bg:light-dark(#f4f3ef,#121316);--paper:light-dark(#ffffff,#1b1c20);--ink:light-dark(#16171a,#ecebe6);--muted:light-dark(#5b5d64,#a3a5ab);--line:light-dark(#dcdad3,#2e3036);--look-deep:#0b1f44;--look-accent:#ffc53d;--look-ink:#fff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'Public Sans',system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'Source Serif 4',Georgia,serif;line-height:1.08;text-wrap:balance;margin:0}
+button{font:inherit;color:inherit}
+.wrap{max-width:1240px;margin-inline:auto;padding-inline:max(4vw,16px)}
+.band{background:var(--look-deep);color:var(--look-ink);padding-block:clamp(28px,4vw,56px) 0;transition:background .35s ease}
+.band h1{font-size:clamp(34px,5vw,52px)}
+.lede{max-width:68ch;opacity:.9;margin:.8rem 0 0;font-size:17px}
+.sample{font-size:13px;opacity:.75;margin:.4rem 0 0}
+.counts{display:flex;flex-wrap:wrap;gap:8px 28px;list-style:none;padding:0;margin:1.4rem 0 0}
+.counts b{font-family:'Source Serif 4',serif;font-size:28px;display:block;line-height:1}
+.counts span{font-size:13px;opacity:.8}
+.looks{display:flex;gap:6px;overflow-x:auto;margin-top:28px;padding-bottom:0;scrollbar-width:none}
+.looks button{flex:none;display:flex;align-items:center;gap:8px;min-height:44px;padding:10px 16px;border:0;border-radius:10px 10px 0 0;background:color-mix(in oklab,var(--look-ink) 10%,transparent);color:var(--look-ink);cursor:pointer;font-weight:700;font-size:15px}
+.looks button[aria-selected=true]{background:var(--bg);color:var(--ink)}
+.dots{display:inline-flex}.dots i{width:14px;height:14px;border-radius:50%;border:2px solid color-mix(in oklab,currentColor 25%,transparent)}.dots i+i{margin-left:-5px}
+.look{background:var(--bg);padding:22px 0 8px}
+.look-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px 40px;align-items:start}
+.look h2{font-size:30px}
+.look p{margin:.4rem 0 0;color:var(--muted)}
+.swatches{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.sw{display:flex;align-items:center;gap:8px;padding:6px 10px 6px 6px;border:1px solid var(--line);border-radius:8px;background:var(--paper);font-size:13px}
+.sw i{width:26px;height:26px;border-radius:5px;box-shadow:inset 0 0 0 1px rgb(0 0 0/.12)}
+.sw small{display:block;color:var(--muted);font-variant-numeric:tabular-nums}
+.checks{padding:14px 16px;border-radius:10px;background:var(--paper);border:1px solid var(--line)}
+.checks b{font-size:20px}.checks ul{margin:.4rem 0 0;padding-left:1.1rem;color:var(--muted);font-size:14px}
+.modes{display:inline-flex;margin-top:14px;border:1px solid var(--line);border-radius:999px;padding:3px;background:var(--paper)}
+.modes button{min-height:38px;padding:6px 16px;border:0;border-radius:999px;background:transparent;cursor:pointer;font-weight:650}
+.modes button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.modes button:disabled{opacity:.4;cursor:not-allowed}
+.layout{display:grid;grid-template-columns:200px minmax(0,1fr);gap:40px;padding-block:24px 64px}
+.toc{position:sticky;top:16px;align-self:start;display:grid;gap:2px}
+.toc button{display:flex;justify-content:space-between;gap:8px;text-align:left;border:0;background:transparent;padding:7px 10px;border-radius:7px;cursor:pointer;font-size:14px;color:var(--muted)}
+.toc button:hover{background:var(--paper);color:var(--ink)}
+.toc button span{font-variant-numeric:tabular-nums;opacity:.7}
+.group{scroll-margin-top:16px;margin-bottom:48px}
+.group>h2{font-size:clamp(26px,3vw,34px);display:flex;align-items:baseline;gap:12px;padding-bottom:12px;border-bottom:2px solid var(--ink);margin-bottom:22px}
+.group>h2 small{font-family:'Public Sans',sans-serif;font-size:14px;font-weight:600;color:var(--muted)}
+.proofs{display:grid;gap:34px}
+.proofs.phone{grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:28px 22px;align-items:start}
+figure{margin:0}
+.cap{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin-bottom:10px}
+.cap h3{font-size:21px}
+.cap p{margin:0;color:var(--muted);font-size:13.5px;flex:1 1 260px}
+.cap button{border:1px solid var(--line);background:var(--paper);border-radius:999px;padding:6px 12px;min-height:34px;font-size:13px;font-weight:650;cursor:pointer}
+.cap button:hover{border-color:var(--ink)}
+.frame{position:relative;background:var(--paper);border:1px solid var(--line);border-radius:10px;overflow:auto;max-height:900px;box-shadow:0 1px 0 rgb(0 0 0/.04),0 18px 40px -28px rgb(0 0 0/.45)}
+.frame.browser{padding-top:30px;max-height:min(84vh,980px)}
+.frame.browser::before{content:"";position:sticky;top:0;display:block;height:30px;margin-top:-30px;background:var(--paper) radial-gradient(circle at 16px 15px,#e66 4px,transparent 5px),var(--paper);border-bottom:1px solid var(--line);z-index:1;background-image:radial-gradient(circle at 16px 15px,#ec6a5e 4.5px,transparent 5px),radial-gradient(circle at 32px 15px,#f4bf4f 4.5px,transparent 5px),radial-gradient(circle at 48px 15px,#61c554 4.5px,transparent 5px)}
+.phone .frame{border-radius:26px;border:8px solid light-dark(#1d1e22,#3a3c43);max-height:620px;scrollbar-width:thin}
+.frame img{display:block;width:100%;height:auto;background:repeating-linear-gradient(135deg,transparent 0 12px,color-mix(in oklab,var(--line) 50%,transparent) 12px 24px)}
+.frame img.ok{background:none}
+.note{padding:18px 20px;border-radius:10px;border:1px dashed var(--line);color:var(--muted);background:var(--paper)}
+.note button{margin:8px 8px 0 0;border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:6px 14px;min-height:36px;cursor:pointer;font-weight:650}
+.cmp-head{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-bottom:24px}
+.cmp-head h2{font-size:clamp(28px,3.4vw,40px)}
+.back{border:1px solid var(--line);background:var(--paper);border-radius:999px;padding:8px 16px;min-height:40px;cursor:pointer;font-weight:700}
+.cmp{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,520px),1fr));gap:28px}
+.cmp.phone{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
+.cmp figcaption{display:flex;align-items:center;gap:8px;font-weight:700;margin-bottom:8px}
+.foot{border-top:1px solid var(--line);padding-block:24px 40px;color:var(--muted);font-size:14px}
+:focus-visible{outline:3px solid var(--look-accent);outline-offset:2px}
+@media(max-width:900px){.layout{grid-template-columns:minmax(0,1fr);gap:16px}.toc{position:static;display:flex;overflow-x:auto;padding-bottom:4px}.toc button{flex:none;border:1px solid var(--line);background:var(--paper)}.look-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.counts b{font-size:22px}.frame{max-height:640px}.proofs.phone,.cmp.phone{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.band{transition:none}}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="wrap">
+    <h1>Campaign component gallery</h1>
+    <p class="lede">Every section variant, layout format, card and piece of site chrome in <strong>@campaignsites/site-components</strong>, rendered from the SiteSpec with sample content in each party's starting look. Click <em>Compare looks</em> on any proof to see it in all seven.</p>
+    <p class="sample">Sample content: a fictional candidate (Jordan Avery) and fictional organizations. Illustrations are placeholders that recolor with the theme; real sites use the campaign's own photos.</p>
+    <ul class="counts" id="counts"></ul>
+    <div class="looks" role="tablist" aria-label="Party look" id="looks"></div>
+  </div>
+</header>
+<section class="look" id="look-band"><div class="wrap" id="look">Loading the gallery…</div></section>
+<div class="wrap layout" id="view-look">
+  <nav class="toc" id="toc" aria-label="Contents"></nav>
+  <main id="main"></main>
+</div>
+<div class="wrap" id="view-compare" hidden style="padding-block:24px 64px"></div>
+<footer class="wrap foot">Built from <code>packages/site-components</code>. Regenerate with <code>pnpm --filter @campaignsites/site-components gallery && … shots && … gallery:pack</code>. Every look passes WCAG AA for text, links, buttons and badges in every background context; colors that would fail are moved in lightness by the theme engine and listed above.</footer>
+<script>
+{
+const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+let G = null;
+const state = { look: 'democrat', mode: 'd', compare: null };
+const cache = new Map();
+
+function load(mode, slug) {
+  const k = mode + '/' + slug;
+  if (!cache.has(k)) cache.set(k, fetch('shots/' + mode + '/' + slug + '.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
+  return cache.get(k);
+}
+
+function lum(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+}
+
+function parseHash() {
+  const h = location.hash.slice(1);
+  state.compare = null;
+  if (h.startsWith('compare-')) {
+    const rest = h.slice(8);
+    const phone = rest.endsWith('-phone');
+    const slug = phone ? rest.slice(0, -6) : rest;
+    if (G.shots.some((s) => s.slug === slug)) { state.compare = slug; state.mode = phone ? 'm' : 'd'; }
+    return;
+  }
+  const phone = h.endsWith('-phone');
+  const id = phone ? h.slice(0, -6) : h;
+  if (G.looks.some((l) => l.id === id)) state.look = id;
+  state.mode = phone ? 'm' : 'd';
+}
+
+const lookHash = () => state.look + (state.mode === 'm' ? '-phone' : '');
+const go = (h) => { if (location.hash.slice(1) === h) render(); else location.hash = h; };
+
+function shotsFor(mode) {
+  return G.shots.filter((s) => (mode === 'd' ? !s.mobileOnly : true));
+}
+
+function dims(s, look, mode) {
+  const z = s.size[look] || Object.values(s.size)[0] || { w: 1280, h: 800 };
+  return mode === 'm' ? { w: z.mw || 780, h: z.mh || 1600 } : { w: z.w, h: z.h };
+}
+
+const io = new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    if (!e.isIntersecting) continue;
+    const img = e.target;
+    io.unobserve(img);
+    load(img.dataset.mode, img.dataset.slug).then((data) => {
+      const src = data[img.dataset.look];
+      if (src) { img.src = src; img.classList.add('ok'); }
+      else img.alt = 'Not captured for this look';
+    });
+  }
+}, { rootMargin: '600px 0px' });
+
+function proof(s, look, mode, label) {
+  const d = dims(s, look, mode);
+  const tall = s.key === 'page.home';
+  return `<div class="frame${tall && mode === 'd' ? ' browser' : ''}"><img data-slug="${esc(s.slug)}" data-mode="${mode}" data-look="${esc(look)}" width="${d.w}" height="${d.h}" alt="${esc(label)}"></div>`;
+}
+
+function renderLook() {
+  const L = G.looks.find((l) => l.id === state.look);
+  const p = L.palette;
+  document.documentElement.style.setProperty('--look-deep', p.deep);
+  document.documentElement.style.setProperty('--look-accent', p.accent);
+  document.documentElement.style.setProperty('--look-ink', lum(p.deep) > 0.25 ? '#16171a' : '#ffffff');
+  $('#looks').innerHTML = G.looks.map((l) => `<button role="tab" aria-selected="${l.id === state.look && !state.compare}" data-look="${l.id}"><span class="dots"><i style="background:${l.palette.brand}"></i><i style="background:${l.palette.accent}"></i></span>${esc(l.label)}</button>`).join('');
+  const sw = [['Brand', p.brand], ['Accent', p.accent], ['Deep', p.deep], ['Ink', p.ink], ['Surface', p.surface]];
+  const phoneLooks = G.looks.filter((l) => l.phone).map((l) => l.label);
+  $('#look').innerHTML = `<div class="look-grid"><div>
+      <h2>${esc(L.label)} look · ${esc(L.direction)}</h2>
+      <p>${esc(L.note)} ${esc(L.directionNote)} Image treatment: ${esc(L.treatment)}.</p>
+      <div class="swatches">${sw.map(([n, c]) => `<span class="sw"><i style="background:${c}"></i><span>${n}<small>${c}</small></span></span>`).join('')}</div>
+      <div class="modes" role="group" aria-label="Viewport"><button data-mode="d" aria-pressed="${state.mode === 'd'}">Desktop 1280px</button><button data-mode="m" aria-pressed="${state.mode === 'm'}" ${L.phone ? '' : 'disabled title="Phone captures: ' + esc(phoneLooks.join(', ')) + '"'}>Phone 390px</button></div>
+    </div>
+    <div class="checks"><b>${L.checks.passing} of ${L.checks.total}</b> contrast checks pass (WCAG AA: 4.5:1 for text, links, buttons and badges; 3:1 for focus rings)
+      ${L.adjustments.length ? `<ul>${L.adjustments.map((a) => `<li>Adjusted: ${esc(a)}</li>`).join('')}</ul>` : '<ul><li>No colors needed adjusting.</li></ul>'}
+      <p style="font-size:13px">Party looks are starting points that campaigns change. They use color families only: no party marks or logos.</p></div></div>`;
+}
+
+function renderMain() {
+  const list = shotsFor(state.mode);
+  const L = G.looks.find((l) => l.id === state.look);
+  if (state.mode === 'm' && !L.phone) {
+    $('#toc').innerHTML = '';
+    $('#main').innerHTML = `<div class="note">Phone captures are made for one look per direction.${G.looks.filter((l) => l.phone).map((l) => `<br><button data-goto="${l.id}-phone">${esc(l.label)} (${esc(l.direction)})</button>`).join('')}</div>`;
+    return;
+  }
+  const groups = [];
+  for (const s of list) { let g = groups.find((x) => x.name === s.group); if (!g) groups.push((g = { name: s.group, items: [] })); g.items.push(s); }
+  $('#toc').innerHTML = groups.map((g, i) => `<button data-jump="g${i}">${esc(g.name)}<span>${g.items.length}</span></button>`).join('');
+  $('#main').innerHTML = groups.map((g, i) => `<section class="group" id="g${i}"><h2>${esc(g.name)} <small>${g.items.length} ${g.items.length === 1 ? 'piece' : 'variants'}</small></h2>
+    <div class="proofs${state.mode === 'm' ? ' phone' : ''}">${g.items.map((s) => `<figure><div class="cap"><h3>${esc(s.label)}</h3>${s.note ? `<p>${esc(s.note)}</p>` : ''}<button data-compare="${esc(s.slug)}">Compare looks</button></div>${proof(s, state.look, state.mode, s.group + ' · ' + s.label + ', ' + L.label + ' look')}</figure>`).join('')}</div></section>`).join('');
+}
+
+function renderCompare() {
+  const s = G.shots.find((x) => x.slug === state.compare);
+  const looks = G.looks.filter((l) => (state.mode === 'm' ? l.phone : true));
+  $('#view-compare').innerHTML = `<div class="cmp-head"><button class="back" data-goto="${lookHash()}">← Back to ${esc(G.looks.find((l) => l.id === state.look).label)}</button><h2>${esc(s.group)} · ${esc(s.label)}</h2>
+    <div class="modes" role="group" aria-label="Viewport"><button data-cmode="d" aria-pressed="${state.mode === 'd'}" ${s.mobileOnly ? 'disabled' : ''}>Desktop</button><button data-cmode="m" aria-pressed="${state.mode === 'm'}">Phone</button></div></div>
+    ${s.note ? `<p style="color:var(--muted);margin:-12px 0 20px">${esc(s.note)}</p>` : ''}
+    <div class="cmp${state.mode === 'm' ? ' phone' : ''}">${looks.map((l) => `<figure><figcaption><span class="dots"><i style="background:${l.palette.brand}"></i><i style="background:${l.palette.accent}"></i></span>${esc(l.label)} <span style="font-weight:400;color:var(--muted)">· ${esc(l.direction)}</span></figcaption>${proof(s, l.id, state.mode, s.label + ', ' + l.label + ' look')}</figure>`).join('')}</div>`;
+}
+
+function render() {
+  parseHash();
+  renderLook();
+  const cmp = !!state.compare;
+  $('#view-look').hidden = cmp;
+  $('#view-compare').hidden = !cmp;
+  $('#look-band').hidden = cmp;
+  if (cmp) renderCompare(); else renderMain();
+  document.querySelectorAll('img[data-slug]').forEach((img) => io.observe(img));
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.look) { state.look = b.dataset.look; const L = G.looks.find((l) => l.id === state.look); if (state.mode === 'm' && !L.phone) state.mode = 'd'; go(lookHash()); }
+  else if (b.dataset.mode) { state.mode = b.dataset.mode; go(lookHash()); }
+  else if (b.dataset.cmode) go('compare-' + state.compare + (b.dataset.cmode === 'm' ? '-phone' : ''));
+  else if (b.dataset.compare) { go('compare-' + b.dataset.compare + (state.mode === 'm' ? '-phone' : '')); window.scrollTo({ top: 0 }); }
+  else if (b.dataset.goto) go(b.dataset.goto);
+  else if (b.dataset.jump) document.getElementById(b.dataset.jump).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+});
+window.addEventListener('hashchange', render);
+
+fetch('gallery.json').then((r) => r.json()).then((g) => {
+  G = g;
+  const n = (pred) => g.shots.filter(pred).length;
+  const counts = [
+    [n((s) => !/^(layout|cards|chrome|page)\./.test(s.key)), 'section variants (16 sections)'],
+    [n((s) => s.key.startsWith('layout.')), 'layouts: 6 standard, 8 exotic'],
+    [11, 'card kinds'],
+    [n((s) => s.key.startsWith('chrome.')), 'chrome pieces'],
+    [g.looks.length, 'party looks, 4 directions'],
+  ];
+  $('#counts').innerHTML = counts.map(([v, l]) => `<li><b>${v}</b><span>${esc(l)}</span></li>`).join('');
+  render();
+}).catch(() => { $('#look').textContent = 'The gallery data could not be loaded.'; });
+}
+</script>
+</body>
+</html>

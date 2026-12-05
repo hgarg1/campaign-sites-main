@@ -1,0 +1,319 @@
+{
+  "version": 1,
+  "site": {
+    "name": "Avery for Senate",
+    "candidateName": "Jordan Avery",
+    "office": "State Senate, District 14",
+    "jurisdiction": "Harbor County",
+    "party": "INDEPENDENT",
+    "electionDate": "2028-11-07",
+    "locale": "en-US"
+  },
+  "theme": {
+    "direction": "bold-grassroots",
+    "brand": "#5b3fb0",
+    "accent": "#14b8a6",
+    "imageTreatment": "duotone",
+    "allowDark": false
+  },
+  "chrome": {
+    "header": {
+      "variant": "solid",
+      "nav": [
+        {
+          "label": "Meet Jordan",
+          "href": "/about"
+        },
+        {
+          "label": "Issues",
+          "href": "/issues"
+        },
+        {
+          "label": "Events",
+          "href": "/events"
+        },
+        {
+          "label": "Volunteer",
+          "href": "/volunteer"
+        }
+      ],
+      "cta": {
+        "label": "Donate",
+        "target": "donate"
+      }
+    },
+    "announcement": {
+      "text": "Early voting starts October 17. Make your plan.",
+      "href": "/vote",
+      "tone": "deep"
+    },
+    "mobileDonateBar": {
+      "enabled": true,
+      "label": "Donate"
+    },
+    "footer": {
+      "variant": "expanded",
+      "paidForBy": "Paid for by Avery for Senate (sample)",
+      "disclaimers": [
+        "Contributions to Avery for Senate are not tax deductible. Sample content for design review."
+      ],
+      "tagline": "Straight answers for District 14.",
+      "links": [
+        {
+          "label": "Meet Jordan",
+          "href": "/about"
+        },
+        {
+          "label": "Issues",
+          "href": "/issues"
+        },
+        {
+          "label": "Events",
+          "href": "/events"
+        },
+        {
+          "label": "Volunteer",
+          "href": "/volunteer"
+        },
+        {
+          "label": "Press",
+          "href": "/press"
+        },
+        {
+          "label": "Privacy",
+          "href": "/privacy"
+        }
+      ],
+      "socials": [
+        {
+          "network": "facebook",
+          "href": "https://example.org/facebook"
+        },
+        {
+          "network": "instagram",
+          "href": "https://example.org/instagram"
+        },
+        {
+          "network": "x",
+          "href": "https://example.org/x"
+        },
+        {
+          "network": "youtube",
+          "href": "https://example.org/youtube"
+        }
+      ],
+      "address": [
+        "Avery for Senate",
+        "210 Main St, Suite 2",
+        "Harbor City"
+      ],
+      "signup": {
+        "heading": "Stay in the loop",
+        "submitLabel": "Sign up",
+        "consent": "By signing up you agree to receive emails from Avery for Senate. Unsubscribe anytime."
+      }
+    }
+  },
+  "integrations": {
+    "donateUrl": "https://secure.anedot.com/sample-campaign/donate",
+    "volunteerHref": "/volunteer"
+  },
+  "pages": [
+    {
+      "slug": "",
+      "title": "Home",
+      "sections": [
+        {
+          "type": "hero",
+          "variant": "splitPortrait",
+          "content": {
+            "eyebrow": "Jordan Avery for State Senate",
+            "headline": "Straight answers for District 14.",
+            "subhead": "A former county engineer running to bring straight answers and real repairs to District 14.",
+            "primaryCta": {
+              "label": "Chip in $25",
+              "target": "donate"
+            },
+            "secondaryCta": {
+              "label": "Volunteer",
+              "target": "volunteer"
+            },
+            "media": {
+              "src": "placeholder:portrait",
+              "alt": "Jordan Avery",
+              "kind": "portrait"
+            }
+          }
+        },
+        {
+          "type": "issues",
+          "variant": "cardGrid",
+          "content": {
+            "heading": "Where Jordan stands",
+            "intro": "Specific, costed plans. No slogans.",
+            "items": [
+              {
+                "title": "Roads and bridges",
+                "icon": "transit",
+                "summary": "Fix the 40 bridges rated poor before adding a single new interchange, and publish the repair list online.",
+                "points": [
+                  "Repair-first budget rule",
+                  "Public project tracker",
+                  "Local contractors first"
+                ],
+                "href": "/issues"
+              },
+              {
+                "title": "Public schools",
+                "icon": "school",
+                "summary": "Smaller class sizes in grades K–3 and a pay floor that keeps good teachers in our district.",
+                "points": [
+                  "Class-size cap of 20 in K–3",
+                  "Teacher pay floor",
+                  "Trade programs in every high school"
+                ],
+                "href": "/issues"
+              },
+              {
+                "title": "Small business",
+                "icon": "small-business",
+                "summary": "Cut the paperwork for businesses under 25 employees and make permits take weeks, not months.",
+                "points": [
+                  "30-day permit guarantee",
+                  "One-stop licensing portal"
+                ],
+                "href": "/issues"
+              },
+              {
+                "title": "Clean water",
+                "icon": "water",
+                "summary": "Replace every lead service line in the district within six years, starting with schools and day cares.",
+                "points": [
+                  "Lead line replacement",
+                  "Annual water report card"
+                ],
+                "href": "/issues"
+              },
+              {
+                "title": "Health care costs",
+                "icon": "health",
+                "summary": "Cap insulin at $35 a month and require hospitals to post real prices before you walk in.",
+                "points": [
+                  "$35 insulin cap",
+                  "Price transparency"
+                ],
+                "href": "/issues"
+              },
+              {
+                "title": "Public safety",
+                "icon": "safety",
+                "summary": "Fully staff 911 dispatch and fund mental-health responders so officers can focus on crime.",
+                "href": "/issues"
+              }
+            ]
+          }
+        },
+        {
+          "type": "signup",
+          "variant": "inline",
+          "content": {
+            "heading": "Get campaign updates",
+            "body": "News and events, about twice a month.",
+            "formKind": "updates",
+            "submitLabel": "Sign up",
+            "consent": {
+              "email": "By signing up you agree to receive emails from Avery for Senate. Unsubscribe anytime."
+            }
+          }
+        },
+        {
+          "type": "donate",
+          "variant": "amountLadder",
+          "content": {
+            "heading": "Chip in before the September deadline",
+            "body": "Every gift goes to field organizers and mail, not consultants.",
+            "amounts": [
+              10,
+              25,
+              50,
+              100,
+              250
+            ],
+            "ctaLabel": "Donate",
+            "note": "You will finish on our secure processor. Contributions are not tax deductible.",
+            "donateUrl": "https://secure.anedot.com/sample-campaign/donate"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "about",
+      "title": "Meet Jordan",
+      "sections": [
+        {
+          "type": "hero",
+          "variant": "statement",
+          "content": {
+            "eyebrow": "Jordan Avery for State Senate",
+            "headline": "Fix what’s broken. Build what’s next.",
+            "subhead": "A former county engineer running to bring straight answers and real repairs to District 14.",
+            "primaryCta": {
+              "label": "Chip in $25",
+              "target": "donate"
+            },
+            "secondaryCta": {
+              "label": "Volunteer",
+              "target": "volunteer"
+            }
+          },
+          "style": {
+            "align": "start"
+          }
+        },
+        {
+          "type": "bio",
+          "variant": "timeline",
+          "content": {
+            "heading": "A record of showing up",
+            "lede": "From the county garage to the county engineer’s office.",
+            "paragraphs": [
+              "Jordan has spent a career on the problems most politicians only talk about."
+            ],
+            "media": {
+              "src": "placeholder:mainstreet",
+              "alt": "Harbor City Main Street",
+              "kind": "landscape"
+            },
+            "milestones": [
+              {
+                "year": "2006",
+                "title": "Night shift, county garage",
+                "body": "Paid for school maintaining snowplows."
+              },
+              {
+                "year": "2011",
+                "title": "Field engineer, Harbor County",
+                "body": "Inspected 300 bridges in the first two years."
+              },
+              {
+                "year": "2017",
+                "title": "Led the bridge repair program",
+                "body": "Cut the repair backlog by 34%."
+              },
+              {
+                "year": "2022",
+                "title": "County engineer",
+                "body": "Replaced 1,800 lead service lines."
+              },
+              {
+                "year": "2028",
+                "title": "Running for State Senate",
+                "body": "To fix the budget that keeps breaking things."
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

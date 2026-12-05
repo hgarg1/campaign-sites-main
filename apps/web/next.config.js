@@ -1,6 +1,11 @@
+// PW-203: Vercel Workflow (ADR 0002). It generates the routes under src/app/.well-known/workflow.
+const { withWorkflow } = require('workflow/next');
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // Workspace packages ship TypeScript source.
+  transpilePackages: ["@campaignsites/site-spec", "@campaignsites/site-components", "@campaignsites/database", "@campaignsites/provisioning-core"],
   images: {
     domains: ['localhost'],
   },
@@ -9,4 +14,4 @@ const nextConfig = {
   },
 };
 
-module.exports = nextConfig;
+module.exports = withWorkflow(nextConfig);

@@ -1,26 +1,33 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { hashPassword, verifyPassword } from '../../../../lib/password-hash';
 import { parsePasswordPolicy, validatePasswordAgainstPolicy } from '../../../../lib/password-policy';
 import { isDatabaseEnabled } from '../../../../lib/runtime-config';
+import {
+  storePrivateFile,
+  UploadRejectedError,
+  validateUpload,
+  type UploadRules,
+} from '@/lib/private-file-store';
 
 export const dynamic = 'force-dynamic';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_FILE_SIZE = 8 * 1024 * 1024;
 
-const ALLOWED_FILES = new Set([
-  'application/pdf',
-  'application/msword',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'image/png',
-  'image/jpeg',
-  'image/webp',
-  'image/svg+xml',
-]);
+const UPLOAD_RULES: UploadRules = {
+  maxBytes: MAX_FILE_SIZE,
+  allowedMimeTypes: new Set([
+    'application/pdf',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'image/png',
+    'image/jpeg',
+    'image/webp',
+    'image/svg+xml',
+  ]),
+};
 
 function toSlug(value: string) {
   return value
@@ -63,38 +70,6 @@ function toBoolean(value: FormDataEntryValue | null) {
 
 function getConfiguredPasswordPolicy() {
   return parsePasswordPolicy(process.env.PASSWORD_POLICY_JSON ?? process.env.NEXT_PUBLIC_PASSWORD_POLICY_JSON ?? null);
-}
-
-async function saveUpload(file: File, prefix: string) {
-  if (!ALLOWED_FILES.has(file.type)) {
-    throw new Error('Unsupported file format uploaded.');
-  }
-
-  if (file.size > MAX_FILE_SIZE) {
-    throw new Error('Uploaded file is too large. Max size is 8MB.');
-  }
-
-  const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'intake');
-  await fs.mkdir(uploadDir, { recursive: true });
-
-  const extension = path.extname(file.name) || '.dat';
-  const safeBase = path
-    .basename(file.name, extension)
-    .replace(/[^a-zA-Z0-9._-]/g, '_')
-    .replace(/_+/g, '_')
-    .slice(0, 72);
-
-  const generatedName = `${prefix}-${randomUUID()}-${safeBase}${extension}`;
-  const absolutePath = path.join(uploadDir, generatedName);
-
-  const buffer = Buffer.from(await file.arrayBuffer());
-  await fs.writeFile(absolutePath, buffer);
-
-  return {
-    fileName: file.name,
-    filePath: `/uploads/intake/${generatedName}`,
-    mimeType: file.type,
-  };
 }
 
 export async function POST(request: NextRequest) {
@@ -192,11 +167,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'An account with this email already exists. Please use existing user login mode.' }, { status: 409 });
     }
 
-    const [savedBrief, savedLogo, savedCompliance] = await Promise.all([
-      saveUpload(campaignBrief, 'campaign-brief'),
-      brandLogo instanceof File ? saveUpload(brandLogo, 'brand-logo') : Promise.resolve(null),
-      complianceFile instanceof File ? saveUpload(complianceFile, 'compliance') : Promise.resolve(null),
-    ]);
+    // Reject bad files before touching the database; store them inside the
+    // transaction below so a failed submission leaves no orphaned uploads.
+    validateUpload(campaignBrief, UPLOAD_RULES);
+    if (brandLogo instanceof File) validateUpload(brandLogo, UPLOAD_RULES);
+    if (complianceFile instanceof File) validateUpload(complianceFile, UPLOAD_RULES);
 
     const baseSlug = toSlug(campaignName) || 'campaign';
     const orgSlug = `${baseSlug}-${randomUUID().slice(0, 6)}`;
@@ -255,6 +230,14 @@ export async function POST(request: NextRequest) {
         throw new Error('Could not initialize account context for intake submission.');
       }
 
+      const savedBrief = await storePrivateFile(tx, campaignBrief, 'intake.brief');
+      const savedLogo =
+        brandLogo instanceof File ? await storePrivateFile(tx, brandLogo, 'intake.logo') : null;
+      const savedCompliance =
+        complianceFile instanceof File
+          ? await storePrivateFile(tx, complianceFile, 'intake.compliance')
+          : null;
+
       await tx.getStartedIntake.create({
         data: {
           userId,
@@ -296,6 +279,10 @@ export async function POST(request: NextRequest) {
       nextStep: 'Check your email for onboarding instructions.',
     });
   } catch (error) {
+    if (error instanceof UploadRejectedError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+
     console.error('Failed to submit get-started intake:', error);
     const message = error instanceof Error ? error.message : 'Failed to submit intake.';
 
