@@ -62,18 +62,18 @@ export default function ContactPage() {
 
               <div className="space-y-3">
                 <a
-                  href="mailto:hello@campaignsites.com"
+                  href="mailto:hello@campaign-sites.com"
                   className="flex items-center justify-between rounded-xl border border-gray-200 bg-white px-5 py-4 hover:border-blue-300 hover:shadow-md transition"
                 >
                   <span className="font-semibold text-gray-900">Email Sales</span>
-                  <span className="text-blue-600 text-sm font-semibold">hello@campaignsites.com →</span>
+                  <span className="text-blue-600 text-sm font-semibold">hello@campaign-sites.com →</span>
                 </a>
                 <a
-                  href="mailto:support@campaignsites.com"
+                  href="mailto:support@campaign-sites.com"
                   className="flex items-center justify-between rounded-xl border border-gray-200 bg-white px-5 py-4 hover:border-blue-300 hover:shadow-md transition"
                 >
                   <span className="font-semibold text-gray-900">Customer Support</span>
-                  <span className="text-blue-600 text-sm font-semibold">support@campaignsites.com →</span>
+                  <span className="text-blue-600 text-sm font-semibold">support@campaign-sites.com →</span>
                 </a>
                 <a
                   href="/careers"
@@ -89,7 +89,7 @@ export default function ContactPage() {
               <h2 className="text-2xl font-bold mb-2">Tell us about your campaign</h2>
               <p className="text-gray-600 mb-6">We’ll send back a tailored rollout plan and timeline.</p>
 
-              <form className="space-y-4" action="mailto:hello@campaignsites.com" method="post" encType="text/plain">
+              <form className="space-y-4" action="mailto:hello@campaign-sites.com" method="post" encType="text/plain">
                 <div className="grid sm:grid-cols-2 gap-4">
                   <input
                     name="name"

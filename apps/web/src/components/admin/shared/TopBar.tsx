@@ -109,7 +109,7 @@ export function TopBar({ title, subtitle, onMenuClick }: TopBarProps) {
   }, []);
 
   const displayName = sessionUser?.name || sessionUser?.email || 'Admin User';
-  const displayEmail = sessionUser?.email || 'admin@campaignsites.com';
+  const displayEmail = sessionUser?.email || 'admin@campaign-sites.com';
   const displayRole = sessionUser?.role
     ? sessionUser.role.replace(/_/g, ' ')
     : 'Global Admin';

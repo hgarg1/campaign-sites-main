@@ -275,7 +275,7 @@ This project is licensed under the MIT License - see the [LICENSE](./LICENSE) fi
 
 ## 💡 Support
 
-- **Email**: support@campaignsites.com
+- **Email**: support@campaign-sites.com
 - **Discord**: [Join our community](https://discord.gg/campaignsites)
 - **Twitter**: [@CampaignSites](https://twitter.com/campaignsites)
 

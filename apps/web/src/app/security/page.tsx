@@ -67,7 +67,7 @@ export default function SecurityPage() {
           <article className="rounded-2xl border border-red-200 bg-red-50 p-6 md:p-8 shadow-sm">
             <h2 className="text-2xl font-bold mb-3 text-red-800">Threat Reporting</h2>
             <p className="text-red-900 leading-relaxed">
-              If you discover a vulnerability or suspicious behavior, report immediately to security@campaignsites.com with reproduction steps and impact scope for priority response.
+              If you discover a vulnerability or suspicious behavior, report immediately to security@campaign-sites.com with reproduction steps and impact scope for priority response.
             </p>
           </article>
         </div>

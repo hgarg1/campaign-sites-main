@@ -340,7 +340,7 @@ export default function CareersPage() {
           </p>
           <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
             <Link
-              href="mailto:jobs@campaignsites.com"
+              href="mailto:jobs@campaign-sites.com"
               className="inline-block px-8 py-4 bg-gradient-to-r from-green-600 to-emerald-600 text-white rounded-full text-lg font-semibold hover:shadow-2xl transition"
             >
               Get in Touch

@@ -104,7 +104,7 @@ export function SmtpSettingsForm({ settings, loading, onUpdate, onTest }: SmtpSe
               type="email"
               value={formData.fromEmail || ''}
               onChange={(e) => handleChange('fromEmail', e.target.value)}
-              placeholder="noreply@campaignsites.com"
+              placeholder="noreply@campaign-sites.com"
               className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
             />
           </div>

@@ -86,8 +86,9 @@ Notes:
   `www` is attached to `web`, so it never reaches the renderer.
 - A DNS wildcard matches any depth below it, but the certificate covers only one label. The
   renderer 404s nested names (`a.b.campaign-sites.com`) anyway.
-- Mail: the zone has no MX yet. The web app's contact addresses still use `campaignsites.com`,
-  which is not ours.
+- Mail: the web app's contact addresses (`hello@`, `support@`, `jobs@`, `privacy@`,
+  `security@`) use `campaign-sites.com` and are delivered by Cloudflare Email Routing, which
+  adds its own MX and SPF records to the zone.
 
 Vercel also accepts `cname.vercel-dns.com` and `76.76.21.21` as rank-2 values.
 
