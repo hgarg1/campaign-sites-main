@@ -104,9 +104,47 @@ quota and budget estimates, allow one active run per site (`activeRunId`, key
 Replace the hand-wired providers in `packages/ai-pipeline` (retired model IDs) with AI SDK calls
 through the AI Gateway. Model choices live in `SystemConfig`. One wrapper writes `LLMLog` with
 stage, org, input and output tokens, cost and latency. Add those columns.
-- [ ] Changing a model is a config change, not a deploy.
-- [ ] Every model call in the pipeline produces exactly one `LLMLog` row.
-- [ ] Prompts treat brief text as quoted data. A prompt-injection test fixture is included.
+
+**Status 2026-12-05: built** in `packages/ai-pipeline` (AI SDK 7, plain `provider/model` strings
+through AI Gateway).
+- **`callModel(ctx, request)`** is the one way the pipeline calls a model.
+  - `ctx` is `{ buildJobId, organizationId, task }`, with task one of `ingest`,
+    `art_direction`, `generate`, `audit` or `verify`.
+  - The request is trusted `instructions` and `task` text plus untrusted `data` blocks, and
+    optionally a zod `schema` for structured output.
+  - The SDK's retries are off: a workflow step retry is a new call with its own row.
+- **Model config** comes from `SystemConfig` key `ai.models`: per task `{ model, fallbacks,
+  maxOutputTokens?, temperature?, price? }`. It is read at most every 30 seconds.
+  - An invalid entry falls back to that task's default, with a warning.
+  - Defaults, checked against the live model list on 2026-12-05:
+    - Claude Haiku 5.5 for ingest and verify.
+    - Claude Sonnet 5.5 for art direction and copy.
+    - GPT-5.6 Terra for audits: a different family from the copywriter.
+  - Each default has a gateway fallback model.
+- **`LLMLog`** gains `stage`, `organizationId`, `inputTokens`, `outputTokens`, `costUsd`,
+  `generationId`, `error` and `redactedAt`, indexed on `(organizationId, createdAt)` and
+  `buildJobId` (migration `20261205120000_llm_log_accounting`).
+  - Every call writes exactly one row, on failure too. An answer that fails its schema keeps
+    its usage.
+  - The call's cost is added to `BuildJob.costUsd` in the same transaction; admission's monthly
+    budget reads that. Cost is the gateway's figure, or an estimate from the configured
+    `price` when the gateway reports none.
+  - If the row cannot be written, the call fails: unrecorded spend would slip past the budget.
+- **Brief text as data.** Prompts are built from the trusted task followed by
+  `<untrusted_data source="…">` blocks.
+  - Look-alike tags inside the data are neutralised.
+  - The instructions always end with rules that data cannot change the task or format.
+  - `test/fixtures/prompt-injection-brief.txt` tries to close the block, fake an admin block
+    and redirect donations; the test checks it stays inside one quoted block.
+  - Whether a live model obeys the rules is for the PW-213 harness. Outputs are still
+    schema-checked, and releases still go through `parseSiteSpec` and the audits.
+- The hand-wired OpenAI, Anthropic and Google clients (retired model IDs) and their SDKs are
+  removed. `LLMRing` and `Auditor` keep only the `LLMProvider` interface until M4 deletes them.
+- Not yet called live: no gateway key is used locally, and nothing in the run calls a model
+  until PW-205. Auth on Vercel is OIDC; elsewhere it is `AI_GATEWAY_API_KEY`.
+- [x] Changing a model is a config change, not a deploy.
+- [x] Every model call in the pipeline produces exactly one `LLMLog` row.
+- [x] Prompts treat brief text as quoted data. A prompt-injection test fixture is included.
 - Depends on: PW-202.
 
 ### PW-205 · Stage 1: ingest the brief — M

@@ -449,16 +449,31 @@ enum JobStatus {
 model LLMLog {
   id          String   @id @default(cuid())
   buildJobId  String
-  provider    String   // openai, anthropic, google
+  provider    String   // the model id's provider prefix (anthropic, openai, google...)
   model       String
   prompt      String   @db.Text
   response    String   @db.Text
   tokenCount  Int?
   latency     Int?     // milliseconds
   createdAt   DateTime @default(now())
-  
+  /// PW-204: the pipeline task (ingest, art_direction, generate, audit, verify).
+  stage          String?
+  organizationId String?
+  inputTokens    Int?
+  outputTokens   Int?
+  /// The gateway's figure for the call, or an estimate from the configured price.
+  costUsd        Decimal?  @db.Decimal(10, 6)
+  /// AI Gateway generation id, for looking the call up in the gateway's logs.
+  generationId   String?
+  /// Set when the call failed; the row is written either way.
+  error          String?   @db.Text
+  /// When prompt and response were blanked for retention (the row and its numbers stay).
+  redactedAt     DateTime?
+
   buildJob    BuildJob @relation(fields: [buildJobId], references: [id], onDelete: Cascade)
-  
+
+  @@index([organizationId, createdAt])
+  @@index([buildJobId])
   @@map("llm_logs")
 }
 

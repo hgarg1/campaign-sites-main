@@ -56,6 +56,12 @@ jobs:
       - name: Test provisioning-core
         run: pnpm --filter @campaignsites/provisioning-core test
 
+      # PW-204: model config, the one LLMLog row per call, and the prompt-injection fixture.
+      - name: Typecheck and test ai-pipeline
+        run: |
+          pnpm --filter @campaignsites/ai-pipeline typecheck
+          pnpm --filter @campaignsites/ai-pipeline test
+
       - name: Build
         env:
           # Build-time only: Next collects page data without reaching a real
