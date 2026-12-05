@@ -3,6 +3,7 @@ import { Prisma, type SiteRelease } from '@prisma/client';
 import { CURRENT_SPEC_VERSION, migrate, PARTIES, parseSiteSpec, type Party, type SiteSpec, type SpecIssue } from '@campaignsites/site-spec';
 import { PARTY_LOOKS } from '@campaignsites/site-components/src/theme/parties';
 import { prisma } from '@/lib/database';
+import { applySiteDesignLock, resolveSiteDesignLock, type SiteDesignLock } from '@/lib/site-design-lock';
 
 /**
  * PW-107: a release is an immutable, validated SiteSpec snapshot.
@@ -22,6 +23,8 @@ export interface AssemblyInput {
   };
   org: { partyAffiliation: string | null };
   pages: Array<{ path: string; title: string; content: unknown; seo: unknown }>;
+  /** A parent org's design lock (PW-106), applied over whatever the draft holds. */
+  lock?: SiteDesignLock | null;
 }
 
 type Obj = Record<string, unknown>;
@@ -38,7 +41,7 @@ export function pathToSlug(path: string): string {
 }
 
 /** The unvalidated SiteSpec input. Exported for tests and for the editor preview. */
-export function assembleSpecInput({ website, org, pages }: AssemblyInput): Obj {
+export function assembleSpecInput({ website, org, pages, lock }: AssemblyInput): Obj {
   const draft = isObj(website.siteDraft) ? website.siteDraft : {};
   const draftSite = isObj(draft.site) ? draft.site : {};
   const party = asParty(draftSite.party) ?? asParty(org.partyAffiliation);
@@ -60,8 +63,9 @@ export function assembleSpecInput({ website, org, pages }: AssemblyInput): Obj {
   return {
     version: CURRENT_SPEC_VERSION,
     site,
-    // A party's starting look until the campaign picks its own.
-    theme: draft.theme ?? PARTY_LOOKS[party ?? 'NONPARTISAN'].theme,
+    // A party's starting look until the campaign picks its own; a lock set
+    // after the draft was written still wins.
+    theme: applySiteDesignLock((isObj(draft.theme) ? draft.theme : PARTY_LOOKS[party ?? 'NONPARTISAN'].theme) as Obj, lock ?? null),
     chrome: draft.chrome,
     integrations: draft.integrations ?? {},
     pages: ordered.map((p) => {
@@ -71,6 +75,8 @@ export function assembleSpecInput({ website, org, pages }: AssemblyInput): Obj {
         slug: pathToSlug(p.path),
         title: p.title,
         ...(str(seo.description) ? { description: seo.description } : {}),
+        ...(str(content.navLabel) ? { navLabel: content.navLabel } : {}),
+        ...(content.hideFromNav === true ? { hideFromNav: true } : {}),
         sections: Array.isArray(content.sections) ? content.sections : [],
       };
     }),
@@ -127,13 +133,15 @@ export async function createRelease(
       name: true,
       electionDate: true,
       siteDraft: true,
+      organizationId: true,
       organization: { select: { partyAffiliation: true } },
       pages: { select: { path: true, title: true, content: true, seo: true } },
     },
   });
   if (!website) return { ok: false, reason: 'not_found' };
 
-  const built = buildSpec({ website, org: website.organization, pages: website.pages });
+  const lock = await resolveSiteDesignLock(website.organizationId);
+  const built = buildSpec({ website, org: website.organization, pages: website.pages, lock });
   if (!built.ok) return { ok: false, reason: 'invalid', issues: built.issues };
 
   const where = { websiteId_specHash: { websiteId, specHash: built.hash } };

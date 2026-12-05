@@ -330,12 +330,31 @@ minimal and hometown. Each has its tokens (`theme/directions.ts`) and its own de
 
 Party starting looks map each affiliation to a direction and a palette (`theme/parties.ts`).
 
-Remaining: templates, `GET /api/templates`, the wizard, and the parent-org lock.
-- [ ] Creating a site links `templateId` to a real row. This replaces the catalogue-key fallback
-      added in the prerequisite fix.
-- [ ] Each template × direction passes `parseSiteSpec()` and renders without content gaps in the
-      variant gallery.
-- [ ] A parent org can lock its children to one direction.
+**Status 2026-12-05: templates, the wizard and the lock are built.**
+- Templates: `packages/site-components/src/templates.ts`. Copy is `[bracketed]` placeholder text
+  and images are `placeholder:` art. Templates leave out sections that state facts about the
+  world (events, endorsements, stats, voting info, testimonials, news).
+- `pnpm --filter @campaignsites/site-components templates` renders the thumbnails
+  (`apps/web/public/templates/*.webp`) and writes the seed migration
+  (`20261205100100_seed_site_templates`, an idempotent upsert keyed by template key).
+- The wizard loads `GET /api/tenant/:orgId/templates`, which is org-scoped so it can return the
+  lock that applies. The route is per org rather than `/api/templates` for that reason.
+- The wizard asks for candidate name, office and a direction. Creating a site writes
+  `Website.siteDraft` and one `Page` per template page.
+- Publishing refuses any `[bracketed]` text or placeholder image left in the release (422 with
+  the path of each), via `findPlaceholders` in site-spec. Drafts and previews may hold them.
+- The lock lives in a parent org's `branding.siteDesign` (direction, optionally brand colors).
+  It is set on the branding settings page or through `PUT /api/tenant/:orgId/site-design`, and
+  audited. The nearest locking ancestor wins.
+- The lock is applied at creation (a conflicting direction gets a 409) and again when a release
+  is built, so a lock set later reaches old drafts at their next publish.
+- [x] Creating a site links `templateId` to a real row, and an unknown template is a 400. The
+      catalogue-key fallback is gone.
+- [x] Each template × direction passes `parseSiteSpec()` (`test/templates.test.tsx`) and renders
+      without content gaps. Thumbnails were rendered from the real components and checked by eye.
+      A created site assembles into a spec whose only error is the missing "Paid for by" line,
+      which comes from compliance settings (PW-110).
+- [x] A parent org can lock its children to one direction and, optionally, its brand colors.
 - Depends on: PW-103, PW-112, the designs.
 
 ### PW-107 · Create a release from the current pages — M

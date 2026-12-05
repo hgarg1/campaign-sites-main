@@ -177,7 +177,8 @@ export async function writeAuditLog(payload: {
     | 'website.unpublish'
     | 'website.rollback'
     | 'website.media.upload'
-    | 'website.media.delete';
+    | 'website.media.delete'
+    | 'org.site_design.update';
   targetUserId?: string;
   targetEmail?: string;
   fromRole?: string;

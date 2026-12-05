@@ -3,6 +3,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { isValidSlug, slugCandidates, slugify } from '@/lib/website-slug';
+import { DIRECTIONS, type Direction, type Party } from '@campaignsites/site-spec';
+import { instantiateTemplate } from '@campaignsites/site-components/src/templates';
+import { resolveSiteDesignLock } from '@/lib/site-design-lock';
+import { loadSiteTemplate, orgParty } from '@/lib/site-templates';
 
 export const dynamic = 'force-dynamic';
 
@@ -68,6 +72,11 @@ export async function GET(req: NextRequest, { params }: { params: { orgId: strin
  * Accepts what the create-website wizard actually sends: a name, the campaign
  * details and a template choice. The slug is optional — when absent it is
  * derived from the name, and a collision gets a short suffix instead of a 400.
+ *
+ * PW-106: the template is instantiated into the draft (site, theme, chrome)
+ * and one Page row per template page, with the wizard's direction choice
+ * unless a parent org locks the design. Template copy is placeholder text that
+ * publishing refuses until it is replaced.
  */
 export async function POST(req: NextRequest, { params }: { params: { orgId: string } }) {
   const access = await authorizeWebsiteRequest({
@@ -96,21 +105,57 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
 
   const domain = optionalText(body.domain, 253)?.toLowerCase() ?? null;
 
-  // The wizard's template ids are catalogue keys, not Template rows. Link a row
-  // only when one exists; always keep the key so the generator can use it.
   const templateKey = optionalText(body.templateId, 100);
-  let templateId: string | null = null;
+  if (!templateKey) return NextResponse.json({ error: 'templateId is required' }, { status: 400 });
+
+  const requestedDirection = optionalText(body.direction, 40);
+  if (requestedDirection && !(DIRECTIONS as readonly string[]).includes(requestedDirection)) {
+    return NextResponse.json({ error: 'Unknown design direction' }, { status: 400 });
+  }
+
+  let template: Awaited<ReturnType<typeof loadSiteTemplate>>;
+  let lock: Awaited<ReturnType<typeof resolveSiteDesignLock>>;
+  let party: Party | undefined;
   try {
-    if (templateKey) {
-      const template = await prisma.template.findUnique({
-        where: { id: templateKey },
-        select: { id: true },
-      });
-      templateId = template?.id ?? null;
-    }
+    [template, lock, party] = await Promise.all([loadSiteTemplate(templateKey), resolveSiteDesignLock(params.orgId), orgParty(params.orgId)]);
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
+  if (!template) return NextResponse.json({ error: 'Unknown template' }, { status: 400 });
+  if (lock?.direction && requestedDirection && requestedDirection !== lock.direction) {
+    return NextResponse.json(
+      { error: `${lock.sourceOrgName} requires the ${lock.direction} design for its campaigns`, reason: 'design_locked' },
+      { status: 409 }
+    );
+  }
+
+  const spec = instantiateTemplate(template, {
+    name,
+    candidateName: optionalText(body.candidateName, 80) ?? undefined,
+    office: optionalText(body.office, 80) ?? undefined,
+    jurisdiction: optionalText(body.stateDistrict, 80) ?? undefined,
+    party,
+    direction: lock?.direction ?? (requestedDirection as Direction | null) ?? undefined,
+    brand: lock?.brand,
+    accent: lock?.accent,
+  });
+  const siteDraft = {
+    site: spec.site,
+    theme: spec.theme,
+    chrome: spec.chrome,
+    integrations: spec.integrations,
+  } as unknown as Prisma.InputJsonValue;
+  const pages = spec.pages.map((p) => ({
+    path: `/${p.slug}`,
+    title: p.title,
+    content: {
+      sections: p.sections,
+      ...(p.navLabel ? { navLabel: p.navLabel } : {}),
+      ...(p.hideFromNav ? { hideFromNav: true } : {}),
+    } as unknown as Prisma.InputJsonValue,
+    seo: (p.description ? { description: p.description } : {}) as Prisma.InputJsonValue,
+  }));
+  const templateId = templateKey;
 
   const campaignInfo = {
     templateKey,
@@ -132,6 +177,8 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
           domain,
           templateId,
           campaignInfo,
+          siteDraft,
+          pages: { create: pages },
           organizationId: params.orgId,
           userId: access.userId,
           status: 'DRAFT',

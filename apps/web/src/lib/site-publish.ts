@@ -2,8 +2,8 @@ import type { SiteRelease, Website } from '@prisma/client';
 import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
 import { revalidateSite } from '@/lib/renderer';
-import { createRelease } from '@/lib/site-release';
-import type { SpecIssue } from '@campaignsites/site-spec';
+import { createRelease, upgradeStoredSpec } from '@/lib/site-release';
+import { findPlaceholders, type SiteSpec, type SpecIssue } from '@campaignsites/site-spec';
 
 /**
  * PW-108: publish, unpublish and rollback are pointer moves over immutable
@@ -76,6 +76,17 @@ export async function publishWebsite(
     }
     target = built.release;
     warnings = built.warnings;
+  }
+
+  // Template copy and placeholder art may be previewed but never go live (PW-106).
+  const placeholders = findPlaceholders(upgradeStoredSpec(target.spec) as unknown as SiteSpec);
+  if (placeholders.length) {
+    return {
+      ok: false,
+      status: 422,
+      error: 'Replace the template text and placeholder images before publishing',
+      issues: placeholders.map((p) => ({ severity: 'error' as const, path: p.path, message: p.message })),
+    };
   }
 
   const previousId = site.liveReleaseId;

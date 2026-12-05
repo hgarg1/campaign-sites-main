@@ -11,7 +11,7 @@ const db = {
 jest.mock('@/lib/database', () => ({ prisma: db }));
 jest.mock('@/lib/logger', () => ({ logger: { warn: jest.fn(), error: jest.fn(), info: jest.fn() } }));
 jest.mock('@/lib/renderer', () => ({ revalidateSite: jest.fn() }));
-jest.mock('@/lib/site-release', () => ({ createRelease: jest.fn() }));
+jest.mock('@/lib/site-release', () => ({ createRelease: jest.fn(), upgradeStoredSpec: (s: unknown) => s }));
 
 import { revalidateSite } from '@/lib/renderer';
 import { createRelease } from '@/lib/site-release';
@@ -36,6 +36,23 @@ beforeEach(() => {
 });
 
 describe('publishWebsite (PW-108)', () => {
+  it('refuses a release that still holds template text or placeholder images (PW-106)', async () => {
+    const templated = {
+      ...draft,
+      spec: {
+        site: { name: 'Avery', candidateName: '[Candidate name]' },
+        pages: [{ slug: '', sections: [{ type: 'hero', content: { headline: 'Real', media: { src: 'placeholder:portrait', alt: 'x' } } }] }],
+      },
+    };
+    (createRelease as jest.Mock).mockResolvedValue({ ok: true, release: templated, warnings: [] });
+    const r = await publishWebsite(site, 'u1');
+    expect(r).toMatchObject({ ok: false, status: 422 });
+    if (r.ok) throw new Error('unreachable');
+    expect(r.issues?.map((i) => i.path)).toEqual(['site.candidateName', 'pages[0].sections[0].content.media.src']);
+    expect(db.website.updateMany).not.toHaveBeenCalled();
+    expect(revalidateSite).not.toHaveBeenCalled();
+  });
+
   it('builds a release from the draft and moves the pointer conditionally', async () => {
     (createRelease as jest.Mock).mockResolvedValue({ ok: true, release: draft, warnings: [] });
     const r = await publishWebsite(site, 'u1');

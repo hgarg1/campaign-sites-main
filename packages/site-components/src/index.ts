@@ -8,6 +8,7 @@ export * from './layouts';
 export * from './chrome';
 export * from './render';
 export * from './legal';
+export * from './templates';
 export { HeroSection } from './sections/hero';
 export { BioSection, EndorsementsSection, TestimonialsSection } from './sections/story';
 export { IssuesSection } from './sections/issues';

@@ -7,6 +7,7 @@ import { TenantLayout } from '@/components/tenant/shared';
 import { useTenantSettings } from '@/hooks/useTenant';
 import { DEFAULT_THEME, PARTY_THEMES, TenantTheme } from '@/lib/tenant-theme';
 import { PageLoading } from '@/components/ui/Skeleton';
+import { SiteDesignLockCard } from '@/components/tenant/SiteDesignLockCard';
 
 function ColorField({
   label,
@@ -228,6 +229,8 @@ export default function BrandingPage() {
           >
             {saving ? 'Saving...' : 'Save Branding'}
           </button>
+
+          <SiteDesignLockCard orgId={orgId} />
         </div>
 
         {/* Right: live preview */}

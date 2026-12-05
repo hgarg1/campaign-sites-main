@@ -18,7 +18,8 @@
     "shots": "tsx scripts/screenshot.ts",
     "gallery:pack": "tsx scripts/pack-gallery.ts",
     "fonts": "tsx scripts/build-font-fallbacks.ts",
-    "check:chrome": "tsx scripts/chrome-check.tsx"
+    "check:chrome": "tsx scripts/chrome-check.tsx",
+    "templates": "tsx scripts/templates.tsx"
   },
   "dependencies": {
     "@campaignsites/site-spec": "workspace:*"
