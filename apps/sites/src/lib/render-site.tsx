@@ -12,7 +12,7 @@ import {
   type SystemPageKind,
 } from '@campaignsites/site-components';
 import type { Page, SiteSpec } from '@campaignsites/site-spec';
-import { DEFAULT_PLATFORM_DOMAIN } from './host';
+import { canonicalOrigin, jsonLdText, ogImagePath, pageUrl, structuredData } from './seo';
 import type { LiveSite } from './site-data';
 
 const MODE_NOTICE = {
@@ -58,11 +58,6 @@ export function ResolvedPage({ spec, resolved, today }: { spec: SiteSpec; resolv
   return <SiteSystemPage spec={spec} kind={resolved.system} context={context} />;
 }
 
-function canonicalHost(site: Extract<LiveSite, { found: true }>): string {
-  const platform = process.env.PLATFORM_DOMAIN || DEFAULT_PLATFORM_DOMAIN;
-  return site.primaryHost ?? `${site.slug}.${platform}`;
-}
-
 export function siteMetadata(site: LiveSite, path: string[] | undefined): Metadata {
   if (!site.found) return { robots: { index: false } };
   if (!site.release) return { title: MODE_NOTICE[site.mode as keyof typeof MODE_NOTICE]?.title, robots: { index: false } };
@@ -70,13 +65,27 @@ export function siteMetadata(site: LiveSite, path: string[] | undefined): Metada
   const resolved = resolvePage(spec, path);
   if (!resolved) return { robots: { index: false } };
   const page = pageMeta(spec, resolved);
-  const url = `https://${canonicalHost(site)}/${page.slug}`;
+  const origin = canonicalOrigin(site);
+  const url = pageUrl(origin, page.slug);
+  if (resolved.kind === 'system') {
+    return { title: `${page.title} | ${spec.site.name}`, alternates: { canonical: url }, robots: { index: false } };
+  }
+  // PW-217: a branded image per page, on the canonical origin, keyed by release.
+  const image = { url: `${origin}${ogImagePath(site.release.id, page.slug)}`, width: 1200, height: 630, alt: `${page.title} | ${spec.site.name}` };
   return {
     title: page.slug ? `${page.title} | ${spec.site.name}` : page.title,
     description: page.description,
     alternates: { canonical: url },
-    openGraph: { title: page.title, description: page.description, url, siteName: spec.site.name, type: 'website' },
-    ...(resolved.kind === 'system' ? { robots: { index: false } } : {}),
+    openGraph: {
+      title: page.title,
+      description: page.description,
+      url,
+      siteName: spec.site.name,
+      type: 'website',
+      locale: spec.site.locale.replace('-', '_'),
+      images: [image],
+    },
+    twitter: { card: 'summary_large_image', title: page.title, description: page.description, images: [image.url] },
   };
 }
 
@@ -94,6 +103,13 @@ export function SiteView({ site, path }: { site: LiveSite; path: string[] | unde
   const spec = site.release.spec;
   const resolved = resolvePage(spec, path);
   if (!resolved) notFound();
+  const ld = structuredData(spec, canonicalOrigin(site), resolved.kind === 'page' ? resolved.page : null);
   // `today` drives countdowns; pages re-render hourly (see the route's revalidate).
-  return <ResolvedPage spec={spec} resolved={resolved} today={new Date().toISOString().slice(0, 10)} />;
+  return (
+    <>
+      {/* PW-217: the campaign, the candidate and this page's events, for search and link previews. */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdText(ld) }} />
+      <ResolvedPage spec={spec} resolved={resolved} today={new Date().toISOString().slice(0, 10)} />
+    </>
+  );
 }

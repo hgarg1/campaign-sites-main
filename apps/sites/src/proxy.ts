@@ -93,5 +93,6 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|robots.txt|cs-media/|api/forms/|\\.well-known/).*)'],
+  // robots.txt, sitemap.xml and cs-og/ resolve their own site from the host (lib/request-site).
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|cs-og/|cs-media/|api/forms/|\\.well-known/).*)'],
 };

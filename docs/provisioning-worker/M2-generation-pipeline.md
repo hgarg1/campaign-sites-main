@@ -213,8 +213,51 @@ still to do, and is now this story's main work.
 Generate branded Open Graph images per page from the theme, add structured data (Person,
 Organization, Event), a sitemap and robots rules, and canonical URLs that follow the primary
 custom domain.
+
+**Status 2026-12-05: built** in `apps/sites`; the rules live in `lib/seo.ts`.
+- **Open Graph images.** `/cs-og/<releaseId>/<page|home>.png`, 1200×630, in the site's theme:
+  a brand band (a light surface for modern-minimal), an accent rule and contrast-checked text
+  from `buildTheme`.
+  - The URL carries the release id, so the image is cached as immutable and a publish gives
+    pages new URLs. Another release's id, a form landing page or a preview host gets a 404.
+  - The typeface is the image renderer's default: the site fonts ship as woff2 only, which it
+    cannot read.
+  - Every page's metadata names its image (`og:image`, `twitter:card=summary_large_image`)
+    on the canonical origin.
+- **Structured data.** Each page carries one JSON-LD graph: the campaign (`Organization`, with
+  footer socials as `sameAs`), the candidate (`Person`, affiliated with the campaign) and the
+  page's campaign events (`Event`, organised by the campaign).
+  - The script text is escaped so the data cannot close the tag.
+  - Events nested inside layout sections are not picked up yet.
+- **robots.txt per host.** A live site on its production host (platform subdomain or custom
+  domain) is crawlable and names its sitemap. Everything else gets `Disallow: /`:
+  - release previews;
+  - deployment URLs and every non-production deployment;
+  - unknown hosts and sites not in normal mode;
+  - any host whose site lookup fails.
+- **sitemap.xml** lists the live release's pages and the standard legal pages on the canonical
+  origin. On another host of the same site it redirects there.
+- **Canonical URLs** follow the primary custom domain (PW-105). Form landing pages are noindex,
+  with no image.
+- **Noindex:** release previews and every page of a non-production deployment carry
+  `X-Robots-Tag: noindex, nofollow` from the proxy. Preview pages also carry the robots meta tag.
+- **Manual test matrix (not yet run).** Paste a live page URL and a sub-page URL into each app
+  and check the title, description, image and domain shown:
+
+  | App | Home | Sub-page | After a re-publish |
+  | --- | --- | --- | --- |
+  | iMessage | | | |
+  | WhatsApp | | | |
+  | Facebook (Sharing Debugger) | | | |
+  | X / Twitter | | | |
+  | LinkedIn (Post Inspector) | | | |
+  | Slack | | | |
+  | Discord | | | |
+  | Signal | | | |
+  | Google Rich Results Test (structured data) | | | |
+
 - [ ] Link previews render correctly in the main messaging and social apps (manual test matrix).
-- [ ] Preview hosts are never indexed (they carry `noindex`).
+- [x] Preview hosts are never indexed (they carry `noindex`).
 - Depends on: PW-105.
 
 ### PW-207 · Stage 3: audit — L
