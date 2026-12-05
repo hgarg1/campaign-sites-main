@@ -17,7 +17,8 @@
     "gallery": "tsx scripts/build-gallery.tsx",
     "shots": "tsx scripts/screenshot.ts",
     "gallery:pack": "tsx scripts/pack-gallery.ts",
-    "fonts": "tsx scripts/build-font-fallbacks.ts"
+    "fonts": "tsx scripts/build-font-fallbacks.ts",
+    "check:chrome": "tsx scripts/chrome-check.tsx"
   },
   "dependencies": {
     "@campaignsites/site-spec": "workspace:*"
@@ -37,6 +38,7 @@
     "@types/node": "^20.11.0",
     "@types/react": "^18.2.48",
     "@types/react-dom": "^18.2.18",
+    "axe-core": "^4.14.1",
     "puppeteer-core": "^23.10.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",

@@ -201,11 +201,21 @@ persistent Donate button, the announcement bar, the sticky mobile donate bar, an
 - Skip link.
 - Footers: standard, compact and expanded (with sign-up).
 
-Remaining: build the nav from the spec's pages (today it is `chrome.header.nav`), an axe pass,
-and bottom padding so the bar never covers the footer.
+**2026-12-04:** the header lists every page except home, in order (`siteNav` in site-spec),
+then any extra links from `chrome.header.nav` that don't repeat a page. Pages gain optional
+`navLabel` and `hideFromNav`; a title too long for the menu without a label, or more than 6
+menu links, is a release error. The current page carries `aria-current="page"`.
+`pnpm --filter @campaignsites/site-components check:chrome` renders every header × footer
+variant in 4 looks and checks each at 1280px and 390px in local Chrome: axe (WCAG 2.2 A/AA), the
+first Tab reaching the skip link, and the donate bar's position. Its first run found text set
+with `opacity` dropping below 4.5:1 (the GREEN donate band, 4.49:1); text now uses the
+contrast-checked `--muted` token instead of opacity everywhere.
 - [ ] Navigation is generated from the pages in the spec. Keyboard and screen-reader navigation
-      passes axe and a manual check.
-- [ ] The mobile donate bar never covers form fields or the footer disclaimer.
+      passes axe and a manual check. (Generated, axe-clean and keyboard-checked in all 72 renders;
+      **a manual screen-reader pass is still to do.**)
+- [x] The mobile donate bar never covers form fields or the footer disclaimer. (The footer gets
+      bottom padding for the bar, the page scroll-pads past it, and the bar hides while a field
+      has focus; the check measures both.)
 - Depends on: PW-104.
 
 ### PW-114 · Image pipeline v1 — M

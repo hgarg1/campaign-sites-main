@@ -81,8 +81,8 @@
 .cs-l-overlap__media > .cs-media { position: absolute; inset: 0; border-radius: 0; }
 .cs-l-overlap__media::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgb(0 0 0 / .08) 0%, rgb(0 0 0 / .5) 42%, rgb(0 0 0 / .72) 100%); }
 .cs-l-overlap__head { position: relative; z-index: 1; padding-bottom: 9rem; color: #fff; }
-.cs-l-overlap__head .cs-eyebrow { color: #fff; opacity: .9; }
-.cs-l-overlap__head .cs-lede { color: #fff; opacity: .92; }
+.cs-l-overlap__head .cs-eyebrow { color: #fff; }
+.cs-l-overlap__head .cs-lede { color: #fff; }
 .cs-l-overlap__head .cs-head { margin-bottom: 0; }
 .cs-l-overlap__cards { position: relative; z-index: 2; margin-top: -7rem; display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: var(--cs-gap); }
 .cs-l-overlap__cards[data-count="2"] { --n: 2; } .cs-l-overlap__cards[data-count="4"] { --n: 4; }

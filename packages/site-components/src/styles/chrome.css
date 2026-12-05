@@ -14,7 +14,7 @@
 .cs-brand__name { font-family: var(--cs-font-display); font-weight: var(--cs-display-weight); font-stretch: var(--cs-display-stretch, 100%); text-transform: var(--cs-display-case); font-size: 1.3rem; letter-spacing: var(--cs-display-tracking); line-height: 1; }
 .cs-nav__list { display: flex; gap: 1.6rem; }
 .cs-nav__list a { font-weight: 650; font-size: .95rem; text-decoration: none; padding-block: .4rem; border-bottom: 2px solid transparent; }
-.cs-nav__list a:hover { border-color: var(--hl); }
+.cs-nav__list a:hover, .cs-nav__list a[aria-current="page"] { border-color: var(--hl); }
 .cs-header__actions { display: flex; align-items: center; gap: .75rem; }
 .cs-header__actions .cs-btn { min-height: 2.75rem; padding: .6rem 1.2rem; }
 .cs-menu { display: none; position: relative; }
@@ -26,7 +26,7 @@
 .cs-menu__panel { position: absolute; right: 0; top: calc(100% + .5rem); min-width: 14rem; padding: .75rem; border-radius: var(--cs-radius-lg); box-shadow: var(--cs-shadow); border: 1px solid var(--line); }
 .cs-menu__panel .cs-nav__list { flex-direction: column; gap: 0; }
 .cs-menu__panel .cs-nav__list a { display: block; padding: .7rem .75rem; border: 0; border-radius: var(--cs-radius); }
-.cs-menu__panel .cs-nav__list a:hover { background: var(--soft); }
+.cs-menu__panel .cs-nav__list a:hover, .cs-menu__panel .cs-nav__list a[aria-current="page"] { background: var(--soft); }
 
 .cs-header--transparent { position: absolute; inset: 0 0 auto 0; background: transparent; color: #fff; border-bottom-color: rgb(255 255 255 / .2); --line: rgb(255 255 255 / .35); --hl: #fff; }
 .cs-header--transparent .cs-menu__panel { color: var(--fg); }
@@ -60,6 +60,7 @@
 .cs-footer--compact .cs-socials { margin: 0 0 0 auto; }
 .cs-footer--compact .cs-socials a { width: 2.25rem; height: 2.25rem; }
 
+.cs-site { --cs-mdb-h: 4.5rem; }
 .cs-mdb { display: none; position: fixed; z-index: 50; left: .75rem; right: .75rem; bottom: .75rem; padding: .5rem .5rem .5rem 1rem; align-items: center; justify-content: space-between; gap: 1rem; border-radius: calc(var(--cs-btn-radius) + 4px); box-shadow: 0 16px 40px -12px rgb(0 0 0 / .55); }
 .cs-mdb__who { font-weight: 800; font-size: .95rem; }
 .cs-mdb .cs-btn { min-height: 2.75rem; }
@@ -73,6 +74,10 @@
   .cs-header--centered .cs-brand__name { font-size: 1.3rem; }
   .cs-footer__main, .cs-footer__signup { grid-template-columns: minmax(0, 1fr); }
   .cs-mdb { display: flex; }
+  /* PW-113: the bar never covers the footer's legal text or a field being filled in. */
+  .cs-site:has(.cs-mdb) .cs-footer { padding-bottom: calc(var(--cs-mdb-h) + 2rem); }
+  html:has(.cs-mdb) { scroll-padding-bottom: calc(var(--cs-mdb-h) + 1rem); }
+  .cs-site:has(:is(input, textarea, select):focus) .cs-mdb { display: none; }
 }
 @media (max-width: 480px) {
   .cs-header__actions > .cs-btn { display: none; }

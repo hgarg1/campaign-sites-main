@@ -10,6 +10,8 @@ export const pageSection = z.discriminatedUnion('type', [...CONTENT_SECTIONS, la
 export type PageSection = z.infer<typeof pageSection>;
 
 export const HEADER_VARIANTS = ['solid', 'transparent', 'centered'] as const;
+export const NAV_LABEL_MAX = 24;
+export const NAV_MAX_ITEMS = 6;
 export const FOOTER_VARIANTS = ['standard', 'compact', 'expanded'] as const;
 
 export const chrome = z
@@ -17,6 +19,7 @@ export const chrome = z
     header: z.object({
       variant: z.enum(HEADER_VARIANTS),
       logo: mediaRef.optional(),
+      /** Extra links after the generated page links (see siteNav), e.g. a store on another site. */
       nav: z.array(z.object({ label: text(24), href })).max(6),
       cta: cta.optional(),
     }),
@@ -44,6 +47,10 @@ export const page = z
     slug: z.string().regex(/^(|[a-z0-9-]{1,40})$/),
     title: text(70),
     description: text(160).optional(),
+    /** The page's name in the header; defaults to the title, which must then fit. */
+    navLabel: text(NAV_LABEL_MAX).optional(),
+    /** Leave the page out of the header (it stays reachable by link). */
+    hideFromNav: z.boolean().optional(),
     sections: z.array(pageSection).min(1).max(16),
   })
   .strict();
@@ -82,6 +89,24 @@ export interface SpecIssue {
 }
 
 const MAX_EXOTIC_PER_PAGE = 2;
+
+export interface NavItem {
+  label: string;
+  href: string;
+}
+
+/**
+ * The header navigation (PW-113): every page except home, in spec order,
+ * unless hidden, then the extra links from chrome.header.nav that do not
+ * repeat a page.
+ */
+export function siteNav(spec: Pick<SiteSpec, 'pages' | 'chrome'>): NavItem[] {
+  const pages = spec.pages
+    .filter((p) => p.slug !== '' && !p.hideFromNav)
+    .map((p) => ({ label: p.navLabel ?? p.title, href: `/${p.slug}` }));
+  const seen = new Set(pages.map((p) => p.href));
+  return [...pages, ...spec.chrome.header.nav.filter((n) => !seen.has(n.href))];
+}
 
 /** Rules about how sections combine on a page. Errors block release; warnings show in the editor. */
 export function lintComposition(spec: SiteSpec): SpecIssue[] {
@@ -129,6 +154,24 @@ export function lintComposition(spec: SiteSpec): SpecIssue[] {
     });
   });
   if (!slugs.has('')) issues.push({ severity: 'error', path: 'pages', message: 'There is no home page (slug "")' });
+
+  spec.pages.forEach((p, pi) => {
+    if (p.slug !== '' && !p.hideFromNav && !p.navLabel && p.title.length > NAV_LABEL_MAX) {
+      issues.push({
+        severity: 'error',
+        path: `pages[${pi}].navLabel`,
+        message: `The title is too long for the menu; add a menu label of up to ${NAV_LABEL_MAX} characters`,
+      });
+    }
+  });
+  const nav = siteNav(spec);
+  if (nav.length > NAV_MAX_ITEMS) {
+    issues.push({
+      severity: 'error',
+      path: 'chrome.header.nav',
+      message: `The menu holds ${NAV_MAX_ITEMS} links (got ${nav.length}); hide some pages from the menu`,
+    });
+  }
   return issues;
 }
 

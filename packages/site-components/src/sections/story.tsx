@@ -109,7 +109,7 @@ export function EndorsementsSection({ section: s }: { section: Endorsements }) {
         <ul className="cs-carousel" aria-label={c.heading}>
           {c.items.map((e, i) => (
             <li key={i} className="cs-carousel__slide">
-              <figure className="cs-quote-card">
+              <figure className="cs-quote-card" data-bg="surface">
                 <Icon name="quote" size={36} className="cs-quote-card__mark" />
                 <blockquote>
                   <p>{e.quote}</p>

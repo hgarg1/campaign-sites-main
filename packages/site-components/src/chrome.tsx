@@ -1,4 +1,4 @@
-import type { Chrome } from '@campaignsites/site-spec';
+import type { Chrome, NavItem } from '@campaignsites/site-spec';
 import { useSite } from '#site-context';
 import { Icon } from './icons';
 import { Button, Media } from './primitives';
@@ -14,12 +14,28 @@ function Brand({ name, logo }: { name: string; logo?: Chrome['header']['logo'] }
   );
 }
 
-export function Header({ header, name, office }: { header: Chrome['header']; name: string; office?: string }) {
+export function Header({
+  header,
+  name,
+  office,
+  items = header.nav,
+  current,
+}: {
+  header: Chrome['header'];
+  name: string;
+  office?: string;
+  /** The links to show; SiteFrame passes siteNav(spec). */
+  items?: NavItem[];
+  /** The current page's path, marked with aria-current. */
+  current?: string;
+}) {
   const nav = (
     <ul className="cs-nav__list">
-      {header.nav.map((n) => (
+      {items.map((n) => (
         <li key={n.href}>
-          <a href={n.href}>{n.label}</a>
+          <a href={n.href} aria-current={n.href === current ? 'page' : undefined}>
+            {n.label}
+          </a>
         </li>
       ))}
     </ul>

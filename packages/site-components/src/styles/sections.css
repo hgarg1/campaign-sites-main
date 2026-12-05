@@ -27,7 +27,7 @@
 .cs-hero-bleed__bg { position: absolute; inset: 0; border-radius: 0; }
 .cs-hero-bleed__scrim { position: absolute; inset: 0; background: linear-gradient(180deg, transparent 20%, color-mix(in oklab, var(--bg) 70%, transparent) 55%, var(--bg) 100%), linear-gradient(90deg, color-mix(in oklab, var(--bg) 60%, transparent), transparent 70%); }
 .cs-hero-bleed__copy { position: relative; padding-block: clamp(3rem, 8vw, 6rem); }
-.cs-hero-bleed__copy .cs-lede { color: var(--fg); opacity: .92; }
+.cs-hero-bleed__copy .cs-lede { color: var(--fg); }
 
 .cs-hero-collage { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(2rem, 5vw, 4rem); align-items: center; }
 .cs-hero-collage__tiles { position: relative; aspect-ratio: 1 / 1; }
@@ -97,7 +97,7 @@
 /* ---- Donate -------------------------------------------------------------- */
 .cs-donate--band { padding-block: clamp(3rem, 6vw, 5rem); }
 .cs-donate-band { display: grid; grid-template-columns: minmax(0, 1.4fr) auto; gap: 2rem 4rem; align-items: center; }
-.cs-donate-band .cs-lede { color: var(--fg); opacity: .9; margin-top: .75rem; }
+.cs-donate-band .cs-lede { color: var(--muted); margin-top: .75rem; }
 .cs-donate-band__cta { display: grid; gap: .75rem; justify-items: start; }
 
 .cs-donate-ladder { max-width: 54rem; margin-inline: auto; text-align: center; }
@@ -142,7 +142,7 @@
 .cs-quote-card figcaption { display: flex; gap: .9rem; align-items: center; }
 .cs-quote-card figcaption .cs-logomark { width: 3rem; }
 .cs-quote-card figcaption span { display: grid; }
-.cs-quote-card figcaption small { color: var(--cs-ink); opacity: .7; }
+.cs-quote-card figcaption small { color: var(--muted); }
 .cs-carousel__hint { display: inline-flex; gap: .35rem; align-items: center; color: var(--muted); font-size: .85rem; font-weight: 600; }
 
 .cs-endorse-featured { display: grid; gap: var(--cs-gap); }
@@ -163,7 +163,7 @@
 .cs-quote-grid__text { font-size: 1.1rem; line-height: 1.5; }
 .cs-quote-grid__who { display: flex; gap: .8rem; align-items: center; }
 .cs-quote-grid__who span { display: grid; line-height: 1.3; }
-.cs-quote-grid__who small { opacity: .75; }
+.cs-quote-grid__who small { color: var(--muted); }
 
 .cs-stories { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--cs-gap); }
 .cs-story { background: var(--cs-surface); color: var(--cs-ink); border-radius: var(--cs-radius-lg); overflow: hidden; border: var(--cs-card-border); display: grid; grid-template-rows: auto 1fr; }
@@ -171,7 +171,7 @@
 .cs-story__body { padding: 1.5rem; display: grid; gap: 1rem; align-content: space-between; }
 .cs-story__quote { font-family: var(--cs-font-display); font-size: 1.2rem; line-height: 1.4; }
 .cs-story__who { display: grid; font-size: .92rem; }
-.cs-story__who span { opacity: .7; }
+.cs-story__who span { color: var(--muted); }
 
 /* ---- Voting info --------------------------------------------------------- */
 .cs-vote-check { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: clamp(2rem, 6vw, 5rem); }
@@ -180,7 +180,7 @@
 .cs-vote-check__dates .cs-icon { color: var(--hl); }
 .cs-steps { display: grid; gap: 1rem; counter-reset: step; }
 .cs-steps__item { display: grid; grid-template-columns: auto 1fr; gap: 1rem; padding: 1.4rem; background: var(--cs-surface); color: var(--cs-ink); border-radius: var(--cs-radius-lg); border: var(--cs-card-border); }
-.cs-steps__item p { margin-top: .35rem; opacity: .8; }
+.cs-steps__item p { margin-top: .35rem; color: var(--muted); }
 .cs-steps__box { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: var(--cs-radius); border: 2px solid var(--cs-brand-text); color: var(--cs-brand-text); }
 .cs-official { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.5rem; }
 .cs-official a { display: inline-flex; gap: .4rem; align-items: center; padding: .55rem .95rem; border-radius: 999px; border: 1px solid var(--line); font-weight: 650; font-size: .92rem; text-decoration: none; }
@@ -188,7 +188,7 @@
 
 .cs-keydates { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: var(--cs-gap); }
 .cs-keydate { display: grid; grid-template-columns: auto 1fr; gap: 1.1rem; padding: 1.5rem; border-radius: var(--cs-radius-lg); border: var(--cs-card-border); }
-.cs-keydate[data-past] { opacity: .55; }
+.cs-keydate[data-past] { color: var(--muted); }
 .cs-keydate__cal { display: grid; justify-items: center; align-content: center; width: 4.25rem; height: 4.5rem; border-radius: var(--cs-radius); background: var(--btn-bg); color: var(--btn-fg); line-height: 1; }
 .cs-keydate__cal span { font-size: .75rem; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; }
 .cs-keydate__cal strong { font-family: var(--cs-font-display); font-size: 2rem; font-weight: var(--cs-display-weight); }
@@ -257,7 +257,7 @@
 .cs-downloads { display: grid; gap: .5rem; }
 .cs-downloads a { display: flex; gap: .75rem; align-items: center; padding: .85rem 1rem; border-radius: var(--cs-radius); background: var(--soft); color: var(--soft-fg); text-decoration: none; font-weight: 650; }
 .cs-downloads a span { flex: 1; }
-.cs-downloads small { font-size: .72rem; font-weight: 800; letter-spacing: .08em; opacity: .75; }
+.cs-downloads small { font-size: .72rem; font-weight: 800; letter-spacing: .08em; color: var(--muted); }
 .cs-presskit__contact { font-size: .92rem; color: var(--muted); }
 
 /* ---- Video --------------------------------------------------------------- */
@@ -296,7 +296,7 @@
 .cs-cal { padding: 1.5rem; border-radius: var(--cs-radius-lg); background: var(--cs-surface); color: var(--cs-ink); border: var(--cs-card-border); }
 .cs-cal__month { font-family: var(--cs-font-display); font-weight: var(--cs-display-weight); font-size: 1.5rem; margin-bottom: 1rem; }
 .cs-cal__grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
-.cs-cal__dow { font-size: .72rem; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; opacity: .6; padding: .25rem; }
+.cs-cal__dow { font-size: .72rem; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: .25rem; }
 .cs-cal__cell { min-height: 4.75rem; padding: .35rem; border-radius: 6px; background: color-mix(in oklab, var(--cs-ink) 4%, transparent); display: grid; align-content: start; gap: 3px; overflow: hidden; }
 .cs-cal__cell[data-out] { background: transparent; }
 .cs-cal__cell b { font-size: .82rem; font-weight: 650; }
