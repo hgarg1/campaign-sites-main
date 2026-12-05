@@ -5,7 +5,7 @@ import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { isValidSlug, slugCandidates, slugify } from '@/lib/website-slug';
 import { DIRECTIONS, type Direction, type Party } from '@campaignsites/site-spec';
 import { instantiateTemplate } from '@campaignsites/site-components/src/templates';
-import { resolveSiteDesignLock } from '@/lib/site-design-lock';
+import { resolveSiteDesignLock } from '@campaignsites/provisioning-core';
 import { loadSiteTemplate, orgParty } from '@/lib/site-templates';
 
 export const dynamic = 'force-dynamic';

@@ -10,12 +10,10 @@ const db = {
 };
 jest.mock('@/lib/database', () => ({ prisma: db }));
 jest.mock('@/lib/logger', () => ({ logger: { warn: jest.fn(), error: jest.fn(), info: jest.fn() } }));
-jest.mock('@/lib/renderer', () => ({ revalidateSite: jest.fn() }));
-jest.mock('@/lib/site-release', () => ({ createRelease: jest.fn(), upgradeStoredSpec: (s: unknown) => s }));
+jest.mock('@campaignsites/provisioning-core/src/renderer', () => ({ revalidateSite: jest.fn() }));
+jest.mock('@campaignsites/provisioning-core/src/site-release', () => ({ createRelease: jest.fn(), upgradeStoredSpec: (s: unknown) => s }));
 
-import { revalidateSite } from '@/lib/renderer';
-import { createRelease } from '@/lib/site-release';
-import { publishWebsite, unpublishWebsite } from '@/lib/site-publish';
+import { createRelease, publishWebsite, revalidateSite, unpublishWebsite } from '@campaignsites/provisioning-core';
 
 const site = { id: 'w1', slug: 'avery', organizationId: 'o1', liveReleaseId: 'rel_new' as string | null };
 const older = { id: 'rel_old', websiteId: 'w1', status: 'SUPERSEDED', createdAt: new Date('2026-11-01'), publishedAt: new Date('2026-11-01') };

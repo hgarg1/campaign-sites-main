@@ -8,12 +8,12 @@ jest.mock('@/lib/logger', () => ({ logger: { warn: jest.fn(), error: jest.fn(), 
 jest.mock('@/lib/system-policy', () => ({ checkSystemPolicy: jest.fn() }));
 jest.mock('@/lib/org-policy', () => ({ checkOrgPolicy: jest.fn() }));
 jest.mock('@/app/api/tenant/auth-utils', () => ({ isOrgAccessible: jest.fn() }));
-jest.mock('@/lib/site-publish', () => ({ publishWebsite: jest.fn() }));
+jest.mock('@campaignsites/provisioning-core', () => ({ ...jest.requireActual('@campaignsites/provisioning-core'), publishWebsite: jest.fn() }));
 
 import { isOrgAccessible } from '@/app/api/tenant/auth-utils';
 import { autoPublishDecision, goLiveAfterJob } from '@/lib/go-live-policy';
 import { checkOrgPolicy } from '@/lib/org-policy';
-import { publishWebsite } from '@/lib/site-publish';
+import { publishWebsite } from '@campaignsites/provisioning-core';
 import { checkSystemPolicy } from '@/lib/system-policy';
 
 const sys = checkSystemPolicy as jest.Mock;

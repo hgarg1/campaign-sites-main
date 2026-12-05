@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { enforceSystemPolicy, getAuthUserId, writeAuditLog } from '@/app/api/tenant/auth-utils';
-import { readSetting, resolveSiteDesignLock, siteDesignSetting } from '@/lib/site-design-lock';
+import { readSetting, resolveSiteDesignLock, siteDesignSetting } from '@campaignsites/provisioning-core';
 
 export const dynamic = 'force-dynamic';
 

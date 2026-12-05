@@ -15,6 +15,8 @@
     "demo:seed": "tsx --tsconfig tsconfig.json src/scripts/seed-demo-site.ts"
   },
   "dependencies": {
+    "@campaignsites/database": "workspace:*",
+    "@campaignsites/provisioning-core": "workspace:*",
     "@campaignsites/site-components": "workspace:*",
     "@campaignsites/site-spec": "workspace:*",
     "@headlessui/react": "^1.7.18",

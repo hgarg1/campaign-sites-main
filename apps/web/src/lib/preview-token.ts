@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { rendererSecret } from '@/lib/renderer';
+import { rendererSecret } from '@campaignsites/provisioning-core';
 
 /**
  * PW-109: short-lived links to a release that is not live.

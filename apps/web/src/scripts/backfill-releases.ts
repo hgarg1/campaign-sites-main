@@ -12,7 +12,7 @@
  */
 
 import { prisma } from '../lib/database';
-import { buildSpec, createRelease } from '../lib/site-release';
+import { buildSpec, createRelease } from '@campaignsites/provisioning-core';
 
 const SYSTEM_USER = 'system:backfill-releases';
 

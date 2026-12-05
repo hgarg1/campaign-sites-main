@@ -1,8 +1,5 @@
-/**
- * @jest-environment node
- */
-
 import { randomBytes } from 'node:crypto';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   aadFor,
   decryptConfig,
@@ -15,7 +12,7 @@ import {
   REDACTED,
   redactFields,
   serializeIntegration,
-} from '@/lib/integration-secrets';
+} from '../src/integration-secrets';
 
 const key = () => randomBytes(32).toString('base64');
 const AAD = aadFor('site_1', 'actblue');

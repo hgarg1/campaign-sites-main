@@ -33,8 +33,21 @@ Never host the workflows in `apps/sites`: the renderer holds no secrets.
 ### PW-202 · `packages/provisioning-core` — S
 Move code that both the web app and the workflows need into one package: integration-secret
 decryption, effective-theme resolution, `SiteSpec` assembly, and the release and pointer helpers.
-- [ ] `apps/web` imports these from the package. There are no copies.
-- [ ] The integration-secrets tests move with the code and still pass.
+
+**Status 2026-12-05: built** as `packages/provisioning-core`.
+- Contents: `integration-secrets`; `site-design-lock` (the effective site theme a parent's lock
+  imposes); `site-release` (spec assembly, hashing, `createRelease`); `site-publish` (publish,
+  unpublish and rollback pointer moves); `renderer` (renderer auth and cache purge).
+- No Next.js imports, so a workflow step can use it as is.
+- One Prisma client: the package uses `@campaignsites/database`, and `apps/web`'s `lib/database`
+  re-exports that same client. In jest the package name maps to the web module, so one
+  `jest.mock('@/lib/database')` covers both.
+- A failed renderer purge is now logged with `console.warn`; callers still get
+  `cacheRefreshed: false`.
+- The portal's own theme (`tenant-theme-server`) stays in the web app: workflows never need it.
+- [x] `apps/web` imports these from the package. There are no copies.
+- [x] The integration-secrets tests move with the code and still pass (vitest in the package;
+      CI runs them in the web job).
 - Depends on: PW-201.
 
 ### PW-203 · Admission and run start — M

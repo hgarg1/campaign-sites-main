@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { Prisma, type SiteRelease } from '@prisma/client';
+import { Prisma, type SiteRelease } from '@campaignsites/database';
 import {
   checkCompliance,
   compliance as complianceSchema,
@@ -13,8 +13,8 @@ import {
   type SpecIssue,
 } from '@campaignsites/site-spec';
 import { PARTY_LOOKS } from '@campaignsites/site-components/src/theme/parties';
-import { prisma } from '@/lib/database';
-import { applySiteDesignLock, resolveSiteDesignLock, type SiteDesignLock } from '@/lib/site-design-lock';
+import { prisma } from '@campaignsites/database';
+import { applySiteDesignLock, resolveSiteDesignLock, type SiteDesignLock } from './site-design-lock';
 
 /**
  * PW-107: a release is an immutable, validated SiteSpec snapshot.

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { DIRECTIONS, type Direction, type ThemeInput } from '@campaignsites/site-spec';
-import { prisma } from '@/lib/database';
+import { prisma } from '@campaignsites/database';
 
 /**
  * PW-106/PW-115: a parent org can lock the campaign sites of every org below

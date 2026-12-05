@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { writeAuditLog } from '@/app/api/tenant/auth-utils';
-import { releaseSummary } from '@/lib/site-release';
-import { publishWebsite } from '@/lib/site-publish';
+import { publishWebsite, releaseSummary } from '@campaignsites/provisioning-core';
 
 export const dynamic = 'force-dynamic';
 

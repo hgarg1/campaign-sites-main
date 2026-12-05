@@ -3,7 +3,7 @@ import { PARTIES, type Party } from '@campaignsites/site-spec';
 import { PARTY_LOOKS } from '@campaignsites/site-components/src/theme/parties';
 import { prisma } from '@/lib/database';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
-import { applySiteDesignLock, resolveSiteDesignLock } from '@/lib/site-design-lock';
+import { applySiteDesignLock, resolveSiteDesignLock } from '@campaignsites/provisioning-core';
 import { orgParty } from '@/lib/site-templates';
 
 export const dynamic = 'force-dynamic';

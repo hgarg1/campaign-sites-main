@@ -11,7 +11,7 @@ import {
   mergeConfigUpdate,
   needsEncryption,
   serializeIntegration,
-} from '@/lib/integration-secrets';
+} from '@campaignsites/provisioning-core';
 
 export const dynamic = 'force-dynamic';
 

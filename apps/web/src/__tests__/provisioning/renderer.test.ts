@@ -2,7 +2,7 @@
  * @jest-environment node
  */
 
-import { hasRendererAuth, rendererSecret, siteCacheTags } from '@/lib/renderer';
+import { hasRendererAuth, rendererSecret, siteCacheTags } from '@campaignsites/provisioning-core';
 
 const SECRET = 'x'.repeat(40);
 

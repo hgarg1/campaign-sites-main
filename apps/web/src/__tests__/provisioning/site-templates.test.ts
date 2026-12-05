@@ -16,8 +16,7 @@ jest.mock('@/lib/website-access', () => ({
 import { NextRequest } from 'next/server';
 import { findPlaceholders, parseSiteSpec } from '@campaignsites/site-spec';
 import { listTemplates } from '@campaignsites/site-components/src/templates';
-import { applySiteDesignLock, lockedThemeChanges, resolveSiteDesignLock } from '@/lib/site-design-lock';
-import { assembleSpecInput } from '@/lib/site-release';
+import { applySiteDesignLock, assembleSpecInput, lockedThemeChanges, resolveSiteDesignLock } from '@campaignsites/provisioning-core';
 import { POST } from '@/app/api/tenant/[orgId]/websites/route';
 
 const row = (key: string) => {

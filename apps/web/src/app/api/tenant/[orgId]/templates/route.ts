@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { DIRECTIONS } from '@campaignsites/site-spec';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
-import { resolveSiteDesignLock } from '@/lib/site-design-lock';
+import { resolveSiteDesignLock } from '@campaignsites/provisioning-core';
 import { listSiteTemplates } from '@/lib/site-templates';
 
 export const dynamic = 'force-dynamic';

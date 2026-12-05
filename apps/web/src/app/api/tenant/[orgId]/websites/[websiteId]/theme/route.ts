@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
-import { resolveSiteDesignLock } from '@/lib/site-design-lock';
+import { resolveSiteDesignLock } from '@campaignsites/provisioning-core';
 import { validateThemeEdit } from '@/lib/site-editor';
 
 export const dynamic = 'force-dynamic';

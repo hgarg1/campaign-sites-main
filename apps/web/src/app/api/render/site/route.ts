@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
-import { hasRendererAuth, rendererSecret } from '@/lib/renderer';
-import { upgradeStoredSpec } from '@/lib/site-release';
+import { hasRendererAuth, rendererSecret, upgradeStoredSpec } from '@campaignsites/provisioning-core';
 
 export const dynamic = 'force-dynamic';
 

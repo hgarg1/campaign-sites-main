@@ -11,7 +11,7 @@
 
 import { sampleLayouts, sampleSections, sampleSite } from '@campaignsites/site-components/src/fixtures';
 import { prisma } from '../lib/database';
-import { createRelease } from '../lib/site-release';
+import { createRelease } from '@campaignsites/provisioning-core';
 
 function assertLocal() {
   const url = process.env.DATABASE_URL ?? '';

@@ -3,7 +3,7 @@ import { logger } from '@/lib/logger';
 import { checkOrgPolicy } from '@/lib/org-policy';
 import { checkSystemPolicy } from '@/lib/system-policy';
 import { isOrgAccessible } from '@/app/api/tenant/auth-utils';
-import { publishWebsite, type PublishResult } from '@/lib/site-publish';
+import { publishWebsite, type PublishResult } from '@campaignsites/provisioning-core';
 
 /**
  * Decision D1 (2026-12-04): when a provisioning job finishes, its release goes

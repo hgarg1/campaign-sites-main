@@ -1,8 +1,7 @@
-import type { SiteRelease, Website } from '@prisma/client';
-import { prisma } from '@/lib/database';
-import { logger } from '@/lib/logger';
-import { revalidateSite } from '@/lib/renderer';
-import { createRelease, upgradeStoredSpec } from '@/lib/site-release';
+import type { SiteRelease, Website } from '@campaignsites/database';
+import { prisma } from '@campaignsites/database';
+import { revalidateSite } from './renderer';
+import { createRelease, upgradeStoredSpec } from './site-release';
 import { findPlaceholders, type SiteSpec, type SpecIssue } from '@campaignsites/site-spec';
 
 /**
@@ -44,7 +43,8 @@ async function activeHostnames(websiteId: string): Promise<string[]> {
 
 async function purge(site: SiteRef): Promise<boolean> {
   const ok = await revalidateSite({ slug: site.slug, hostnames: await activeHostnames(site.id) }, { immediate: true });
-  if (!ok) logger.warn('Renderer cache purge failed', 'publish', { websiteId: site.id });
+  // The caller sees cacheRefreshed: false; the runtime log records why.
+  if (!ok) console.warn('[provisioning-core] Renderer cache purge failed', { websiteId: site.id });
   return ok;
 }
 

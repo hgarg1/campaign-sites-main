@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { hasRendererAuth, rendererSecret } from '@/lib/renderer';
+import { hasRendererAuth, rendererSecret } from '@campaignsites/provisioning-core';
 import { derivativeResponse } from '@/lib/site-media';
 
 export const dynamic = 'force-dynamic';

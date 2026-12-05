@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { checkVariantLimits, NAV_LABEL_MAX, pageSection, text, themeInput, type SpecIssue } from '@campaignsites/site-spec';
-import { lockedThemeChanges, type SiteDesignLock } from '@/lib/site-design-lock';
+import { lockedThemeChanges, type SiteDesignLock } from '@campaignsites/provisioning-core';
 
 /**
  * PW-115: what the section editor may save. The same schemas the release

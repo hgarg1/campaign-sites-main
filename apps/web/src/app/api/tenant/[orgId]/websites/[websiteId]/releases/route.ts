@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
-import { createRelease, releaseSummary } from '@/lib/site-release';
+import { createRelease, releaseSummary } from '@campaignsites/provisioning-core';
 
 export const dynamic = 'force-dynamic';
 

@@ -5,7 +5,7 @@
 jest.mock('@/lib/database', () => ({ prisma: {} }));
 
 import { sampleSections, sampleSite } from '@campaignsites/site-components/src/fixtures';
-import { assembleSpecInput, buildSpec, canonicalJson, pathToSlug, type AssemblyInput } from '@/lib/site-release';
+import { assembleSpecInput, buildSpec, canonicalJson, pathToSlug, type AssemblyInput } from '@campaignsites/provisioning-core';
 
 /** A valid site split the way the database holds it: site-level draft + page rows. */
 function sampleInput(): AssemblyInput {

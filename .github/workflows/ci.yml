@@ -52,6 +52,10 @@ jobs:
       - name: Test
         run: pnpm --filter @campaignsites/web test
 
+      # PW-202: the shared provisioning code, integration-secret tests included.
+      - name: Test provisioning-core
+        run: pnpm --filter @campaignsites/provisioning-core test
+
       - name: Build
         env:
           # Build-time only: Next collects page data without reaching a real

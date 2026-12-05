@@ -16,7 +16,7 @@ import {
   encryptConfig,
   isEncryptedEnvelope,
   needsEncryption,
-} from '../lib/integration-secrets';
+} from '@campaignsites/provisioning-core';
 
 function currentKid(): string {
   const raw = process.env.INTEGRATION_CONFIG_KEY;
