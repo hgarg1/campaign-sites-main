@@ -1,3 +1,7 @@
 # Shell scripts run in Linux containers and CI: keep LF on every checkout.
 *.sh text eol=lf
 *.png binary
+# Test fixtures are compared byte for byte: no line-ending conversion.
+packages/*/test/fixtures/** -text
+*.pdf binary
+*.docx binary

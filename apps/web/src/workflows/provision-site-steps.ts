@@ -8,7 +8,8 @@ import type { BuildStage, Prisma } from '@prisma/client';
 import { FatalError, getStepMetadata } from 'workflow';
 import { prisma } from '@/lib/database';
 import { goLiveAfterJob } from '@/lib/go-live-policy';
-import { createRelease } from '@campaignsites/provisioning-core';
+import { createRelease, loadIngestSource } from '@campaignsites/provisioning-core';
+import { ingestBrief, ingestInputHash } from '@campaignsites/ai-pipeline';
 
 export const STAGES: BuildStage[] = ['BUILDER', 'AUDITOR_1', 'CICD_BUILDER', 'AUDITOR_2', 'DEPLOYMENT'];
 
@@ -71,6 +72,55 @@ export async function completeStage(
       ...(result.releaseId ? { releaseId: result.releaseId } : {}),
     },
   });
+}
+
+function obj(v: unknown): Record<string, unknown> {
+  return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+}
+
+/**
+ * BUILDER, part 1 (PW-205): the campaign facts from the brief and the forms.
+ * The result is written to the stage row before the step returns, so a retry
+ * after that point makes no second model call. A result for the same inputs
+ * (brief bytes, form facts, description, model, ingest version) from an
+ * earlier run is reused, so a rebuild does not pay for it again. A brief that
+ * cannot be read ends the run with a message for the user.
+ */
+export async function ingestStage(input: ProvisionInput): Promise<Record<string, unknown>> {
+  'use step';
+  const jobId = input.jobIds.BUILDER;
+  const job = await prisma.buildJob.findUnique({ where: { id: jobId }, select: { output: true } });
+  const done = obj(job?.output).ingest;
+  if (done && typeof done === 'object') return done as Record<string, unknown>;
+
+  const loaded = await loadIngestSource(input.websiteId);
+  if (!loaded.ok) throw new FatalError(loaded.message);
+  const { briefRef, ...source } = loaded.source;
+  const inputHash = await ingestInputHash(source);
+
+  const previous = await prisma.buildJob.findFirst({
+    where: {
+      websiteId: input.websiteId,
+      stage: 'BUILDER',
+      status: 'COMPLETED',
+      id: { not: jobId },
+      output: { path: ['ingest', 'inputHash'], equals: inputHash },
+    },
+    orderBy: { completedAt: 'desc' },
+    select: { id: true, output: true },
+  });
+
+  let ingest: Record<string, unknown>;
+  const reused = obj(obj(previous?.output).ingest);
+  if (previous && reused.inputHash === inputHash) {
+    ingest = { ...reused, reusedFrom: previous.id };
+  } else {
+    const out = await ingestBrief({ buildJobId: jobId, organizationId: input.organizationId }, source);
+    if (!out.ok) throw new FatalError(out.message);
+    ingest = { ...out.result, inputHash, briefRef, reusedFrom: null };
+  }
+  await prisma.buildJob.update({ where: { id: jobId }, data: { output: json({ ingest }) } });
+  return ingest;
 }
 
 /** CICD_BUILDER: builds and stores the release from the current draft (idempotent by spec hash). */

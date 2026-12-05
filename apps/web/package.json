@@ -15,6 +15,7 @@
     "demo:seed": "tsx --tsconfig tsconfig.json src/scripts/seed-demo-site.ts"
   },
   "dependencies": {
+    "@campaignsites/ai-pipeline": "workspace:*",
     "@campaignsites/database": "workspace:*",
     "@campaignsites/provisioning-core": "workspace:*",
     "@campaignsites/site-components": "workspace:*",

@@ -4,7 +4,9 @@
  * this workflow; it orchestrates only, and all I/O happens in steps.
  *
  * Until generation lands, the run builds from the current draft:
- *   BUILDER, AUDITOR_1  - skipped (PW-205/206 generate, PW-207 audits)
+ *   BUILDER             - reads the brief into campaign facts (PW-205); the
+ *                         spec is generated from them with PW-206
+ *   AUDITOR_1           - skipped (PW-207 audits)
  *   CICD_BUILDER        - builds the release (createRelease)
  *   AUDITOR_2           - skipped (PW-208 verifies)
  *   DEPLOYMENT          - goes live through the go-live policy, or holds
@@ -16,6 +18,7 @@ import {
   completeStage,
   deployRelease,
   finishRun,
+  ingestStage,
   startStage,
   type ProvisionInput,
   type RunOutcome,
@@ -30,10 +33,14 @@ export async function provisionSite(input: ProvisionInput): Promise<RunOutcome> 
   try {
     await claimRun(input, runId);
 
-    for (const stage of ['BUILDER', 'AUDITOR_1'] as const) {
-      await startStage(jobs[stage]);
-      await completeStage(jobs[stage], { output: { skipped: 'Built from the current draft until generation lands (PW-205/206/207)' } });
-    }
+    await startStage(jobs.BUILDER);
+    const ingest = await ingestStage(input);
+    await completeStage(jobs.BUILDER, {
+      output: { ingest, generation: 'The release is built from the current draft until generation lands (PW-206)' },
+    });
+
+    await startStage(jobs.AUDITOR_1);
+    await completeStage(jobs.AUDITOR_1, { output: { skipped: 'Audits land with PW-207' } });
 
     await startStage(jobs.CICD_BUILDER);
     const release = await buildRelease(input, runId);

@@ -48,6 +48,19 @@ const db = {
       return { id: row.id, stage: row.stage };
     }),
     update: jest.fn(async ({ where, data }: Row) => Object.assign(state.jobs.get(where.id)!, data)),
+    findUnique: jest.fn(async ({ where }: Row) => state.jobs.get(where.id) ?? null),
+    // Only the filter ingestStage uses: earlier BUILDER rows of the site with the same input hash.
+    findFirst: jest.fn(async ({ where }: Row) => {
+      const hits = [...state.jobs.values()].filter(
+        (j) =>
+          j.websiteId === where.websiteId &&
+          j.stage === where.stage &&
+          j.status === where.status &&
+          j.id !== where.id?.not &&
+          j.output?.ingest?.inputHash === where.output.equals,
+      );
+      return hits.at(-1) ?? null;
+    }),
     updateMany: jest.fn(async ({ where, data }: Row) => updateAll(state.jobs, where, data)),
   },
   systemConfig: { findUnique: jest.fn(async () => null) },
@@ -68,13 +81,19 @@ jest.mock('workflow', () => ({
 jest.mock('@campaignsites/provisioning-core', () => ({
   draftSpecHash: jest.fn(async () => 'abc123'),
   createRelease: jest.fn(),
+  loadIngestSource: jest.fn(),
+}));
+jest.mock('@campaignsites/ai-pipeline', () => ({
+  ingestBrief: jest.fn(),
+  ingestInputHash: jest.fn(async () => 'hash_1'),
 }));
 
 import { start } from 'workflow/api';
 import { isOrgAccessible } from '@/app/api/tenant/auth-utils';
 import { checkMemberPermission } from '@/lib/member-policy';
 import { goLiveAfterJob } from '@/lib/go-live-policy';
-import { createRelease } from '@campaignsites/provisioning-core';
+import { createRelease, loadIngestSource } from '@campaignsites/provisioning-core';
+import { ingestBrief, ingestInputHash } from '@campaignsites/ai-pipeline';
 import { admitRun, monthStart, STALE_RESERVATION_MS } from '@/lib/build-admission';
 import { provisionSite } from '@/workflows/provision-site';
 import type { ProvisionInput } from '@/workflows/provision-site-steps';
@@ -185,6 +204,23 @@ describe('PW-203 admission', () => {
   });
 });
 
+const INGEST_SOURCE = {
+  brief: { fileName: 'brief.pdf', mimeType: 'application/pdf', data: new Uint8Array([1]) },
+  briefRef: { intakeId: 'in_1', storedFileId: 'f_1', sha256: 'abc' },
+  form: { candidateName: 'Jordan Rivera', office: null, district: null, electionDate: null, committeeName: null },
+  description: null,
+};
+const INGEST_RESULT = {
+  version: 1,
+  facts: { candidateName: { value: 'Jordan Rivera', source: 'form' }, issues: [] },
+  missing: ['bio'],
+  dropped: [],
+  conflicts: [],
+  brief: { fileName: 'brief.pdf', format: 'pdf', chars: 900, truncated: false, pages: 1 },
+  model: 'anthropic/claude-haiku-5.5',
+  logId: 'log_1',
+};
+
 describe('PW-203 provisioning workflow', () => {
   async function admitted(): Promise<{ input: ProvisionInput; runId: string }> {
     const r = await admit();
@@ -197,6 +233,8 @@ describe('PW-203 provisioning workflow', () => {
     jest.requireMock('workflow').getWorkflowMetadata.mockImplementation(() => ({ workflowRunId: 'wrun_1' }));
     startMock.mockImplementation(async () => ({ runId: 'wrun_1' }));
     (createRelease as jest.Mock).mockResolvedValue({ ok: true, created: true, release: { id: 'rel_1' }, warnings: [] });
+    (loadIngestSource as jest.Mock).mockResolvedValue({ ok: true, source: INGEST_SOURCE });
+    (ingestBrief as jest.Mock).mockResolvedValue({ ok: true, result: INGEST_RESULT });
   });
 
   it('builds the release, goes live and frees the slot', async () => {
@@ -264,5 +302,81 @@ describe('PW-203 provisioning workflow', () => {
     (goLiveAfterJob as jest.Mock).mockResolvedValue({ live: false, held: true, reason: 'policy' });
     await provisionSite(input);
     expect(state.websites.get('w1')).toMatchObject({ activeRunId: 'wrun_other', status: 'BUILDING' });
+  });
+
+  describe('PW-205 BUILDER: ingest', () => {
+    it('reads the brief into facts on the BUILDER row, with the model call charged to that stage', async () => {
+      const { input } = await admitted();
+      await provisionSite(input);
+      expect(ingestBrief).toHaveBeenCalledTimes(1);
+      const [ctx, source] = (ingestBrief as jest.Mock).mock.calls[0];
+      expect(ctx).toEqual({ buildJobId: input.jobIds.BUILDER, organizationId: 'o1' });
+      expect(source).not.toHaveProperty('briefRef');
+      expect(jobs().BUILDER).toMatchObject({
+        status: 'COMPLETED',
+        output: {
+          ingest: { ...INGEST_RESULT, inputHash: 'hash_1', briefRef: INGEST_SOURCE.briefRef, reusedFrom: null },
+          generation: expect.stringContaining('PW-206'),
+        },
+      });
+    });
+
+    it('reuses an earlier result for the same inputs instead of calling the model again', async () => {
+      state.jobs.set('job_old', {
+        id: 'job_old',
+        websiteId: 'w1',
+        stage: 'BUILDER',
+        status: 'COMPLETED',
+        output: { ingest: { ...INGEST_RESULT, inputHash: 'hash_1', reusedFrom: null } },
+      });
+      const { input } = await admitted();
+      await provisionSite(input);
+      expect(ingestBrief).not.toHaveBeenCalled();
+      expect(jobs().BUILDER.output.ingest).toMatchObject({ inputHash: 'hash_1', reusedFrom: 'job_old', facts: INGEST_RESULT.facts });
+
+      (ingestInputHash as jest.Mock).mockResolvedValueOnce('hash_2');
+      state.websites.get('w1')!.activeRunId = null;
+      state.jobs.clear();
+      const again = await admit();
+      if (!again.ok) throw new Error('not admitted');
+      await provisionSite(startMock.mock.calls.at(-1)[1][0]);
+      expect(ingestBrief).toHaveBeenCalledTimes(1);
+    });
+
+    it('makes no second model call when the step is retried after its result was saved', async () => {
+      const { input } = await admitted();
+      state.jobs.get(input.jobIds.BUILDER)!.output = { ingest: { ...INGEST_RESULT, inputHash: 'hash_1' } };
+      await provisionSite(input);
+      expect(loadIngestSource).not.toHaveBeenCalled();
+      expect(ingestBrief).not.toHaveBeenCalled();
+    });
+
+    it('fails the run at BUILDER with the reason when the brief cannot be read', async () => {
+      const message = 'brief.pdf is password-protected. Remove the password and upload it again.';
+      (ingestBrief as jest.Mock).mockResolvedValue({ ok: false, code: 'encrypted', message });
+      const { input } = await admitted();
+      await expect(provisionSite(input)).rejects.toThrow(message);
+      const j = jobs();
+      expect(j.BUILDER).toMatchObject({ status: 'FAILED', error: message });
+      expect(['AUDITOR_1', 'CICD_BUILDER', 'AUDITOR_2', 'DEPLOYMENT'].map((s) => j[s].status)).toEqual([
+        'CANCELLED',
+        'CANCELLED',
+        'CANCELLED',
+        'CANCELLED',
+      ]);
+      expect(createRelease).not.toHaveBeenCalled();
+      expect(state.websites.get('w1')).toMatchObject({ activeRunId: null, status: 'FAILED' });
+    });
+
+    it('fails with the loader\'s message when the brief file is gone', async () => {
+      (loadIngestSource as jest.Mock).mockResolvedValue({
+        ok: false,
+        reason: 'brief_missing',
+        message: 'The campaign brief from your intake could not be found. Upload the brief again.',
+      });
+      const { input } = await admitted();
+      await expect(provisionSite(input)).rejects.toThrow('Upload the brief again.');
+      expect(ingestBrief).not.toHaveBeenCalled();
+    });
   });
 });

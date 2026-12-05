@@ -150,8 +150,40 @@ through AI Gateway).
 ### PW-205 · Stage 1: ingest the brief — M
 Load the intake brief from `stored_files`, extract its text (PDF and DOCX), and extract structured
 facts (candidate, office, district, election date, issues, bio, committee name) with a schema.
-- [ ] Facts are validated by schema. Missing facts are listed, not invented.
-- [ ] A corrupt or unreadable file fails this stage with a message the user can act on.
+
+**Status 2026-12-05: built.** The BUILDER stage now ingests; the release is still built from the
+current draft until PW-206 generates the spec from these facts.
+- **Where the brief comes from** (`provisioning-core/ingest-source.ts`): the get-started intake
+  named by `campaignInfo.briefIntakeId` (PW-306 sets it), else the organization's latest intake.
+  - Only an intake of the site's own organization is read, and only its `intake.brief` file, so
+    an edited `campaignInfo` cannot reach another org's brief or a CV in the same table.
+  - Form facts come from the site draft (candidate, office, jurisdiction, election date), then
+    the wizard's `campaignInfo` and the intake. Template placeholders such as `[Office sought]`
+    are not facts.
+  - A site with no intake is ingested from its form facts and wizard description alone.
+- **Reading the file** (`ai-pipeline/ingest/brief-text.ts`): the format comes from the bytes,
+  not the declared type. PDF (unpdf) and DOCX (mammoth) are read, both pinned to exact versions.
+  - Old `.doc`, images, scanned PDFs without a text layer, password-protected, damaged and empty
+    files each fail the stage with their own message, for example "brief.pdf is
+    password-protected. Remove the password and upload it again." No model is called for them.
+  - Text is normalised and cut at 60,000 characters; the stage output says when it was cut.
+- **Facts, not inventions** (`ai-pipeline/ingest/facts.ts`): the ingest model (Haiku 5.5 by
+  default) returns each fact with the exact words of the source that state it.
+  - Code checks that every quote is in the brief or the description, and that the value is what
+    its quote says: a name must appear as written, an election date's year must be in its quote.
+  - A fact that fails is dropped and listed in `missing`, with the reason in `dropped`.
+  - The result is checked against `campaignFactsSchema`: an invalid date or an over-long value
+    is dropped, not kept.
+  - What the user typed into a form wins over the brief. A disagreement is listed in
+    `conflicts`, not resolved silently.
+- **The stage row.** `BuildJob.output.ingest` holds the facts, `missing`, `dropped`,
+  `conflicts`, brief stats, the model, the `LLMLog` id and an input hash.
+  - The result is saved before the step returns, so a retried step makes no second model call.
+  - A rebuild with the same brief bytes, form facts, description, model and ingest version reuses
+    the earlier result (`reusedFrom`) at no cost.
+- Not yet run against a live model: the tests stub the model at the gateway wrapper.
+- [x] Facts are validated by schema. Missing facts are listed, not invented.
+- [x] A corrupt or unreadable file fails this stage with a message the user can act on.
 - Depends on: PW-204.
 
 ### PW-206 · Stage 2: generate the spec — L
