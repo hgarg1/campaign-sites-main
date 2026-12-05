@@ -181,7 +181,8 @@ export async function writeAuditLog(payload: {
     | 'org.site_design.update'
     | 'website.compliance.update'
     | 'website.submissions.view'
-    | 'website.submissions.export';
+    | 'website.submissions.export'
+    | 'website.build.cancel';
   targetUserId?: string;
   targetEmail?: string;
   fromRole?: string;

@@ -19,6 +19,7 @@ import {
   deployRelease,
   finishRun,
   ingestStage,
+  notifyOutcome,
   startStage,
   type ProvisionInput,
   type RunOutcome,
@@ -34,7 +35,7 @@ export async function provisionSite(input: ProvisionInput): Promise<RunOutcome> 
     await claimRun(input, runId);
 
     await startStage(jobs.BUILDER);
-    const ingest = await ingestStage(input);
+    const ingest = await ingestStage(input, runId);
     await completeStage(jobs.BUILDER, {
       output: { ingest, generation: 'The release is built from the current draft until generation lands (PW-206)' },
     });
@@ -50,7 +51,7 @@ export async function provisionSite(input: ProvisionInput): Promise<RunOutcome> 
     await completeStage(jobs.AUDITOR_2, { output: { skipped: 'Release verification lands with PW-208' } });
 
     await startStage(jobs.DEPLOYMENT);
-    const deploy = await deployRelease(input, release.releaseId);
+    const deploy = await deployRelease(input, release.releaseId, runId);
     await completeStage(jobs.DEPLOYMENT, {
       releaseId: release.releaseId,
       output: deploy.live ? { live: true } : { live: false, held: deploy.held },
@@ -60,7 +61,15 @@ export async function provisionSite(input: ProvisionInput): Promise<RunOutcome> 
   } catch (error) {
     outcome = { ok: false, error: error instanceof Error ? error.message : String(error) };
   } finally {
-    await finishRun(input, runId, outcome);
+    const owned = await finishRun(input, runId, outcome);
+    // A cancelled run has lost the site: the user cancelled it, so no notice.
+    if (owned) {
+      try {
+        await notifyOutcome(input, runId, outcome);
+      } catch {
+        // The build has finished either way; a notice that cannot be sent does not change its outcome.
+      }
+    }
   }
 
   if (!outcome.ok) throw new Error(outcome.error);

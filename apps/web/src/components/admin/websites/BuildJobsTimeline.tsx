@@ -9,13 +9,37 @@ interface BuildJobsTimelineProps {
   loading: boolean;
 }
 
+// PW-210: what each stage does in the provisioning run (see lib/build-runs STAGE_LABELS).
 const stageLabels = {
-  BUILDER: 'Builder (3+ LLM Ring)',
-  AUDITOR_1: 'Auditor 1 (Single LLM)',
-  CICD_BUILDER: 'CI/CD Builder (3+ LLM Ring)',
-  AUDITOR_2: 'Auditor 2 (Single LLM)',
-  DEPLOYMENT: 'Deployment',
+  BUILDER: 'Builder: read the brief',
+  AUDITOR_1: 'Auditor 1: audit the content',
+  CICD_BUILDER: 'CI/CD builder: build the release',
+  AUDITOR_2: 'Auditor 2: verify the preview',
+  DEPLOYMENT: 'Deployment: publish',
 };
+
+const STAGE_ORDER: BuildJob['stage'][] = ['BUILDER', 'AUDITOR_1', 'CICD_BUILDER', 'AUDITOR_2', 'DEPLOYMENT'];
+
+export interface RunGroup {
+  key: string;
+  runId: string | null;
+  createdAt: string;
+  jobs: BuildJob[];
+}
+
+/** One group per run, newest first; each run's stages in pipeline order. Jobs from before runs existed stand alone. */
+export function groupJobsByRun(jobs: BuildJob[]): RunGroup[] {
+  const groups = new Map<string, RunGroup>();
+  for (const job of jobs) {
+    const key = job.runId ? `run:${job.runId}` : `job:${job.id}`;
+    const g = groups.get(key) ?? { key, runId: job.runId ?? null, createdAt: job.createdAt, jobs: [] };
+    g.jobs.push(job);
+    if (job.createdAt < g.createdAt) g.createdAt = job.createdAt;
+    groups.set(key, g);
+  }
+  for (const g of groups.values()) g.jobs.sort((a, b) => STAGE_ORDER.indexOf(a.stage) - STAGE_ORDER.indexOf(b.stage));
+  return [...groups.values()].sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
+}
 
 const statusColors = {
   PENDING: { bg: 'bg-gray-100', text: 'text-gray-800', icon: '⏱️' },
@@ -50,9 +74,18 @@ export function BuildJobsTimeline({ jobs, loading }: BuildJobsTimelineProps) {
       className="bg-white rounded-xl border border-gray-200 p-6"
     >
       <h3 className="text-lg font-semibold text-gray-900 mb-4">Build Jobs History ({jobs.length})</h3>
-      
-      <div className="space-y-4">
-        {jobs.map((job, index) => {
+
+      <div className="space-y-6">
+        {groupJobsByRun(jobs).map((group) => (
+          <section key={group.key} aria-label={group.runId ? `Run ${group.runId}` : 'Build job'}>
+            {group.runId && (
+              <p className="text-xs text-gray-500 mb-2">
+                Run <span className="font-mono">{group.runId}</span> · started{' '}
+                {new Date(group.createdAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}
+              </p>
+            )}
+            <div className="space-y-4">
+        {group.jobs.map((job, index) => {
           const duration = calculateDuration(job.startedAt, job.completedAt);
           const statusInfo = statusColors[job.status];
 
@@ -143,6 +176,9 @@ export function BuildJobsTimeline({ jobs, loading }: BuildJobsTimelineProps) {
             </motion.div>
           );
         })}
+            </div>
+          </section>
+        ))}
 
         {jobs.length === 0 && (
           <div className="text-center py-8 text-gray-500">

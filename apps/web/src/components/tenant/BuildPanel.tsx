@@ -1,0 +1,188 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+/**
+ * PW-210: start a build, watch it stage by stage, cancel it. While a run is
+ * active the panel polls its progress every few seconds; when it ends,
+ * `onFinished` lets the page refresh the site and its releases.
+ */
+
+type StageStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
+
+interface RunStage {
+  stage: string;
+  label: string;
+  status: StageStatus;
+  startedAt: string | null;
+  completedAt: string | null;
+  durationMs: number | null;
+  error: string | null;
+}
+
+interface RunProgress {
+  runId: string | null;
+  active: boolean;
+  source: string | null;
+  createdAt: string;
+  costUsd: number;
+  stages: RunStage[];
+}
+
+const POLL_MS = 3000;
+
+const ICON: Record<StageStatus, { mark: string; className: string; label: string }> = {
+  PENDING: { mark: '○', className: 'text-gray-400', label: 'Waiting' },
+  IN_PROGRESS: { mark: '◐', className: 'text-brand animate-pulse', label: 'Running' },
+  COMPLETED: { mark: '✓', className: 'text-green-600', label: 'Done' },
+  FAILED: { mark: '✗', className: 'text-red-600', label: 'Failed' },
+  CANCELLED: { mark: '⊘', className: 'text-gray-500', label: 'Cancelled' },
+};
+
+export function formatDuration(ms: number | null): string | null {
+  if (ms === null || ms < 0) return null;
+  if (ms < 1000) return '<1s';
+  const s = Math.round(ms / 1000);
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
+}
+
+function summary(run: RunProgress): { text: string; className: string } {
+  if (run.active) return { text: 'Building…', className: 'text-brand-700' };
+  if (run.stages.some((s) => s.status === 'FAILED')) return { text: 'Last build failed', className: 'text-red-700' };
+  if (run.stages.some((s) => s.status === 'CANCELLED') && !run.stages.every((s) => s.status === 'COMPLETED')) {
+    return { text: 'Last build was cancelled', className: 'text-gray-600' };
+  }
+  return { text: 'Last build finished', className: 'text-green-700' };
+}
+
+export function BuildPanel({ orgId, websiteId, onFinished }: { orgId: string; websiteId: string; onFinished?: () => void }) {
+  const base = `/api/tenant/${orgId}/websites/${websiteId}/rebuild`;
+  const [run, setRun] = useState<RunProgress | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState<'start' | 'cancel' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const wasActive = useRef(false);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch(base, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const body = (await res.json()) as { run: RunProgress | null };
+      setRun(body.run);
+      const active = Boolean(body.run?.active);
+      if (wasActive.current && !active) onFinished?.();
+      wasActive.current = active;
+    } catch {
+      // Keep the last known progress; the next poll tries again.
+    } finally {
+      setLoading(false);
+    }
+  }, [base, onFinished]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    if (!run?.active) return;
+    const timer = setInterval(() => void load(), POLL_MS);
+    return () => clearInterval(timer);
+  }, [run?.active, load]);
+
+  const start = async () => {
+    setBusy('start');
+    setError(null);
+    try {
+      const res = await fetch(base, { method: 'POST' });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : `HTTP ${res.status}`);
+      wasActive.current = true;
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'The build could not be started');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const cancel = async () => {
+    if (!confirm('Cancel this build? The live site stays as it is.')) return;
+    setBusy('cancel');
+    setError(null);
+    try {
+      const res = await fetch(`${base}/cancel`, { method: 'POST' });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : `HTTP ${res.status}`);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'The build could not be cancelled');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const state = run ? summary(run) : null;
+
+  return (
+    <div className="bg-white rounded-xl border border-gray-200 p-6">
+      <div className="flex items-center justify-between mb-3">
+        <h3 className="text-sm font-semibold text-gray-900">Build</h3>
+        {state && <span className={`text-xs font-medium ${state.className}`}>{state.text}</span>}
+      </div>
+
+      {loading ? (
+        <p className="text-sm text-gray-500">Loading…</p>
+      ) : run ? (
+        <ol className="space-y-2 mb-4" aria-label="Build progress">
+          {run.stages.map((s) => {
+            const icon = ICON[s.status];
+            const duration = formatDuration(s.durationMs);
+            return (
+              <li key={s.stage} className="text-sm">
+                <div className="flex items-center gap-2">
+                  <span className={`w-4 text-center ${icon.className}`} aria-hidden="true">
+                    {icon.mark}
+                  </span>
+                  <span className="flex-1 text-gray-800">
+                    {s.label}
+                    <span className="sr-only">: {icon.label}</span>
+                  </span>
+                  {duration && <span className="text-xs text-gray-500 tabular-nums">{duration}</span>}
+                </div>
+                {s.error && s.status !== 'CANCELLED' && <p className="ml-6 mt-1 text-xs text-red-700">{s.error}</p>}
+              </li>
+            );
+          })}
+        </ol>
+      ) : (
+        <p className="text-sm text-gray-500 mb-4">This site has not been built yet.</p>
+      )}
+
+      {error && (
+        <p className="text-sm text-red-700 mb-3" role="alert">
+          {error}
+        </p>
+      )}
+
+      {run?.active ? (
+        <button
+          type="button"
+          onClick={cancel}
+          disabled={busy !== null || run.runId === null}
+          className="w-full border border-gray-300 text-gray-700 hover:bg-gray-50 rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50"
+        >
+          {busy === 'cancel' ? 'Cancelling…' : 'Cancel build'}
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={start}
+          disabled={busy !== null}
+          className="w-full bg-brand text-white hover:bg-brand-700 rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50"
+        >
+          {busy === 'start' ? 'Starting…' : 'Rebuild'}
+        </button>
+      )}
+    </div>
+  );
+}

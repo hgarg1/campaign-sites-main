@@ -8,6 +8,7 @@ import type { BuildStage, Prisma } from '@prisma/client';
 import { FatalError, getStepMetadata } from 'workflow';
 import { prisma } from '@/lib/database';
 import { goLiveAfterJob } from '@/lib/go-live-policy';
+import { notifyRunOutcome } from '@/lib/build-notifications';
 import { createRelease, loadIngestSource } from '@campaignsites/provisioning-core';
 import { ingestBrief, ingestInputHash } from '@campaignsites/ai-pipeline';
 
@@ -58,13 +59,14 @@ export async function startStage(jobId: string): Promise<void> {
   });
 }
 
+/** Only a running stage completes: a stage cancelled meanwhile (PW-210) stays CANCELLED. */
 export async function completeStage(
   jobId: string,
   result: { output?: Record<string, unknown>; releaseId?: string } = {},
 ): Promise<void> {
   'use step';
-  await prisma.buildJob.update({
-    where: { id: jobId },
+  await prisma.buildJob.updateMany({
+    where: { id: jobId, status: 'IN_PROGRESS' },
     data: {
       status: 'COMPLETED',
       completedAt: new Date(),
@@ -72,6 +74,19 @@ export async function completeStage(
       ...(result.releaseId ? { releaseId: result.releaseId } : {}),
     },
   });
+}
+
+/**
+ * PW-210: a cancelled run has lost the site's slot. Steps with effects (a model
+ * call, a release, publishing) check first, so a step already queued when the
+ * cancel landed does nothing.
+ */
+async function assertStillActive(input: ProvisionInput, runId: string): Promise<void> {
+  const site = await prisma.website.findUnique({ where: { id: input.websiteId }, select: { activeRunId: true } });
+  if (!site) throw new FatalError('The website no longer exists');
+  if (site.activeRunId !== runId && site.activeRunId !== input.reservation) {
+    throw new FatalError('The build was cancelled');
+  }
 }
 
 function obj(v: unknown): Record<string, unknown> {
@@ -86,12 +101,13 @@ function obj(v: unknown): Record<string, unknown> {
  * earlier run is reused, so a rebuild does not pay for it again. A brief that
  * cannot be read ends the run with a message for the user.
  */
-export async function ingestStage(input: ProvisionInput): Promise<Record<string, unknown>> {
+export async function ingestStage(input: ProvisionInput, runId: string): Promise<Record<string, unknown>> {
   'use step';
   const jobId = input.jobIds.BUILDER;
   const job = await prisma.buildJob.findUnique({ where: { id: jobId }, select: { output: true } });
   const done = obj(job?.output).ingest;
   if (done && typeof done === 'object') return done as Record<string, unknown>;
+  await assertStillActive(input, runId);
 
   const loaded = await loadIngestSource(input.websiteId);
   if (!loaded.ok) throw new FatalError(loaded.message);
@@ -126,6 +142,7 @@ export async function ingestStage(input: ProvisionInput): Promise<Record<string,
 /** CICD_BUILDER: builds and stores the release from the current draft (idempotent by spec hash). */
 export async function buildRelease(input: ProvisionInput, runId: string): Promise<{ releaseId: string; created: boolean }> {
   'use step';
+  await assertStillActive(input, runId);
   const result = await createRelease(input.websiteId, input.actorUserId, { runId });
   if (!result.ok) {
     if (result.reason === 'not_found') throw new FatalError('The website no longer exists');
@@ -143,8 +160,10 @@ export async function buildRelease(input: ProvisionInput, runId: string): Promis
 export async function deployRelease(
   input: ProvisionInput,
   releaseId: string,
+  runId: string,
 ): Promise<{ live: boolean; held?: string }> {
   'use step';
+  await assertStillActive(input, runId);
   if (!input.canPublish) {
     return { live: false, held: 'Your role does not allow publishing. The release is ready for someone who can.' };
   }
@@ -158,9 +177,10 @@ export async function deployRelease(
  * Always the last step. Closes the stage rows (the running one fails, later
  * ones are cancelled), frees the site's run slot and sets its status: a site
  * that is live stays PUBLISHED; otherwise DRAFT after success, FAILED after
- * failure. A run that is no longer the site's active run leaves the site alone.
+ * failure. A run that is no longer the site's active run (it was cancelled)
+ * leaves the site alone. Returns whether the run still owned the site.
  */
-export async function finishRun(input: ProvisionInput, runId: string, outcome: RunOutcome): Promise<void> {
+export async function finishRun(input: ProvisionInput, runId: string, outcome: RunOutcome): Promise<boolean> {
   'use step';
   const ids = Object.values(input.jobIds);
   if (!outcome.ok) {
@@ -179,10 +199,23 @@ export async function finishRun(input: ProvisionInput, runId: string, outcome: R
     where: { id: input.websiteId },
     select: { liveReleaseId: true },
   });
-  if (!site) return;
+  if (!site) return false;
   const status = site.liveReleaseId ? 'PUBLISHED' : outcome.ok ? 'DRAFT' : 'FAILED';
-  await prisma.website.updateMany({
+  const freed = await prisma.website.updateMany({
     where: { id: input.websiteId, activeRunId: { in: [runId, input.reservation] } },
     data: { activeRunId: null, status },
+  });
+  return freed.count === 1;
+}
+
+/** PW-210: WEBSITE_PUBLISHED or WEBSITE_BUILD_FAILED, in-app and by email (once per run). */
+export async function notifyOutcome(input: ProvisionInput, runId: string, outcome: RunOutcome): Promise<void> {
+  'use step';
+  await notifyRunOutcome({
+    websiteId: input.websiteId,
+    organizationId: input.organizationId,
+    runId,
+    actorUserId: input.actorUserId,
+    outcome,
   });
 }

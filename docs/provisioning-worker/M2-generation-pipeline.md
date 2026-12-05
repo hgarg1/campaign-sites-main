@@ -72,7 +72,8 @@ quota and budget estimates, allow one active run per site (`activeRunId`, key
   - Checked on Postgres: one of 20 concurrent updates wins, 3 rounds out of 3.
   - A reservation older than 5 minutes was left by a request that died. The next admission
     reclaims it.
-  - A run that dies without finishing still holds the slot until PW-210 adds cancel and reap.
+  - A run that dies without finishing used to hold the slot; since PW-210, admission reclaims
+    it once the workflow reports the run ended, and the user can cancel.
 - **Refusals** carry a `reason`:
   - `org_inactive` (403);
   - `build_quota_exceeded` and `llm_budget_exceeded` (429);
@@ -331,9 +332,40 @@ approver flow below is for orgs whose policy requires it.
 Each step writes its `BuildJob` row (`IN_PROGRESS` → `COMPLETED`/`FAILED`). Cancel stops the run
 and marks the remaining stages `CANCELLED`. The tenant website page shows live progress. Emit
 `WEBSITE_BUILD_FAILED` and `WEBSITE_PUBLISHED`, with email.
-- [ ] `BuildJobsTimeline` shows the stages in order with durations and errors.
-- [ ] Cancelling mid-generation leaves the live release untouched.
-- [ ] `Website.status` returns to `PUBLISHED` after a failed rebuild of a live site, and to
+
+**Status 2026-12-05: built.**
+- **Progress.** `GET …/websites/:id/rebuild` returns the site's latest run: `active`, `source`,
+  cost, and each stage in pipeline order with its status, timing, duration and error. The
+  tenant site page has a Build panel that polls it every 3 seconds while a run is active. The
+  panel replaces the old Rebuild button, which swallowed refusals; it now shows them. When the
+  run ends, the page reloads the site and its release history.
+- **Cancel.** `POST …/websites/:id/rebuild/cancel` (websites update permission, audited as
+  `website.build.cancel`).
+  - It frees the site's slot first, with a conditional update on `activeRunId`; then marks
+    the unfinished stages `CANCELLED` and cancels the workflow run (`getRun(runId).cancel`).
+  - Steps with effects (the ingest model call, building the release, publishing) check that
+    their run still owns the site first. A step queued before the cancel therefore does nothing,
+    and the live release is never touched.
+  - A stage only completes from `IN_PROGRESS`, so a cancelled stage stays `CANCELLED`.
+  - The site returns to `PUBLISHED` if it is live, else `DRAFT`. A run that is still starting
+    (no run id yet) answers 409 `starting`.
+- **Dead runs.** Admission reclaims a slot whose run the workflow reports as completed, failed,
+  cancelled or unknown, and cancels that run's leftover stages. A run that cannot be read is left
+  alone.
+- **Notices** (`lib/build-notifications.ts`): `WEBSITE_PUBLISHED` (with the site's address) or
+  `WEBSITE_BUILD_FAILED` (with the reason).
+  - Recipients: the org's owners and admins plus the member who started the run, minus anyone
+    who turned that type off. Each gets an in-app notification and an email.
+  - Sent once per run: a retried step finds the run's notification.
+  - Nothing is sent for a held release (PW-209) or a cancelled run.
+  - A failed email is logged; the build's outcome stands.
+  - The app had no email sending in use before this. The built-in `notification` template is
+    installed on first use, and SMTP must be configured in `smtp_settings` for mail to go out.
+- **Admin timeline.** `BuildJobsTimeline` groups jobs by run, newest first, with stages in
+  pipeline order, durations and errors. Stage labels describe what each stage does now.
+- [x] `BuildJobsTimeline` shows the stages in order with durations and errors.
+- [x] Cancelling mid-generation leaves the live release untouched.
+- [x] `Website.status` returns to `PUBLISHED` after a failed rebuild of a live site, and to
       `FAILED` otherwise.
 - Depends on: PW-203.
 

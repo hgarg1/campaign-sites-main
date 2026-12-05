@@ -13,6 +13,10 @@
  *   5. starts the workflow and records its run id (`start_failed` if it
  *      cannot be started, with the slot released again).
  *
+ * A slot still held by a run that has ended (it crashed, or was cancelled
+ * outside the app, before its last step freed the slot) is reclaimed, and the
+ * dead run's unfinished stages are cancelled (PW-210).
+ *
  * The quota and budget checks are estimates read before the slot is taken:
  * two sites of one org admitted at the same instant can both pass them. One
  * run per site is the invariant the database enforces.
@@ -27,6 +31,7 @@ import { isOrgAccessible } from '@/app/api/tenant/auth-utils';
 import { draftSpecHash } from '@campaignsites/provisioning-core';
 import { provisionSite } from '@/workflows/provision-site';
 import { STAGES, type ProvisionInput } from '@/workflows/provision-site-steps';
+import { runHasEnded } from '@/lib/build-runs';
 
 export const LIMITS_CONFIG_KEY = 'provisioning.limits';
 
@@ -113,7 +118,7 @@ function reservationAge(value: string, now: number): number | null {
   return Number.isFinite(at) ? now - at : null;
 }
 
-/** Takes the run slot; reclaims it once from a stale reservation. */
+/** Takes the run slot; reclaims it once from a stale reservation or a run that has ended. */
 async function reserveSlot(
   websiteId: string,
   organizationId: string,
@@ -135,6 +140,14 @@ async function reserveSlot(
   const age = current ? reservationAge(current, Date.now()) : null;
   if (current && age !== null && age > STALE_RESERVATION_MS && (await take(current)).count === 1) {
     logger.warn('Reclaimed a stale run reservation', 'provisioning', { websiteId });
+    return { ok: true };
+  }
+  if (current && age === null && (await runHasEnded(current)) && (await take(current)).count === 1) {
+    await prisma.buildJob.updateMany({
+      where: { websiteId, runId: current, status: { in: ['PENDING', 'IN_PROGRESS'] } },
+      data: { status: 'CANCELLED', error: 'The run ended without finishing', completedAt: new Date() },
+    });
+    logger.warn('Reclaimed the slot of a run that had ended', 'provisioning', { websiteId, runId: current });
     return { ok: true };
   }
   return { ok: false, current };

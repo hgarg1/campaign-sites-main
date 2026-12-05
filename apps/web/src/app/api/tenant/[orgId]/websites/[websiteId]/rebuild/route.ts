@@ -1,8 +1,32 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { admitRun, refusalBody } from '@/lib/build-admission';
+import { latestRun } from '@/lib/build-runs';
 
 export const dynamic = 'force-dynamic';
+
+/**
+ * PW-210: the site's latest run, for live progress:
+ *   200 { run: { runId, active, source, createdAt, costUsd, stages: [...] } | null }
+ * Stages are in pipeline order, each with its status, timing and error.
+ */
+export async function GET(
+  _req: NextRequest,
+  { params }: { params: { orgId: string; websiteId: string } }
+) {
+  const access = await authorizeWebsiteRequest({
+    orgId: params.orgId,
+    websiteId: params.websiteId,
+    permission: { resource: 'websites', action: 'read' },
+  });
+  if (!access.ok) return access.response;
+  try {
+    const run = await latestRun(access.website!.id);
+    return NextResponse.json({ run }, { headers: { 'Cache-Control': 'no-store' } });
+  } catch {
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  }
+}
 
 /**
  * PW-203: starts a provisioning run for the site.

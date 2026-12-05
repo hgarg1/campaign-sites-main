@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { TenantLayout } from '@/components/tenant/shared';
@@ -8,6 +8,7 @@ import { useTenantWebsite } from '@/hooks/useTenantWebsites';
 import { PageLoading } from '@/components/ui/Skeleton';
 import { ReleasesPanel } from '@/components/tenant/ReleasesPanel';
 import { CompliancePanel } from '@/components/tenant/CompliancePanel';
+import { BuildPanel } from '@/components/tenant/BuildPanel';
 
 function StatusBadge({ status }: { status: string }) {
   const classes: Record<string, string> = {
@@ -31,12 +32,13 @@ export default function WebsiteDetailPage() {
   const orgId = params.id as string;
   const websiteId = params.websiteId as string;
 
-  const { data: website, loading, updateWebsite, triggerRebuild, deleteWebsite, refetch } = useTenantWebsite(orgId, websiteId);
+  const { data: website, loading, updateWebsite, deleteWebsite, refetch } = useTenantWebsite(orgId, websiteId);
 
   const [name, setName] = useState('');
   const [domain, setDomain] = useState('');
   const [saving, setSaving] = useState(false);
-  const [rebuilding, setRebuilding] = useState(false);
+  // Bumped when a build ends, so the release history reloads with the new release.
+  const [releasesVersion, setReleasesVersion] = useState(0);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [initialized, setInitialized] = useState(false);
@@ -60,11 +62,10 @@ export default function WebsiteDetailPage() {
     }
   };
 
-  const handleRebuild = async () => {
-    if (!confirm('Trigger a rebuild for this website?')) return;
-    setRebuilding(true);
-    try { await triggerRebuild(); } catch {} finally { setRebuilding(false); }
-  };
+  const handleBuildFinished = useCallback(() => {
+    void refetch();
+    setReleasesVersion((v) => v + 1);
+  }, [refetch]);
 
   const handleDelete = async () => {
     if (!confirm('Delete this website? This cannot be undone.')) return;
@@ -115,7 +116,7 @@ export default function WebsiteDetailPage() {
             </div>
           </div>
 
-          <ReleasesPanel orgId={orgId} websiteId={websiteId} slug={website.slug} onChanged={refetch} />
+          <ReleasesPanel key={releasesVersion} orgId={orgId} websiteId={websiteId} slug={website.slug} onChanged={refetch} />
 
           <CompliancePanel orgId={orgId} websiteId={websiteId} />
 
@@ -157,14 +158,7 @@ export default function WebsiteDetailPage() {
             </div>
           </div>
 
-          <div className="bg-white rounded-xl border border-gray-200 p-6">
-            <h3 className="text-sm font-semibold text-gray-900 mb-3">Actions</h3>
-            <div className="space-y-2">
-              <button type="button" onClick={handleRebuild} disabled={rebuilding} className="w-full bg-brand text-white hover:bg-brand-700 rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50">
-                {rebuilding ? 'Rebuilding...' : 'Rebuild'}
-              </button>
-            </div>
-          </div>
+          <BuildPanel orgId={orgId} websiteId={websiteId} onFinished={handleBuildFinished} />
 
           <div className="bg-white rounded-xl border border-gray-200 p-6">
             <h3 className="text-sm font-semibold text-gray-900 mb-3">Quick Links</h3>

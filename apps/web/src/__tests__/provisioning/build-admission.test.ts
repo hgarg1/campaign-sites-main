@@ -43,24 +43,26 @@ const db = {
     count: jest.fn(async () => 0),
     aggregate: jest.fn(async () => ({ _sum: { costUsd: null } })),
     create: jest.fn(async ({ data }: Row) => {
-      const row = { id: `job_${++jobSeq}`, runId: null, ...data };
+      const row = { id: `job_${++jobSeq}`, runId: null, createdAt: new Date(Date.now() + jobSeq), ...data };
       state.jobs.set(row.id, row);
       return { id: row.id, stage: row.stage };
     }),
     update: jest.fn(async ({ where, data }: Row) => Object.assign(state.jobs.get(where.id)!, data)),
     findUnique: jest.fn(async ({ where }: Row) => state.jobs.get(where.id) ?? null),
-    // Only the filter ingestStage uses: earlier BUILDER rows of the site with the same input hash.
+    // Plain filters, plus the two shapes the code uses: `id: { not }` and an
+    // `output` JSON path (ingestStage's earlier BUILDER rows with the same input hash).
     findFirst: jest.fn(async ({ where }: Row) => {
+      const { output, id, ...rest } = where;
       const hits = [...state.jobs.values()].filter(
         (j) =>
-          j.websiteId === where.websiteId &&
-          j.stage === where.stage &&
-          j.status === where.status &&
-          j.id !== where.id?.not &&
-          j.output?.ingest?.inputHash === where.output.equals,
+          matches(j, rest) &&
+          (id?.not === undefined || j.id !== id.not) &&
+          (output === undefined || j.output?.ingest?.inputHash === output.equals),
       );
-      return hits.at(-1) ?? null;
+      hits.sort((a, b) => (b.createdAt?.getTime?.() ?? 0) - (a.createdAt?.getTime?.() ?? 0));
+      return hits[0] ?? null;
     }),
+    findMany: jest.fn(async ({ where }: Row) => [...state.jobs.values()].filter((j) => matches(j, where))),
     updateMany: jest.fn(async ({ where, data }: Row) => updateAll(state.jobs, where, data)),
   },
   systemConfig: { findUnique: jest.fn(async () => null) },
@@ -72,7 +74,20 @@ jest.mock('@/lib/logger', () => ({ logger: { warn: jest.fn(), error: jest.fn(), 
 jest.mock('@/app/api/tenant/auth-utils', () => ({ isOrgAccessible: jest.fn() }));
 jest.mock('@/lib/member-policy', () => ({ checkMemberPermission: jest.fn() }));
 jest.mock('@/lib/go-live-policy', () => ({ goLiveAfterJob: jest.fn() }));
-jest.mock('workflow/api', () => ({ start: jest.fn() }));
+const workflowRuns = new Map<string, { status: string; cancel: jest.Mock }>();
+jest.mock('workflow/api', () => ({
+  start: jest.fn(),
+  getRun: jest.fn((runId: string) => {
+    const run = workflowRuns.get(runId);
+    return {
+      // A run the test did not register is a live one; 'missing' is one the World does not know.
+      exists: Promise.resolve(run?.status !== 'missing'),
+      status: Promise.resolve(run?.status ?? 'running'),
+      cancel: run?.cancel ?? jest.fn(),
+    };
+  }),
+}));
+jest.mock('@/lib/build-notifications', () => ({ notifyRunOutcome: jest.fn() }));
 jest.mock('workflow', () => ({
   FatalError: class FatalError extends Error {},
   getStepMetadata: () => ({ attempt: 1 }),
@@ -95,6 +110,8 @@ import { goLiveAfterJob } from '@/lib/go-live-policy';
 import { createRelease, loadIngestSource } from '@campaignsites/provisioning-core';
 import { ingestBrief, ingestInputHash } from '@campaignsites/ai-pipeline';
 import { admitRun, monthStart, STALE_RESERVATION_MS } from '@/lib/build-admission';
+import { cancelRun, latestRun } from '@/lib/build-runs';
+import { notifyRunOutcome } from '@/lib/build-notifications';
 import { provisionSite } from '@/workflows/provision-site';
 import type { ProvisionInput } from '@/workflows/provision-site-steps';
 
@@ -107,6 +124,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   state.websites.clear();
   state.jobs.clear();
+  workflowRuns.clear();
   state.websites.set('w1', { id: 'w1', organizationId: 'o1', status: 'DRAFT', activeRunId: null, liveReleaseId: null });
   (isOrgAccessible as jest.Mock).mockResolvedValue(true);
   (checkMemberPermission as jest.Mock).mockResolvedValue(true);
@@ -296,11 +314,12 @@ describe('PW-203 provisioning workflow', () => {
     expect(state.websites.get('w1')!.activeRunId).toBeNull();
   });
 
-  it('leaves the site alone when it is no longer this run\'s', async () => {
+  it("stops, and leaves the site alone, when it is no longer this run's", async () => {
     const { input } = await admitted();
     state.websites.get('w1')!.activeRunId = 'wrun_other';
-    (goLiveAfterJob as jest.Mock).mockResolvedValue({ live: false, held: true, reason: 'policy' });
-    await provisionSite(input);
+    await expect(provisionSite(input)).rejects.toThrow('The build was cancelled');
+    expect(ingestBrief).not.toHaveBeenCalled();
+    expect(createRelease).not.toHaveBeenCalled();
     expect(state.websites.get('w1')).toMatchObject({ activeRunId: 'wrun_other', status: 'BUILDING' });
   });
 
@@ -395,5 +414,122 @@ describe('PW-212 admin-initiated runs', () => {
   it('writes no justification key for other sources', async () => {
     await admit();
     for (const j of state.jobs.values()) expect(j.input).not.toHaveProperty('justification');
+  });
+});
+
+describe('PW-210 progress, cancel and notices', () => {
+  async function running(): Promise<{ input: ProvisionInput; runId: string }> {
+    startMock.mockImplementation(async () => ({ runId: 'wrun_1' }));
+    jest.requireMock('workflow').getWorkflowMetadata.mockImplementation(() => ({ workflowRunId: 'wrun_1' }));
+    const r = await admit();
+    if (!r.ok) throw new Error('not admitted');
+    workflowRuns.set('wrun_1', { status: 'running', cancel: jest.fn() });
+    return { input: startMock.mock.calls[0][1][0], runId: r.runId };
+  }
+  const jobs = () => Object.fromEntries([...state.jobs.values()].map((j) => [j.stage, j]));
+
+  beforeEach(() => {
+    (createRelease as jest.Mock).mockResolvedValue({ ok: true, created: true, release: { id: 'rel_1' }, warnings: [] });
+    (loadIngestSource as jest.Mock).mockResolvedValue({ ok: true, source: INGEST_SOURCE });
+    (ingestBrief as jest.Mock).mockResolvedValue({ ok: true, result: INGEST_RESULT });
+    (goLiveAfterJob as jest.Mock).mockResolvedValue({ live: true, result: { ok: true } });
+  });
+
+  it('cancelling mid-generation stops the run and leaves the live release untouched', async () => {
+    state.websites.get('w1')!.liveReleaseId = 'rel_0';
+    const { input } = await running();
+    (ingestBrief as jest.Mock).mockImplementation(async () => {
+      // The user cancels while the model is answering.
+      expect(await cancelRun({ websiteId: 'w1', organizationId: 'o1', actorUserId: 'u1' })).toEqual({ ok: true, runId: 'wrun_1' });
+      return { ok: true, result: INGEST_RESULT };
+    });
+
+    await expect(provisionSite(input)).rejects.toThrow('The build was cancelled');
+
+    expect(createRelease).not.toHaveBeenCalled();
+    expect(goLiveAfterJob).not.toHaveBeenCalled();
+    expect(Object.values(jobs()).map((j) => j.status)).toEqual(['CANCELLED', 'CANCELLED', 'CANCELLED', 'CANCELLED', 'CANCELLED']);
+    expect(state.websites.get('w1')).toMatchObject({ activeRunId: null, status: 'PUBLISHED', liveReleaseId: 'rel_0' });
+    expect(workflowRuns.get('wrun_1')!.cancel).toHaveBeenCalledWith({ cancelReason: 'Cancelled by user u1' });
+    expect(notifyRunOutcome).not.toHaveBeenCalled();
+  });
+
+  it('a step queued before the cancel cannot publish', async () => {
+    const { input } = await running();
+    (createRelease as jest.Mock).mockImplementation(async () => {
+      await cancelRun({ websiteId: 'w1', organizationId: 'o1', actorUserId: 'u1' });
+      return { ok: true, created: true, release: { id: 'rel_1' }, warnings: [] };
+    });
+    await expect(provisionSite(input)).rejects.toThrow('The build was cancelled');
+    expect(goLiveAfterJob).not.toHaveBeenCalled();
+    expect(state.websites.get('w1')).toMatchObject({ activeRunId: null, status: 'DRAFT' });
+  });
+
+  it('refuses to cancel when nothing runs, while a run is starting, or after it finished', async () => {
+    expect(await cancelRun({ websiteId: 'w1', organizationId: 'o1', actorUserId: 'u1' })).toMatchObject({ ok: false, status: 409, reason: 'no_run' });
+    state.websites.get('w1')!.activeRunId = `pending:${Date.now()}:x`;
+    expect(await cancelRun({ websiteId: 'w1', organizationId: 'o1', actorUserId: 'u1' })).toMatchObject({ ok: false, status: 409, reason: 'starting' });
+    expect(await cancelRun({ websiteId: 'w1', organizationId: 'other', actorUserId: 'u1' })).toMatchObject({ ok: false, status: 404 });
+  });
+
+  it('reports progress: the latest run, stages in order, with durations and errors', async () => {
+    const { input } = await running();
+    const p = await latestRun('w1');
+    expect(p).toMatchObject({ runId: 'wrun_1', active: true, source: 'tenant', costUsd: 0 });
+    expect(p!.stages.map((s) => [s.stage, s.status])).toEqual([
+      ['BUILDER', 'PENDING'],
+      ['AUDITOR_1', 'PENDING'],
+      ['CICD_BUILDER', 'PENDING'],
+      ['AUDITOR_2', 'PENDING'],
+      ['DEPLOYMENT', 'PENDING'],
+    ]);
+
+    (createRelease as jest.Mock).mockResolvedValue({ ok: false, reason: 'invalid', issues: [{ severity: 'error', path: 'site', message: 'Bad' }] });
+    await expect(provisionSite(input)).rejects.toThrow();
+    const after = await latestRun('w1');
+    expect(after!.active).toBe(false);
+    expect(after!.stages.find((s) => s.stage === 'CICD_BUILDER')).toMatchObject({ status: 'FAILED', error: expect.stringContaining('Bad') });
+    expect(after!.stages[0].durationMs).toEqual(expect.any(Number));
+    expect(await latestRun('w_none')).toBeNull();
+  });
+
+  it('notifies once the run ends: published, or failed with the reason', async () => {
+    const { input } = await running();
+    await provisionSite(input);
+    expect(notifyRunOutcome).toHaveBeenCalledWith({
+      websiteId: 'w1',
+      organizationId: 'o1',
+      runId: 'wrun_1',
+      actorUserId: 'u1',
+      outcome: { ok: true, releaseId: 'rel_1', live: true },
+    });
+  });
+
+  it('a notice that cannot be sent does not change the outcome', async () => {
+    (notifyRunOutcome as jest.Mock).mockRejectedValueOnce(new Error('smtp down'));
+    const { input } = await running();
+    await expect(provisionSite(input)).resolves.toMatchObject({ ok: true, live: true });
+  });
+
+  it('reclaims the slot of a run that ended without freeing it, cancelling its leftover stages', async () => {
+    await running();
+    const dead = [...state.jobs.values()];
+    dead[0].status = 'IN_PROGRESS';
+    workflowRuns.set('wrun_1', { status: 'failed', cancel: jest.fn() });
+
+    startMock.mockImplementation(async () => ({ runId: 'wrun_2' }));
+    const r = await admit();
+    expect(r).toEqual({ ok: true, runId: 'wrun_2' });
+    expect(dead.map((j) => j.status)).toEqual(['CANCELLED', 'CANCELLED', 'CANCELLED', 'CANCELLED', 'CANCELLED']);
+    expect(dead[0].error).toBe('The run ended without finishing');
+  });
+
+  it('leaves a slot alone while its run is still running, or cannot be read', async () => {
+    await running();
+    expect(await admit()).toMatchObject({ ok: false, reason: 'run_active', runId: 'wrun_1' });
+    jest.requireMock('workflow/api').getRun.mockImplementationOnce(() => {
+      throw new Error('world unavailable');
+    });
+    expect(await admit()).toMatchObject({ ok: false, reason: 'run_active' });
   });
 });
