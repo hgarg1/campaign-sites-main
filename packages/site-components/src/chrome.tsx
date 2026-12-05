@@ -1,4 +1,4 @@
-import { donateLink, type Chrome, type NavItem } from '@campaignsites/site-spec';
+import { consentHash, donateLink, HONEYPOT_FIELD, type Chrome, type NavItem } from '@campaignsites/site-spec';
 import { useSite } from '#site-context';
 import { Icon } from './icons';
 import { Button, Media } from './primitives';
@@ -148,7 +148,8 @@ export function Footer({ footer: spec, name }: { footer: Chrome['footer']; name:
                 <span className="cs-sr">ZIP code</span>
                 <input type="text" name="zip" placeholder="ZIP" autoComplete="postal-code" inputMode="numeric" required />
               </label>
-              <input className="cs-hp" type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" />
+              <input className="cs-hp" type="text" name={HONEYPOT_FIELD} tabIndex={-1} autoComplete="off" aria-hidden="true" />
+              <input type="hidden" name="_c" value={consentHash(footer.signup.consent)} />
               <button className="cs-btn cs-btn--primary" type="submit">
                 <span>{footer.signup.submitLabel}</span>
               </button>

@@ -1,4 +1,4 @@
-import type { Card, CardOf } from '@campaignsites/site-spec';
+import { consentHash, HONEYPOT_FIELD, type Card, type CardOf } from '@campaignsites/site-spec';
 import { useSite } from '#site-context';
 import { Icon } from './icons';
 import { Button, daysBetween, formatDate, Media, parseLocal } from './primitives';
@@ -160,9 +160,14 @@ function SignupCard({ c }: { c: CardOf<'signup'> }) {
       <form className="cs-form cs-form--compact" method="post" action={site.formAction('updates')}>
         <label className="cs-field cs-field--wide">
           <span>Email</span>
-          <input type="email" name="email" autoComplete="email" required />
+          <input type="email" name="email" autoComplete="email" maxLength={254} required />
         </label>
-        <input className="cs-hp" type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" />
+        <label className="cs-field cs-field--wide">
+          <span>ZIP code</span>
+          <input type="text" name="zip" autoComplete="postal-code" inputMode="numeric" maxLength={10} required />
+        </label>
+        <input className="cs-hp" type="text" name={HONEYPOT_FIELD} tabIndex={-1} autoComplete="off" aria-hidden="true" />
+        <input type="hidden" name="_c" value={consentHash(c.consent)} />
         <button className="cs-btn cs-btn--primary" type="submit">
           <span>{c.submitLabel}</span>
         </button>

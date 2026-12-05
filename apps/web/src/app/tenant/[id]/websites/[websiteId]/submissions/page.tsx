@@ -1,0 +1,108 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { TenantLayout } from '@/components/tenant/shared';
+
+/** PW-116: form submissions for staff, by kind, with CSV export. Viewing and exporting are audited. */
+
+const KINDS = [
+  ['volunteer', 'Volunteers'],
+  ['updates', 'Sign-ups'],
+  ['contact', 'Messages'],
+] as const;
+
+interface Row {
+  id: string;
+  kind: string;
+  fields: Record<string, string | string[]>;
+  emailConsentText: string;
+  smsConsentText: string | null;
+  pagePath: string | null;
+  createdAt: string;
+}
+
+export default function SubmissionsPage() {
+  const params = useParams();
+  const orgId = params.id as string;
+  const websiteId = params.websiteId as string;
+  const api = `/api/tenant/${orgId}/websites/${websiteId}/submissions`;
+  const [kind, setKind] = useState<(typeof KINDS)[number][0]>('volunteer');
+  const [page, setPage] = useState(1);
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setRows(null);
+    setError(null);
+    fetch(`${api}?kind=${kind}&page=${page}`)
+      .then(async (r) => {
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+        setRows(d.data);
+        setTotal(d.pagination.total);
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : 'Could not load submissions'));
+  }, [api, kind, page]);
+
+  const columns = rows && rows.length ? [...new Set(rows.flatMap((r) => Object.keys(r.fields)))] : [];
+
+  return (
+    <TenantLayout title="Form submissions" subtitle="People who signed up, volunteered or wrote in" orgId={orgId}>
+      <Link href={`/tenant/${orgId}/websites/${websiteId}`} className="mb-4 inline-block text-sm font-medium text-brand hover:text-brand-700">
+        ← Back to website
+      </Link>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <div className="flex gap-1" role="tablist" aria-label="Form">
+          {KINDS.map(([k, label]) => (
+            <button key={k} type="button" role="tab" aria-selected={kind === k} onClick={() => { setKind(k); setPage(1); }} className={`rounded-lg px-3 py-1.5 text-sm ${kind === k ? 'bg-brand text-white' : 'border border-gray-300 text-gray-700 hover:bg-gray-50'}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <a href={`${api}/export?kind=${kind}`} className="ml-auto rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50">
+          Export CSV
+        </a>
+      </div>
+      <p className="mb-3 text-xs text-gray-500">Viewing and exporting are recorded in the audit log. Contact people only in the ways they agreed to.</p>
+      {error && <p className="text-sm text-red-700" role="alert">{error}</p>}
+      {!rows && !error && <p className="text-sm text-gray-500">Loading…</p>}
+      {rows && rows.length === 0 && <p className="text-sm text-gray-500">Nothing yet.</p>}
+      {rows && rows.length > 0 && (
+        <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+          <table className="min-w-full text-left text-sm">
+            <thead className="bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
+              <tr>
+                <th scope="col" className="px-3 py-2">When</th>
+                {columns.map((c) => (
+                  <th key={c} scope="col" className="px-3 py-2">{c}</th>
+                ))}
+                <th scope="col" className="px-3 py-2">Texts OK</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id} className="border-t border-gray-100 align-top">
+                  <td className="whitespace-nowrap px-3 py-2 text-gray-600">{new Date(r.createdAt).toLocaleString()}</td>
+                  {columns.map((c) => (
+                    <td key={c} className="max-w-xs px-3 py-2 text-gray-900">{Array.isArray(r.fields[c]) ? (r.fields[c] as string[]).join(', ') : r.fields[c] ?? ''}</td>
+                  ))}
+                  <td className="px-3 py-2" title={r.smsConsentText ?? undefined}>{r.smsConsentText ? 'Yes' : 'No'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {total > 50 && (
+        <div className="mt-3 flex items-center gap-2 text-sm">
+          <button type="button" disabled={page === 1} onClick={() => setPage(page - 1)} className="rounded border border-gray-300 px-2 py-1 disabled:opacity-40">Previous</button>
+          <span className="text-gray-600">Page {page} of {Math.ceil(total / 50)}</span>
+          <button type="button" disabled={page * 50 >= total} onClick={() => setPage(page + 1)} className="rounded border border-gray-300 px-2 py-1 disabled:opacity-40">Next</button>
+        </div>
+      )}
+    </TenantLayout>
+  );
+}

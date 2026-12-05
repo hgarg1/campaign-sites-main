@@ -124,6 +124,8 @@ export async function getMemberEffectivePermissions(
     { resource: 'branding', action: 'update' },
     { resource: 'integrations', action: 'read' },
     { resource: 'integrations', action: 'update' },
+    { resource: 'submissions', action: 'read' },
+    { resource: 'submissions', action: 'export' },
     { resource: 'billing', action: 'read' },
     { resource: 'billing', action: 'update' },
   ];

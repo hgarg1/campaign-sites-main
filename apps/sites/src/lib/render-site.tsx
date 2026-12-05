@@ -1,6 +1,16 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { isLegalPageKind, LEGAL_PAGES, SiteLegalPage, SitePage, type LegalPageKind } from '@campaignsites/site-components';
+import {
+  isLegalPageKind,
+  isSystemPageKind,
+  LEGAL_PAGES,
+  SiteLegalPage,
+  SitePage,
+  SiteSystemPage,
+  SYSTEM_PAGES,
+  type LegalPageKind,
+  type SystemPageKind,
+} from '@campaignsites/site-components';
 import type { Page, SiteSpec } from '@campaignsites/site-spec';
 import { DEFAULT_PLATFORM_DOMAIN } from './host';
 import type { LiveSite } from './site-data';
@@ -19,31 +29,33 @@ export function findPage(spec: SiteSpec, path: string[] | undefined): Page | nul
   return spec.pages.find((p) => p.slug === slug) ?? null;
 }
 
-export type Resolved = { kind: 'page'; page: Page } | { kind: 'legal'; legal: LegalPageKind };
+export type Resolved = { kind: 'page'; page: Page } | { kind: 'legal'; legal: LegalPageKind } | { kind: 'system'; system: SystemPageKind };
 
-/** A spec page, or the standard privacy/accessibility page when the site has none at that path. */
+/**
+ * A spec page; else the standard privacy/accessibility page, or where a sent
+ * form lands (PW-116), when the site has no page at that path.
+ */
 export function resolvePage(spec: SiteSpec, path: string[] | undefined): Resolved | null {
   const page = findPage(spec, path);
   if (page) return { kind: 'page', page };
   const slug = (path ?? []).length === 1 ? path![0].toLowerCase() : '';
-  return isLegalPageKind(slug) ? { kind: 'legal', legal: slug } : null;
+  if (isLegalPageKind(slug)) return { kind: 'legal', legal: slug };
+  return isSystemPageKind(slug) ? { kind: 'system', system: slug } : null;
 }
 
 /** Title, description and slug for metadata, whichever kind of page it is. */
 export function pageMeta(spec: SiteSpec, r: Resolved): { slug: string; title: string; description?: string } {
-  return r.kind === 'page'
-    ? { slug: r.page.slug, title: r.page.title, description: r.page.description }
-    : { slug: r.legal, title: LEGAL_PAGES[r.legal].title };
+  if (r.kind === 'page') return { slug: r.page.slug, title: r.page.title, description: r.page.description };
+  if (r.kind === 'legal') return { slug: r.legal, title: LEGAL_PAGES[r.legal].title };
+  return { slug: r.system, title: SYSTEM_PAGES[r.system].title };
 }
 
 /** Render a resolved page. */
 export function ResolvedPage({ spec, resolved, today }: { spec: SiteSpec; resolved: Resolved; today: string }) {
   const context = { today };
-  return resolved.kind === 'page' ? (
-    <SitePage spec={spec} page={resolved.page} context={context} />
-  ) : (
-    <SiteLegalPage spec={spec} kind={resolved.legal} context={context} />
-  );
+  if (resolved.kind === 'page') return <SitePage spec={spec} page={resolved.page} context={context} />;
+  if (resolved.kind === 'legal') return <SiteLegalPage spec={spec} kind={resolved.legal} context={context} />;
+  return <SiteSystemPage spec={spec} kind={resolved.system} context={context} />;
 }
 
 function canonicalHost(site: Extract<LiveSite, { found: true }>): string {
@@ -64,6 +76,7 @@ export function siteMetadata(site: LiveSite, path: string[] | undefined): Metada
     description: page.description,
     alternates: { canonical: url },
     openGraph: { title: page.title, description: page.description, url, siteName: spec.site.name, type: 'website' },
+    ...(resolved.kind === 'system' ? { robots: { index: false } } : {}),
   };
 }
 

@@ -285,9 +285,31 @@ pick the direction and theme values the parent org allows; preview with the real
 Volunteer, sign-up and contact submissions go to a renderer endpoint with bot protection, rate
 limits, and separate consent capture for email and SMS. Submissions are stored per site and can
 be exported. CRM sync comes later (PW-405).
-- [ ] Field sets are defined per variant. The spec cannot add arbitrary fields.
-- [ ] Consent text and a timestamp are stored with each submission.
-- [ ] Staff can view and export submissions, gated by permission and audited.
+
+**Status 2026-12-05: built** (migration `20261205100200_add_form_submissions`).
+- Forms post to `/api/forms/:kind` on the site's own host, with no JavaScript. The renderer
+  resolves the site from the host and checks the Origin. It hashes the visitor's IP with
+  `RENDERER_SECRET`, so the raw address never leaves it, then forwards to
+  `POST /api/render/forms` on the web app. Release previews never send. Visitors land on
+  `/thanks` or `/form-problem`; both are noindex system pages that a site can override with its
+  own page.
+- Only a live site in NORMAL mode accepts submissions.
+- Bot protection: a honeypot field (filled means accepted and dropped).
+- Rate limits: 5 per visitor per 10 minutes and 300 per site per hour, then 429.
+- Not yet: a CAPTCHA-style challenge; add one if the honeypot is not enough.
+- [x] Field sets are fixed per form kind (`FORM_FIELDS` in `site-spec/src/forms.ts`: volunteer,
+      updates, contact). The spec chooses only the kind, interests and consent wording. The web
+      app keeps only those fields, validated and cleaned, whatever the request holds.
+- [x] Consent text and a timestamp are stored with each submission. The form carries a
+      fingerprint of the wording it showed. The stored text comes from the live release, never
+      from the request, and a stale form is refused. SMS consent is a separate, unticked box
+      shown only with a phone field. It is stored with its own timestamp, and only with a phone.
+- [x] Staff can view and export submissions, gated by permission and audited.
+      - Page: `/tenant/:orgId/websites/:websiteId/submissions`.
+      - Permissions: `submissions:read` and `submissions:export`. MEMBERs need a custom role
+        that grants them.
+      - Audit actions: `website.submissions.view` and `website.submissions.export`.
+      - The CSV export quotes every cell and defuses formula cells.
 - Depends on: PW-105, PW-112.
 
 ### PW-117 · Design QA harness — M

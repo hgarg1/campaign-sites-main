@@ -27,6 +27,12 @@ describe('resolvePage', () => {
     const own = siteSpec.parse({ ...spec, pages: [...spec.pages, { ...spec.pages[1], slug: 'privacy', title: 'Our privacy policy' }] });
     expect(resolvePage(own, ['privacy'])).toMatchObject({ kind: 'page', page: { title: 'Our privacy policy' } });
   });
+
+  it('serves where a sent form lands (PW-116)', () => {
+    expect(resolvePage(spec, ['thanks'])).toEqual({ kind: 'system', system: 'thanks' });
+    expect(resolvePage(spec, ['form-problem'])).toEqual({ kind: 'system', system: 'form-problem' });
+    expect(resolvePage(spec, ['thanks', 'x'])).toBeNull();
+  });
 });
 
 describe('siteMetadata', () => {
@@ -41,5 +47,6 @@ describe('siteMetadata', () => {
     expect(siteMetadata({ found: false }, undefined).robots).toEqual({ index: false });
     expect(siteMetadata(live, ['nope']).robots).toEqual({ index: false });
     expect(siteMetadata(live, ['privacy']).title).toBe('Privacy notice | ' + spec.site.name);
+    expect(siteMetadata(live, ['thanks']).robots).toEqual({ index: false });
   });
 });

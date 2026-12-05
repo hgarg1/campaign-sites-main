@@ -11,6 +11,7 @@ import { ContactSection, FaqSection, StatsSection, VotingInfoSection } from './s
 import { EventsSection, NewsSection, VideoSection } from './sections/media';
 import { buildTheme, type Theme } from './theme';
 import { LegalContent, type LegalPageKind } from './legal';
+import { SystemContent, type SystemPageKind } from './system-pages';
 
 export function SectionView({ section }: { section: PageSection }) {
   switch (section.type) {
@@ -108,6 +109,15 @@ export function SitePage({ page, ...frame }: FrameProps & { page: Page }) {
       {page.sections.map((s, i) => (
         <SectionView key={s.id ?? i} section={s} />
       ))}
+    </SiteFrame>
+  );
+}
+
+/** Where a sent form lands (PW-116), for sites that do not define their own page. */
+export function SiteSystemPage({ kind, ...frame }: FrameProps & { kind: SystemPageKind }) {
+  return (
+    <SiteFrame {...frame} current={`/${kind}`}>
+      <SystemContent kind={kind} />
     </SiteFrame>
   );
 }

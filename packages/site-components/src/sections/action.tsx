@@ -1,4 +1,4 @@
-import { donateLink, type SectionOf } from '@campaignsites/site-spec';
+import { consentHash, donateLink, FORM_FIELDS, HONEYPOT_FIELD, type SectionOf } from '@campaignsites/site-spec';
 import { useSite } from '#site-context';
 import { Icon } from '../icons';
 import { Button, daysBetween, formatDate, formatMoney, Media, Section, SectionHead } from '../primitives';
@@ -88,30 +88,16 @@ export function DonateSection({ section: s }: { section: Donate }) {
   );
 }
 
-const FIELDS: Record<Signup['content']['formKind'], Array<{ name: string; label: string; type: string; auto: string; wide?: boolean; optional?: boolean }>> = {
-  volunteer: [
-    { name: 'firstName', label: 'First name', type: 'text', auto: 'given-name' },
-    { name: 'lastName', label: 'Last name', type: 'text', auto: 'family-name' },
-    { name: 'email', label: 'Email', type: 'email', auto: 'email', wide: true },
-    { name: 'phone', label: 'Mobile phone', type: 'tel', auto: 'tel', optional: true },
-    { name: 'zip', label: 'ZIP code', type: 'text', auto: 'postal-code' },
-  ],
-  updates: [
-    { name: 'email', label: 'Email', type: 'email', auto: 'email', wide: true },
-    { name: 'zip', label: 'ZIP code', type: 'text', auto: 'postal-code' },
-    { name: 'phone', label: 'Mobile phone', type: 'tel', auto: 'tel', optional: true },
-  ],
-  contact: [
-    { name: 'name', label: 'Name', type: 'text', auto: 'name' },
-    { name: 'email', label: 'Email', type: 'email', auto: 'email' },
-    { name: 'message', label: 'Message', type: 'textarea', auto: 'off', wide: true },
-  ],
-};
-
-/** The form posts to the renderer's endpoint; the field set is fixed per kind. Works without JavaScript. */
+/**
+ * The form posts to the renderer's endpoint; the field set is fixed per kind
+ * (FORM_FIELDS). Works without JavaScript. `_c` and `_cs` fingerprint the
+ * consent wording shown, so the server stores that exact text (PW-116). SMS
+ * consent is its own unticked box, separate from email.
+ */
 export function SignupForm({ content: c, compact }: { content: Signup['content']; compact?: boolean }) {
   const site = useSite();
-  const fields = FIELDS[c.formKind];
+  const fields = FORM_FIELDS[c.formKind];
+  const hasPhone = fields.some((f) => f.type === 'tel');
   return (
     <form className={compact ? 'cs-form cs-form--compact' : 'cs-form'} method="post" action={site.formAction(c.formKind)}>
       <div className="cs-form__grid">
@@ -122,9 +108,16 @@ export function SignupForm({ content: c, compact }: { content: Signup['content']
               {f.optional && <small> (optional)</small>}
             </span>
             {f.type === 'textarea' ? (
-              <textarea name={f.name} rows={4} required />
+              <textarea name={f.name} rows={4} maxLength={f.max} required />
             ) : (
-              <input name={f.name} type={f.type} autoComplete={f.auto} required={!f.optional} inputMode={f.name === 'zip' ? 'numeric' : undefined} />
+              <input
+                name={f.name}
+                type={f.type === 'zip' ? 'text' : f.type}
+                autoComplete={f.autoComplete}
+                maxLength={f.max}
+                required={!f.optional}
+                inputMode={f.type === 'zip' ? 'numeric' : undefined}
+              />
             )}
           </label>
         ))}
@@ -140,13 +133,20 @@ export function SignupForm({ content: c, compact }: { content: Signup['content']
           ))}
         </fieldset>
       )}
-      <input className="cs-hp" type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" />
+      {c.consent.sms && hasPhone && (
+        <label className="cs-consent cs-consent--check">
+          <input type="checkbox" name="smsConsent" value="yes" />
+          <span>{c.consent.sms}</span>
+          <input type="hidden" name="_cs" value={consentHash(c.consent.sms)} />
+        </label>
+      )}
+      <input className="cs-hp" type="text" name={HONEYPOT_FIELD} tabIndex={-1} autoComplete="off" aria-hidden="true" />
+      <input type="hidden" name="_c" value={consentHash(c.consent.email)} />
       <button className="cs-btn cs-btn--primary cs-btn--lg" type="submit">
         <span>{c.submitLabel}</span>
         <Icon name="arrow" size={18} />
       </button>
       <p className="cs-consent">{c.consent.email}</p>
-      {c.consent.sms && <p className="cs-consent">{c.consent.sms}</p>}
     </form>
   );
 }

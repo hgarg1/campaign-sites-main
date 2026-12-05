@@ -11,3 +11,4 @@ export * from './media';
 export * from './placeholders';
 export * from './compliance';
 export * from './editor';
+export * from './forms';

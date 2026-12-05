@@ -33,7 +33,9 @@ import {
 
 export type WebsitePermission =
   | { resource: 'websites'; action: 'read' | 'create' | 'update' | 'publish' | 'delete' }
-  | { resource: 'integrations'; action: 'read' | 'update' };
+  | { resource: 'integrations'; action: 'read' | 'update' }
+  /** PW-116: form submissions hold personal data; MEMBERs need a custom role that grants this. */
+  | { resource: 'submissions'; action: 'read' | 'export' };
 
 interface Request {
   orgId: string;

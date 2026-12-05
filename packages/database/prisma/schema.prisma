@@ -242,6 +242,7 @@ model Website {
   releases     SiteRelease[] @relation("WebsiteReleases")
   domains      SiteDomain[]
   assets       SiteAsset[]
+  formSubmissions FormSubmission[]
 
   @@unique([liveReleaseId, id])
   @@index([mode])
@@ -1475,4 +1476,30 @@ model EmailSendLog {
   @@index([recipient])
   @@index([createdAt])
   @@map("email_send_logs")
+}
+
+/// PW-116: a sign-up, volunteer or contact form sent from a live site. The
+/// fields are the fixed set for the kind. The consent wording is copied from the
+/// live release the person saw (never from the request); email consent is
+/// given at createdAt, SMS consent only when its own box was ticked. The IP is
+/// kept only as a keyed one-way hash, for rate limiting.
+model FormSubmission {
+  id               String    @id @default(cuid())
+  websiteId        String
+  releaseId        String?
+  kind             String
+  fields           Json
+  emailConsentText String    @db.Text
+  smsConsentText   String?   @db.Text
+  smsConsentAt     DateTime?
+  ipHash           String
+  userAgent        String?
+  pagePath         String?
+  createdAt        DateTime  @default(now())
+
+  website Website @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@index([websiteId, createdAt])
+  @@index([websiteId, ipHash, createdAt])
+  @@map("form_submissions")
 }

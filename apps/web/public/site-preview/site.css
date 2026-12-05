@@ -286,6 +286,10 @@
 .cs-pill-check input:checked + span { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 .cs-pill-check input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 2px; }
 .cs-consent { font-size: .78rem; line-height: 1.45; color: var(--muted); max-width: 70ch; }
+/* SMS consent is its own unticked box (PW-116). */
+.cs-consent--check { display: flex; gap: .6rem; align-items: flex-start; cursor: pointer; color: var(--fg); }
+.cs-consent--check input[type="checkbox"] { flex: none; width: 1.1rem; height: 1.1rem; margin: .1em 0 0; accent-color: var(--fg); }
+.cs-consent--check input[type="checkbox"]:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .cs-hp { position: absolute !important; left: -9999px !important; width: 1px; height: 1px; opacity: 0; }
 .cs-form--compact .cs-form__grid { grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); }
 .cs-form--inline { grid-template-columns: 1fr 8rem auto; align-items: end; }
