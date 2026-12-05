@@ -175,7 +175,9 @@ export async function writeAuditLog(payload: {
     | 'governance.proxy_revoke'
     | 'website.publish'
     | 'website.unpublish'
-    | 'website.rollback';
+    | 'website.rollback'
+    | 'website.media.upload'
+    | 'website.media.delete';
   targetUserId?: string;
   targetEmail?: string;
   fromRole?: string;

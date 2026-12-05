@@ -1,5 +1,17 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { donateLink, type Background, type Cta, type MediaRef, type SectionStyle } from '@campaignsites/site-spec';
+import {
+  assetIdOf,
+  donateLink,
+  MEDIA_WIDTHS,
+  mediaPath,
+  ratioToken,
+  ratioValue,
+  type Background,
+  type Cta,
+  type MediaFormat,
+  type MediaRef,
+  type SectionStyle,
+} from '@campaignsites/site-spec';
 import { useSite } from '#site-context';
 import { Icon } from './icons';
 import { isPlaceholder, Placeholder } from './placeholders';
@@ -137,6 +149,8 @@ export function Media({
     >
       {isPlaceholder(media.src) ? (
         <Placeholder src={media.src} />
+      ) : assetIdOf(media.src) ? (
+        <AssetPicture media={media} id={assetIdOf(media.src)!} ratio={ratio} fit={fit} priority={priority} sizes={sizes} base={site.mediaBase} />
       ) : (
         <img
           src={site.resolveAsset(media.src)}
@@ -148,6 +162,58 @@ export function Media({
         />
       )}
     </figure>
+  );
+}
+
+/**
+ * An uploaded image (PW-114): AVIF and WebP sources with a JPEG fallback, each
+ * a srcset of widths up to the original's, cropped server-side to the slot's
+ * ratio around the focal point. Width and height attributes reserve the space.
+ */
+function AssetPicture({
+  media,
+  id,
+  ratio,
+  fit,
+  priority,
+  sizes = '(max-width: 900px) 100vw, 50vw',
+  base,
+}: {
+  media: MediaRef;
+  id: string;
+  ratio?: string;
+  fit: 'cover' | 'contain';
+  priority?: boolean;
+  sizes?: string;
+  base: string;
+}) {
+  // Logos and "contain" slots keep the whole image; cover slots get a real crop.
+  const token = fit === 'contain' || media.kind === 'logo' ? 'orig' : ratioToken(ratio);
+  const focal = media.focal ?? { x: 0.5, y: 0.4 };
+  const fx = Math.round(focal.x * 100);
+  const fy = Math.round(focal.y * 100);
+  const max = media.width ?? MEDIA_WIDTHS[MEDIA_WIDTHS.length - 1];
+  const widths = MEDIA_WIDTHS.filter((w) => w <= max);
+  if (!widths.length) widths.push(MEDIA_WIDTHS[0]);
+  const set = (format: MediaFormat) => widths.map((w) => `${mediaPath(base, { id, ratio: token, fx, fy, width: w, format })} ${w}w`).join(', ');
+  const r = ratioValue(token) ?? (media.width && media.height ? media.width / media.height : null);
+  const w = widths[widths.length - 1];
+  const dims = r ? { width: w, height: Math.round(w / r) } : {};
+  return (
+    <picture>
+      <source type="image/avif" srcSet={set('avif')} sizes={sizes} />
+      <source type="image/webp" srcSet={set('webp')} sizes={sizes} />
+      <img
+        src={mediaPath(base, { id, ratio: token, fx, fy, width: widths[Math.min(2, widths.length - 1)], format: 'jpeg' })}
+        srcSet={set('jpeg')}
+        sizes={sizes}
+        alt={media.alt}
+        {...dims}
+        loading={priority ? 'eager' : 'lazy'}
+        decoding="async"
+        {...(priority ? { fetchPriority: 'high' } : {})}
+      />
+    </picture>
   );
 }
 

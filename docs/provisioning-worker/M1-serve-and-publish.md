@@ -229,10 +229,28 @@ contrast-checked `--muted` token instead of opacity everywhere.
 Uploads for campaign photos and logos go to private storage. Add focal-point selection, crops
 generated for every aspect ratio the variants need, responsive AVIF/WebP delivery, and
 brand duotone and grade treatments. The pipeline accepts no AI-generated images of people.
-- [ ] Every media slot in a variant gets a correctly cropped image without layout shift.
-- [ ] Uploads are sniffed and size-limited, and EXIF location data is removed.
-- [ ] The candidate cut-out (background removal) for the split-portrait hero is behind a feature
-      flag. It can ship later in M2 if the vendor choice slips.
+
+**Status 2026-12-04: built.** Images live in Postgres (`site_assets`, migration
+`20261205100000_add_site_assets`), following the existing private-file store: no new
+infrastructure, and Vercel's 4.5 MB body cap keeps rows small. `apps/web/src/lib/site-media.ts`:
+- Upload (`POST …/websites/:id/media`, `websites:update`, audited): the type is sniffed from the
+  bytes (JPEG, PNG, WebP, AVIF; SVG, GIF and HEIC are refused), 4 MB and 40 MP limits, upright
+  rotation, at most 3200px, re-encoded as WebP with all metadata dropped.
+- No AI-generated people: a file labelled with IPTC's `trainedAlgorithmicMedia` source type (XMP
+  or C2PA) is refused unless it is a logo, and photos need the uploader's "this is real"
+  attestation, since a missing label proves nothing.
+- Delivery: `/cs-media/<id>/<ratio>/<fx>-<fy>/<w>.<fmt>` on every site host, proxied by the
+  renderer to `/api/render/media` and cached for a year. Ratios, widths and formats are a closed
+  set. Each derivative is cut at the slot's ratio around the focal point. `Media` renders a
+  `<picture>` with AVIF and WebP srcsets (never wider than the original) and width/height
+  attributes. The editor gets the same files from `…/media/file/…`.
+- Duotone, mono and warm treatments stay in CSS and now reach the `<img>` inside `<picture>`.
+- Deleting an image is refused while any release uses it.
+- [x] Every media slot in a variant gets a correctly cropped image without layout shift.
+- [x] Uploads are sniffed and size-limited, and EXIF location data is removed.
+- [x] The candidate cut-out (background removal) for the split-portrait hero is behind a feature
+      flag (`MEDIA_CUTOUT_ENABLED`; `POST …/media/:assetId/cutout` returns 501). No vendor yet:
+      that moves to M2 as the story allows.
 - Depends on: PW-104.
 
 ### PW-115 · Section editor v1 (form-based) — L

@@ -49,6 +49,9 @@ export const mediaRef = z.object({
   kind: z.enum(MEDIA_KINDS).optional(),
   /** Focal point used for crops, 0–1 from top-left. */
   focal: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional(),
+  /** Intrinsic size of an uploaded asset, so pages reserve space before it loads. */
+  width: z.number().int().positive().max(20000).optional(),
+  height: z.number().int().positive().max(20000).optional(),
 });
 export type MediaRef = z.infer<typeof mediaRef>;
 

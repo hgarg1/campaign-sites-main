@@ -93,15 +93,16 @@
 
 /* ---- Media and treatments ------------------------------------------------ */
 .cs-media { position: relative; overflow: hidden; background: var(--cs-alt); border-radius: var(--cs-radius); isolation: isolate; }
-.cs-media > img, .cs-media > svg { width: 100%; height: 100%; object-fit: cover; object-position: var(--focal, 50% 40%); }
+.cs-media > img, .cs-media > svg, .cs-media > picture > img { width: 100%; height: 100%; object-fit: cover; object-position: var(--focal, 50% 40%); }
+.cs-media > picture { display: contents; }
 .cs-media--contain { background: transparent; }
-.cs-media--contain > img, .cs-media--contain > svg { object-fit: contain; }
+.cs-media--contain > img, .cs-media--contain > svg, .cs-media--contain > picture > img { object-fit: contain; }
 .cs-media--cutout { background: transparent; overflow: visible; }
-.cs-media[data-treatment="mono"] > * { filter: grayscale(1) contrast(1.08); }
-.cs-media[data-treatment="warm"] > * { filter: sepia(.22) saturate(1.12) contrast(1.03); }
+.cs-media[data-treatment="mono"] > :not(picture), .cs-media[data-treatment="mono"] > picture > img { filter: grayscale(1) contrast(1.08); }
+.cs-media[data-treatment="warm"] > :not(picture), .cs-media[data-treatment="warm"] > picture > img { filter: sepia(.22) saturate(1.12) contrast(1.03); }
 /* Duotone: highlights take the accent, shadows the deep brand color. */
 .cs-media[data-treatment="duotone"] { background: var(--cs-accent); }
-.cs-media[data-treatment="duotone"] > * { filter: grayscale(1) contrast(1.12) brightness(1.08); mix-blend-mode: multiply; }
+.cs-media[data-treatment="duotone"] > :not(picture), .cs-media[data-treatment="duotone"] > picture > img { filter: grayscale(1) contrast(1.12) brightness(1.08); mix-blend-mode: multiply; }
 .cs-media[data-treatment="duotone"]::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1; background: var(--cs-deep); mix-blend-mode: lighten; }
 .cs-media--cutout[data-treatment="duotone"] { background: transparent; }
 .cs-media--cutout[data-treatment="duotone"]::after { display: none; }

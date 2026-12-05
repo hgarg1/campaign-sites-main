@@ -7,3 +7,4 @@ export * from './site';
 export * from './migrate';
 export * from './donate';
 export * from './provenance';
+export * from './media';

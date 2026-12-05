@@ -241,6 +241,7 @@ model Website {
   pages        Page[]
   releases     SiteRelease[] @relation("WebsiteReleases")
   domains      SiteDomain[]
+  assets       SiteAsset[]
 
   @@unique([liveReleaseId, id])
   @@index([mode])
@@ -580,6 +581,32 @@ model StoredFile {
 
   @@index([purpose, createdAt])
   @@map("stored_files")
+}
+
+/// PW-114: an image uploaded for a website. The bytes are the sanitized,
+/// normalized upload (EXIF and other metadata removed, orientation applied);
+/// they never change, so derived crops can be cached forever. The spec refers
+/// to it as `asset:<id>`.
+model SiteAsset {
+  id             String   @id @default(cuid())
+  websiteId      String
+  organizationId String
+  kind           String   // portrait | cutout | landscape | square | logo
+  alt            String   @default("")
+  mimeType       String
+  width          Int
+  height         Int
+  hasAlpha       Boolean  @default(false)
+  sizeBytes      Int
+  sha256         String
+  data           Bytes
+  createdById    String?
+  createdAt      DateTime @default(now())
+
+  website Website @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@index([websiteId, createdAt])
+  @@map("site_assets")
 }
 
 // Blog Newsletter Subscribers

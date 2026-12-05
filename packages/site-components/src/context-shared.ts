@@ -13,6 +13,8 @@ export interface SiteContextValue {
   formAction: (kind: string) => string;
   /** Resolves an asset key to a URL (the image pipeline). Placeholders never reach this. */
   resolveAsset: (src: string) => string;
+  /** Where uploaded-image derivatives are served (PW-114): the renderer's /cs-media, or the editor's route. */
+  mediaBase: string;
 }
 
 export const defaultSiteContext: SiteContextValue = {
@@ -21,4 +23,5 @@ export const defaultSiteContext: SiteContextValue = {
   today: new Date().toISOString().slice(0, 10),
   formAction: (kind) => `/api/forms/${kind}`,
   resolveAsset: (src) => src,
+  mediaBase: '/cs-media',
 };
