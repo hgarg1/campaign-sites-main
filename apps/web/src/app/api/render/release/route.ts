@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { hasRendererAuth, rendererSecret } from '@/lib/renderer';
+import { upgradeStoredSpec } from '@/lib/site-release';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,7 +28,7 @@ export async function GET(req: NextRequest) {
     const headers = { 'cache-control': 'no-store' };
     if (!release) return NextResponse.json({ found: false }, { headers });
     return NextResponse.json(
-      { found: true, release: { id: release.id, spec: release.spec, createdAt: release.createdAt }, slug: release.website.slug },
+      { found: true, release: { id: release.id, spec: upgradeStoredSpec(release.spec), createdAt: release.createdAt }, slug: release.website.slug },
       { headers },
     );
   } catch {

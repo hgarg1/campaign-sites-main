@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Prisma, type SiteRelease } from '@prisma/client';
-import { PARTIES, parseSiteSpec, type Party, type SiteSpec, type SpecIssue } from '@campaignsites/site-spec';
+import { CURRENT_SPEC_VERSION, migrate, PARTIES, parseSiteSpec, type Party, type SiteSpec, type SpecIssue } from '@campaignsites/site-spec';
 import { PARTY_LOOKS } from '@campaignsites/site-components/src/theme/parties';
 import { prisma } from '@/lib/database';
 
@@ -58,7 +58,7 @@ export function assembleSpecInput({ website, org, pages }: AssemblyInput): Obj {
   });
 
   return {
-    version: 1,
+    version: CURRENT_SPEC_VERSION,
     site,
     // A party's starting look until the campaign picks its own.
     theme: draft.theme ?? PARTY_LOOKS[party ?? 'NONPARTISAN'].theme,
@@ -174,4 +174,15 @@ export function releaseSummary(r: SiteRelease) {
     publishedAt: r.publishedAt,
     verifiedAt: r.verifiedAt,
   };
+}
+
+/**
+ * Releases keep the spec version they were built with. Readers upgrade old
+ * ones in memory (PW-103). Throws on a spec this code cannot read, so callers
+ * fail loudly instead of serving something half-understood.
+ */
+export function upgradeStoredSpec(spec: unknown): Record<string, unknown> {
+  const m = migrate(spec);
+  if (!m.ok) throw new Error(`Unreadable release spec: ${m.error}`);
+  return m.spec;
 }

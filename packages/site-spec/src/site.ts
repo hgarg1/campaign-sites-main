@@ -4,6 +4,7 @@ import { CONTENT_SECTIONS } from './sections';
 import { EXOTIC_LAYOUTS, layoutSection } from './layouts';
 import { PARTIES, themeInput } from './theme';
 import { checkVariantLimits } from './limits';
+import { CURRENT_SPEC_VERSION, migrate } from './migrate';
 
 export const pageSection = z.discriminatedUnion('type', [...CONTENT_SECTIONS, layoutSection]);
 export type PageSection = z.infer<typeof pageSection>;
@@ -50,7 +51,7 @@ export type Page = z.infer<typeof page>;
 
 export const siteSpec = z
   .object({
-    version: z.literal(1),
+    version: z.literal(CURRENT_SPEC_VERSION),
     site: z.object({
       name: text(60),
       candidateName: text(60),
@@ -133,9 +134,14 @@ export type ParseResult =
   | { ok: true; spec: SiteSpec; warnings: SpecIssue[] }
   | { ok: false; issues: SpecIssue[] };
 
-/** Validate shape, then variant limits and composition. */
+/**
+ * Upgrade an older spec to the current version, then validate shape, variant
+ * limits and composition.
+ */
 export function parseSiteSpec(input: unknown): ParseResult {
-  const parsed = siteSpec.safeParse(input);
+  const migrated = migrate(input);
+  if (!migrated.ok) return { ok: false, issues: [{ severity: 'error', path: 'version', message: migrated.error }] };
+  const parsed = siteSpec.safeParse(migrated.spec);
   if (!parsed.success) {
     return {
       ok: false,

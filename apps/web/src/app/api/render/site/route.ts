@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { hasRendererAuth, rendererSecret } from '@/lib/renderer';
+import { upgradeStoredSpec } from '@/lib/site-release';
 
 export const dynamic = 'force-dynamic';
 
@@ -61,7 +62,10 @@ export async function GET(req: NextRequest) {
         mode: website.mode,
         primaryHost: primary,
         hostnames: website.domains.map((d) => d.hostname),
-        release: website.mode === 'NORMAL' ? website.liveRelease : null,
+        release:
+          website.mode === 'NORMAL'
+            ? { ...website.liveRelease, spec: upgradeStoredSpec(website.liveRelease.spec) }
+            : null,
       },
       { headers: { 'cache-control': 'no-store' } },
     );

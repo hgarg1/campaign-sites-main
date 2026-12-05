@@ -65,7 +65,7 @@ and the spec version. Use the `defineSection` pattern from
 named **variants** with their own field-length limits and media requirements, and a small set of
 style knobs. The renderer, the editor, the API and the pipeline all share this package.
 
-**Status 2026-12-03: mostly built** in `packages/site-spec` (uncommitted).
+**Status 2026-12-04: built** in `packages/site-spec`.
 - 16 content sections with 42 variants.
 - The `layout` section type with 14 formats and 11 card kinds (PW-118).
 - Theme input and party enum.
@@ -76,17 +76,22 @@ style knobs. The renderer, the editor, the API and the pipeline all share this p
   - Duplicate slugs.
   - Warnings for back-to-back duplicate sections and merged bands.
 
-Remaining: the migration framework, and broader per-section tests.
+- Spec versions (`src/migrate.ts`): `migrate(spec)` upgrades a stored spec step by step to
+  `CURRENT_SPEC_VERSION` without mutating it, and `parseSiteSpec()` runs it first. Releases
+  keep the version they were built with; the render API upgrades them in memory
+  (`upgradeStoredSpec`). The steps for a breaking change are in the file's header.
+- Section content strips unknown keys (the section wrapper itself is strict), so nothing outside
+  the schema reaches the renderer.
 - [x] `parseSiteSpec()` returns typed data or field-level errors, and validates copy against
       the limits of the chosen variant.
 - [x] URLs are validated, and donate URLs must be on the processor allow-list. Voting links must
       be `.gov`/`.us`; links reject `javascript:`/`data:`.
 - [x] No HTML or script fields exist anywhere in the schema. Every object is `.strict()`.
-- [ ] A spec migration framework exists (`migrate(spec, fromVersion)`), with a test fixture
-      per version. (Only `version: 1` exists today.)
-- [ ] Unit tests cover each section, each variant's limits, and the version handling. (11 tests
-      cover the rules and limit mechanics; every variant's fixture is validated in
-      `site-components/test/render.test.tsx`; version handling waits on migrations.)
+- [x] A spec migration framework exists (`migrate(spec)`), with a test fixture per version
+      (`test/fixtures/v1.json`). A test fails if a version lacks a fixture or a migration.
+- [x] Unit tests cover each section, each variant's limits, and the version handling: 183 tests,
+      generated from the registries, so a new section or variant cannot ship untested. They also
+      check that every limit names a real field and is tighter than the schema.
 
 ### PW-104 · Component foundations: tokens, theme engine, primitives — L
 Create `packages/site-components`. It contains: the theme engine (brand colors to OKLCH scales,
