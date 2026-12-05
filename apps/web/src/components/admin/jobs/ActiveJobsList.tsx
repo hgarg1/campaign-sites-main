@@ -68,6 +68,14 @@ export function ActiveJobsList({ jobs, loading }: ActiveJobsListProps) {
                 </Link>
                 <span className="text-xs text-gray-500">•</span>
                 <span className="text-sm text-gray-600">{stageLabels[job.stage]}</span>
+                {job.source === 'admin' && (
+                  <span
+                    className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-800"
+                    title={job.justification ? `Admin-initiated: ${job.justification}` : 'Admin-initiated'}
+                  >
+                    Admin
+                  </span>
+                )}
               </div>
               <p className="text-xs text-gray-500 font-mono">{job.id}</p>
               {job.startedAt && (

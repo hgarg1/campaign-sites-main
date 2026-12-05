@@ -348,7 +348,25 @@ Implement `/api/admin/jobs` (list, detail, queue-status, cancel), `/llm/provider
 ### PW-212 · Admin rebuild starts a run — S
 `api/admin/websites/[id]/rebuild` currently only writes an audit log. Make it start a run through
 the same admission path, with the admin's justification recorded.
-- [ ] The run shows as admin-initiated in the jobs list and in the audit trail.
+
+**Status 2026-12-05: built.**
+- The route calls `admitRun` with `source: 'admin'`, so suspension, quota, budget and one run per
+  site apply as for a tenant rebuild. It answers `202 { runId, websiteId, publishes }`, or the
+  refusal's status and `reason` (409 with the current `runId` when a build is running).
+- **Publishing.** An admin is not an org member, so the run publishes only a site that is
+  already live (keeping it current), still through the org's go-live policy. For a site that has
+  never been live the release is built and held for the campaign: an admin does not take a
+  campaign live.
+- **The justification** is required (up to 1,000 characters). It is stored on every stage row
+  (`BuildJob.input.justification`, with `source` and `actorUserId`), and in the audit log with
+  the run id. Refusals are audited as `WEBSITE_REBUILD_REFUSED` with their reason.
+- The admin jobs list and a site's build timeline mark these runs with an "Admin" badge whose
+  tooltip gives the justification. Job rows now carry `runId`, `source`, `startedBy` and
+  `justification`.
+- Fixed on the way: the admin page's rebuild dialog collected a justification but never sent it,
+  so the old route answered 500 to every click. It now sends it, and shows the server's refusal
+  message ("Build not started: …") instead of a generic failure.
+- [x] The run shows as admin-initiated in the jobs list and in the audit trail.
 - Depends on: PW-203.
 
 ### PW-213 · Pipeline test harness — M

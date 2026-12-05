@@ -154,21 +154,23 @@ export function useWebsite(websiteId: string) {
     }
   }, [websiteId]);
 
-  const triggerRebuild = useCallback(async () => {
-    try {
+  /** Starts a provisioning run (PW-212). A refusal throws with the server's message (quota, budget, a run in progress). */
+  const triggerRebuild = useCallback(
+    async (justification: string): Promise<{ runId: string; publishes: boolean }> => {
       const response = await globalThis.fetch(`/api/admin/websites/${websiteId}/rebuild`, {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ justification }),
       });
-
+      const result = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
+        throw new Error(typeof result?.error === 'string' ? result.error : `HTTP ${response.status}`);
       }
-
       await fetchWebsite();
-    } catch (err) {
-      throw err instanceof Error ? err : new Error('Unknown error');
-    }
-  }, [websiteId, fetchWebsite]);
+      return { runId: result.runId, publishes: result.publishes === true };
+    },
+    [websiteId, fetchWebsite]
+  );
 
   const deleteWebsite = useCallback(async () => {
     try {

@@ -72,8 +72,16 @@ export function BuildJobsTimeline({ jobs, loading }: BuildJobsTimelineProps) {
               <div className="bg-gray-50 rounded-lg p-4">
                 <div className="flex items-start justify-between mb-2">
                   <div>
-                    <h4 className="font-semibold text-gray-900">
+                    <h4 className="font-semibold text-gray-900 flex items-center gap-2">
                       {stageLabels[job.stage]}
+                      {job.source === 'admin' && (
+                        <span
+                          className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-800"
+                          title={job.justification ? `Admin-initiated: ${job.justification}` : 'Admin-initiated'}
+                        >
+                          Admin
+                        </span>
+                      )}
                     </h4>
                     <p className="text-xs text-gray-500 font-mono mt-1">{job.id}</p>
                   </div>

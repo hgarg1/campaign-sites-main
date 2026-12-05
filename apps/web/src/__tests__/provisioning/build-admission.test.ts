@@ -380,3 +380,20 @@ describe('PW-203 provisioning workflow', () => {
     });
   });
 });
+
+describe('PW-212 admin-initiated runs', () => {
+  it('records the source and the admin\'s justification on every stage row and in the run input', async () => {
+    const r = await admit({ source: 'admin', actorUserId: 'admin_1', canPublish: false, justification: 'Campaign asked for a refresh' });
+    expect(r.ok).toBe(true);
+    for (const j of state.jobs.values()) {
+      expect(j.input).toMatchObject({ source: 'admin', actorUserId: 'admin_1', canPublish: false, justification: 'Campaign asked for a refresh' });
+    }
+    expect(checkMemberPermission).not.toHaveBeenCalled();
+    expect(startMock.mock.calls[0][1][0]).toMatchObject({ actorUserId: 'admin_1', canPublish: false });
+  });
+
+  it('writes no justification key for other sources', async () => {
+    await admit();
+    for (const j of state.jobs.values()) expect(j.input).not.toHaveProperty('justification');
+  });
+});

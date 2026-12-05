@@ -68,6 +68,11 @@ export type AdminSnapshot = {
       name: string;
       slug: string;
     };
+    /** The provisioning run (PW-203), what started it (PW-212) and, for an admin, why. */
+    runId: string | null;
+    source: 'tenant' | 'create' | 'admin' | null;
+    startedBy: string | null;
+    justification: string | null;
   }>;
   /**
    * True row counts from the database. The lists above are capped at 500 rows
@@ -188,6 +193,8 @@ async function buildSnapshotFromDatabase(): Promise<AdminSnapshot> {
         startedAt: true,
         completedAt: true,
         createdAt: true,
+        runId: true,
+        input: true,
         website: {
           select: { id: true, name: true, slug: true },
         },
@@ -241,9 +248,28 @@ async function buildSnapshotFromDatabase(): Promise<AdminSnapshot> {
       completedAt: job.completedAt?.toISOString() ?? null,
       createdAt: job.createdAt.toISOString(),
       website: job.website,
+      runId: job.runId,
+      ...runOrigin(job.input),
     })),
     counts: { users: userCount, organizations: orgCount, websites: websiteCount, jobs: jobCount },
     generatedAt: new Date().toISOString(),
+  };
+}
+
+const RUN_SOURCES = ['tenant', 'create', 'admin'] as const;
+
+/** Who started a job's run, from the input admission wrote on each stage row. */
+export function runOrigin(input: unknown): {
+  source: AdminSnapshot['jobs'][number]['source'];
+  startedBy: string | null;
+  justification: string | null;
+} {
+  const v = input && typeof input === 'object' && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
+  const source = (RUN_SOURCES as readonly unknown[]).includes(v.source) ? (v.source as (typeof RUN_SOURCES)[number]) : null;
+  return {
+    source,
+    startedBy: typeof v.actorUserId === 'string' ? v.actorUserId : null,
+    justification: typeof v.justification === 'string' ? v.justification : null,
   };
 }
 

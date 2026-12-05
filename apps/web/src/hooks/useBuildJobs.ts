@@ -16,6 +16,11 @@ export interface BuildJob {
     name: string;
     slug: string;
   };
+  /** PW-212: the run, what started it and, for an admin-initiated run, the admin's reason. */
+  runId?: string | null;
+  source?: 'tenant' | 'create' | 'admin' | null;
+  startedBy?: string | null;
+  justification?: string | null;
   llmLogs?: LLMLog[];
 }
 

@@ -2,7 +2,7 @@
  * PW-203: admission of a provisioning run.
  *
  * Every way of starting a run (tenant rebuild, create with `build: true`, and
- * later the admin rebuild of PW-212) comes through `admitRun`, which:
+ * the admin rebuild of PW-212) comes through `admitRun`, which:
  *   1. refuses a suspended or deactivated org (`org_inactive`),
  *   2. enforces this month's build quota and the LLM budget estimate
  *      (`build_quota_exceeded`, `llm_budget_exceeded`),
@@ -70,6 +70,8 @@ export interface AdmitRunInput {
   source: 'tenant' | 'create' | 'admin';
   /** Override the actor's publish permission (an admin is not an org member). Computed when omitted. */
   canPublish?: boolean;
+  /** Why a platform admin started the run (PW-212); kept on the run's stage rows. */
+  justification?: string;
 }
 
 function num(value: unknown, fallback: number): number {
@@ -186,7 +188,14 @@ export async function admitRun(input: AdmitRunInput): Promise<AdmissionResult> {
             websiteId,
             stage,
             status: 'PENDING',
-            input: { key, mode: input.mode, source: input.source, canPublish, actorUserId },
+            input: {
+              key,
+              mode: input.mode,
+              source: input.source,
+              canPublish,
+              actorUserId,
+              ...(input.justification ? { justification: input.justification } : {}),
+            },
           },
           select: { id: true, stage: true },
         }),

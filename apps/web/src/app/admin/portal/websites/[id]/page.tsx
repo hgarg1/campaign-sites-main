@@ -37,13 +37,22 @@ export default function WebsiteDetailPage() {
   const { data: llmLogs, loading: logsLoading } = useLLMLogs(websiteId);
 
   const handleRebuild = async (justification?: string) => {
+    if (!justification?.trim()) {
+      showToast('error', 'A justification is required to start a build');
+      return;
+    }
     try {
       setRebuilding(true);
-      await triggerRebuild();
-      showToast('success', 'Rebuild triggered successfully');
+      const run = await triggerRebuild(justification.trim());
+      showToast(
+        'success',
+        run.publishes
+          ? 'Build started. The new release goes live when it passes.'
+          : 'Build started. The site is not live, so the release will be held for the campaign to publish.'
+      );
       setRebuildModal(false);
     } catch (error) {
-      showToast('error', 'Failed to trigger rebuild');
+      showToast('error', error instanceof Error ? `Build not started: ${error.message}` : 'Failed to start the build');
     } finally {
       setRebuilding(false);
     }
