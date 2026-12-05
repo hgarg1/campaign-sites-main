@@ -10,3 +10,4 @@ export * from './provenance';
 export * from './media';
 export * from './placeholders';
 export * from './compliance';
+export * from './editor';

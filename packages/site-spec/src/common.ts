@@ -26,18 +26,27 @@ const httpUrl = z
 /** A link inside the site ("/issues") or an absolute http(s) URL. Never javascript:, data:, etc. */
 export const href = z.union([z.string().regex(/^\/[A-Za-z0-9\-._~/#?=&%]*$/, 'Expected a site path'), httpUrl]);
 
+/** The hostname, or null for a value that is not a URL (the URL check reports that; refinements still run). */
+function hostOf(v: string): string | null {
+  try {
+    return new URL(v).hostname;
+  } catch {
+    return null;
+  }
+}
+
 export const DONATION_HOSTS = ['secure.actblue.com', 'secure.winred.com', 'secure.anedot.com'] as const;
 
 /** Donate links may only point at an allow-listed processor. */
 export const donateUrl = httpUrl.refine((v) => {
-  const host = new URL(v).hostname;
-  return (DONATION_HOSTS as readonly string[]).includes(host);
+  const host = hostOf(v);
+  return host === null || (DONATION_HOSTS as readonly string[]).includes(host);
 }, `Donate links must point to ${DONATION_HOSTS.join(', ')}`);
 
 /** Voting logistics may only link to official election sources. */
 export const officialUrl = httpUrl.refine((v) => {
-  const host = new URL(v).hostname;
-  return host.endsWith('.gov') || host.endsWith('.us');
+  const host = hostOf(v);
+  return host === null || host.endsWith('.gov') || host.endsWith('.us');
 }, 'Voting information must link to an official election source (.gov or .us)');
 
 export const MEDIA_KINDS = ['portrait', 'cutout', 'landscape', 'square', 'logo'] as const;

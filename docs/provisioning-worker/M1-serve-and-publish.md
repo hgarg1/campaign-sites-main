@@ -133,9 +133,9 @@ Remaining: wire the package into the editor (PW-115).
 - [x] Primitives respect reduced motion, have visible focus states, and use no
       `dangerouslySetInnerHTML`. (The one use is `SiteRoot` inlining the engine's own
       generated stylesheet, never spec content.)
-- [ ] The package builds for both `apps/sites` and the editor preview in `apps/web`
-      (React 18 compatible). (It renders with React 18 `renderToStaticMarkup`; neither app
-      consumes it yet.)
+- [x] The package builds for both `apps/sites` and the editor preview in `apps/web`
+      (React 18 compatible). `apps/sites` renders it on React 19. The PW-115 editor renders
+      it in the browser on React 18, and `next build` of `apps/web` bundles it.
 - Depends on: PW-103.
 
 ### PW-112 · Core section catalog v1 — L
@@ -258,9 +258,27 @@ Editing for the spec in the tenant app: add, remove and reorder sections; edit c
 generated from the schemas; switch a section's variant, keeping the fields both variants share;
 pick the direction and theme values the parent org allows; preview with the real components.
 "Create release" uses PW-107.
-- [ ] Every field shows its live length limit, and invalid content cannot be saved.
-- [ ] Switching variants never silently drops content. Fields that would be lost are shown first.
-- [ ] Theme controls respect a parent org's brand lock.
+
+**Status 2026-12-05: built.** The editor is at `/tenant/:orgId/websites/:websiteId/editor`.
+- Forms come from the section schemas: `describeSchema` and `sectionContentForm` in
+  `site-spec/src/editor.ts` fold in each variant's limits. No field is coded by hand.
+- New sections start from `placeholderSection`: [bracketed] text that publishing refuses.
+- The preview renders the real components in the browser, on React 18, into a sandboxed iframe
+  (`site-components/src/editor.tsx`). The CSS and Latin fonts (with their OFL licenses) are in
+  `apps/web/public/site-preview`, written by the `preview-assets` script; a test fails if
+  they are stale.
+- APIs: `GET .../editor`, `PATCH .../pages/:pageId` (now validated), and `PUT .../theme`.
+- Not in v1: editing the header, footer and announcement (chrome). "Create release" stays on
+  the website page (PW-108/109).
+- [x] Every field shows its live length limit (`n/max`, the variant's limit where it is
+      tighter). Invalid content cannot be saved: the editor blocks it, and the server re-checks
+      with the schemas and `checkVariantLimits` and answers 422 with field paths.
+- [x] Switching variants never silently drops content. Content is kept across switches.
+      Before a switch the editor lists the filled-in fields the new variant would not show, and
+      what it needs fixed. The list comes from rendering the section in both variants.
+      Fields a variant never shows are labelled.
+- [x] Theme controls respect a parent org's brand lock: locked controls are disabled and the
+      server refuses changes to them (409).
 - Depends on: PW-103, PW-104, PW-107.
 
 ### PW-116 · Forms backend — M

@@ -1,0 +1,19 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`forms from schemas (PW-115) > starts every variant with content that validates, except facts only staff can supply 1`] = `
+[
+  "hero.countdown: countdownTo",
+  "votingInfo.checklist: dates.0.date, officialLinks.0.href",
+  "votingInfo.keyDates: dates.0.date, dates.1.date, officialLinks.0.href",
+  "news.cardList: items.0.date, items.1.date",
+  "news.featured: items.0.date, items.1.date, items.2.date",
+  "news.pressKit: items.0.date",
+  "video.featured: items.0.videoId",
+  "video.gallery: items.0.videoId, items.1.videoId",
+  "events.list: items.0.start",
+  "events.calendar: items.0.start, items.1.start",
+  "events.map: items.0.start",
+  "donationGoal.bar: goal, asOf",
+  "donationGoal.thermometer: goal, asOf",
+]
+`;

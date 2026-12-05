@@ -19,7 +19,8 @@
     "gallery:pack": "tsx scripts/pack-gallery.ts",
     "fonts": "tsx scripts/build-font-fallbacks.ts",
     "check:chrome": "tsx scripts/chrome-check.tsx",
-    "templates": "tsx scripts/templates.tsx"
+    "templates": "tsx scripts/templates.tsx",
+    "preview-assets": "tsx scripts/preview-assets.ts"
   },
   "dependencies": {
     "@campaignsites/site-spec": "workspace:*"

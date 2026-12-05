@@ -169,6 +169,9 @@ export default function WebsiteDetailPage() {
           <div className="bg-white rounded-xl border border-gray-200 p-6">
             <h3 className="text-sm font-semibold text-gray-900 mb-3">Quick Links</h3>
             <div className="space-y-2">
+              <Link href={`/tenant/${orgId}/websites/${websiteId}/editor`} className="flex items-center gap-2 text-brand hover:text-brand-700 text-sm font-medium">
+                Edit sections →
+              </Link>
               <Link href={`/tenant/${orgId}/websites/${websiteId}/pages`} className="flex items-center gap-2 text-brand hover:text-brand-700 text-sm font-medium">
                 Manage Pages →
               </Link>

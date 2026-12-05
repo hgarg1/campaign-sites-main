@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { authorizeWebsiteRequest, type WebsitePermission } from '@/lib/website-access';
+import { validatePageEdit } from '@/lib/site-editor';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,14 +41,25 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     const result = await loadPage(params, { resource: 'websites', action: 'update' });
     if (!result.ok) return result.response;
 
-    const body = await req.json();
-    const { path, title } = body ?? {};
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+    }
+
+    // PW-115: sections are validated against their schema and variant limits;
+    // invalid content is refused, never stored.
+    const edit = validatePageEdit(body, result.page);
+    if (!edit.ok) return NextResponse.json({ error: 'Some fields need fixing', issues: edit.issues }, { status: 422 });
 
     const updated = await prisma.page.update({
       where: { id: result.page.id },
       data: {
-        ...(typeof path === 'string' && path && { path }),
-        ...(typeof title === 'string' && title && { title }),
+        ...(edit.data.title !== undefined && { title: edit.data.title }),
+        ...(edit.data.path !== undefined && { path: edit.data.path }),
+        ...(edit.data.content && { content: edit.data.content as Prisma.InputJsonValue }),
+        ...(edit.data.seo && { seo: edit.data.seo as Prisma.InputJsonValue }),
       },
     });
 
