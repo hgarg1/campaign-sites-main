@@ -149,6 +149,13 @@ performance budget is met.
 When the org's policy requires approval, the run waits on a hook keyed to the release. Approvers
 are notified, approve or reject through `POST …/releases/:rid/approve`, get a reminder after 48h,
 and the request expires after 7 days. A tenant setting controls auto-publish when the gate passes.
+
+**D1 (decided 2026-12-04):** by default there is no gate: once the job succeeds, the run calls
+`goLiveAfterJob()` (`apps/web/src/lib/go-live-policy.ts`) and the release goes live. The gate
+applies only when the policy engine says so: a system or parent-org policy that denies
+`websites:publish` or `websites:auto_publish` holds the release (`READY`, publishable by hand
+from the release history), and so does a suspended org or an unreadable policy engine. The
+approver flow below is for orgs whose policy requires it.
 - [ ] Only users the policy names as approvers can approve, and every decision is audited.
 - [ ] An expired request ends the run cleanly, and the release becomes `REJECTED`.
 - Depends on: PW-208, **D1**.

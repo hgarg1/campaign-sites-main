@@ -1,0 +1,74 @@
+/**
+ * @jest-environment node
+ */
+
+const db = { website: { findUnique: jest.fn() } };
+jest.mock('@/lib/database', () => ({ prisma: db }));
+jest.mock('@/lib/logger', () => ({ logger: { warn: jest.fn(), error: jest.fn(), info: jest.fn() } }));
+jest.mock('@/lib/system-policy', () => ({ checkSystemPolicy: jest.fn() }));
+jest.mock('@/lib/org-policy', () => ({ checkOrgPolicy: jest.fn() }));
+jest.mock('@/app/api/tenant/auth-utils', () => ({ isOrgAccessible: jest.fn() }));
+jest.mock('@/lib/site-publish', () => ({ publishWebsite: jest.fn() }));
+
+import { isOrgAccessible } from '@/app/api/tenant/auth-utils';
+import { autoPublishDecision, goLiveAfterJob } from '@/lib/go-live-policy';
+import { checkOrgPolicy } from '@/lib/org-policy';
+import { publishWebsite } from '@/lib/site-publish';
+import { checkSystemPolicy } from '@/lib/system-policy';
+
+const sys = checkSystemPolicy as jest.Mock;
+const org = checkOrgPolicy as jest.Mock;
+const site = { id: 'w1', slug: 'avery', organizationId: 'o1', liveReleaseId: null };
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  (isOrgAccessible as jest.Mock).mockResolvedValue(true);
+  sys.mockResolvedValue({ allowed: true });
+  org.mockResolvedValue({ allowed: true });
+  db.website.findUnique.mockResolvedValue(site);
+  (publishWebsite as jest.Mock).mockResolvedValue({ ok: true, action: 'publish' });
+});
+
+describe('D1: automatic go-live after a job', () => {
+  it('goes live when nothing in the policy engine objects', async () => {
+    expect(await autoPublishDecision('o1')).toEqual({ allowed: true });
+    for (const action of ['publish', 'auto_publish']) {
+      expect(sys).toHaveBeenCalledWith('o1', 'websites', action);
+      expect(org).toHaveBeenCalledWith('o1', 'websites', action);
+    }
+    const out = await goLiveAfterJob({ websiteId: 'w1', releaseId: 'rel_1', actorUserId: 'u1' });
+    expect(out.live).toBe(true);
+    expect(publishWebsite).toHaveBeenCalledWith(site, 'u1', { releaseId: 'rel_1' });
+  });
+
+  it.each([
+    ['system policy denies publish', () => sys.mockImplementation((_o, _r, a) => ({ allowed: a !== 'publish', reason: 'frozen' }))],
+    ['system policy denies auto_publish', () => sys.mockImplementation((_o, _r, a) => ({ allowed: a !== 'auto_publish' }))],
+    ['a parent org denies publish', () => org.mockImplementation((_o, _r, a) => ({ allowed: a !== 'publish' }))],
+    ['a parent org denies auto_publish', () => org.mockImplementation((_o, _r, a) => ({ allowed: a !== 'auto_publish', reason: 'review first' }))],
+    ['the org is suspended', () => (isOrgAccessible as jest.Mock).mockResolvedValue(false)],
+    ['the policy engine throws', () => sys.mockRejectedValue(new Error('db down'))],
+  ])('holds the release when %s', async (_label, arrange) => {
+    arrange();
+    const out = await goLiveAfterJob({ websiteId: 'w1', releaseId: 'rel_1', actorUserId: 'u1' });
+    expect(out).toMatchObject({ live: false, held: true, reason: expect.any(String) });
+    expect(publishWebsite).not.toHaveBeenCalled();
+  });
+
+  it('passes the policy reason through', async () => {
+    org.mockImplementation((_o, _r, a) => ({ allowed: a !== 'auto_publish', reason: 'review first' }));
+    expect(await autoPublishDecision('o1')).toEqual({ allowed: false, reason: 'review first' });
+  });
+
+  it('reports a publish failure as an error, not a hold', async () => {
+    (publishWebsite as jest.Mock).mockResolvedValue({ ok: false, status: 409, error: 'conflict' });
+    const out = await goLiveAfterJob({ websiteId: 'w1', releaseId: 'rel_1', actorUserId: 'u1' });
+    expect(out).toMatchObject({ live: false, held: false, error: { status: 409 } });
+  });
+
+  it('reports a missing website', async () => {
+    db.website.findUnique.mockResolvedValue(null);
+    const out = await goLiveAfterJob({ websiteId: 'nope', releaseId: 'rel_1', actorUserId: 'u1' });
+    expect(out).toMatchObject({ live: false, held: false, error: { status: 404 } });
+  });
+});

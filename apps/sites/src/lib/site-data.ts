@@ -50,3 +50,24 @@ export function getSiteBySlug(slug: string): Promise<LiveSite> {
 export function getSiteByHost(host: string): Promise<LiveSite> {
   return fetchSite(`host=${encodeURIComponent(host)}`, hostTag(host));
 }
+
+export type ReleasePreview =
+  | { found: false }
+  | { found: true; release: { id: string; spec: SiteSpec; createdAt: string }; slug: string };
+
+/**
+ * A release by id, for previews (PW-109). Releases are immutable, so the answer
+ * is cached for good under its own tag. Only reached through the proxy's
+ * signed-token gate.
+ */
+export async function getReleaseForPreview(releaseId: string): Promise<ReleasePreview> {
+  const secret = process.env.RENDERER_SECRET;
+  if (!secret) throw new Error('RENDERER_SECRET is not set');
+  const res = await fetch(`${webOrigin()}/api/render/release?id=${encodeURIComponent(releaseId)}`, {
+    headers: { authorization: `Bearer ${secret}` },
+    cache: 'force-cache',
+    next: { tags: [`release:${releaseId}`] },
+  });
+  if (!res.ok) throw new Error(`Release lookup failed: ${res.status}`);
+  return (await res.json()) as ReleasePreview;
+}

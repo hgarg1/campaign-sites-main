@@ -172,7 +172,10 @@ export async function writeAuditLog(payload: {
     | 'governance.cancel'
     | 'governance.tiebreak'
     | 'governance.proxy_grant'
-    | 'governance.proxy_revoke';
+    | 'governance.proxy_revoke'
+    | 'website.publish'
+    | 'website.unpublish'
+    | 'website.rollback';
   targetUserId?: string;
   targetEmail?: string;
   fromRole?: string;

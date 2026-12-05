@@ -1,0 +1,125 @@
+/**
+ * @jest-environment node
+ */
+
+const db = {
+  siteRelease: { findFirst: jest.fn(), findUnique: jest.fn(), updateMany: jest.fn(), update: jest.fn() },
+  website: { updateMany: jest.fn() },
+  siteDomain: { findMany: jest.fn() },
+  $transaction: jest.fn(),
+};
+jest.mock('@/lib/database', () => ({ prisma: db }));
+jest.mock('@/lib/logger', () => ({ logger: { warn: jest.fn(), error: jest.fn(), info: jest.fn() } }));
+jest.mock('@/lib/renderer', () => ({ revalidateSite: jest.fn() }));
+jest.mock('@/lib/site-release', () => ({ createRelease: jest.fn() }));
+
+import { revalidateSite } from '@/lib/renderer';
+import { createRelease } from '@/lib/site-release';
+import { publishWebsite, unpublishWebsite } from '@/lib/site-publish';
+
+const site = { id: 'w1', slug: 'avery', organizationId: 'o1', liveReleaseId: 'rel_new' as string | null };
+const older = { id: 'rel_old', websiteId: 'w1', status: 'SUPERSEDED', createdAt: new Date('2026-11-01'), publishedAt: new Date('2026-11-01') };
+const newer = { id: 'rel_new', websiteId: 'w1', status: 'LIVE', createdAt: new Date('2026-12-01'), publishedAt: new Date('2026-12-01') };
+const draft = { id: 'rel_draft', websiteId: 'w1', status: 'READY', createdAt: new Date('2026-12-03'), publishedAt: null };
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  db.$transaction.mockImplementation((fn: (tx: typeof db) => unknown) => fn(db));
+  db.website.updateMany.mockResolvedValue({ count: 1 });
+  db.siteRelease.updateMany.mockResolvedValue({ count: 1 });
+  db.siteRelease.update.mockImplementation(({ where, data }) =>
+    Promise.resolve({ ...[older, newer, draft].find((r) => r.id === where.id), ...data }),
+  );
+  db.siteRelease.findUnique.mockImplementation(({ where }) => Promise.resolve([older, newer, draft].find((r) => r.id === where.id)));
+  db.siteDomain.findMany.mockResolvedValue([{ hostname: 'averyforsenate.com' }]);
+  (revalidateSite as jest.Mock).mockResolvedValue(true);
+});
+
+describe('publishWebsite (PW-108)', () => {
+  it('builds a release from the draft and moves the pointer conditionally', async () => {
+    (createRelease as jest.Mock).mockResolvedValue({ ok: true, release: draft, warnings: [] });
+    const r = await publishWebsite(site, 'u1');
+    expect(r).toMatchObject({ ok: true, action: 'publish', previousReleaseId: 'rel_new', cacheRefreshed: true });
+    expect(db.website.updateMany).toHaveBeenCalledWith({
+      where: { id: 'w1', liveReleaseId: 'rel_new' },
+      data: expect.objectContaining({ liveReleaseId: 'rel_draft', status: 'PUBLISHED' }),
+    });
+    expect(db.siteRelease.updateMany).toHaveBeenCalledWith({
+      where: { websiteId: 'w1', status: 'LIVE', id: { not: 'rel_draft' } },
+      data: { status: 'SUPERSEDED' },
+    });
+    expect(db.siteRelease.update).toHaveBeenCalledWith({
+      where: { id: 'rel_draft' },
+      data: { status: 'LIVE', publishedAt: expect.any(Date) },
+    });
+    expect(revalidateSite).toHaveBeenCalledWith({ slug: 'avery', hostnames: ['averyforsenate.com'] }, { immediate: true });
+  });
+
+  it('calls publishing an older release a rollback and keeps its first publish time', async () => {
+    db.siteRelease.findFirst.mockResolvedValue(older);
+    const r = await publishWebsite(site, 'u1', { releaseId: 'rel_old' });
+    expect(r).toMatchObject({ ok: true, action: 'rollback' });
+    expect(db.siteRelease.update).toHaveBeenCalledWith({
+      where: { id: 'rel_old' },
+      data: { status: 'LIVE', publishedAt: older.publishedAt },
+    });
+  });
+
+  it('returns 409 when the pointer moved underneath it', async () => {
+    db.siteRelease.findFirst.mockResolvedValue(older);
+    db.website.updateMany.mockResolvedValue({ count: 0 });
+    const r = await publishWebsite(site, 'u1', { releaseId: 'rel_old' });
+    expect(r).toMatchObject({ ok: false, status: 409 });
+    expect(db.siteRelease.update).not.toHaveBeenCalled();
+    expect(revalidateSite).not.toHaveBeenCalled();
+  });
+
+  it('does nothing when the release is already live', async () => {
+    db.siteRelease.findFirst.mockResolvedValue(newer);
+    const r = await publishWebsite(site, 'u1', { releaseId: 'rel_new' });
+    expect(r).toMatchObject({ ok: true, action: 'unchanged' });
+    expect(db.$transaction).not.toHaveBeenCalled();
+    expect(revalidateSite).not.toHaveBeenCalled();
+  });
+
+  it('refuses rejected, foreign and invalid releases', async () => {
+    db.siteRelease.findFirst.mockResolvedValueOnce({ ...older, status: 'REJECTED' });
+    expect(await publishWebsite(site, 'u1', { releaseId: 'rel_old' })).toMatchObject({ ok: false, status: 409 });
+    db.siteRelease.findFirst.mockResolvedValueOnce(null);
+    expect(await publishWebsite(site, 'u1', { releaseId: 'rel_x' })).toMatchObject({ ok: false, status: 404 });
+    const issues = [{ path: 'site.name', message: 'Required' }];
+    (createRelease as jest.Mock).mockResolvedValue({ ok: false, reason: 'invalid', issues });
+    expect(await publishWebsite(site, 'u1')).toMatchObject({ ok: false, status: 422, issues });
+    expect(db.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('reports a failed cache purge without failing the publish', async () => {
+    db.siteRelease.findFirst.mockResolvedValue(older);
+    (revalidateSite as jest.Mock).mockResolvedValue(false);
+    expect(await publishWebsite(site, 'u1', { releaseId: 'rel_old' })).toMatchObject({ ok: true, cacheRefreshed: false });
+  });
+});
+
+describe('unpublishWebsite (PW-108)', () => {
+  it('clears the pointer, supersedes the live release and purges', async () => {
+    const r = await unpublishWebsite(site);
+    expect(r).toEqual({ ok: true, changed: true, previousReleaseId: 'rel_new', cacheRefreshed: true });
+    expect(db.website.updateMany).toHaveBeenCalledWith({
+      where: { id: 'w1', liveReleaseId: 'rel_new' },
+      data: { liveReleaseId: null, status: 'DRAFT', publishedAt: null },
+    });
+    expect(revalidateSite).toHaveBeenCalled();
+  });
+
+  it('is a no-op on a site that is not live', async () => {
+    const r = await unpublishWebsite({ ...site, liveReleaseId: null });
+    expect(r).toMatchObject({ ok: true, changed: false });
+    expect(revalidateSite).not.toHaveBeenCalled();
+  });
+
+  it('returns 409 on a concurrent change', async () => {
+    db.website.updateMany.mockResolvedValue({ count: 0 });
+    expect(await unpublishWebsite(site)).toMatchObject({ ok: false, status: 409 });
+    expect(revalidateSite).not.toHaveBeenCalled();
+  });
+});

@@ -1,0 +1,142 @@
+import type { SiteRelease, Website } from '@prisma/client';
+import { prisma } from '@/lib/database';
+import { logger } from '@/lib/logger';
+import { revalidateSite } from '@/lib/renderer';
+import { createRelease } from '@/lib/site-release';
+import type { SpecIssue } from '@campaignsites/site-spec';
+
+/**
+ * PW-108: publish, unpublish and rollback are pointer moves over immutable
+ * releases. Nothing is rebuilt: the renderer is told to drop its cached copy
+ * and fetches the newly pointed-at release on the next request.
+ *
+ * Each move is conditional on the pointer still being what the caller read
+ * (`liveReleaseId` in the WHERE clause), so two concurrent publishes cannot
+ * both win and leave the release statuses disagreeing with the pointer.
+ */
+
+type SiteRef = Pick<Website, 'id' | 'slug' | 'organizationId' | 'liveReleaseId'>;
+
+export type PointerAction = 'publish' | 'rollback' | 'unchanged';
+
+export type PublishResult =
+  | {
+      ok: true;
+      action: PointerAction;
+      release: SiteRelease;
+      previousReleaseId: string | null;
+      /** False when the renderer could not be told; the page then updates within its hourly revalidate. */
+      cacheRefreshed: boolean;
+      warnings: SpecIssue[];
+    }
+  | { ok: false; status: 404 | 409 | 422; error: string; issues?: SpecIssue[] };
+
+export type UnpublishResult =
+  | { ok: true; changed: boolean; previousReleaseId: string | null; cacheRefreshed: boolean }
+  | { ok: false; status: 409; error: string };
+
+const CONFLICT = 'The site changed while this was running. Reload and try again.';
+
+async function activeHostnames(websiteId: string): Promise<string[]> {
+  const rows = await prisma.siteDomain.findMany({ where: { websiteId, status: 'ACTIVE' }, select: { hostname: true } });
+  return rows.map((r) => r.hostname);
+}
+
+async function purge(site: SiteRef): Promise<boolean> {
+  const ok = await revalidateSite({ slug: site.slug, hostnames: await activeHostnames(site.id) }, { immediate: true });
+  if (!ok) logger.warn('Renderer cache purge failed', 'publish', { websiteId: site.id });
+  return ok;
+}
+
+/**
+ * Point the site at a release and make it live.
+ *
+ * - With `releaseId`: that release (publishing an older one is a rollback).
+ * - Without: a release built from the current draft and pages. An unchanged
+ *   draft reuses its existing release, so publishing twice is harmless.
+ */
+export async function publishWebsite(
+  site: SiteRef,
+  actorUserId: string,
+  opts: { releaseId?: string; runId?: string } = {},
+): Promise<PublishResult> {
+  let target: SiteRelease;
+  let warnings: SpecIssue[] = [];
+
+  if (opts.releaseId) {
+    const found = await prisma.siteRelease.findFirst({ where: { id: opts.releaseId, websiteId: site.id } });
+    if (!found) return { ok: false, status: 404, error: 'Release not found' };
+    if (found.status === 'REJECTED') return { ok: false, status: 409, error: 'A rejected release cannot go live' };
+    target = found;
+  } else {
+    const built = await createRelease(site.id, actorUserId, { runId: opts.runId });
+    if (!built.ok) {
+      if (built.reason === 'not_found') return { ok: false, status: 404, error: 'Not found' };
+      return { ok: false, status: 422, error: 'The site does not validate', issues: built.issues };
+    }
+    target = built.release;
+    warnings = built.warnings;
+  }
+
+  const previousId = site.liveReleaseId;
+  if (previousId === target.id) {
+    // Already live. Still make sure the legacy status agrees with the pointer.
+    await prisma.website.updateMany({ where: { id: site.id, liveReleaseId: target.id }, data: { status: 'PUBLISHED' } });
+    return { ok: true, action: 'unchanged', release: target, previousReleaseId: previousId, cacheRefreshed: true, warnings };
+  }
+
+  const now = new Date();
+  const moved = await prisma.$transaction(async (tx) => {
+    const res = await tx.website.updateMany({
+      where: { id: site.id, liveReleaseId: previousId },
+      data: { liveReleaseId: target.id, status: 'PUBLISHED', publishedAt: now },
+    });
+    if (res.count !== 1) return null;
+    await tx.siteRelease.updateMany({
+      where: { websiteId: site.id, status: 'LIVE', id: { not: target.id } },
+      data: { status: 'SUPERSEDED' },
+    });
+    return tx.siteRelease.update({
+      where: { id: target.id },
+      data: { status: 'LIVE', publishedAt: target.publishedAt ?? now },
+    });
+  });
+  if (!moved) return { ok: false, status: 409, error: CONFLICT };
+
+  let action: PointerAction = 'publish';
+  if (previousId) {
+    const previous = await prisma.siteRelease.findUnique({ where: { id: previousId }, select: { createdAt: true } });
+    if (previous && moved.createdAt < previous.createdAt) action = 'rollback';
+  }
+
+  return {
+    ok: true,
+    action,
+    release: moved,
+    previousReleaseId: previousId,
+    cacheRefreshed: await purge(site),
+    warnings,
+  };
+}
+
+/** Take the site offline: clear the pointer. Releases are kept for a later publish. */
+export async function unpublishWebsite(site: SiteRef): Promise<UnpublishResult> {
+  const previousId = site.liveReleaseId;
+  if (!previousId) {
+    await prisma.website.updateMany({ where: { id: site.id, liveReleaseId: null }, data: { status: 'DRAFT', publishedAt: null } });
+    return { ok: true, changed: false, previousReleaseId: null, cacheRefreshed: true };
+  }
+
+  const done = await prisma.$transaction(async (tx) => {
+    const res = await tx.website.updateMany({
+      where: { id: site.id, liveReleaseId: previousId },
+      data: { liveReleaseId: null, status: 'DRAFT', publishedAt: null },
+    });
+    if (res.count !== 1) return false;
+    await tx.siteRelease.updateMany({ where: { websiteId: site.id, status: 'LIVE' }, data: { status: 'SUPERSEDED' } });
+    return true;
+  });
+  if (!done) return { ok: false, status: 409, error: CONFLICT };
+
+  return { ok: true, changed: true, previousReleaseId: previousId, cacheRefreshed: await purge(site) };
+}

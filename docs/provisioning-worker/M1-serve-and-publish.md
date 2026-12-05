@@ -312,16 +312,33 @@ Replace the status-flip routes. Publish sets `liveReleaseId` (default: the lates
 release). Unpublish clears it. Rollback points at an earlier release. Each one calls
 `revalidateTag` through a signed internal endpoint on the renderer and writes an audit log
 entry. The website page shows "Live" separately from pipeline status, plus a release history.
-- [ ] Publishing while a rebuild runs keeps the current release serving.
-- [ ] Rollback needs no rebuild and is reflected within a minute.
-- [ ] Every action still goes through `authorizeWebsiteRequest` with `websites:publish`.
+
+**Status 2026-12-04: built** in `apps/web/src/lib/site-publish.ts`, the `publish` and `unpublish`
+routes, and `components/tenant/ReleasesPanel.tsx`. One change from the plan: `POST …/publish`
+with no `releaseId` builds (or reuses) the release for the current draft and publishes that,
+rather than picking the latest `READY` release, so "Publish draft" always means what's on screen.
+Pass `{ releaseId }` to publish or roll back to a specific release. Audit actions:
+`website.publish`, `website.rollback`, `website.unpublish`.
+- [x] Publishing while a rebuild runs keeps the current release serving: a build only adds a
+      release, and the pointer moves in one conditional update (a concurrent move gets a 409).
+- [x] Rollback needs no rebuild and is reflected within a minute: it moves the pointer and
+      purges the renderer's tags immediately. If the purge fails, the response says so and the
+      page catches up at its hourly revalidate.
+- [x] Every action still goes through `authorizeWebsiteRequest` with `websites:publish`.
 - Depends on: PW-105, PW-107.
 
 ### PW-109 · Preview non-live releases — S
 Serve any release at `<releaseId>.preview.campaign-sites.com`, gated by a short-lived signed
 token issued to org members. Responses carry `noindex`.
-- [ ] Without a valid token, a preview returns 404.
-- [ ] Preview links expire. Search engines are told not to index them.
+
+**Status 2026-12-04: built.** `POST …/releases/:releaseId/preview` (needs `websites:read`)
+returns a link carrying `v1.<releaseId>.<exp>.<HMAC>`, keyed from `RENDERER_SECRET`, valid 2h.
+The renderer's proxy checks it, swaps it for a host-only `HttpOnly` cookie and redirects to the
+clean URL, so the token does not linger in history or referrers. Preview pages are
+`private, no-store`, carry a banner, and are fetched from `GET /api/render/release`.
+- [x] Without a valid token, a preview returns 404.
+- [x] Preview links expire. Search engines are told not to index them (`X-Robots-Tag` and
+      `robots` metadata).
 - Depends on: PW-105.
 
 ### PW-110 · Disclaimer rules v1 — M

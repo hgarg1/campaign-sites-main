@@ -379,6 +379,9 @@ audit loop, budget stop, cancellation). Extend the existing `src/sim` harness wi
 
 1. **Who approves going live?** The campaign owner alone, or also a treasurer or compliance role,
    or a parent org when its policy says so? This sets the defaults for the approval gate.
+   **Decided 2026-12-04:** nobody, by default. A release goes live as soon as its job succeeds,
+   unless the policy engine holds it (a system or parent-org policy denying `websites:publish`
+   or `websites:auto_publish`, a suspended org, or an unreadable policy engine).
 2. **Disclaimer and compliance rule set.** Which jurisdictions at launch, and who maintains the
    rules? This needs sign-off from counsel.
 3. **WinRed and neutrality.** Add a WinRed integration, or stop offering it in the intake?

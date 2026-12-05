@@ -1,20 +1,43 @@
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { SitePage } from '@campaignsites/site-components';
+import { findPage } from '@/lib/render-site';
+import { getReleaseForPreview } from '@/lib/site-data';
 
-/** PW-101 placeholder. PW-109 renders the release behind a short-lived signed token. */
-export const metadata: Metadata = { robots: { index: false, follow: false } };
+/**
+ * PW-109: <releaseId>.preview.<platform>. The proxy only rewrites here after a
+ * valid signed token, so this page renders any release, live or not.
+ */
+export const revalidate = 3600;
+export const dynamicParams = true;
+export function generateStaticParams() {
+  return [];
+}
 
-export default async function ReleasePreviewPlaceholder({
-  params,
-}: {
-  params: Promise<{ releaseId: string }>;
-}) {
-  const { releaseId } = await params;
+type Props = { params: Promise<{ releaseId: string; path?: string[] }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { releaseId, path } = await params;
+  const data = await getReleaseForPreview(releaseId);
+  const page = data.found ? findPage(data.release.spec, path) : null;
+  return {
+    title: page && data.found ? `Preview: ${page.title} | ${data.release.spec.site.name}` : 'Preview',
+    robots: { index: false, follow: false },
+  };
+}
+
+export default async function ReleasePreview({ params }: Props) {
+  const { releaseId, path } = await params;
+  const data = await getReleaseForPreview(releaseId);
+  if (!data.found) notFound();
+  const page = findPage(data.release.spec, path);
+  if (!page) notFound();
   return (
-    <main className="notice">
-      <h1>Release preview</h1>
-      <p className="muted">
-        Release <code>{releaseId}</code>. Previews need a signed link from the dashboard.
-      </p>
-    </main>
+    <>
+      <div className="preview-bar" role="status">
+        Preview of release <code>{data.release.id.slice(-8)}</code>. Only people with this link can see this page.
+      </div>
+      <SitePage spec={data.release.spec} page={page} context={{ today: new Date().toISOString().slice(0, 10) }} />
+    </>
   );
 }

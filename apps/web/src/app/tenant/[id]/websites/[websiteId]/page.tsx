@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { TenantLayout } from '@/components/tenant/shared';
 import { useTenantWebsite } from '@/hooks/useTenantWebsites';
 import { PageLoading } from '@/components/ui/Skeleton';
+import { ReleasesPanel } from '@/components/tenant/ReleasesPanel';
 
 function StatusBadge({ status }: { status: string }) {
   const classes: Record<string, string> = {
@@ -29,13 +30,12 @@ export default function WebsiteDetailPage() {
   const orgId = params.id as string;
   const websiteId = params.websiteId as string;
 
-  const { data: website, loading, updateWebsite, triggerRebuild, deleteWebsite, publish, unpublish } = useTenantWebsite(orgId, websiteId);
+  const { data: website, loading, updateWebsite, triggerRebuild, deleteWebsite, refetch } = useTenantWebsite(orgId, websiteId);
 
   const [name, setName] = useState('');
   const [domain, setDomain] = useState('');
   const [saving, setSaving] = useState(false);
   const [rebuilding, setRebuilding] = useState(false);
-  const [toggling, setToggling] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [initialized, setInitialized] = useState(false);
@@ -63,19 +63,6 @@ export default function WebsiteDetailPage() {
     if (!confirm('Trigger a rebuild for this website?')) return;
     setRebuilding(true);
     try { await triggerRebuild(); } catch {} finally { setRebuilding(false); }
-  };
-
-  const handleTogglePublish = async () => {
-    setToggling(true);
-    try {
-      if (website?.status === 'PUBLISHED') {
-        await unpublish();
-      } else {
-        await publish();
-      }
-    } catch {} finally {
-      setToggling(false);
-    }
   };
 
   const handleDelete = async () => {
@@ -127,6 +114,8 @@ export default function WebsiteDetailPage() {
             </div>
           </div>
 
+          <ReleasesPanel orgId={orgId} websiteId={websiteId} slug={website.slug} onChanged={refetch} />
+
           <div className="bg-white rounded-xl border border-gray-200 p-6">
             <h3 className="text-lg font-semibold text-gray-900 mb-4">Edit Website</h3>
             <div className="space-y-4">
@@ -159,7 +148,7 @@ export default function WebsiteDetailPage() {
           <div className="bg-white rounded-xl border border-gray-200 p-6">
             <h3 className="text-sm font-semibold text-gray-900 mb-3">Status</h3>
             <div className="space-y-2 text-sm">
-              <div className="flex justify-between"><span className="text-gray-600">Current</span><StatusBadge status={website.status} /></div>
+              <div className="flex justify-between"><span className="text-gray-600">Pipeline</span><StatusBadge status={website.status} /></div>
               <div className="flex justify-between"><span className="text-gray-600">Created</span><span className="font-medium">{new Date(website.createdAt).toLocaleDateString()}</span></div>
               {website.publishedAt && <div className="flex justify-between"><span className="text-gray-600">Published</span><span className="font-medium">{new Date(website.publishedAt).toLocaleDateString()}</span></div>}
             </div>
@@ -170,17 +159,6 @@ export default function WebsiteDetailPage() {
             <div className="space-y-2">
               <button type="button" onClick={handleRebuild} disabled={rebuilding} className="w-full bg-brand text-white hover:bg-brand-700 rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50">
                 {rebuilding ? 'Rebuilding...' : 'Rebuild'}
-              </button>
-              <button type="button"
-                onClick={handleTogglePublish}
-                disabled={toggling}
-                className={`w-full rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50 ${
-                  website.status === 'PUBLISHED'
-                    ? 'bg-yellow-100 text-yellow-700 hover:bg-yellow-200 border border-yellow-200'
-                    : 'bg-green-600 text-white hover:bg-green-700'
-                }`}
-              >
-                {toggling ? 'Processing...' : website.status === 'PUBLISHED' ? 'Unpublish' : 'Publish'}
               </button>
             </div>
           </div>

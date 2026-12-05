@@ -4,3 +4,18 @@
 .notice h1 { font-size: 1.6rem; margin: 0 0 .5rem; }
 .notice code { font-size: .9em; }
 .notice .muted { color: #555b66; }
+
+/* PW-109: shown above every release preview. */
+.preview-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  padding: 0.5rem 1rem;
+  background: #111827;
+  color: #f9fafb;
+  font: 500 0.875rem/1.4 system-ui, sans-serif;
+  text-align: center;
+}
+.preview-bar code {
+  font-family: ui-monospace, monospace;
+}

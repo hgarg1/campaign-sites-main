@@ -1,0 +1,237 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+
+/**
+ * PW-108/109: whether the site is live (separate from pipeline status), the
+ * release history, and the pointer moves: publish the current draft, publish
+ * or roll back to a release, unpublish, and open a signed preview.
+ */
+
+interface Release {
+  id: string;
+  status: 'READY' | 'LIVE' | 'SUPERSEDED' | 'REJECTED';
+  specHash: string;
+  createdAt: string;
+  publishedAt: string | null;
+}
+
+interface Issue {
+  path: string;
+  message: string;
+}
+
+const PLATFORM = process.env.NEXT_PUBLIC_PLATFORM_DOMAIN || 'campaign-sites.com';
+
+const STATUS_CLASS: Record<Release['status'], string> = {
+  LIVE: 'bg-green-100 text-green-800',
+  READY: 'bg-blue-100 text-blue-800',
+  SUPERSEDED: 'bg-gray-100 text-gray-700',
+  REJECTED: 'bg-red-100 text-red-700',
+};
+
+export function ReleasesPanel({
+  orgId,
+  websiteId,
+  slug,
+  onChanged,
+}: {
+  orgId: string;
+  websiteId: string;
+  slug: string;
+  onChanged?: () => void;
+}) {
+  const base = `/api/tenant/${orgId}/websites/${websiteId}`;
+  const [releases, setReleases] = useState<Release[]>([]);
+  const [liveId, setLiveId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [issues, setIssues] = useState<Issue[]>([]);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch(`${base}/releases`, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const body = (await res.json()) as { liveReleaseId: string | null; releases: Release[] };
+      setReleases(body.releases);
+      setLiveId(body.liveReleaseId);
+    } catch {
+      setError('Could not load releases');
+    } finally {
+      setLoading(false);
+    }
+  }, [base]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function run(key: string, url: string, body: unknown, done: (data: Record<string, unknown>) => string) {
+    setBusy(key);
+    setMessage(null);
+    setError(null);
+    setIssues([]);
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body ?? {}),
+      });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok) {
+        setError(String(data.error ?? `Request failed (${res.status})`));
+        if (Array.isArray(data.issues)) setIssues(data.issues as Issue[]);
+        return;
+      }
+      let text = done(data);
+      if (data.cacheRefreshed === false) text += ' The live site may take up to an hour to show it.';
+      setMessage(text);
+      await load();
+      onChanged?.();
+    } catch {
+      setError('Request failed. Try again.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function openPreview(id: string) {
+    setBusy(`preview:${id}`);
+    setError(null);
+    try {
+      const res = await fetch(`${base}/releases/${id}/preview`, { method: 'POST' });
+      const data = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
+      if (!res.ok || !data.url) throw new Error(data.error ?? 'Preview unavailable');
+      window.open(data.url, '_blank', 'noopener,noreferrer');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Preview unavailable');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const live = releases.find((r) => r.id === liveId) ?? null;
+  const liveUrl = `https://${slug}.${PLATFORM}`;
+
+  return (
+    <div className="bg-white rounded-xl border border-gray-200 p-6">
+      <div className="flex items-start justify-between gap-4 mb-4">
+        <div>
+          <h3 className="text-lg font-semibold text-gray-900">Publishing</h3>
+          <p className="text-sm text-gray-600 mt-1">
+            {liveId ? (
+              <>
+                <span className="inline-block w-2 h-2 rounded-full bg-green-500 mr-2 align-middle" />
+                Live at{' '}
+                <a href={liveUrl} target="_blank" rel="noopener noreferrer" className="text-brand hover:text-brand-700 font-medium">
+                  {slug}.{PLATFORM}
+                </a>
+                {live?.publishedAt && <> since {new Date(live.publishedAt).toLocaleString()}</>}
+              </>
+            ) : (
+              <>
+                <span className="inline-block w-2 h-2 rounded-full bg-gray-400 mr-2 align-middle" />
+                Not live
+              </>
+            )}
+          </p>
+        </div>
+        <div className="flex gap-2 shrink-0">
+          <button
+            type="button"
+            disabled={busy !== null}
+            onClick={() =>
+              run('publish', `${base}/publish`, {}, (d) =>
+                d.action === 'unchanged' ? 'The live site already matches your draft.' : 'Published. Your changes are live.',
+              )
+            }
+            className="bg-green-600 text-white hover:bg-green-700 rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50"
+          >
+            {busy === 'publish' ? 'Publishing…' : 'Publish draft'}
+          </button>
+          {liveId && (
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={() => {
+                if (!confirm('Take the site offline? Visitors will see a "not found" page until you publish again.')) return;
+                run('unpublish', `${base}/unpublish`, {}, () => 'Unpublished. The site is offline.');
+              }}
+              className="bg-yellow-100 text-yellow-800 hover:bg-yellow-200 border border-yellow-200 rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50"
+            >
+              {busy === 'unpublish' ? 'Unpublishing…' : 'Unpublish'}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {message && <p className="text-sm text-green-700 mb-3">{message}</p>}
+      {error && (
+        <div className="text-sm text-red-700 mb-3">
+          <p>{error}</p>
+          {issues.length > 0 && (
+            <ul className="list-disc ml-5 mt-1">
+              {issues.slice(0, 10).map((i) => (
+                <li key={`${i.path}:${i.message}`}>
+                  <code className="text-xs">{i.path}</code>: {i.message}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      <h4 className="text-sm font-semibold text-gray-900 mb-2">Release history</h4>
+      {loading ? (
+        <p className="text-sm text-gray-500">Loading…</p>
+      ) : releases.length === 0 ? (
+        <p className="text-sm text-gray-500">No releases yet. Publishing your draft creates the first one.</p>
+      ) : (
+        <ul className="divide-y divide-gray-100">
+          {releases.map((r) => {
+            const isLive = r.id === liveId;
+            const older = live ? new Date(r.createdAt) < new Date(live.createdAt) : false;
+            return (
+              <li key={r.id} className="py-2 flex items-center justify-between gap-3 text-sm">
+                <div className="min-w-0">
+                  <span className={`px-2 py-0.5 rounded-full text-xs font-medium mr-2 ${STATUS_CLASS[r.status]}`}>
+                    {isLive ? 'LIVE' : r.status}
+                  </span>
+                  <span className="text-gray-700">{new Date(r.createdAt).toLocaleString()}</span>
+                  <code className="ml-2 text-xs text-gray-400">{r.specHash.slice(0, 8)}</code>
+                </div>
+                <div className="flex gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={() => openPreview(r.id)}
+                    className="text-brand hover:text-brand-700 font-medium disabled:opacity-50"
+                  >
+                    {busy === `preview:${r.id}` ? 'Opening…' : 'Preview'}
+                  </button>
+                  {!isLive && r.status !== 'REJECTED' && (
+                    <button
+                      type="button"
+                      disabled={busy !== null}
+                      onClick={() => {
+                        if (older && !confirm('Roll the live site back to this release?')) return;
+                        run(`release:${r.id}`, `${base}/publish`, { releaseId: r.id }, (d) =>
+                          d.action === 'rollback' ? 'Rolled back. This release is live.' : 'Published. This release is live.',
+                        );
+                      }}
+                      className="text-gray-700 hover:text-gray-900 font-medium disabled:opacity-50"
+                    >
+                      {busy === `release:${r.id}` ? 'Working…' : older ? 'Roll back' : 'Publish'}
+                    </button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}

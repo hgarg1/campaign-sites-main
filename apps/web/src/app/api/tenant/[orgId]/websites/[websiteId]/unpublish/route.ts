@@ -1,14 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/database';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
+import { writeAuditLog } from '@/app/api/tenant/auth-utils';
+import { unpublishWebsite } from '@/lib/site-publish';
 
 export const dynamic = 'force-dynamic';
 
-/** Unpublishing is gated by the same `websites:publish` permission as publishing. */
-export async function POST(
-  _req: NextRequest,
-  { params }: { params: { orgId: string; websiteId: string } }
-) {
+/**
+ * PW-108: clears the live pointer; the site answers 404 right away. Releases
+ * are kept, so publishing again needs no rebuild. Gated by the same
+ * `websites:publish` permission as publishing.
+ */
+export async function POST(_req: NextRequest, { params }: { params: { orgId: string; websiteId: string } }) {
   const access = await authorizeWebsiteRequest({
     orgId: params.orgId,
     websiteId: params.websiteId,
@@ -17,13 +19,17 @@ export async function POST(
   if (!access.ok) return access.response;
 
   try {
-    // access.website is already scoped to params.orgId.
-    const updated = await prisma.website.update({
-      where: { id: access.website!.id },
-      data: { status: 'DRAFT', publishedAt: null },
-    });
-
-    return NextResponse.json({ message: 'Unpublished', websiteId: updated.id, status: updated.status });
+    const result = await unpublishWebsite(access.website!);
+    if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+    if (result.changed) {
+      await writeAuditLog({
+        orgId: params.orgId,
+        actorUserId: access.userId,
+        action: 'website.unpublish',
+        extra: { websiteId: access.website!.id, previousReleaseId: result.previousReleaseId },
+      });
+    }
+    return NextResponse.json({ changed: result.changed, previousReleaseId: result.previousReleaseId, cacheRefreshed: result.cacheRefreshed });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }

@@ -34,7 +34,7 @@ These come from design §10. A story that depends on one cannot finish until the
 
 | Decision | Blocks |
 |---|---|
-| D1 Who approves going live (owner, treasurer, parent org) | PW-209 |
+| ~~D1 Who approves going live~~: **decided** 2026-12-04. A release goes live as soon as its job succeeds, unless the policy engine says otherwise: a system or parent-org policy that denies `websites:publish` or `websites:auto_publish` holds it as `READY` for someone to publish by hand. A suspended org, or a policy engine that cannot be read, also holds it. Built in `apps/web/src/lib/go-live-policy.ts`. | — |
 | D2 Which disclaimer and compliance jurisdictions at launch, and who maintains the rules | PW-110, PW-207 |
 | D3 WinRed: add it or stop offering it | PW-406 |
 | D4 Data residency: honor non-US choices or remove them | PW-310 |
@@ -43,6 +43,12 @@ These come from design §10. A story that depends on one cannot finish until the
 | ~~D7 Orchestrator~~: **decided** 2026-12-03, Vercel Workflow + Queues ([ADR 0002](../adr/0002-pipeline-on-vercel-workflow.md)). PW-201 confirmed it runs in `apps/web` on Next 14 (2026-12-04). | — |
 | D8 Sell domains through the platform (pricing, ownership after the campaign, transfer-out) | PW-315 |
 | D9 Budget for DNS-provider onboarding if a provider requires a contract or fee | PW-312 |
+
+## Publishing and previews (done 2026-12-04)
+
+- **PW-108:** publish, unpublish and rollback move `liveReleaseId` over immutable releases, each conditional on the pointer the caller read, then purge the renderer's cache. The website page has a Publishing panel with live state and release history.
+- **PW-109:** any release can be previewed at `<releaseId>.preview.campaign-sites.com` with a 2-hour signed link; without one the host returns 404.
+- **D1:** auto go-live after a successful job unless the policy engine holds it (see the table above). The new policy action `websites:auto_publish` lets a system or parent-org policy require a person to publish.
 
 ## Renderer serving real sites (done 2026-12-04)
 
