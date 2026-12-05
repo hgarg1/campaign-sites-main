@@ -1,3 +1,6 @@
+// PW-203: Vercel Workflow (ADR 0002). It generates the routes under src/app/.well-known/workflow.
+const { withWorkflow } = require('workflow/next');
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
@@ -11,4 +14,4 @@ const nextConfig = {
   },
 };
 
-module.exports = nextConfig;
+module.exports = withWorkflow(nextConfig);

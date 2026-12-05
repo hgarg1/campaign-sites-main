@@ -143,16 +143,7 @@ export type CreateReleaseResult =
   | { ok: false; reason: 'not_found' }
   | { ok: false; reason: 'invalid'; issues: SpecIssue[] };
 
-/**
- * Builds and stores a release. Idempotent: the same inputs give the same hash,
- * and the (websiteId, specHash) unique key returns the existing release instead
- * of inserting a duplicate, even when two requests race.
- */
-export async function createRelease(
-  websiteId: string,
-  createdBy: string,
-  opts: { runId?: string } = {},
-): Promise<CreateReleaseResult> {
+async function buildFromDraft(websiteId: string): Promise<{ found: false } | { found: true; built: BuildResult }> {
   const website = await prisma.website.findUnique({
     where: { id: websiteId },
     select: {
@@ -165,10 +156,34 @@ export async function createRelease(
       pages: { select: { path: true, title: true, content: true, seo: true } },
     },
   });
-  if (!website) return { ok: false, reason: 'not_found' };
-
+  if (!website) return { found: false };
   const lock = await resolveSiteDesignLock(website.organizationId);
-  const built = buildSpec({ website, org: website.organization, pages: website.pages, lock });
+  return { found: true, built: buildSpec({ website, org: website.organization, pages: website.pages, lock }) };
+}
+
+/**
+ * PW-203: the hash a release built from the current draft would have, or null
+ * when the draft does not build (yet) or the site is gone. Used as the
+ * idempotency key of a provisioning run (`websiteId:specHash`).
+ */
+export async function draftSpecHash(websiteId: string): Promise<string | null> {
+  const r = await buildFromDraft(websiteId);
+  return r.found && r.built.ok ? r.built.hash : null;
+}
+
+/**
+ * Builds and stores a release. Idempotent: the same inputs give the same hash,
+ * and the (websiteId, specHash) unique key returns the existing release instead
+ * of inserting a duplicate, even when two requests race.
+ */
+export async function createRelease(
+  websiteId: string,
+  createdBy: string,
+  opts: { runId?: string } = {},
+): Promise<CreateReleaseResult> {
+  const loaded = await buildFromDraft(websiteId);
+  if (!loaded.found) return { ok: false, reason: 'not_found' };
+  const built = loaded.built;
   if (!built.ok) return { ok: false, reason: 'invalid', issues: built.issues };
 
   const where = { websiteId_specHash: { websiteId, specHash: built.hash } };

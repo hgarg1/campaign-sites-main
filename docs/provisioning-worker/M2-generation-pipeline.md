@@ -54,9 +54,50 @@ decryption, effective-theme resolution, `SiteSpec` assembly, and the release and
 `POST …/rebuild` (and create with `build: true`): authorize, require the org active, enforce
 quota and budget estimates, allow one active run per site (`activeRunId`, key
 `websiteId:specHash`), create `BuildJob` rows `PENDING`, start the run, and return `202 { runId }`.
-- [ ] A second rebuild while one runs returns 409 and the current `runId`.
-- [ ] Concurrent requests cannot start two runs (enforced by the database, not by checking first).
-- [ ] Refusals for budget, quota or suspension return a specific `reason`.
+
+**Status 2026-12-05: built.**
+- `lib/build-admission.ts` (`admitRun`) is the one way to start a run. The tenant rebuild route
+  and create with `build: true` use it now; the admin rebuild (PW-212) will too.
+- **Limits** come from `SystemConfig` key `provisioning.limits`:
+  `{ buildsPerMonth, estimatedBuildUsd, llmBudgetUsdPerMonth }`. Defaults until plans exist
+  (D5): 50 builds, $5 per build, $500 a month.
+  - Builds are counted per org per UTC month: one `BUILDER` row per run, not counting
+    cancelled ones.
+  - Spend is the sum of `BuildJob.costUsd` (PW-204 fills it).
+  - These are estimates read before the slot is taken, so two sites of one org admitted at
+    the same instant can both pass.
+- **One run per site** is taken with one conditional update: `activeRunId IS NULL` →
+  `pending:<ms>:<uuid>`. The run's real id replaces it once the run has started; both admission
+  and the run's first step make that swap.
+  - Checked on Postgres: one of 20 concurrent updates wins, 3 rounds out of 3.
+  - A reservation older than 5 minutes was left by a request that died. The next admission
+    reclaims it.
+  - A run that dies without finishing still holds the slot until PW-210 adds cancel and reap.
+- **Refusals** carry a `reason`:
+  - `org_inactive` (403);
+  - `build_quota_exceeded` and `llm_budget_exceeded` (429);
+  - `run_active` (409, with `runId`, which is null while the other run is still starting);
+  - `start_failed` (503; the slot is released and the jobs are cancelled).
+- **The run** is `workflows/provision-site.ts`. One `BuildJob` per stage carries `runId`,
+  `attempt` and `releaseId`.
+  - Until generation lands, the run builds from the current draft:
+    - BUILDER and AUDITOR_1 complete as skipped (PW-205/206/207).
+    - CICD_BUILDER builds the release.
+    - AUDITOR_2 is skipped (PW-208).
+    - DEPLOYMENT goes live through the go-live policy (D1). If the actor lacks
+      `websites:publish`, the release is held instead.
+  - A final step closes the stage rows (the running stage fails, later ones are cancelled)
+    and frees the slot.
+  - The site's status after the run: PUBLISHED if live, otherwise DRAFT after success or
+    FAILED after failure.
+- Create with `build: true` answers `202 { …website, runId }`. If the run is refused, it answers
+  `201 { …website, build: { reason } }`: the site exists either way.
+- Not yet exercised end to end in a local World: a local run would publish with the
+  production settings in `.env.local`. The PW-201 spike covered the runtime on a preview
+  deployment.
+- [x] A second rebuild while one runs returns 409 and the current `runId`.
+- [x] Concurrent requests cannot start two runs (enforced by the database, not by checking first).
+- [x] Refusals for budget, quota or suspension return a specific `reason`.
 - Depends on: PW-201, PW-102.
 
 ### PW-204 · Model gateway, model config and LLM logging — M

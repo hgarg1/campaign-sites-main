@@ -412,9 +412,20 @@ model BuildJob {
   startedAt  DateTime?
   completedAt DateTime?
   createdAt  DateTime      @default(now())
-  
+  /// The provisioning workflow run this stage belongs to (PW-203). One run has a row per stage.
+  runId      String?
+  /// Bumped when a step is retried, so a retried step can tell it is not the first try.
+  attempt    Int           @default(1)
+  /// Measured model spend for this stage (PW-204 fills it from LLMLog).
+  costUsd    Decimal?      @db.Decimal(10, 4)
+  /// The release this stage produced or acted on, when it has one.
+  releaseId  String?
+
   website    Website       @relation(fields: [websiteId], references: [id], onDelete: Cascade)
-  
+
+  @@index([websiteId, createdAt])
+  @@index([status, createdAt])
+  @@index([runId])
   @@map("build_jobs")
 }
 

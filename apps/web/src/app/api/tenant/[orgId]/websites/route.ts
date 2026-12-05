@@ -2,6 +2,7 @@ import { Prisma, WebsiteStatus } from '@prisma/client';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
+import { admitRun, refusalBody } from '@/lib/build-admission';
 import { isValidSlug, slugCandidates, slugify } from '@/lib/website-slug';
 import { DIRECTIONS, type Direction, type Party } from '@campaignsites/site-spec';
 import { instantiateTemplate } from '@campaignsites/site-components/src/templates';
@@ -185,7 +186,25 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
         },
         include: WEBSITE_INCLUDE,
       });
-      return NextResponse.json(website, { status: 201 });
+      if (body.build !== true) return NextResponse.json(website, { status: 201 });
+      // PW-203: the site exists either way; a refused run is reported beside it.
+      const run = await admitRun({
+        websiteId: website.id,
+        organizationId: params.orgId,
+        actorUserId: access.userId,
+        mode: 'initial',
+        source: 'create',
+      }).catch(() => null);
+      if (run?.ok) return NextResponse.json({ ...website, runId: run.runId }, { status: 202 });
+      return NextResponse.json(
+        {
+          ...website,
+          build: run
+            ? refusalBody(run)
+            : { error: 'The build could not be started. Try again in a moment.', reason: 'start_failed' },
+        },
+        { status: 201 }
+      );
     } catch (error) {
       if (isSlugConflict(error)) continue;
       return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

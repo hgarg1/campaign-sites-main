@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/database';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
+import { admitRun, refusalBody } from '@/lib/build-admission';
 
 export const dynamic = 'force-dynamic';
 
 /**
- * Still a status flip: nothing consumes it until the provisioning worker lands
- * (milestone 2). Errors are reported rather than answered with a fake success.
+ * PW-203: starts a provisioning run for the site.
+ *   202 { runId }                      the run started
+ *   409 { reason: 'run_active', runId } one is already running (runId is null while it starts)
+ *   403/429/503 { reason }             org_inactive, build_quota_exceeded, llm_budget_exceeded, start_failed
  */
 export async function POST(
   _req: NextRequest,
@@ -21,12 +23,15 @@ export async function POST(
 
   try {
     // access.website is already scoped to params.orgId.
-    const updated = await prisma.website.update({
-      where: { id: access.website!.id },
-      data: { status: 'BUILDING' },
+    const result = await admitRun({
+      websiteId: access.website!.id,
+      organizationId: params.orgId,
+      actorUserId: access.userId,
+      mode: 'rebuild',
+      source: 'tenant',
     });
-
-    return NextResponse.json({ message: 'Rebuild triggered', websiteId: updated.id, status: updated.status });
+    if (!result.ok) return NextResponse.json(refusalBody(result), { status: result.status });
+    return NextResponse.json({ runId: result.runId, websiteId: access.website!.id }, { status: 202 });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }

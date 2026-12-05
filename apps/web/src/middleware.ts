@@ -62,5 +62,6 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!api|_next/static|_next/image|favicon.ico).*)'],
+  // `.well-known/workflow/` is Workflow's internal flow, step and webhook route (PW-203).
+  matcher: ['/((?!api|_next/static|_next/image|favicon.ico|.well-known/workflow/).*)'],
 };
