@@ -50,8 +50,7 @@ renderer project; `%vercelverify%` is the `_vercel` value from the add-domain re
   it must sit at `_vercel.<apex>`. `None` conflict mode leaves other `_vercel` values in place.
 
 **Linter status (2026-12-04, dc-template-linter version 131):** both pass
-`-merge-or-fail -tolerate warn` once `logoUrl` resolves (checked against a reachable copy; the only
-finding today is DCTL1010 because campaign-sites.com DNS is not live yet). With `-cloudflare`
+`-merge-or-fail -tolerate warn` cleanly, including the logo check. With `-cloudflare`
 they pass with notes: Cloudflare ignores `syncRedirectDomain` and `hostRequired`, does not
 support TXT conflict matching, and needs CNAME flattening for a CNAME at a zone apex. Run both
 checks in a throwaway local Linux container (not GitHub CI): `go install` the pinned linter

@@ -70,13 +70,15 @@ never MX). Generate the RS256 key pair, publish `_dcpubkeyv1.campaign-sites.com`
 store the private key as a sensitive secret (or in Vercel KMS, if it supports raw RS256 signing).
 Add a signing module and run the template linter in a throwaway local container. Open the PR to Domain-Connect/Templates.
 **Status 2026-12-04:** the templates are written as two services (`website`, `website-subdomain`;
-see [CUSTOM_DOMAINS_DESIGN §3](../CUSTOM_DOMAINS_DESIGN.md)) and lint clean apart from the logo
-reachability check, which waits on DNS. The linter runs in a throwaway local container, not
-GitHub CI. Keys and signing are next.
-- [ ] `dc-template-linter -merge-or-fail -tolerate warn` passes (local container run). The online editor test
-      passes for an apex and a subdomain, and its results link is in the PR.
+see [CUSTOM_DOMAINS_DESIGN §3](../CUSTOM_DOMAINS_DESIGN.md)) and lint clean. The linter runs in a throwaway local container, not GitHub CI
+([`infra/domain-connect/README.md`](../../infra/domain-connect/README.md)). The RSA 2048 key is generated, the private key is a
+`web` Secret, and `apps/web/src/lib/domain-connect.ts` signs apply URLs (5 tests, including a
+provider-side check against the TXT records). Remaining: publish `_dcpubkeyv1`, the public
+signature tester, and the Templates PR.
+- [x] `dc-template-linter -merge-or-fail -tolerate warn` passes (local container run).
+- [ ] The online editor test passes for an apex and a subdomain, and its results link is in the PR.
 - [ ] Signed URLs verify in the protocol's signature tester. `sig` is the last parameter.
-- [ ] A key-rotation runbook exists (`_dcpubkeyv2` published alongside v1).
+- [x] A key-rotation runbook exists ([infra/domain-connect/README.md](../../infra/domain-connect/README.md)) (`_dcpubkeyv2` published alongside v1).
 - [ ] The PR is merged, or the `verify` group is dropped if reviewers refuse the bare-variable
       TXT value.
 - Depends on: PW-101 (platform domain = `providerId`). **Start during M1.**
