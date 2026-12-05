@@ -5,6 +5,7 @@ import { EXOTIC_LAYOUTS, layoutSection } from './layouts';
 import { PARTIES, themeInput } from './theme';
 import { checkVariantLimits } from './limits';
 import { CURRENT_SPEC_VERSION, migrate } from './migrate';
+import { refcode } from './donate';
 
 export const pageSection = z.discriminatedUnion('type', [...CONTENT_SECTIONS, layoutSection]);
 export type PageSection = z.infer<typeof pageSection>;
@@ -73,7 +74,12 @@ export const siteSpec = z
     theme: themeInput,
     chrome,
     integrations: z
-      .object({ donateUrl: donateUrl.optional(), volunteerHref: href.optional() })
+      .object({
+        donateUrl: donateUrl.optional(),
+        volunteerHref: href.optional(),
+        /** Tracking code added to donate links (refcode or sc, per processor). Sections may override. */
+        refcode: refcode.optional(),
+      })
       .default({}),
     pages: z.array(page).min(1).max(12),
   })

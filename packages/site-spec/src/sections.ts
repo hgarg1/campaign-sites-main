@@ -12,6 +12,7 @@ import {
   social,
   text,
 } from './common';
+import { refcode } from './donate';
 
 /**
  * Every section is { type, variant, style?, content }. Variants are layouts
@@ -107,6 +108,8 @@ export const donate = section(
     media: mediaRef.optional(),
     /** Filled at assemble time from the site's donation integration. */
     donateUrl: donateUrl.optional(),
+    /** Overrides the site's refcode for this section's links. */
+    refcode: refcode.optional(),
   })
 );
 
@@ -312,6 +315,7 @@ export const donationGoal = section(
     deadline: isoDate.optional(),
     ctaLabel: text(24),
     donateUrl: donateUrl.optional(),
+    refcode: refcode.optional(),
   })
 );
 

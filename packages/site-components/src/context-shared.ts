@@ -3,6 +3,8 @@ import type { ImageTreatment } from '@campaignsites/site-spec';
 export interface SiteContextValue {
   candidateName: string;
   donateUrl?: string;
+  /** The site's donate tracking code (integrations.refcode). */
+  refcode?: string;
   volunteerHref?: string;
   treatment: ImageTreatment;
   /** The build date (YYYY-MM-DD). Countdowns and "upcoming" are computed from it, so a render is deterministic. */

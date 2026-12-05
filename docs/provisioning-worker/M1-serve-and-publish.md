@@ -155,19 +155,26 @@ wall, quote carousel), voting info, contact, FAQ. The designs come from the prod
 The section packs from PW-216 and PW-414 were also built (see those stories). Gallery:
 [Campaign Component Gallery](https://claude.ai/artifact/RhKVFH62fZw3Vk5nR87ZsS).
 
+**2026-12-04:** refcodes and staff-only fields are done. `donateLink()` (site-spec) writes each
+processor's documented parameters: ActBlue `amount` and `refcode`, WinRed and Anedot `amount`
+and `sc`; other hosts are left alone. The code comes from `integrations.refcode`, overridable
+per donate or goal section. `STAFF_ONLY_CONTENT` marks what must come from config or staff
+(all of voting info, testimonial items, donation-goal totals, plus election date, paid-for-by
+and donate URL), and `generatedStaffOnlyChanges(before, after)` lists any such value a
+generation pass touched, for PW-206/207 to reject.
+
 Remaining:
 - Product designer review against the drawn designs.
-- Visual regression baselines.
-- Refcode parameters.
+- Visual regression baselines (PW-117).
 - [ ] Each variant matches its design at mobile, tablet and desktop. Visual regression baselines
       are in place (PW-117). (Responsive at 390px and 1280px, checked by screenshot; no
       designer sign-off or baselines yet.)
-- [ ] The voting-info section renders only configured dates and links to official election
-      sources. It has no free-text field the AI can fill. (Links are restricted to `.gov`/`.us`.
-      `intro` and date `note` are still free text: PW-206/207 must fill them from election
-      config, not generation.)
-- [ ] Amount-ladder links carry amount and refcode parameters only where the processor supports
-      them. (`?amount=` is added for ActBlue, WinRed and Anedot; refcodes are not yet.)
+- [x] The voting-info section renders only configured dates and links to official election
+      sources. It has no free-text field the AI can fill. (Links are restricted to `.gov`/`.us`;
+      the whole section is staff-only and `generatedStaffOnlyChanges` catches any generated
+      edit. The pipeline must call it: PW-207.)
+- [x] Amount-ladder links carry amount and refcode parameters only where the processor supports
+      them.
 - Depends on: PW-104, the designs.
 
 ### PW-118 · Layout containers and cards — M

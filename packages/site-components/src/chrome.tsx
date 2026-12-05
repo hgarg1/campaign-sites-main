@@ -1,4 +1,4 @@
-import type { Chrome, NavItem } from '@campaignsites/site-spec';
+import { donateLink, type Chrome, type NavItem } from '@campaignsites/site-spec';
 import { useSite } from '#site-context';
 import { Icon } from './icons';
 import { Button, Media } from './primitives';
@@ -84,7 +84,7 @@ export function MobileDonateBar({ label }: { label: string }) {
   return (
     <div className="cs-mdb" data-bg="deep">
       <span className="cs-mdb__who">{site.candidateName}</span>
-      <a className="cs-btn cs-btn--primary" href={site.donateUrl ?? '/donate'} data-cta="donate">
+      <a className="cs-btn cs-btn--primary" href={site.donateUrl ? donateLink(site.donateUrl, { refcode: site.refcode }) : '/donate'} data-cta="donate">
         <span>{label}</span>
       </a>
     </div>

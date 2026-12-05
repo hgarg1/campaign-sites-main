@@ -67,6 +67,7 @@ export function SiteRoot({ spec, theme, context, children, inlineTheme = true }:
     ...defaultSiteContext,
     candidateName: spec.site.candidateName,
     donateUrl: spec.integrations.donateUrl,
+    refcode: spec.integrations.refcode,
     volunteerHref: spec.integrations.volunteerHref,
     treatment: spec.theme.imageTreatment,
     ...context,

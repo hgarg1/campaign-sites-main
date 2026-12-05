@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
-import type { Background, Cta, MediaRef, SectionStyle } from '@campaignsites/site-spec';
+import { donateLink, type Background, type Cta, type MediaRef, type SectionStyle } from '@campaignsites/site-spec';
 import { useSite } from '#site-context';
 import { Icon } from './icons';
 import { isPlaceholder, Placeholder } from './placeholders';
@@ -69,7 +69,7 @@ export function useCtaHref(cta: Pick<Cta, 'target' | 'href'>): { href: string; e
   let href: string;
   switch (cta.target) {
     case 'donate':
-      href = site.donateUrl ?? cta.href ?? '/donate';
+      href = site.donateUrl ? donateLink(site.donateUrl, { refcode: site.refcode }) : (cta.href ?? '/donate');
       break;
     case 'volunteer':
       href = site.volunteerHref ?? cta.href ?? '/volunteer';

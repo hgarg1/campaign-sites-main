@@ -1,4 +1,4 @@
-import type { SectionOf } from '@campaignsites/site-spec';
+import { donateLink, type SectionOf } from '@campaignsites/site-spec';
 import { useSite } from '#site-context';
 import { Icon } from '../icons';
 import { Button, daysBetween, formatDate, formatMoney, Media, Section, SectionHead } from '../primitives';
@@ -8,22 +8,17 @@ type Signup = SectionOf<'signup'>;
 type Goal = SectionOf<'donationGoal'>;
 type Merch = SectionOf<'merch'>;
 
-function useDonateHref(own?: string) {
+/** The section's donate link: its own URL or the site's, with the tracking code the processor accepts. */
+function useDonate(own?: string, ownRefcode?: string) {
   const site = useSite();
-  return own ?? site.donateUrl ?? '/donate';
-}
-
-/** Amount buttons deep-link into the processor with the amount preselected (ActBlue, WinRed and Anedot accept ?amount=). */
-function amountHref(base: string, amount: number) {
-  if (!/^https?:/.test(base)) return base;
-  const u = new URL(base);
-  u.searchParams.set('amount', String(amount));
-  return u.toString();
+  const base = own ?? site.donateUrl ?? '/donate';
+  const refcode = ownRefcode ?? site.refcode;
+  return { href: donateLink(base, { refcode }), amountHref: (amount: number) => donateLink(base, { amount, refcode }) };
 }
 
 export function DonateSection({ section: s }: { section: Donate }) {
   const c = s.content;
-  const href = useDonateHref(c.donateUrl);
+  const { href, amountHref } = useDonate(c.donateUrl, c.refcode);
   const cta = { label: c.ctaLabel, target: 'donate' as const, href };
   if (s.variant === 'band') {
     return (
@@ -50,7 +45,7 @@ export function DonateSection({ section: s }: { section: Donate }) {
           <ul className="cs-ladder" data-count={amounts.length + 1}>
             {amounts.map((a, i) => (
               <li key={a}>
-                <a className="cs-ladder__amt" href={amountHref(href, a)} rel="noopener noreferrer" data-featured={i === 1 || undefined}>
+                <a className="cs-ladder__amt" href={amountHref(a)} rel="noopener noreferrer" data-featured={i === 1 || undefined}>
                   {formatMoney(a)}
                 </a>
               </li>
@@ -78,7 +73,7 @@ export function DonateSection({ section: s }: { section: Donate }) {
             <ul className="cs-chips">
               {c.amounts.map((a) => (
                 <li key={a}>
-                  <a href={amountHref(href, a)} rel="noopener noreferrer">
+                  <a href={amountHref(a)} rel="noopener noreferrer">
                     {formatMoney(a)}
                   </a>
                 </li>
@@ -199,7 +194,7 @@ export function SignupSection({ section: s }: { section: Signup }) {
 export function DonationGoalSection({ section: s }: { section: Goal }) {
   const c = s.content;
   const site = useSite();
-  const href = useDonateHref(c.donateUrl);
+  const { href } = useDonate(c.donateUrl, c.refcode);
   const pct = Math.min(100, Math.round((c.raised / c.goal) * 100));
   const left = c.deadline ? Math.max(0, daysBetween(site.today, c.deadline)) : undefined;
   const cta = { label: c.ctaLabel, target: 'donate' as const, href };
