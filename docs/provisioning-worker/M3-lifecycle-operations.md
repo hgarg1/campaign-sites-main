@@ -73,10 +73,11 @@ Add a signing module and run the template linter in a throwaway local container.
 see [CUSTOM_DOMAINS_DESIGN §3](../CUSTOM_DOMAINS_DESIGN.md)) and lint clean. The linter runs in a throwaway local container, not GitHub CI
 ([`infra/domain-connect/README.md`](../../infra/domain-connect/README.md)). The RSA 2048 key is generated, the private key is a
 `web` Secret, and `apps/web/src/lib/domain-connect.ts` signs apply URLs (5 tests, including a
-provider-side check against the TXT records). `_dcpubkeyv1` is published in Cloudflare. Remaining: the online editor
-test and the Templates PR (draft: `infra/domain-connect/TEMPLATES_PR.md`).
+provider-side check against the TXT records). `_dcpubkeyv1` is published in Cloudflare. Templates PR: [Domain-Connect/Templates#3706](https://github.com/Domain-Connect/Templates/pull/3706),
+opened 2026-12-04; every check passes and it is labelled `automerge-possible`. Remaining: the merge.
 - [x] `dc-template-linter -merge-or-fail -tolerate warn` passes (local container run).
-- [ ] The online editor test passes for an apex and a subdomain, and its results link is in the PR.
+- [x] The online editor test passes for an apex and a subdomain, and its results link is in the PR
+      (4 runs: apex, verify, host on `website`, and `website-subdomain`).
 - [x] Signed URLs verify in the protocol's signature tester. `sig` is the last parameter. Passed 2026-12-04
       for `website` and `website-subdomain` against the live `_dcpubkeyv1` records (a tampered URL
       fails, as it should).

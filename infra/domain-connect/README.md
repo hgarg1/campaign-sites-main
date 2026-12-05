@@ -8,6 +8,7 @@ them. Design: [`docs/CUSTOM_DOMAINS_DESIGN.md`](../../docs/CUSTOM_DOMAINS_DESIGN
 | `campaign-sites.com.website.json` | Apex (A at `@`, CNAME at `www`) and the optional `_vercel` TXT `verify` group |
 | `campaign-sites.com.website-subdomain.json` | One CNAME at the applied `host` (`hostRequired`) |
 | `_dcpubkeyv1.txt` | TXT values published at `_dcpubkeyv1.campaign-sites.com` (public key, one record per line) |
+| Upstream | [Domain-Connect/Templates#3706](https://github.com/Domain-Connect/Templates/pull/3706) (fork `hgarg1/Templates`, branch `campaign-sites-com`). Any template change: bump `version`, rerun the editor tests, open a new PR. |
 
 Signing lives in `apps/web/src/lib/domain-connect.ts` (tests: `src/__tests__/provisioning/domain-connect.test.ts`).
 The private key is `DOMAIN_CONNECT_PRIVATE_KEY` (base64 of a PKCS#8 PEM): a Secret on the `web`
