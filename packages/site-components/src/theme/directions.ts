@@ -20,7 +20,7 @@ export const DIRECTION_SPECS: Record<Direction, DirectionSpec> = {
   'civic-classic': {
     label: 'Civic classic',
     description: 'Serif headlines, rules and small caps. Feels established and trustworthy.',
-    fonts: { display: "'Source Serif 4 Variable', Georgia, serif", body: "'Public Sans Variable', system-ui, sans-serif" },
+    fonts: { display: "'Source Serif 4 Variable', 'Source Serif 4 Variable Fallback', Georgia, serif", body: "'Public Sans Variable', 'Public Sans Variable Fallback', system-ui, sans-serif" },
     fontPackages: ['@fontsource-variable/source-serif-4', '@fontsource-variable/public-sans'],
     surface: { l: 0.985, c: 0.004, altL: 0.955, altC: 0.012 },
     vars: {
@@ -52,7 +52,7 @@ export const DIRECTION_SPECS: Record<Direction, DirectionSpec> = {
   'bold-grassroots': {
     label: 'Bold grassroots',
     description: 'Heavy condensed caps, hard shadows, stamped edges. Feels like a movement.',
-    fonts: { display: "'Archivo Variable', 'Arial Narrow', sans-serif", body: "'Archivo Variable', system-ui, sans-serif" },
+    fonts: { display: "'Archivo Variable', 'Archivo Variable Fallback', 'Arial Narrow', sans-serif", body: "'Archivo Variable', 'Archivo Variable Fallback', system-ui, sans-serif" },
     fontPackages: ['@fontsource-variable/archivo/wdth.css'],
     surface: { l: 0.985, c: 0.008, altL: 0.94, altC: 0.02 },
     vars: {
@@ -85,7 +85,7 @@ export const DIRECTION_SPECS: Record<Direction, DirectionSpec> = {
   'modern-minimal': {
     label: 'Modern minimal',
     description: 'Tight sans headlines, soft cards, lots of air. Feels current and confident.',
-    fonts: { display: "'Inter Variable', system-ui, sans-serif", body: "'Inter Variable', system-ui, sans-serif" },
+    fonts: { display: "'Inter Variable', 'Inter Variable Fallback', system-ui, sans-serif", body: "'Inter Variable', 'Inter Variable Fallback', system-ui, sans-serif" },
     fontPackages: ['@fontsource-variable/inter'],
     surface: { l: 0.995, c: 0.002, altL: 0.968, altC: 0.01 },
     vars: {
@@ -117,7 +117,7 @@ export const DIRECTION_SPECS: Record<Direction, DirectionSpec> = {
   hometown: {
     label: 'Hometown',
     description: 'Warm serif with soft curves, paper tones and hand-drawn accents. Feels like a neighbor.',
-    fonts: { display: "'Fraunces Variable', Georgia, serif", body: "'Source Sans 3 Variable', system-ui, sans-serif" },
+    fonts: { display: "'Fraunces Variable', 'Fraunces Variable Fallback', Georgia, serif", body: "'Source Sans 3 Variable', 'Source Sans 3 Variable Fallback', system-ui, sans-serif" },
     fontPackages: ['@fontsource-variable/fraunces/full.css', '@fontsource-variable/source-sans-3'],
     surface: { l: 0.972, c: 0.016, altL: 0.935, altC: 0.026, hue: 82 },
     vars: {

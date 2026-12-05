@@ -7,6 +7,7 @@ export * from './cards';
 export * from './layouts';
 export * from './chrome';
 export * from './render';
+export * from './legal';
 export { HeroSection } from './sections/hero';
 export { BioSection, EndorsementsSection, TestimonialsSection } from './sections/story';
 export { IssuesSection } from './sections/issues';
@@ -16,6 +17,7 @@ export { EventsSection, NewsSection, VideoSection } from './sections/media';
 
 /** Stylesheets in cascade order, relative to the package root. The renderer imports these once. */
 export const STYLESHEETS = [
+  'src/styles/fonts.css',
   'src/styles/base.css',
   'src/styles/sections.css',
   'src/styles/cards.css',

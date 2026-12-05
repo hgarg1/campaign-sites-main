@@ -16,7 +16,8 @@
     "test": "vitest run",
     "gallery": "tsx scripts/build-gallery.tsx",
     "shots": "tsx scripts/screenshot.ts",
-    "gallery:pack": "tsx scripts/pack-gallery.ts"
+    "gallery:pack": "tsx scripts/pack-gallery.ts",
+    "fonts": "tsx scripts/build-font-fallbacks.ts"
   },
   "dependencies": {
     "@campaignsites/site-spec": "workspace:*"
@@ -26,6 +27,7 @@
     "react-dom": "^18.2.0 || ^19.0.0"
   },
   "devDependencies": {
+    "@capsizecss/metrics": "^4.5.0",
     "@fontsource-variable/archivo": "^5.1.0",
     "@fontsource-variable/fraunces": "^5.1.0",
     "@fontsource-variable/inter": "^5.1.0",

@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { SitePage } from '@campaignsites/site-components';
-import { findPage } from '@/lib/render-site';
+import { pageMeta, resolvePage, ResolvedPage } from '@/lib/render-site';
 import { getReleaseForPreview } from '@/lib/site-data';
 
 /**
@@ -19,9 +18,9 @@ type Props = { params: Promise<{ releaseId: string; path?: string[] }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { releaseId, path } = await params;
   const data = await getReleaseForPreview(releaseId);
-  const page = data.found ? findPage(data.release.spec, path) : null;
+  const resolved = data.found ? resolvePage(data.release.spec, path) : null;
   return {
-    title: page && data.found ? `Preview: ${page.title} | ${data.release.spec.site.name}` : 'Preview',
+    title: resolved && data.found ? `Preview: ${pageMeta(data.release.spec, resolved).title} | ${data.release.spec.site.name}` : 'Preview',
     robots: { index: false, follow: false },
   };
 }
@@ -30,14 +29,14 @@ export default async function ReleasePreview({ params }: Props) {
   const { releaseId, path } = await params;
   const data = await getReleaseForPreview(releaseId);
   if (!data.found) notFound();
-  const page = findPage(data.release.spec, path);
-  if (!page) notFound();
+  const resolved = resolvePage(data.release.spec, path);
+  if (!resolved) notFound();
   return (
     <>
       <div className="preview-bar" role="status">
         Preview of release <code>{data.release.id.slice(-8)}</code>. Only people with this link can see this page.
       </div>
-      <SitePage spec={data.release.spec} page={page} context={{ today: new Date().toISOString().slice(0, 10) }} />
+      <ResolvedPage spec={data.release.spec} resolved={resolved} today={new Date().toISOString().slice(0, 10)} />
     </>
   );
 }

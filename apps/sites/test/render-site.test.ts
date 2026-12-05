@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { siteSpec } from '@campaignsites/site-spec';
 import { sampleSections, sampleSite } from '@campaignsites/site-components/src/fixtures';
-import { findPage, siteMetadata } from '../src/lib/render-site';
+import { findPage, resolvePage, siteMetadata } from '../src/lib/render-site';
 
 const s = sampleSections('GREEN');
 const home = sampleSite('GREEN', [s['hero.statement']]) as { pages: unknown[] };
@@ -18,6 +18,17 @@ describe('findPage', () => {
   });
 });
 
+describe('resolvePage', () => {
+  it('serves the standard legal pages unless the site defines its own', () => {
+    expect(resolvePage(spec, ['privacy'])).toEqual({ kind: 'legal', legal: 'privacy' });
+    expect(resolvePage(spec, ['Accessibility'])).toEqual({ kind: 'legal', legal: 'accessibility' });
+    expect(resolvePage(spec, ['about'])).toMatchObject({ kind: 'page' });
+    expect(resolvePage(spec, ['privacy', 'x'])).toBeNull();
+    const own = siteSpec.parse({ ...spec, pages: [...spec.pages, { ...spec.pages[1], slug: 'privacy', title: 'Our privacy policy' }] });
+    expect(resolvePage(own, ['privacy'])).toMatchObject({ kind: 'page', page: { title: 'Our privacy policy' } });
+  });
+});
+
 describe('siteMetadata', () => {
   const live = { found: true as const, websiteId: 'w', slug: 'jordan', mode: 'NORMAL' as const, primaryHost: null, hostnames: [], release: { id: 'r', spec, createdAt: '' } };
 
@@ -29,5 +40,6 @@ describe('siteMetadata', () => {
   it('never indexes missing sites or pages', () => {
     expect(siteMetadata({ found: false }, undefined).robots).toEqual({ index: false });
     expect(siteMetadata(live, ['nope']).robots).toEqual({ index: false });
+    expect(siteMetadata(live, ['privacy']).title).toBe('Privacy notice | ' + spec.site.name);
   });
 });

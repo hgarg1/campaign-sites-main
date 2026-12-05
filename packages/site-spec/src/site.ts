@@ -60,6 +60,8 @@ export const siteSpec = z
       party: z.enum(PARTIES).optional(),
       electionDate: isoDate.optional(),
       locale: z.enum(['en-US', 'es-US']).default('en-US'),
+      /** Where visitors reach the campaign; shown on the privacy and accessibility pages. */
+      contactEmail: z.string().email().max(120).optional(),
     }),
     theme: themeInput,
     chrome,

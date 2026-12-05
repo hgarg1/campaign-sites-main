@@ -8,6 +8,7 @@ import '@fontsource-variable/inter';
 import '@fontsource-variable/fraunces/full.css';
 import '@fontsource-variable/source-sans-3';
 // Component styles in cascade order (STYLESHEETS in site-components).
+import '@campaignsites/site-components/src/styles/fonts.css';
 import '@campaignsites/site-components/src/styles/base.css';
 import '@campaignsites/site-components/src/styles/sections.css';
 import '@campaignsites/site-components/src/styles/cards.css';

@@ -10,6 +10,7 @@ import { DonateSection, DonationGoalSection, MerchSection, SignupSection } from 
 import { ContactSection, FaqSection, StatsSection, VotingInfoSection } from './sections/info';
 import { EventsSection, NewsSection, VideoSection } from './sections/media';
 import { buildTheme, type Theme } from './theme';
+import { LegalContent, type LegalPageKind } from './legal';
 
 export function SectionView({ section }: { section: PageSection }) {
   switch (section.type) {
@@ -80,8 +81,10 @@ export function SiteRoot({ spec, theme, context, children, inlineTheme = true }:
   );
 }
 
-/** A whole page: chrome around the page's sections. */
-export function SitePage({ spec, page, theme, context }: { spec: SiteSpec; page: Page; theme?: Theme; context?: Partial<SiteContextValue> }) {
+type FrameProps = { spec: SiteSpec; theme?: Theme; context?: Partial<SiteContextValue> };
+
+/** The chrome every page shares: skip link, announcement, header, footer, mobile donate bar. */
+export function SiteFrame({ spec, theme, context, children }: FrameProps & { children: ReactNode }) {
   const { chrome } = spec;
   return (
     <SiteRoot spec={spec} theme={theme} context={context}>
@@ -90,13 +93,29 @@ export function SitePage({ spec, page, theme, context }: { spec: SiteSpec; page:
       </a>
       {chrome.announcement && <AnnouncementBar bar={chrome.announcement} />}
       <Header header={chrome.header} name={spec.site.name} office={spec.site.office} />
-      <main id="main">
-        {page.sections.map((s, i) => (
-          <SectionView key={s.id ?? i} section={s} />
-        ))}
-      </main>
+      <main id="main">{children}</main>
       <Footer footer={chrome.footer} name={spec.site.name} />
       {chrome.mobileDonateBar.enabled && <MobileDonateBar label={chrome.mobileDonateBar.label} />}
     </SiteRoot>
+  );
+}
+
+/** A whole page: chrome around the page's sections. */
+export function SitePage({ page, ...frame }: FrameProps & { page: Page }) {
+  return (
+    <SiteFrame {...frame}>
+      {page.sections.map((s, i) => (
+        <SectionView key={s.id ?? i} section={s} />
+      ))}
+    </SiteFrame>
+  );
+}
+
+/** The standard privacy or accessibility page, for sites that do not define their own. */
+export function SiteLegalPage({ kind, ...frame }: FrameProps & { kind: LegalPageKind }) {
+  return (
+    <SiteFrame {...frame}>
+      <LegalContent spec={frame.spec} kind={kind} />
+    </SiteFrame>
   );
 }

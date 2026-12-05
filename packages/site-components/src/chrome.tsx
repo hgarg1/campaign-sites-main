@@ -3,6 +3,7 @@ import { useSite } from '#site-context';
 import { Icon } from './icons';
 import { Button, Media } from './primitives';
 import { Socials } from './sections/info';
+import { LEGAL_LINKS } from './legal';
 
 function Brand({ name, logo }: { name: string; logo?: Chrome['header']['logo'] }) {
   return (
@@ -74,8 +75,11 @@ export function MobileDonateBar({ label }: { label: string }) {
   );
 }
 
-export function Footer({ footer, name }: { footer: Chrome['footer']; name: string }) {
+export function Footer({ footer: spec, name }: { footer: Chrome['footer']; name: string }) {
   const site = useSite();
+  // The legal links are always rendered below; drop spec links that duplicate them.
+  const legalHrefs = new Set(LEGAL_LINKS.map((l) => l.href));
+  const footer = { ...spec, links: spec.links.filter((l) => !legalHrefs.has(l.href)) };
   const legal = (
     <div className="cs-footer__legal">
       <p className="cs-paidfor">{footer.paidForBy}</p>
@@ -84,6 +88,13 @@ export function Footer({ footer, name }: { footer: Chrome['footer']; name: strin
           {d}
         </p>
       ))}
+      <ul className="cs-footer__legal-links">
+        {LEGAL_LINKS.map((l) => (
+          <li key={l.href}>
+            <a href={l.href}>{l.label}</a>
+          </li>
+        ))}
+      </ul>
     </div>
   );
   if (footer.variant === 'compact') {

@@ -53,6 +53,8 @@
 .cs-footer__legal { padding-top: 1.5rem; border-top: 1px solid var(--line); display: grid; gap: .5rem; }
 .cs-paidfor { display: inline-block; justify-self: start; padding: .6rem .9rem; border: 1.5px solid currentColor; font-size: .85rem; font-weight: 650; }
 .cs-disclaimer { font-size: .78rem; color: var(--muted); max-width: 90ch; }
+.cs-footer__legal-links { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin: 0; padding: 0; list-style: none; font-size: .85rem; }
+.cs-footer__legal-links a { color: inherit; text-underline-offset: .18em; }
 .cs-footer--compact { padding-block: 2rem 1.5rem; }
 .cs-footer--compact .cs-footer__row { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 2rem; padding-bottom: 1.5rem; }
 .cs-footer--compact .cs-socials { margin: 0 0 0 auto; }

@@ -496,6 +496,9 @@ importers:
         specifier: workspace:*
         version: link:../site-spec
     devDependencies:
+      '@capsizecss/metrics':
+        specifier: ^4.5.0
+        version: 4.5.0
       '@fontsource-variable/archivo':
         specifier: ^5.1.0
         version: 5.3.0
@@ -960,6 +963,10 @@ packages:
 
   /@bcoe/v8-coverage@0.2.3:
     resolution: {integrity: sha512-0hYQ8SB4Db5zvZB4axdMHGwEaQjkZzFjQiN9LVYvIFB2nSUHW9tYpxWriPrWDASIxiaXax83REcLxuSdnGPZtw==}
+    dev: true
+
+  /@capsizecss/metrics@4.5.0:
+    resolution: {integrity: sha512-BD0pz1JksZXEX9RLNtUCYYD72sQIVzOPIjaCAXPSz18lWdtPGmNbj6AVL2Q3n0trOLPOjZ9fnvtuAmSPv7yO1g==}
     dev: true
 
   /@cspotcode/source-map-support@0.8.1:
@@ -4240,7 +4247,7 @@ packages:
       '@vitest/spy': 3.2.7
       estree-walker: 3.0.3
       magic-string: 0.30.21
-      vite: 5.4.21(@types/node@24.19.4)
+      vite: 5.4.21(@types/node@20.19.35)
     dev: true
 
   /@vitest/pretty-format@3.2.7:
