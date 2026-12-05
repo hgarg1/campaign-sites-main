@@ -21,7 +21,9 @@ const httpUrl = z
     } catch {
       return false;
     }
-  }, 'Expected an http(s) URL');
+  }, 'Expected an http(s) URL')
+  // Tells the editor (describeSchema) this is a URL: the refinement hides the format from it.
+  .describe('format:url');
 
 /** A link inside the site ("/issues") or an absolute http(s) URL. Never javascript:, data:, etc. */
 export const href = z.union([z.string().regex(/^\/[A-Za-z0-9\-._~/#?=&%]*$/, 'Expected a site path'), httpUrl]);

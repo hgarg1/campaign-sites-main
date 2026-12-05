@@ -14,7 +14,15 @@ import { CONTENT_SECTIONS, SECTION_VARIANTS } from './sections';
 export type TextFormat = 'date' | 'datetime' | 'url' | 'href' | 'email';
 
 export type FieldDesc =
-  | { kind: 'text'; max: number; min: number; multiline: boolean; format?: TextFormat }
+  | {
+      kind: 'text';
+      max: number;
+      min: number;
+      multiline: boolean;
+      format?: TextFormat;
+      /** A regex the value must match (IDs, codes), as its source. */
+      pattern?: string;
+    }
   | { kind: 'number'; min?: number; max?: number; int: boolean }
   | { kind: 'boolean' }
   | { kind: 'enum'; options: Array<string | number> }
@@ -58,9 +66,11 @@ export function fieldLabel(key: string): string {
 
 type Any = z.ZodTypeAny;
 
-function unwrap(s: Any): { schema: Any; optional: boolean } {
+function unwrap(s: Any): { schema: Any; optional: boolean; format?: TextFormat } {
   let optional = false;
+  let format: TextFormat | undefined;
   for (;;) {
+    if (s.description === 'format:url') format = 'url';
     if (s instanceof z.ZodOptional || s instanceof z.ZodNullable) {
       optional = true;
       s = s.unwrap();
@@ -69,7 +79,7 @@ function unwrap(s: Any): { schema: Any; optional: boolean } {
       s = s._def.innerType;
     } else if (s instanceof z.ZodEffects) {
       s = s._def.schema;
-    } else return { schema: s, optional };
+    } else return { schema: s, optional, ...(format ? { format } : {}) };
   }
 }
 
@@ -77,6 +87,7 @@ function textOf(s: z.ZodString): Extract<FieldDesc, { kind: 'text' }> {
   let max = 2000;
   let min = 0;
   let format: TextFormat | undefined;
+  let pattern: string | undefined;
   for (const c of s._def.checks) {
     if (c.kind === 'max') max = c.value;
     else if (c.kind === 'min') min = c.value;
@@ -84,14 +95,17 @@ function textOf(s: z.ZodString): Extract<FieldDesc, { kind: 'text' }> {
     else if (c.kind === 'email') format = 'email';
     else if (c.kind === 'datetime') format = 'datetime';
     else if (c.kind === 'regex' && c.regex.source === '^\\d{4}-\\d{2}-\\d{2}$') format = 'date';
+    else if (c.kind === 'regex' && c.regex.source.startsWith('^\\d{4}-\\d{2}-\\d{2}T')) format = 'datetime';
+    else if (c.kind === 'regex') pattern = c.regex.source;
   }
-  return { kind: 'text', max, min, multiline: !format && max > 120, ...(format ? { format } : {}) };
+  if (format) pattern = undefined;
+  return { kind: 'text', max, min, multiline: !format && !pattern && max > 120, ...(format ? { format } : {}), ...(pattern ? { pattern } : {}) };
 }
 
 export function describeSchema(schema: Any): FieldDesc {
-  const { schema: s } = unwrap(schema);
+  const { schema: s, format } = unwrap(schema);
   if (s === mediaRef || (s instanceof z.ZodObject && 'src' in s.shape && 'alt' in s.shape)) return { kind: 'media' };
-  if (s instanceof z.ZodString) return textOf(s);
+  if (s instanceof z.ZodString) return format ? { ...textOf(s), format, multiline: false } : textOf(s);
   if (s instanceof z.ZodNumber) {
     const d: Extract<FieldDesc, { kind: 'number' }> = { kind: 'number', int: false };
     for (const c of s._def.checks) {

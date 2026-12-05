@@ -106,7 +106,8 @@ export function EndorsementsSection({ section: s }: { section: Endorsements }) {
     return (
       <Section type="endorsements" variant="quoteCarousel" style={s.style} defaultBg="alt" id={s.id}>
         <SectionHead heading={c.heading} intro={c.intro} />
-        <ul className="cs-carousel" aria-label={c.heading}>
+        {/* Focusable so keyboard users can scroll it (WCAG 2.1.1). */}
+        <ul className="cs-carousel" aria-label={c.heading} tabIndex={0}>
           {c.items.map((e, i) => (
             <li key={i} className="cs-carousel__slide">
               <figure className="cs-quote-card" data-bg="surface">

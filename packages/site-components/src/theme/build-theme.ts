@@ -50,6 +50,9 @@ export interface Theme {
   css: string;
 }
 
+/** How far a card tints its background toward the text color (--card-bg in cards.css). */
+const CARD_TINT = 0.045;
+
 function buildContext(
   name: ContrastCheck['context'],
   bgIn: string,
@@ -66,18 +69,40 @@ function buildContext(
     bg = moved;
     fg = bestOn(bg, [p.ink, WHITE]);
   }
+  // Cards tint the background toward the text color, which only lowers contrast: text has to
+  // hold on the card too, so move the band a little further where it does not.
+  const onCard = (b: string) => contrast(fg, mix(b, fg, CARD_TINT));
+  if (onCard(bg) < MIN_TEXT) {
+    let moved = bg;
+    for (let target = MIN_TEXT; onCard(moved) < MIN_TEXT && target < 21; target += 0.1) moved = ensureContrast(bg, fg, target);
+    adjustments.push(`${name}: background ${bg} → ${moved} so text on cards reaches ${MIN_TEXT}:1`);
+    bg = moved;
+  }
   const light = fg !== WHITE;
-  const muted = ensureContrast(mix(fg, bg, 0.3), bg, MIN_TEXT);
+  // Colored text is checked against the card tint, so it holds on the band as well.
+  const card = mix(bg, fg, CARD_TINT);
+  // Blend toward the text color, which passes on both, until the color passes on the band and
+  // on the card. (A color darker than the text on a dark band does better on the card, not worse.)
+  const passes = (c: string) => Math.min(contrast(c, card), contrast(c, bg)) >= MIN_TEXT;
+  const readable = (c: string) => {
+    for (let t = 0; t <= 1; t += 0.05) {
+      const m = mix(c, fg, t);
+      if (passes(m)) return m;
+    }
+    return fg;
+  };
+  const muted = readable(mix(fg, bg, 0.3));
   const line = mix(bg, fg, light ? 0.16 : 0.26);
 
   // Highlight: the brand on light surfaces, the accent on colored bands when it holds up.
   let hl: string;
-  if (light && (name === 'surface' || name === 'alt' || name === 'dark-surface')) hl = ensureContrast(p.brandText, bg, MIN_TEXT);
-  else if (contrast(p.accent, bg) >= MIN_TEXT) hl = p.accent;
-  else if (contrast(p.accent, bg) >= MIN_LARGE) hl = ensureContrast(p.accent, bg, MIN_TEXT);
+  if (light && (name === 'surface' || name === 'alt' || name === 'dark-surface')) hl = ensureContrast(p.brandText, card, MIN_TEXT);
+  else if (contrast(p.accent, card) >= MIN_TEXT) hl = p.accent;
+  else if (contrast(p.accent, bg) >= MIN_LARGE) hl = readable(ensureContrast(p.accent, card, MIN_TEXT));
   else hl = fg;
+  hl = readable(hl);
 
-  const link = light ? ensureContrast(p.brandText, bg, MIN_TEXT) : fg;
+  const link = light ? readable(ensureContrast(p.brandText, card, MIN_TEXT)) : fg;
 
   // Primary button: the accent wherever it stands apart from the background.
   let btnBg = contrast(p.accent, bg) >= 1.35 ? p.accent : light ? p.deep : WHITE;
@@ -98,6 +123,7 @@ function buildContext(
     { context: name, pair: 'muted text', ratio: contrast(muted, bg), min: MIN_TEXT },
     { context: name, pair: 'link', ratio: contrast(link, bg), min: MIN_TEXT },
     { context: name, pair: 'highlight', ratio: contrast(hl, bg), min: MIN_TEXT },
+    { context: name, pair: 'text on cards', ratio: Math.min(...[fg, muted, hl, link].map((c) => contrast(c, card))), min: MIN_TEXT },
     { context: name, pair: 'button label', ratio: contrast(btnFg, btnBg), min: MIN_TEXT },
     { context: name, pair: 'badge text', ratio: contrast(softFg, soft), min: MIN_TEXT },
     { context: name, pair: 'focus ring', ratio: contrast(focus, bg), min: MIN_LARGE }

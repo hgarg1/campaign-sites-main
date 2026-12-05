@@ -20,7 +20,8 @@
     "fonts": "tsx scripts/build-font-fallbacks.ts",
     "check:chrome": "tsx scripts/chrome-check.tsx",
     "templates": "tsx scripts/templates.tsx",
-    "preview-assets": "tsx scripts/preview-assets.ts"
+    "preview-assets": "tsx scripts/preview-assets.ts",
+    "qa": "tsx scripts/qa.tsx"
   },
   "dependencies": {
     "@campaignsites/site-spec": "workspace:*"
@@ -38,9 +39,13 @@
     "@fontsource-variable/source-sans-3": "^5.1.0",
     "@fontsource-variable/source-serif-4": "^5.1.0",
     "@types/node": "^20.11.0",
+    "@types/pngjs": "^6.0.5",
     "@types/react": "^18.2.48",
     "@types/react-dom": "^18.2.18",
     "axe-core": "^4.14.1",
+    "lighthouse": "^12",
+    "pixelmatch": "^7",
+    "pngjs": "^7",
     "puppeteer-core": "^23.10.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",

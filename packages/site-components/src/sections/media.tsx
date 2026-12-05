@@ -215,24 +215,31 @@ function Calendar({ items }: { items: Event[] }) {
         {first.monthLong} {first.year}
       </p>
       <div className="cs-cal__grid" role="table" aria-label={`${first.monthLong} ${first.year}`}>
-        {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
-          <span key={d} className="cs-cal__dow" role="columnheader">
-            {d}
-          </span>
-        ))}
-        {cells.map((d, i) => {
-          const evs = byDay.get(d);
-          return (
-            <span key={i} className="cs-cal__cell" data-out={d < 1 || d > daysInMonth || undefined} data-has={evs ? true : undefined} role="cell">
-              {d >= 1 && d <= daysInMonth && <b>{d}</b>}
-              {evs?.map((e, j) => (
-                <em key={j} className="cs-cal__ev" data-kind={e.kind}>
-                  {e.title}
-                </em>
-              ))}
+        {/* Rows are display: contents, so the cells stay on the 7-column grid. */}
+        <div className="cs-cal__row" role="row">
+          {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
+            <span key={d} className="cs-cal__dow" role="columnheader">
+              {d}
             </span>
-          );
-        })}
+          ))}
+        </div>
+        {Array.from({ length: cells.length / 7 }, (_, w) => (
+          <div key={w} className="cs-cal__row" role="row">
+            {cells.slice(w * 7, w * 7 + 7).map((d, i) => {
+              const evs = byDay.get(d);
+              return (
+                <span key={i} className="cs-cal__cell" data-out={d < 1 || d > daysInMonth || undefined} data-has={evs ? true : undefined} role="cell">
+                  {d >= 1 && d <= daysInMonth && <b>{d}</b>}
+                  {evs?.map((e, j) => (
+                    <em key={j} className="cs-cal__ev" data-kind={e.kind} data-bg={e.kind === 'fundraiser' ? 'deep' : e.kind === 'canvass' ? 'accent' : 'brand'}>
+                      {e.title}
+                    </em>
+                  ))}
+                </span>
+              );
+            })}
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -275,7 +282,7 @@ export function EventsSection({ section: s }: { section: Events }) {
           <Media media={c.map} ratio="4/3" />
           {c.items.map((e, i) =>
             e.pin ? (
-              <span key={i} className="cs-map__pin" style={{ left: `${e.pin.x * 100}%`, top: `${e.pin.y * 100}%` }} aria-hidden="true">
+              <span key={i} className="cs-map__pin" data-bg="accent" style={{ left: `${e.pin.x * 100}%`, top: `${e.pin.y * 100}%` }} aria-hidden="true">
                 <b>{i + 1}</b>
               </span>
             ) : null

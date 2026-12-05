@@ -323,12 +323,46 @@ screenshots, axe and Lighthouse budgets on the gallery and on a reference site.
 - Screenshot them with local Chrome at 1280px, and at 390px for one look per direction.
 - Pack the screenshots for the published gallery.
 
-Remaining:
-- Extreme token sets (longest and shortest copy).
-- Pixel-diff baselines in CI.
-- axe and Lighthouse runs.
-- [ ] A change that breaks any variant's layout or accessibility fails CI.
-- [ ] Performance budgets are enforced: LCP < 2.5s on a throttled mid-range mobile profile, CLS < 0.1.
+**Status 2026-12-05: harness and CI job built** (`pnpm --filter @campaignsites/site-components qa`,
+`scripts/qa.tsx`).
+- Coverage: every section variant and layout, in each of the 4 directions × 5 token sets, at
+  1280px and 390px. That is 20 pages and 1,120 pieces.
+- Token sets (`scripts/extremes.ts`):
+  - base;
+  - longest copy: every text field at its limit, lists at their maximum (capped at 12);
+  - shortest copy: optional fields dropped, minimum text, one item per list;
+  - darkest and lightest brand colors (`#000000`, `#ffffff`).
+  A unit test keeps every stretched variant valid.
+- Pages are served over HTTP as the renderer serves them: external CSS, self-hosted fonts, gzip.
+- Checks: axe (WCAG 2.2 A/AA); overflow (nothing pushed past a piece's edges unless it is
+  clipped or scrolls); pixel diffs against `qa-baselines/` (pixelmatch); and Lighthouse budgets
+  on a reference home page per direction.
+- CI: the `design-qa` job in `.github/workflows/ci.yml` runs the spec and component unit tests,
+  then the harness. It runs in a pinned image (`node:24-bookworm@sha256:…`) with a pinned Chrome
+  for Testing (131.0.6778.204, the version puppeteer-core pins). Baselines come from the same
+  setup locally: `scripts/qa-docker.sh --update` copies the working tree into a throwaway
+  container and copies the baselines back. On failure, CI uploads the current shots and diffs.
+- Pixel scope: the base set at both widths, 448 half-resolution shots (about 15 MB). The
+  comparison skips a 1px border and isolated full-width seam rows, the two artifacts of
+  half-resolution capture. A 3px shift still shows as about 7,000 differing pixels.
+- Follow-up: local Linux runs now go through WSL (Ubuntu 24.04), not Docker. To update the
+  baselines from WSL, move the `design-qa` job to an `ubuntu-24.04` runner so both sides match,
+  and regenerate the baselines there.
+- First run fixes: the harness found real defects that the PW-113 chrome check (4 sections)
+  never reached:
+  - calendar table rows (ARIA);
+  - stat `<dl>` structure;
+  - a carousel keyboard users could not scroll;
+  - text contrast on cards. The theme engine now checks colored text on the card tint, and
+    moves a band where white text cannot hold on its cards.
+  - calendar event chips and map pins, now drawn in their own contrast-checked context.
+  Also fixed: the editor (PW-115) now knows refined URL fields (donate and official links,
+  socials) are URLs, and regex-checked fields carry their pattern.
+- Budgets on the reference pages (local Chrome): LCP 1.2–2.0s, CLS ≤ 0.001. They use
+  placeholder art; real photos go through the PW-114 pipeline.
+- [x] A change that breaks any variant's layout or accessibility fails CI.
+- [x] Performance budgets are enforced: LCP < 2.5s on a throttled mid-range mobile profile, CLS < 0.1
+      (Lighthouse's default mobile profile).
 - Depends on: PW-104, PW-112.
 
 ### PW-105 · `apps/sites` renderer — L

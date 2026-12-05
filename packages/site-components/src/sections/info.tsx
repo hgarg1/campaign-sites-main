@@ -222,8 +222,8 @@ export function StatsSection({ section: s }: { section: Stats }) {
           {c.items.map((it, i) => (
             <div key={i} className="cs-counter">
               <dt>{it.label}</dt>
-              <dd>{it.value}</dd>
-              {it.note && <p>{it.note}</p>}
+              <dd className="cs-stat__value">{it.value}</dd>
+              {it.note && <dd className="cs-stat__note">{it.note}</dd>}
             </div>
           ))}
         </dl>
@@ -236,9 +236,10 @@ export function StatsSection({ section: s }: { section: Stats }) {
       <dl className="cs-stat-cards" data-count={c.items.length}>
         {c.items.map((it, i) => (
           <div key={i} className="cs-stat-card" data-bg={i === 0 ? 'brand' : undefined}>
-            <dd>{it.value}</dd>
+            {/* dt first for the list semantics; CSS shows the value first. */}
             <dt>{it.label}</dt>
-            {it.note && <p>{it.note}</p>}
+            <dd className="cs-stat__value">{it.value}</dd>
+            {it.note && <dd className="cs-stat__note">{it.note}</dd>}
           </div>
         ))}
       </dl>

@@ -17,6 +17,8 @@ describe('forms from schemas (PW-115)', () => {
     expect(field(form, 'headline')).toMatchObject({ required: true, desc: { kind: 'text', max: 70, min: 1 } });
     expect(field(form, 'eyebrow')).toMatchObject({ required: false, desc: { kind: 'text', max: 40 } });
     expect(field(form, 'countdownTo').desc).toMatchObject({ kind: 'text', format: 'date', multiline: false });
+    // Refined URL schemas (donate, official links) are still URLs to the editor.
+    expect(field(sectionContentForm('donate', 'band'), 'donateUrl').desc).toMatchObject({ kind: 'text', format: 'url', multiline: false });
     expect(describeSchema(cta)).toMatchObject({
       kind: 'object',
       fields: [

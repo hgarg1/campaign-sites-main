@@ -124,7 +124,7 @@
 .cs-l-ticker__track { display: flex; gap: var(--cs-gap); width: max-content; animation: cs-ticker 48s linear infinite; padding-block: .25rem; }
 .cs-l-ticker__viewport:hover .cs-l-ticker__track, .cs-l-ticker__viewport:focus-within .cs-l-ticker__track { animation-play-state: paused; }
 .cs-l-ticker__item { width: 20rem; flex: none; container-type: inline-size; }
-.cs-l-ticker__item .cs-card { background: color-mix(in oklab, var(--fg) 8%, var(--bg)); }
+.cs-l-ticker__item .cs-card { background: var(--card-bg); }
 @keyframes cs-ticker { to { transform: translateX(calc(-50% - var(--cs-gap) / 2)); } }
 @media (prefers-reduced-motion: reduce) {
   .cs-l-ticker__track { width: auto; flex-wrap: wrap; justify-content: center; padding-inline: var(--cs-gutter); }
