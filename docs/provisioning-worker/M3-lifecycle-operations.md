@@ -90,10 +90,49 @@ split apex from host with the Public Suffix List. Attach to the renderer project
 `POST /v10/projects/{id}/domains`: apex plus `www`, one redirecting to the other, or just the
 subdomain. Read the project-specific records from `GET /v6/domains/{domain}/config`. Removal
 detaches the domain and starts the cleanup reminders.
-- [ ] A host can belong to only one website, platform-wide (database constraint).
-- [ ] A 409 from Vercel (domain in another project) becomes `CONFLICT` with guidance, not a 500.
-- [ ] Record values always come from the config endpoint; no IP or CNAME is hard-coded.
-- [ ] The renderer serves only `ACTIVE` domains.
+
+**Status 2026-12-06: built.** No migration: PW-102 already made the table and the enum.
+- `apps/web/src/lib/domains/`:
+  - `hostnames.ts` normalizes input. It lower-cases, strips a pasted URL down to the host, converts
+    IDN to punycode and splits the apex with the Public Suffix List (`tldts`, ICANN and private
+    suffixes). It refuses IPs, wildcards, bare suffixes and the platform domain.
+  - `vercel-domains.ts` makes the REST calls: add, get, verify and remove a project domain, and
+    read the domain config.
+  - `site-domains.ts` holds the state machine (`TRANSITIONS`, `moveDomain`), attach, remove and the
+    list view.
+- Routes: `GET`/`POST /api/tenant/[orgId]/websites/[websiteId]/domains` and
+  `DELETE …/domains/[domainId]`. Reading needs `websites:read`. Adding and removing need
+  `websites:publish`, because they change where the site is served. Both are audited
+  (`website.domain.add`, `website.domain.remove`).
+- An apex attaches with its www, as two rows. The one typed is the main address: `janesmith.com`
+  makes www redirect to the apex (308), and `www.janesmith.com` the other way round. A subdomain
+  attaches alone. The first domain a site gets is its primary. The site's address on
+  `campaign-sites.com` keeps working either way.
+- Each row's `verification` JSON holds the apex, the redirect, and the records with names relative
+  to the apex, as DNS providers ask for them: `A @`, `CNAME www`, `CNAME vote`, and `TXT _vercel`
+  when Vercel sends a challenge.
+- `moveDomain` is conditional on the status it read. It records every transition on the domain's
+  `domain.lifecycle` OpsJob. When a domain starts or stops being served, it drops the renderer's
+  cache for that host at once.
+- Attaching is safe to repeat. If Vercel is down, the domain stays `PENDING` and a second try
+  resumes it. A 409 for a name already in our project counts as success (a retry after a timeout).
+- Removing detaches both halves of an apex and deletes the rows. It returns the records to delete
+  and leaves a `domain.cleanup` OpsJob with them, which PW-308 uses for 30 days of reminders. If
+  Vercel cannot be reached, the domain stays `REMOVING` (not served) and answers 202;
+  `finishRemoval` completes it from the sweep.
+- **Setup needed before use:** `VERCEL_API_TOKEN`, `VERCEL_TEAM_ID` and `RENDERER_VERCEL_PROJECT` on
+  the web project. Until they are set, the endpoints answer 503. Also still open: the per-project
+  domain limit (domains design §10).
+- [x] A host can belong to only one website, platform-wide (database constraint). This is the
+      unique `site_domains.hostname` key. A clash is refused (409) before Vercel is called, and a
+      race lands on P2002 and gets the same answer.
+- [x] A 409 from Vercel (domain in another project) becomes `CONFLICT` with guidance, not a 500.
+      Retrying after it is fixed moves the domain back through `PENDING`.
+- [x] Record values always come from the config endpoint; no IP or CNAME is hard-coded. The rank-1
+      `recommendedIPv4` and `recommendedCNAME` are used; the test's fake Vercel sends them out of
+      order.
+- [x] The renderer serves only `ACTIVE` domains (`render-domains.test.ts` covers every other state,
+      for the site route and the public endpoints).
 - Depends on: PW-105, PW-102.
 
 ### PW-304 · Verification loop and daily re-check — M

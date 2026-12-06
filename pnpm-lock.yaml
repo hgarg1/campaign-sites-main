@@ -349,6 +349,9 @@ importers:
       tailwindcss:
         specifier: ^3.4.1
         version: 3.4.19
+      tldts:
+        specifier: 7.6.4
+        version: 7.6.4
       workflow:
         specifier: ^5.9.0
         version: 5.9.0(@swc/core@1.16.30)(next@14.2.35)(typescript@5.9.3)
@@ -5624,7 +5627,7 @@ packages:
       '@vitest/spy': 3.2.7
       estree-walker: 3.0.3
       magic-string: 0.30.21
-      vite: 5.4.21(@types/node@24.19.4)
+      vite: 5.4.21(@types/node@20.19.35)
     dev: true
 
   /@vitest/pretty-format@3.2.7:
@@ -13909,7 +13912,6 @@ packages:
 
   /tldts-core@7.6.4:
     resolution: {integrity: sha512-QywQ9lgQyZMuc3NVlqmuxHOhlwirSdvgD/vDLvX8dZYcYgy1cdri5rY/TXDHcF4J3VBSdJLcJNIJI6zGJ7jE+w==}
-    dev: true
 
   /tldts-icann@7.6.4:
     resolution: {integrity: sha512-2yPdJMXHdWAP5gAAV6GD7MlwkiIJWyOeC87ARcxcmeYeOLRNfMfxR7jBGeAj+wyioDGshhddUxw9OqmYsFW6Sw==}
@@ -13922,6 +13924,13 @@ packages:
     hasBin: true
     dependencies:
       tldts-core: 6.1.86
+
+  /tldts@7.6.4:
+    resolution: {integrity: sha512-wp+ZdvQyov404xynNcjbXoJyeGM28W/aCwMmry/rJ+Y0SsObukJYkWwuxWGbNpIjeqMaEbNUtXPNtPPfI5cTFA==}
+    hasBin: true
+    dependencies:
+      tldts-core: 7.6.4
+    dev: false
 
   /tmp-promise@3.0.3:
     resolution: {integrity: sha512-RwM7MoPojPxsOBYnyd2hy0bxtIlVrihNs9pj5SUvY8Zz1sQcQG2tG1hSr8PDxfgEB8RNKDhqbIlroIarSNDNsQ==}
