@@ -23,6 +23,7 @@ import {
   DIRECTIONS,
   hasPlaceholders,
   isImageHeavy,
+  isStaffCard,
   mediaInventory,
   mobileViewports,
   plannableVariants,
@@ -126,8 +127,19 @@ function canFill(type: string): boolean {
   return plannableVariants(type).length > 0 || type === 'layout';
 }
 
+/**
+ * PW-216: a layout holding a quote, endorsement, stat, event or news card that
+ * still has template text. Only staff can fill those, so the layout is kept for
+ * them, template text and all; publishing refuses it until they do.
+ */
+function awaitsStaff(s: DraftSection): boolean {
+  if (s.type !== 'layout') return false;
+  const cards = (s.content as { cards?: unknown } | undefined)?.cards;
+  return Array.isArray(cards) && cards.some((c) => isStaffCard(c) && hasPlaceholders(c));
+}
+
 export function isKept(s: DraftSection): boolean {
-  return !hasPlaceholders(s) || !canFill(s.type);
+  return !hasPlaceholders(s) || !canFill(s.type) || awaitsStaff(s);
 }
 
 const keyOf = (s: { type: string; variant: string }) => `${s.type}.${s.variant}`;

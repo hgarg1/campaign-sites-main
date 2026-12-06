@@ -73,7 +73,7 @@ type Failure = { page: string; check: 'axe' | 'overflow' | 'pixels' | 'budget' |
 
 // ---------------------------------------------------------------- pages
 
-const STABLE_CSS = `body{margin:0;background:#e9e9ec}.shot{margin:0 0 32px;background:#fff}`;
+const STABLE_CSS = `body{margin:0;background:#e9e9ec}.shot{display:flow-root;margin:0 0 32px;background:#fff}`;
 
 function doc(title: string, body: string, themeCss = ''): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -220,6 +220,14 @@ export function countDiffs(mask: PNG, w: number, h: number): number {
 
 async function comparePixels(page: Page, keys: string[], dir: string, update: boolean, pixelmatch: typeof Pixelmatch): Promise<string[]> {
   const problems: string[] = [];
+  // Shots are half resolution, so a piece whose top falls on an odd CSS pixel starts half a device
+  // pixel down and renders a little differently. Padding every shot to an even height keeps every
+  // top even: a piece that changes height no longer shifts the shots of the pieces below it.
+  await page.evaluate(() => {
+    for (const shot of document.querySelectorAll<HTMLElement>('.shot')) {
+      shot.style.height = `${Math.ceil(shot.getBoundingClientRect().height / 2) * 2}px`;
+    }
+  });
   const baseDir = join(BASELINES, dir);
   mkdirSync(baseDir, { recursive: true });
   for (const key of keys) {

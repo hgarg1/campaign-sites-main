@@ -331,13 +331,13 @@ export function StoryShareSection({ section: s }: { section: SectionOf<'storySha
     <Section type="storyShare" variant="cards" style={s.style} defaultBg="alt" id={s.id}>
       <SectionHead heading={c.heading} intro={c.intro} />
       {items.length ? (
-        <ul className="cs-stories">
+        <ul className="cs-shared-stories">
           {items.map((st) => (
-            <li key={st.id} className="cs-story">
+            <li key={st.id} className="cs-shared-story">
               {st.topic && <span className="cs-badge">{st.topic}</span>}
               <h3 className="cs-h3">{st.title}</h3>
-              <p className="cs-story__text">{st.story}</p>
-              <p className="cs-story__who">
+              <p className="cs-shared-story__text">{st.story}</p>
+              <p className="cs-shared-story__who">
                 <strong>{st.name}</strong>
                 {st.town && <span>{st.town}</span>}
               </p>

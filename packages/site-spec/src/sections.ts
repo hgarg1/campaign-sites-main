@@ -16,6 +16,7 @@ import { SUBMISSION_FORM_KINDS } from './forms';
 
 export { section } from './section-base';
 import { section } from './section-base';
+import { VIDEO_PROVIDERS } from './video';
 import { ENGAGE_SECTIONS, ENGAGE_VARIANTS } from './engage';
 
 export const HERO_VARIANTS = ['statement', 'splitPortrait', 'fullBleed', 'collage', 'countdown'] as const;
@@ -223,7 +224,7 @@ export const video = section(
       .array(
         z.object({
           title: text(80),
-          provider: z.enum(['youtube', 'vimeo']),
+          provider: z.enum(VIDEO_PROVIDERS),
           videoId: z.string().regex(/^[A-Za-z0-9_-]{4,20}$/),
           poster: mediaRef.optional(),
           duration: text(8).optional(),

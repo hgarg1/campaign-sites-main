@@ -19,6 +19,8 @@ import {
   CONSENT,
   ICONS,
   pageSection,
+  hasPlaceholders,
+  isStaffCard,
   PLACEHOLDER_IMAGE_PREFIX,
   PLACEHOLDER_TEXT,
   VARIANT_LIMITS,
@@ -265,6 +267,10 @@ function jobFor(b: SectionBrief): CopyJob | null {
       };
     }
     case 'layout': {
+      // PW-216: a layout whose quote, endorsement, stat, event or news cards hold template text
+      // waits for staff. The plan keeps it; refuse it here too, before any call.
+      const cards = Array.isArray(original.cards) ? original.cards : [];
+      if (cards.some((c) => isStaffCard(c) && hasPlaceholders(c))) return null;
       const slots = placeholderTexts(original);
       if (slots.length === 0 && !hasPlaceholderImage(original)) return null;
       return {
@@ -282,14 +288,24 @@ function jobFor(b: SectionBrief): CopyJob | null {
   }
 }
 
+// PW-216: the text and photos of staff cards (quotes, endorsements, stats, events, news) are
+// never written here. The plan keeps a layout whose staff cards hold template text; skipping
+// them below as well means no path sends one to the model.
 function placeholderTexts(v: unknown, path = ''): Array<{ path: string; text: string }> {
   if (typeof v === 'string') return PLACEHOLDER_TEXT.test(v.trim()) ? [{ path, text: v }] : [];
   if (Array.isArray(v)) return v.flatMap((x, i) => placeholderTexts(x, `${path}[${i}]`));
+  if (isStaffCard(v)) return [];
   if (v && typeof v === 'object') return Object.entries(v as Obj).flatMap(([k, x]) => (k === 'src' ? [] : placeholderTexts(x, path ? `${path}.${k}` : k)));
   return [];
 }
 function hasPlaceholderImage(v: unknown): boolean {
-  return JSON.stringify(v ?? null).includes(`"${PLACEHOLDER_IMAGE_PREFIX}`);
+  if (Array.isArray(v)) return v.some(hasPlaceholderImage);
+  if (isStaffCard(v)) return false;
+  if (v && typeof v === 'object') {
+    const o = v as Obj;
+    return (typeof o.src === 'string' && o.src.startsWith(PLACEHOLDER_IMAGE_PREFIX)) || Object.values(o).some(hasPlaceholderImage);
+  }
+  return false;
 }
 
 function fillLayout(original: Obj, texts: string[], b: SectionBrief): Obj {
@@ -299,6 +315,7 @@ function fillLayout(original: Obj, texts: string[], b: SectionBrief): Obj {
   const walk = (v: unknown): unknown => {
     if (typeof v === 'string') return PLACEHOLDER_TEXT.test(v.trim()) ? (texts[n++] ?? v).trim() : v;
     if (Array.isArray(v)) return v.map(walk);
+    if (isStaffCard(v)) return v;
     if (v && typeof v === 'object') {
       const o = v as Obj;
       if (typeof o.src === 'string' && o.src.startsWith(PLACEHOLDER_IMAGE_PREFIX)) {

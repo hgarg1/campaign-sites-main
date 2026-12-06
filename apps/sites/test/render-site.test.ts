@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { siteSpec } from '@campaignsites/site-spec';
 import { sampleSections, sampleSite } from '@campaignsites/site-components/src/fixtures';
-import { findPage, resolvePage, siteMetadata } from '../src/lib/render-site';
+import { PLAYER_SCRIPT, PLAYER_SRC } from '@campaignsites/site-components';
+import { findPage, ResolvedPage, resolvePage, siteMetadata } from '../src/lib/render-site';
+import { GET as playerScript } from '../src/app/cs-player.js/route';
 
 const s = sampleSections('GREEN');
 const home = sampleSite('GREEN', [s['hero.statement']]) as { pages: unknown[] };
@@ -48,5 +50,28 @@ describe('siteMetadata', () => {
     expect(siteMetadata(live, ['nope']).robots).toEqual({ index: false });
     expect(siteMetadata(live, ['privacy']).title).toBe('Privacy notice | ' + spec.site.name);
     expect(siteMetadata(live, ['thanks']).robots).toEqual({ index: false });
+  });
+});
+
+describe('the video player (PW-216)', () => {
+  const withVideo = siteSpec.parse({ ...home, pages: [...home.pages, ...(sampleSite('GREEN', [s['video.featured']], 'watch') as { pages: unknown[] }).pages] });
+  // The element tree, not markup: this app renders with React 19, the hoisted react-dom/server is 18.
+  type El = { type: unknown; props: { src?: string; children?: unknown } };
+  const scripts = (slug: string): El[] => {
+    const root = ResolvedPage({ spec: withVideo, resolved: resolvePage(withVideo, slug ? [slug] : undefined)!, today: '2026-10-01' }) as El;
+    const kids = ([] as unknown[]).concat(root.props.children ?? []);
+    return kids.filter((k): k is El => !!k && typeof k === 'object' && (k as El).type === 'script');
+  };
+
+  it('is loaded only by pages with a video section', () => {
+    expect(scripts('watch').map((el) => el.props.src)).toEqual([PLAYER_SRC]);
+    expect(scripts('')).toEqual([]);
+  });
+
+  it('is served as long-cached JavaScript', async () => {
+    const res = playerScript();
+    expect(res.headers.get('content-type')).toBe('text/javascript; charset=utf-8');
+    expect(res.headers.get('cache-control')).toContain('immutable');
+    expect(await res.text()).toBe(PLAYER_SCRIPT);
   });
 });

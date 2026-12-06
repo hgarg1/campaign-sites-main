@@ -335,9 +335,62 @@ Testimonials require `verified: true` in the schema, a value only staff input ca
 Video links out to the provider today. The privacy-enhanced embed (a click-to-load facade) is
 still to do, and is now this story's main work.
 - [ ] Every new variant is in the variant gallery with visual regression and axe baselines.
-- [ ] Generation never invents testimonials or endorsements. Those sections are filled only from
+      (All are in the gallery and pass axe; their pixel baselines come from CI after this push.)
+- [x] Generation never invents testimonials or endorsements. Those sections are filled only from
       staff input, and a test enforces it.
 - Depends on: PW-112, PW-117.
+
+**Status 2026-12-06: built.**
+- **Click-to-load video.**
+  - A tile is a link to the video on its host, showing the campaign's own poster. The page makes
+    no request to YouTube or Vimeo until a visitor presses play.
+  - The link names the host's privacy-enhanced player in `data-cs-player`: `youtube-nocookie.com`,
+    or Vimeo with `dnt=1`.
+  - The hosts live in site-spec (`VIDEO_HOSTS`). A test checks that the renderer's CSP
+    `frame-src` is exactly their origins.
+- **The player script.** `PLAYER_SCRIPT` in site-components is served by the renderer at
+  `/cs-player.js?v=<hash>`, cached for a year.
+  - Only pages with a video section load it.
+  - On a plain click it opens the player in a modal `<dialog>` appended to `<body>`, outside
+    React's markup, so hydration is unaffected. Escape or the close button ends playback and
+    returns focus to the tile.
+  - A click that asks for a new tab, or a page without JavaScript, follows the link.
+  - It frames nothing outside the allow-listed origins.
+- **Why a served script.**
+  - Release verification allows no scripts in section markup (PW-208).
+  - A React client component would not render in the provisioning steps, which run on Next's
+    server-component layer.
+  - The editor preview runs no scripts, so it never loads a player.
+  - When the renderer moves to CSP nonces, this script tag needs one.
+- **Staff-only content** (`ai-pipeline/test/staff-only.test.ts`):
+  - No section type with a staff-entered field can be planned or added as a filler.
+  - Over 400 random drafts and model answers, testimonials, endorsements, events, stats and the
+    other staff sections are kept where staff put them, exactly as written.
+  - A whole build sends none of their text to a model.
+  - Layouts had a gap. The copy step rewrote any template text in a layout, so a quote, stat,
+    event or news card with template text would have been written by the model. Those cards
+    (`STAFF_CARD_KINDS`) are now never written. A layout whose staff cards still hold template
+    text is kept for staff, and the copy step refuses it before any call.
+- **Fixed on the way: class collisions.** Every section element carries `cs-<type>`, and four
+  components reused those names (or another component's) for their own parts:
+  - Video tiles were `cs-video`. Their dark overlay and rounded corners covered the whole video
+    section, and the overlay took clicks meant for the posters.
+  - The merch grid was `cs-merch`: the section became a 4-column grid, squeezing everything
+    into a quarter of the width.
+  - The events list was `cs-events`.
+  - PW-220's story share reused the testimonials' `cs-stories` and `cs-story`. This restyled
+    testimonial story cards, and on phones hid every testimonial after the second.
+
+  A test now renders every variant and fails if any element below a section uses a section
+  class.
+- **Design QA.**
+  - CI's design-qa job has failed since PW-219: the new sections had no baselines, and several
+    changed.
+  - The harness now pads each shot to an even height. Shots are half resolution, so a piece
+    starting on an odd CSS pixel rendered differently, and one piece changing height used to
+    shift every piece below it.
+  - Baselines must come from CI's container (WSL renders differently), so they are refreshed
+    from the design-qa job's artifact after this push.
 
 ### PW-217 · Share-ready pages — S
 Generate branded Open Graph images per page from the theme, add structured data (Person,

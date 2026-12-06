@@ -15,3 +15,4 @@ export * from './editor';
 export * from './forms';
 export * from './capabilities';
 export * from './composition';
+export * from './video';

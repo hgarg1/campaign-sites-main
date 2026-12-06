@@ -1,4 +1,4 @@
-import type { SectionOf } from '@campaignsites/site-spec';
+import { VIDEO_HOSTS, videoEmbedUrl, videoWatchUrl, type SectionOf } from '@campaignsites/site-spec';
 import { Icon } from '../icons';
 import { formatDate, Media, parseLocal, Section, SectionHead } from '../primitives';
 
@@ -111,20 +111,27 @@ export function NewsSection({ section: s }: { section: News }) {
   );
 }
 
-const videoHref = (v: Video['content']['items'][number]) =>
-  v.provider === 'youtube' ? `https://www.youtube.com/watch?v=${v.videoId}` : `https://vimeo.com/${v.videoId}`;
-
 function VideoTile({ v, big }: { v: Video['content']['items'][number]; big?: boolean }) {
+  const host = VIDEO_HOSTS[v.provider].name;
   return (
-    <a className={big ? 'cs-video cs-video--big' : 'cs-video'} href={videoHref(v)} rel="noopener noreferrer">
+    // PW-216: a link to the video on its host; the renderer's player script (player.ts) opens
+    // the privacy-enhanced player named in data-cs-player when the visitor presses play.
+    <a
+      className={big ? 'cs-video-tile cs-video-tile--big' : 'cs-video-tile'}
+      href={videoWatchUrl(v)}
+      rel="noopener noreferrer"
+      data-cs-player={videoEmbedUrl(v)}
+      data-cs-title={`${v.title} (${host} video)`}
+    >
       <Media media={v.poster ?? { src: 'placeholder:hills', alt: '' }} ratio="16/9" />
-      <span className="cs-video__play" aria-hidden="true">
+      <span className="cs-video-tile__play" aria-hidden="true">
         <Icon name="play" size={big ? 34 : 24} />
       </span>
-      <span className="cs-video__label">
+      <span className="cs-video-tile__label">
         <span>{v.title}</span>
         {v.duration && <small>{v.duration}</small>}
       </span>
+      <span className="cs-sr">, plays a {host} video</span>
     </a>
   );
 }
@@ -251,7 +258,7 @@ export function EventsSection({ section: s }: { section: Events }) {
     return (
       <Section type="events" variant="list" style={s.style} id={s.id}>
         <SectionHead heading={c.heading} intro={c.intro} />
-        <ul className="cs-events">
+        <ul className="cs-event-list">
           {c.items.map((e, i) => (
             <EventRow key={i} e={e} />
           ))}
@@ -265,7 +272,7 @@ export function EventsSection({ section: s }: { section: Events }) {
         <SectionHead heading={c.heading} intro={c.intro} />
         <div className="cs-events-cal">
           <Calendar items={c.items} />
-          <ul className="cs-events cs-events--compact">
+          <ul className="cs-event-list cs-event-list--compact">
             {c.items.slice(0, 5).map((e, i) => (
               <EventRow key={i} e={e} />
             ))}
@@ -288,7 +295,7 @@ export function EventsSection({ section: s }: { section: Events }) {
             ) : null
           )}
         </div>
-        <ul className="cs-events cs-events--compact">
+        <ul className="cs-event-list cs-event-list--compact">
           {c.items.map((e, i) => (
             <EventRow key={i} e={e} n={i + 1} />
           ))}

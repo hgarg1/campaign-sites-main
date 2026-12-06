@@ -75,6 +75,19 @@ export type Card = z.infer<typeof cardSchema>;
 export type CardKind = Card['kind'];
 export type CardOf<K extends CardKind> = Extract<Card, { kind: K }>;
 
+/**
+ * PW-216: cards that state facts about the world: who said what, who backs the
+ * campaign, a number, an event, an article. Only staff fill them. Generation
+ * never writes their text or picks their photos, as for the testimonials,
+ * endorsements, stats, events and news sections.
+ */
+export const STAFF_CARD_KINDS = ['quote', 'endorsement', 'stat', 'event', 'news'] as const satisfies readonly CardKind[];
+
+export function isStaffCard(value: unknown): boolean {
+  const kind = value && typeof value === 'object' ? (value as { kind?: unknown }).kind : undefined;
+  return typeof kind === 'string' && (STAFF_CARD_KINDS as readonly string[]).includes(kind);
+}
+
 /** Standard formats are safe anywhere. Exotic formats are premium and limited per page (see limits). */
 export const STANDARD_LAYOUTS = ['stack', 'split', 'grid', 'sidebar', 'rail', 'zigzag'] as const;
 export const EXOTIC_LAYOUTS = ['bento', 'masonry', 'editorial', 'scrolly', 'overlap', 'diagonal', 'mosaic', 'ticker'] as const;

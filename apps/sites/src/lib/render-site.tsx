@@ -4,6 +4,8 @@ import {
   isLegalPageKind,
   isSystemPageKind,
   LEGAL_PAGES,
+  pageHasVideo,
+  PLAYER_SRC,
   SiteLegalPage,
   SitePage,
   SiteSystemPage,
@@ -53,7 +55,15 @@ export function pageMeta(spec: SiteSpec, r: Resolved): { slug: string; title: st
 /** Render a resolved page, with the live feeds its sections read (PW-218). */
 export function ResolvedPage({ spec, resolved, today, live = {} }: { spec: SiteSpec; resolved: Resolved; today: string; live?: LiveData }) {
   const context = { today, live };
-  if (resolved.kind === 'page') return <SitePage spec={spec} page={resolved.page} context={context} />;
+  if (resolved.kind === 'page') {
+    return (
+      <>
+        <SitePage spec={spec} page={resolved.page} context={context} />
+        {/* PW-216: the click-to-load video player, only on pages with videos. */}
+        {pageHasVideo(resolved.page) && <script src={PLAYER_SRC} async />}
+      </>
+    );
+  }
   if (resolved.kind === 'legal') return <SiteLegalPage spec={spec} kind={resolved.legal} context={context} />;
   return <SiteSystemPage spec={spec} kind={resolved.system} context={context} />;
 }

@@ -10,6 +10,7 @@ export * from './render';
 export * from './live';
 export * from './legal';
 export * from './system-pages';
+export * from './player';
 export * from './templates';
 export { HeroSection } from './sections/hero';
 export { BioSection, EndorsementsSection, TestimonialsSection } from './sections/story';

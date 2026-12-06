@@ -260,7 +260,7 @@ export function MerchSection({ section: s }: { section: Merch }) {
   return (
     <Section type="merch" variant="tiles" style={s.style} id={s.id}>
       <SectionHead heading={c.heading} intro={c.note} />
-      <ul className="cs-merch">
+      <ul className="cs-merch-grid">
         {c.items.map((m, i) => (
           <li key={i} className="cs-merch__item">
             <a href={m.href} rel="noopener noreferrer">
