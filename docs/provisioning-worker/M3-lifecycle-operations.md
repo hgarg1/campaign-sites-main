@@ -312,8 +312,24 @@ org's admins it is ready to publish (`WEBSITE_APPROVAL_REQUESTED`). Ten sites pe
 For each `GetStartedIntake`: create a `DRAFT` website (`campaignInfo`, `electionDate`, the brief
 linked), send the onboarding email the API already promises, send `teamInvites` through the
 existing invite flow, notify platform admins, and set the intake to `processed`.
-- [ ] Re-processing the same intake creates nothing twice.
-- [ ] Invalid invite emails are reported to the owner and do not fail the intake.
+
+**Status 2026-12-06: built.** Migration `20261207010000_intake_notifications` adds
+`INTAKE_SUBMITTED` (platform admins) and `ORG_ONBOARDING` (the campaign). `lib/intake-processing.ts`
+runs from the `processIntakeRun` workflow, started after the form's transaction commits, and the
+hourly hygiene sweep retries intakes that never started or failed (up to 7 days old). The site is
+a DRAFT from the first template the wizard offers, with the intake's details in `campaignInfo` and
+`briefIntakeId` linking the brief for ingest (PW-205). It is not built: the owner reviews it first.
+Invites go through the same code as `POST /invites` (now `lib/org-invites.ts`): someone with an
+account is added at once; anyone else gets a pending invite. The onboarding notice (in the app and
+by email) tells the owner who was added, who was invited, and which entries were not email
+addresses.
+- [x] Re-processing the same intake creates nothing twice. (The intake is claimed first, so racing
+      processors do the work once; the site is found by its brief link; invites refresh; both
+      notices are sent once per intake. Sim: 3 scenarios against PostgreSQL.)
+- [x] Invalid invite emails are reported to the owner and do not fail the intake.
+- Gap, not new: the invite flow sends no email and has no sign-up path for a new address (the only
+  sign-up is the get-started form, which creates its own org). Invitees without an account cannot
+  join until that exists.
 - Depends on: PW-301 (event pattern); the M2 pipeline if the intake should also build.
 
 ### PW-307 · Upload hardening and authorized downloads — M

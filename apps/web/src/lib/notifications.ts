@@ -9,6 +9,7 @@ const SYSTEM_TYPES = new Set<NotificationEventType>([
   NotificationEventType.POLICY_REVOKED,
   NotificationEventType.SECURITY_ALERT,
   NotificationEventType.SYSTEM_ANNOUNCEMENT,
+  NotificationEventType.INTAKE_SUBMITTED,
 ]);
 
 export interface CreateNotificationOpts {

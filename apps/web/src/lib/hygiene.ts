@@ -19,6 +19,7 @@ import { parseHostname } from '@/lib/domains/hostnames';
 import { notifyOrgAdmins } from '@/lib/org-notices';
 import { runHasEnded } from '@/lib/build-runs';
 import { STORED_FILE_PREFIX } from '@/lib/private-file-store';
+import { retryIntakes } from '@/lib/intake-processing';
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -320,9 +321,10 @@ export async function remindDomainCleanups(
 
 // ─── The sweep ───────────────────────────────────────────────────────────────
 
-export type SweepName = 'domainEvents' | 'domainRechecks' | 'domainRemovals' | 'domainCleanups' | 'stuckRuns' | 'llmLogs' | 'orphanedFiles' | 'stalePreviews';
+export type SweepName = 'intakes' | 'domainEvents' | 'domainRechecks' | 'domainRemovals' | 'domainCleanups' | 'stuckRuns' | 'llmLogs' | 'orphanedFiles' | 'stalePreviews';
 
 export const SWEEPS: Record<SweepName, (now: Date) => Promise<Record<string, number>>> = {
+  intakes: (now) => retryIntakes({ now }),
   domainEvents: (now) => retryUnstartedEvents({ now, limit: 50 }) as Promise<Record<string, number>>,
   domainRechecks: (now) => recheckDomains({ now, limit: 50 }) as unknown as Promise<Record<string, number>>,
   domainRemovals: (now) => finishRemovals({ now }),

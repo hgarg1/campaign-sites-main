@@ -3,6 +3,7 @@ import { prisma } from '@/lib/database';
 import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { getAuthUserId, verifyOrgAdmin, verifyOrgMember, writeAuditLog } from '@/app/api/tenant/auth-utils';
 import { MemberRole } from '@prisma/client';
+import { createOrgInvite } from '@/lib/org-invites';
 
 export const dynamic = 'force-dynamic';
 
@@ -57,36 +58,7 @@ export async function POST(
       return NextResponse.json({ error: 'Only an OWNER can invite another OWNER.' }, { status: 403 });
     }
 
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-
-    const existing = await prisma.organizationInvite.findFirst({
-      where: { organizationId: params.orgId, email, status: 'PENDING' },
-    });
-
-    let invite = existing
-      ? await prisma.organizationInvite.update({
-          where: { id: existing.id },
-          data: { role, expiresAt, createdAt: new Date(), invitedByUserId: userId },
-        })
-      : await prisma.organizationInvite.create({
-          data: { organizationId: params.orgId, email, role, expiresAt, invitedByUserId: userId, status: 'PENDING' },
-        });
-
-    const existingUser = await prisma.user.findUnique({ where: { email } });
-    if (existingUser) {
-      const alreadyMember = await prisma.organizationMember.findFirst({
-        where: { userId: existingUser.id, organizationId: params.orgId },
-      });
-      if (!alreadyMember) {
-        await prisma.organizationMember.create({
-          data: { userId: existingUser.id, organizationId: params.orgId, role },
-        });
-      }
-      invite = await prisma.organizationInvite.update({
-        where: { id: invite.id },
-        data: { status: 'ACCEPTED' },
-      });
-    }
+    const { invite } = await createOrgInvite({ organizationId: params.orgId, email, role, invitedByUserId: userId });
 
     await writeAuditLog({
       orgId: params.orgId,

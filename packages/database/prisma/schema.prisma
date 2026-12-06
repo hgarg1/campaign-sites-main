@@ -1170,6 +1170,9 @@ enum NotificationEventType {
   // Custom domains (PW-304)
   WEBSITE_DOMAIN_LIVE
   WEBSITE_DOMAIN_PROBLEM
+  // Intake (PW-306): a new get-started intake, for platform admins; the campaign's onboarding notice
+  INTAKE_SUBMITTED
+  ORG_ONBOARDING
 }
 
 model Notification {

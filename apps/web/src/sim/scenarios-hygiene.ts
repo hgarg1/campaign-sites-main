@@ -140,7 +140,7 @@ scenario(G, 'The sweep runs every part, survives one failing, and reports counts
   const report = await runHygiene({
     now: NOW,
     sweeps: {
-      domainEvents: zero, domainRechecks: zero, domainRemovals: zero, domainCleanups: zero,
+      intakes: zero, domainEvents: zero, domainRechecks: zero, domainRemovals: zero, domainCleanups: zero,
       stuckRuns: async () => { throw new Error('boom'); },
       llmLogs: async () => ({ redacted: 7 }), orphanedFiles: zero, stalePreviews: zero,
     },

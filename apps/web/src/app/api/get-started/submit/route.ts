@@ -1,3 +1,4 @@
+import { startIntakeProcessing } from '@/lib/intake-processing';
 import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
@@ -177,7 +178,7 @@ export async function POST(request: NextRequest) {
     const baseSlug = toSlug(campaignName) || 'campaign';
     const orgSlug = `${baseSlug}-${randomUUID().slice(0, 6)}`;
 
-    await prisma.$transaction(async (tx: any) => {
+    const intakeId: string = await prisma.$transaction(async (tx: any) => {
       let userId = existingUser?.id;
       let organizationId = existingUser?.organizations[0]?.organization.id;
 
@@ -237,7 +238,7 @@ export async function POST(request: NextRequest) {
         ? await storePrivateFile(tx, checkedCompliance, 'intake.compliance')
         : null;
 
-      await tx.getStartedIntake.create({
+      const intake = await tx.getStartedIntake.create({
         data: {
           userId,
           organizationId,
@@ -267,8 +268,14 @@ export async function POST(request: NextRequest) {
           complianceMimeType: savedCompliance?.mimeType,
           status: 'submitted',
         },
+        select: { id: true },
       });
+      return intake.id;
     });
+
+    // PW-306: the draft site, team invites and onboarding notice. Never fails the submission;
+    // the hourly sweep retries an intake whose processing did not start.
+    await startIntakeProcessing(intakeId);
 
     return NextResponse.json({
       success: true,

@@ -40,6 +40,7 @@ const NOTIFICATION_CATEGORIES = [
       { key: 'POLICY_REVOKED', label: 'Policy Revoked' },
       { key: 'SECURITY_ALERT', label: 'Security Alert' },
       { key: 'SYSTEM_ANNOUNCEMENT', label: 'System Announcement' },
+      { key: 'INTAKE_SUBMITTED', label: 'New Intake' },
     ],
   },
   {
@@ -49,6 +50,7 @@ const NOTIFICATION_CATEGORIES = [
       { key: 'ORG_MEMBER_REMOVED', label: 'Member Removed' },
       { key: 'ORG_ROLE_CHANGED', label: 'Role Changed' },
       { key: 'ORG_POLICY_ASSIGNED', label: 'Policy Assigned' },
+      { key: 'ORG_ONBOARDING', label: 'Onboarding' },
     ],
   },
   {
