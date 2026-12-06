@@ -235,7 +235,7 @@ const INGEST_RESULT = {
   dropped: [],
   conflicts: [],
   brief: { fileName: 'brief.pdf', format: 'pdf', chars: 900, truncated: false, pages: 1 },
-  model: 'anthropic/claude-haiku-5.5',
+  model: 'anthropic/claude-sonnet-5.5',
   logId: 'log_1',
 };
 

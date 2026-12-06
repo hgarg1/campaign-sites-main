@@ -23,7 +23,7 @@ vi.mock('@campaignsites/database', () => ({
 }));
 
 import { callModel, callCost } from '../src/gateway';
-import { clearModelConfigCache, DEFAULT_MODELS, getTaskModel, resolveModelConfig } from '../src/models';
+import { clearModelConfigCache, DEFAULT_MODELS, getTaskModel, isBelowFloor, resolveModelConfig } from '../src/models';
 import { buildPrompt, DATA_RULES, escapeDataTags, quoteUntrusted } from '../src/untrusted';
 
 const ctx = { buildJobId: 'job_1', organizationId: 'org_1', task: 'generate' as const };
@@ -63,22 +63,73 @@ describe('model config (SystemConfig ai.models)', () => {
 
   it('overrides task by task and ignores invalid entries', () => {
     const { models, ignored } = resolveModelConfig({
-      generate: { model: 'openai/gpt-5.6-terra', fallbacks: ['anthropic/claude-sonnet-5.5'] },
+      generate: { model: 'openai/gpt-6.2-sol', fallbacks: ['anthropic/claude-sonnet-5.5'] },
       audit: { model: 'not a model id' },
-      teleport: { model: 'openai/gpt-5.6-terra' },
+      teleport: { model: 'openai/gpt-6.2-sol' },
     });
-    expect(models.generate).toMatchObject({ model: 'openai/gpt-5.6-terra', fallbacks: ['anthropic/claude-sonnet-5.5'] });
+    expect(models.generate).toMatchObject({ model: 'openai/gpt-6.2-sol', fallbacks: ['anthropic/claude-sonnet-5.5'] });
     expect(models.audit).toEqual(DEFAULT_MODELS.audit);
     expect(models.ingest).toEqual(DEFAULT_MODELS.ingest);
     expect(ignored.sort()).toEqual(['audit', 'teleport']);
   });
 
+  it('never goes below Sonnet class: frontier models build and audit, the floor reads and checks', () => {
+    expect(DEFAULT_MODELS.generate.model).toBe('anthropic/claude-opus-5.5');
+    expect(DEFAULT_MODELS.art_direction.model).toBe('anthropic/claude-opus-5.5');
+    expect(DEFAULT_MODELS.audit.model).toBe('openai/gpt-6.2-astra');
+    expect(DEFAULT_MODELS.ingest.model).toBe('anthropic/claude-sonnet-5.5');
+    expect(DEFAULT_MODELS.verify.model).toBe('anthropic/claude-sonnet-5.5');
+    for (const m of Object.values(DEFAULT_MODELS)) {
+      for (const id of [m.model, ...m.fallbacks]) expect(isBelowFloor(id)).toBe(false);
+    }
+  });
+
+  it('refuses a configured model below the floor, primary or fallback, and keeps the default', () => {
+    const below = [
+      'anthropic/claude-haiku-5.5',
+      'anthropic/claude-haiku-4.5-batch',
+      'openai/gpt-5.4-mini',
+      'openai/gpt-5-nano',
+      'openai/gpt-6-luna',
+      'openai/gpt-6.1-terra',
+      'openai/gpt-5.6-terra-fast',
+      'openai/o4-mini',
+      'openai/gpt-oss-120b',
+      'openai/gpt-4o',
+      'google/gemini-3.5-flash',
+      'google/gemini-3.5-flash-lite',
+      'google/gemini-4-hydrogen',
+      'google/gemma-4-31b-it',
+    ];
+    const above = [
+      'anthropic/claude-sonnet-5.5',
+      'anthropic/claude-opus-5.5',
+      'anthropic/claude-fable-5.2',
+      'openai/gpt-6.2-sol',
+      'openai/gpt-6.2-astra',
+      'openai/gpt-5.5',
+      'google/gemini-4-neon',
+      'google/gemini-4-carbon',
+      'google/gemini-4-argon',
+    ];
+    expect(below.filter((id) => !isBelowFloor(id))).toEqual([]);
+    expect(above.filter(isBelowFloor)).toEqual([]);
+
+    const { models, ignored } = resolveModelConfig({
+      ingest: { model: 'anthropic/claude-haiku-5.5' },
+      verify: { model: 'anthropic/claude-sonnet-5.5', fallbacks: ['openai/gpt-5.4-mini'] },
+    });
+    expect(models.ingest).toEqual(DEFAULT_MODELS.ingest);
+    expect(models.verify).toEqual(DEFAULT_MODELS.verify);
+    expect(ignored.sort()).toEqual(['ingest', 'verify']);
+  });
+
   it('picks up a changed model from the database without a deploy (after the 30 s cache)', async () => {
     const t0 = 1_000_000;
     expect((await getTaskModel('generate', t0)).model).toBe(DEFAULT_MODELS.generate.model);
-    db.systemConfig.findUnique.mockResolvedValue({ key: 'ai.models', value: { generate: { model: 'openai/gpt-5.6-terra' } } });
+    db.systemConfig.findUnique.mockResolvedValue({ key: 'ai.models', value: { generate: { model: 'openai/gpt-6.2-sol' } } });
     expect((await getTaskModel('generate', t0 + 10_000)).model).toBe(DEFAULT_MODELS.generate.model);
-    expect((await getTaskModel('generate', t0 + 31_000)).model).toBe('openai/gpt-5.6-terra');
+    expect((await getTaskModel('generate', t0 + 31_000)).model).toBe('openai/gpt-6.2-sol');
     expect(db.systemConfig.findUnique).toHaveBeenCalledWith({ where: { key: 'ai.models' } });
   });
 });

@@ -117,11 +117,16 @@ through AI Gateway).
 - **Model config** comes from `SystemConfig` key `ai.models`: per task `{ model, fallbacks,
   maxOutputTokens?, temperature?, price? }`. It is read at most every 30 seconds.
   - An invalid entry falls back to that task's default, with a warning.
-  - Defaults, checked against the live model list on 2026-12-05:
-    - Claude Haiku 5.5 for ingest and verify.
-    - Claude Sonnet 5.5 for art direction and copy.
-    - GPT-5.6 Terra for audits: a different family from the copywriter.
-  - Each default has a gateway fallback model.
+  - Defaults, checked against the live model list on 2026-12-05 (raised the same day):
+    - Claude Opus 5.5 for art direction and copy; fallbacks GPT-6.2 Astra, then Gemini 4 Carbon.
+    - GPT-6.2 Astra for audits, a different family from the copywriter; fallback Gemini 4
+      Carbon.
+    - Claude Sonnet 5.5 for ingest and verify; fallbacks GPT-6.2 Sol, then Gemini 4 Neon.
+  - **Floor: nothing below Claude Sonnet class**, at any provider and in any fallback
+    (`BELOW_FLOOR` in `models.ts`). That rules out Claude Haiku; OpenAI mini, nano, Luna,
+    Terra, open-weight and GPT-4-era models; and Gemini Flash, Flash-Lite, Hydrogen and Gemma.
+    A `SystemConfig` entry naming one is refused like any invalid entry, so the task keeps its
+    default.
 - **`LLMLog`** gains `stage`, `organizationId`, `inputTokens`, `outputTokens`, `costUsd`,
   `generationId`, `error` and `redactedAt`, indexed on `(organizationId, createdAt)` and
   `buildJobId` (migration `20261205120000_llm_log_accounting`).
@@ -168,7 +173,7 @@ current draft until PW-206 generates the spec from these facts.
     files each fail the stage with their own message, for example "brief.pdf is
     password-protected. Remove the password and upload it again." No model is called for them.
   - Text is normalised and cut at 60,000 characters; the stage output says when it was cut.
-- **Facts, not inventions** (`ai-pipeline/ingest/facts.ts`): the ingest model (Haiku 5.5 by
+- **Facts, not inventions** (`ai-pipeline/ingest/facts.ts`): the ingest model (Sonnet 5.5 by
   default) returns each fact with the exact words of the source that state it.
   - Code checks that every quote is in the brief or the description, and that the value is what
     its quote says: a name must appear as written, an election date's year must be in its quote.

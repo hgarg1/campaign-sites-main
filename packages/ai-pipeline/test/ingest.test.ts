@@ -241,7 +241,7 @@ describe('facts: nothing invented', () => {
 
 function factsModel(answer: unknown) {
   return new MockLanguageModelV4({
-    modelId: 'anthropic/claude-haiku-5.5',
+    modelId: 'anthropic/claude-sonnet-5.5',
     doGenerate: async () => ({
       content: [{ type: 'text', text: JSON.stringify(answer) }],
       finishReason: { unified: 'stop', raw: undefined },
@@ -276,7 +276,7 @@ describe('ingestBrief', () => {
     if (!out.ok) throw new Error('unreachable');
     expect(out.result).toMatchObject({
       version: 1,
-      model: 'anthropic/claude-haiku-5.5',
+      model: 'anthropic/claude-sonnet-5.5',
       logId: 'log_1',
       brief: { fileName: 'brief.pdf', format: 'pdf', pages: 1, truncated: false },
       missing: ['bio'],
@@ -332,7 +332,7 @@ describe('ingestBrief', () => {
     expect(await ingestInputHash({ ...src, brief: file('brief.pdf') })).toBe(a);
     expect(await ingestInputHash({ ...src, brief: file('brief.docx') })).not.toBe(a);
     expect(await ingestInputHash({ ...src, form: { ...NO_FORM, office: 'Mayor' } })).not.toBe(a);
-    db.systemConfig.findUnique.mockResolvedValue({ key: 'ai.models', value: { ingest: { model: 'openai/gpt-5.6-terra' } } });
+    db.systemConfig.findUnique.mockResolvedValue({ key: 'ai.models', value: { ingest: { model: 'openai/gpt-6.2-sol' } } });
     clearModelConfigCache();
     expect(await ingestInputHash(src)).not.toBe(a);
   });
