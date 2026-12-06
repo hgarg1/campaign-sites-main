@@ -150,6 +150,9 @@ export function SiteEditor({ orgId, websiteId }: { orgId: string; websiteId: str
   const [pageId, setPageId] = useState<string | null>(null);
   const history = useHistory<PageEdit>();
   const edit = history.value;
+  /** The page as it is now, for work that finishes later (an AI action). */
+  const latest = useRef<PageEdit | null>(null);
+  latest.current = edit;
   const [saved, setSaved] = useState<PageEdit | null>(null);
   const dirty = useMemo(() => !!edit && !!saved && JSON.stringify(edit) !== JSON.stringify(saved), [edit, saved]);
   const [selected, setSelected] = useState(0);
@@ -308,8 +311,14 @@ export function SiteEditor({ orgId, websiteId }: { orgId: string; websiteId: str
         setAiNote({ tone: 'ok', text: `${AI_ACTION_LABELS[action]}: no changes suggested.` });
         return;
       }
-      // Applied to the page as it is now; the section is found by position, so it must still be the same one.
-      history.set({ ...edit, sections: edit.sections.map((x, i) => (i === index && x === section ? d.section : x)) });
+      // Applied to the page as it is now, not as it was when the action started; the section is
+      // found by position, so it must still be the same one, unchanged.
+      const now = latest.current;
+      if (!now || now.sections[index] !== section) {
+        setAiNote({ tone: 'error', text: `${AI_ACTION_LABELS[action]}: the section changed while the AI was working, so its version was not applied. Run it again.` });
+        return;
+      }
+      history.set({ ...now, sections: now.sections.map((x, i) => (i === index ? d.section : x)) });
       setSelected(index);
       setAiNote({
         tone: 'ok',
@@ -528,7 +537,7 @@ export function SiteEditor({ orgId, websiteId }: { orgId: string; websiteId: str
               <AiActions
                 section={section}
                 siteLocale={String((data.draft.site as Obj | undefined)?.locale ?? 'en-US')}
-                busy={aiBusy?.index === selected ? aiBusy.action : aiBusy ? aiBusy.action : null}
+                busy={aiBusy?.action ?? null}
                 onRun={(run) => runAi(selected, run)}
               />
             </div>

@@ -106,6 +106,10 @@ export function PreviewPane({ render, device, selected, onSelect, onCommit, tool
     }
   }, []);
 
+  // Listeners set once per frame load call the current versions.
+  const placeRef = useRef(place);
+  placeRef.current = place;
+
   const annotate = useCallback(() => {
     const d = doc();
     const r = shown.current;
@@ -134,6 +138,9 @@ export function PreviewPane({ render, device, selected, onSelect, onCommit, tool
     [annotate],
   );
 
+  const applyRef = useRef(apply);
+  applyRef.current = apply;
+
   useEffect(() => {
     if (!render) return;
     if (editing.current) pending.current = render;
@@ -159,11 +166,11 @@ export function PreviewPane({ render, device, selected, onSelect, onCommit, tool
           const next = pending.current;
           pending.current = null;
           // After the commit's own render has been queued.
-          setTimeout(() => apply(next), 0);
+          setTimeout(() => applyRef.current(next), 0);
         }
       },
     });
-    d.defaultView?.addEventListener('scroll', place, { passive: true });
+    d.defaultView?.addEventListener('scroll', () => placeRef.current(), { passive: true });
     annotate();
   };
 
