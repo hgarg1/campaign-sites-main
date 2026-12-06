@@ -15,10 +15,10 @@
  * The result is stored on the release (`verification`, `verifiedAt`). A
  * release whose verification failed stays READY and cannot be published.
  */
-import { renderToStaticMarkup } from 'react-dom/server';
 import { prisma, Prisma } from '@campaignsites/database';
 import { LEGAL_PAGES, SiteLegalPage, SitePage } from '@campaignsites/site-components';
 import type { SiteSpec } from '@campaignsites/site-spec';
+import type { ReactElement } from 'react';
 import { upgradeStoredSpec } from './site-release';
 import type { PageCheck, Verification } from './verification';
 
@@ -53,7 +53,20 @@ const strip = (html: string) =>
     .replace(/&nbsp;/g, ' ')
     .replace(/\s+/g, ' ');
 
-export function renderReleasePages(spec: SiteSpec, today: string): Array<{ path: string; html: string } | { path: string; error: string }> {
+/**
+ * react-dom/server, loaded when first needed. A static import would put it in
+ * every Next.js route that reaches this package, and Next refuses that in the
+ * App Router (the workflow's step route is one).
+ */
+async function serverRenderer(): Promise<(element: ReactElement) => string> {
+  const mod = (await import('react-dom/server')) as { renderToStaticMarkup?: (e: ReactElement) => string; default?: { renderToStaticMarkup: (e: ReactElement) => string } };
+  const render = mod.renderToStaticMarkup ?? mod.default?.renderToStaticMarkup;
+  if (!render) throw new Error('react-dom/server has no renderToStaticMarkup here');
+  return render;
+}
+
+export async function renderReleasePages(spec: SiteSpec, today: string): Promise<Array<{ path: string; html: string } | { path: string; error: string }>> {
+  const renderToStaticMarkup = await serverRenderer();
   const context = { today, live: {} };
   const out: Array<{ path: string; html: string } | { path: string; error: string }> = [];
   const doc = (body: string) => `<!doctype html><html lang="${spec.site.locale === 'es-US' ? 'es' : 'en'}"><head><meta charset="utf-8"><title>${spec.site.name}</title></head><body>${body}</body></html>`;
@@ -122,7 +135,7 @@ export async function verifySpec(spec: SiteSpec, opts: VerifyOptions = {}): Prom
   const skipped: string[] = [];
   if (!opts.fetchStatus) skipped.push('The served preview was not fetched: the renderer is not reachable from here.');
 
-  for (const r of renderReleasePages(spec, today)) {
+  for (const r of await renderReleasePages(spec, today)) {
     if ('error' in r) {
       pages.push({ path: r.path, rendered: false, disclaimer: false, axe: [], htmlKb: 0, images: 0, unsizedImages: 0, scripts: 0 });
       failures.push(`${r.path}: the page does not render (${r.error})`);
