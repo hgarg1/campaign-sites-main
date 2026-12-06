@@ -132,14 +132,7 @@ export function buildSpec(input: AssemblyInput): BuildResult {
   if (input.pages.length === 0) {
     return { ok: false, issues: [{ severity: 'error', path: 'pages', message: 'The site has no pages' }] };
   }
-  const parsed = parseSiteSpec(assembleSpecInput(input));
-  if (!parsed.ok) return { ok: false, issues: parsed.issues };
-  // PW-110: no release without the disclaimer facts its jurisdiction requires.
-  const compliance = checkCompliance(parsed.spec);
-  const blocking = compliance.filter((i) => i.severity === 'error');
-  if (blocking.length) return { ok: false, issues: blocking };
-  const warnings = [...parsed.warnings, ...compliance.filter((i) => i.severity === 'warning')];
-  return { ok: true, spec: parsed.spec, hash: specHash(parsed.spec), warnings };
+  return validateSpec(assembleSpecInput(input));
 }
 
 export type CreateReleaseResult =
@@ -187,7 +180,36 @@ export async function createRelease(
 ): Promise<CreateReleaseResult> {
   const loaded = await buildFromDraft(websiteId);
   if (!loaded.found) return { ok: false, reason: 'not_found' };
-  const built = loaded.built;
+  return storeBuilt(websiteId, loaded.built, createdBy, opts);
+}
+
+/** A valid spec that meets its disclaimer requirements (PW-110: no release without the facts its jurisdiction requires). */
+export function validateSpec(input: unknown): BuildResult {
+  const parsed = parseSiteSpec(input);
+  if (!parsed.ok) return { ok: false, issues: parsed.issues };
+  const compliance = checkCompliance(parsed.spec);
+  const blocking = compliance.filter((i) => i.severity === 'error');
+  if (blocking.length) return { ok: false, issues: blocking };
+  return { ok: true, spec: parsed.spec, hash: specHash(parsed.spec), warnings: [...parsed.warnings, ...compliance.filter((i) => i.severity === 'warning')] };
+}
+
+/**
+ * PW-305: stores a release from a spec that is not the draft, e.g. the live
+ * release with a parent's new branding applied, so a rebrand never publishes
+ * a campaign's unpublished draft edits. Idempotent like createRelease.
+ */
+export async function createReleaseFromSpec(
+  websiteId: string,
+  spec: unknown,
+  createdBy: string,
+  opts: { runId?: string } = {},
+): Promise<CreateReleaseResult> {
+  const site = await prisma.website.findUnique({ where: { id: websiteId }, select: { id: true } });
+  if (!site) return { ok: false, reason: 'not_found' };
+  return storeBuilt(websiteId, validateSpec(spec), createdBy, opts);
+}
+
+async function storeBuilt(websiteId: string, built: BuildResult, createdBy: string, opts: { runId?: string }): Promise<CreateReleaseResult> {
   if (!built.ok) return { ok: false, reason: 'invalid', issues: built.issues };
 
   const where = { websiteId_specHash: { websiteId, specHash: built.hash } };

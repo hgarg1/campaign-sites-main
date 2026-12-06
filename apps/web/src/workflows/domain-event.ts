@@ -2,9 +2,18 @@
  * PW-301: one domain event (lib/domain-events.ts), run as a workflow so the
  * work it starts survives restarts and runs in bounded steps:
  *   org.cascade   - the org's and its descendants' sites follow their effective status (PW-302)
- *   org.inherited - descendants' sites are re-assembled for inherited settings (PW-305)
+ *   org.inherited - descendants' live sites are re-released with what they inherit now (PW-305);
+ *                   org.reparented runs it after the cascade
  */
-import { applyCascadeBatch, claimEventJob, finishEventJob, listCascadeOrgs, type ClaimedEvent } from './domain-event-steps';
+import {
+  applyCascadeBatch,
+  claimEventJob,
+  finishEventJob,
+  listCascadeOrgs,
+  listInheritingSites,
+  refreshInheritedSites,
+  type ClaimedEvent,
+} from './domain-event-steps';
 
 export interface DomainEventRun {
   jobId: string;
@@ -12,6 +21,8 @@ export interface DomainEventRun {
 
 /** Orgs per cascade step: the workflow file imports nothing with side effects, so the number lives here. */
 export const CASCADE_BATCH = 100;
+/** Sites per inherited-change step: each is verified, so batches stay small. */
+export const INHERITED_BATCH = 10;
 
 /** PW-302: every site below the org follows its effective status, a batch of orgs per step. */
 async function orgCascade(orgId: string): Promise<Record<string, unknown>> {
@@ -26,10 +37,28 @@ async function orgCascade(orgId: string): Promise<Record<string, unknown>> {
   return total;
 }
 
+/** PW-305: descendants' live sites re-released with what they inherit now, a batch per step. */
+async function inheritedFanOut(orgId: string, actorUserId: string | null): Promise<Record<string, unknown>> {
+  const ids = await listInheritingSites(orgId);
+  const total: Record<string, number> = { sites: ids.length };
+  for (let i = 0; i < ids.length; i += INHERITED_BATCH) {
+    const r = await refreshInheritedSites(ids.slice(i, i + INHERITED_BATCH), actorUserId);
+    for (const [k, v] of Object.entries(r)) total[k] = (total[k] ?? 0) + v;
+  }
+  return total;
+}
+
 async function runHandler(event: ClaimedEvent): Promise<Record<string, unknown>> {
+  const actor = event.input.actorUserId ?? null;
   switch (event.kind) {
-    case 'org.cascade':
-      return orgCascade(event.input.orgId);
+    case 'org.cascade': {
+      const cascade = await orgCascade(event.input.orgId);
+      // A new parent can bring a different design lock as well as a different status.
+      if (event.input.type === 'org.reparented') return { ...cascade, inherited: await inheritedFanOut(event.input.orgId, actor) };
+      return cascade;
+    }
+    case 'org.inherited':
+      return inheritedFanOut(event.input.orgId, actor);
     default:
       return { handled: false };
   }

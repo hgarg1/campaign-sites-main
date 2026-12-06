@@ -290,8 +290,22 @@ after the campaign, and transfer-out.
 When a parent changes branding, integrations or child policy, find the descendant sites whose
 effective theme or policy changed and re-run assemble → release, with no LLM calls. Each site's
 approval policy decides whether the new release auto-publishes. Work is processed in batches.
-- [ ] A state-party rebrand across N county and campaign sites costs no LLM tokens.
-- [ ] Sites whose effective theme did not change are skipped (compared by `specHash`).
+
+**Status 2026-12-06: built.** `lib/inherited-fanout.ts`, run by `org.inherited` events and, after
+the status cascade, by `org.reparented`. What a site inherits into its release is its nearest
+ancestor's design lock (direction, brand, accent); integrations are per site and child policy
+changes no spec, so those events find nothing to change. Each descendant's **live** release is
+re-released with the current lock applied (`createReleaseFromSpec`, new in provisioning-core), not
+rebuilt from the draft, so a campaign's unpublished edits never go live with a rebrand. Sites with
+no live release, or with a build running (which applies the lock itself), are skipped. The new
+release is verified, then the go-live policy (D1) publishes it or holds it; a held one tells the
+org's admins it is ready to publish (`WEBSITE_APPROVAL_REQUESTED`). Ten sites per workflow step.
+- [x] A state-party rebrand across N county and campaign sites costs no LLM tokens. (Sim: no
+      LLMLog rows appear; a structural test keeps model clients out of the fan-out.)
+- [x] Sites whose effective theme did not change are skipped. (Compared on the theme before any
+      release is made; the `(websiteId, specHash)` key also makes a repeat a no-op.)
+- Note: unlocking does not revert a site's colors. The lock value stays until the site changes it,
+  because the draft holds it too.
 - Depends on: PW-301, PW-208.
 
 ### PW-306 · Intake processing — M
