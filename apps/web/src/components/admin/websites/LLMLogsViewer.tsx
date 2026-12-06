@@ -199,12 +199,22 @@ export function LLMLogsViewer({ logs, loading }: LLMLogsViewerProps) {
                   </div>
                 </div>
 
+                {selectedLog.redacted && (
+                  <div className="mb-6 p-3 rounded-lg border border-amber-200 bg-amber-50 text-sm text-amber-800">
+                    {selectedLog.redacted === 'permission'
+                      ? 'Prompt and response are hidden: reading them needs the logs permission.'
+                      : 'Prompt and response were removed under the retention policy.'}
+                  </div>
+                )}
+                {selectedLog.error && (
+                  <div className="mb-6 p-3 rounded-lg border border-red-200 bg-red-50 text-sm text-red-800">{selectedLog.error}</div>
+                )}
                 {/* Prompt */}
                 <div className="mb-6">
                   <h4 className="text-sm font-semibold text-gray-900 mb-2">Prompt</h4>
                   <div className="bg-gray-50 p-4 rounded-lg border border-gray-200 max-h-60 overflow-y-auto">
                     <pre className="text-sm text-gray-800 whitespace-pre-wrap font-mono">
-                      {selectedLog.prompt}
+                      {selectedLog.prompt ?? '—'}
                     </pre>
                   </div>
                 </div>
@@ -214,7 +224,7 @@ export function LLMLogsViewer({ logs, loading }: LLMLogsViewerProps) {
                   <h4 className="text-sm font-semibold text-gray-900 mb-2">Response</h4>
                   <div className="bg-gray-50 p-4 rounded-lg border border-gray-200 max-h-60 overflow-y-auto">
                     <pre className="text-sm text-gray-800 whitespace-pre-wrap font-mono">
-                      {selectedLog.response}
+                      {selectedLog.response ?? '—'}
                     </pre>
                   </div>
                 </div>

@@ -78,8 +78,10 @@ export function QueueStatusPanel({ status, loading }: QueueStatusPanelProps) {
           transition={{ duration: 0.2, delay: 0.5 }}
           className="bg-purple-50 p-4 rounded-lg border border-purple-200"
         >
-          <p className="text-sm text-purple-700 font-medium mb-1">Avg. Time</p>
-          <p className="text-3xl font-bold text-purple-900">{status.averageCompletionTime}m</p>
+          <p className="text-sm text-purple-700 font-medium mb-1" title="Mean duration of the stages that completed today">Avg. Stage Time Today</p>
+          <p className="text-3xl font-bold text-purple-900">
+            {status.averageCompletionTime === null ? '—' : `${status.averageCompletionTime}m`}
+          </p>
         </motion.div>
       </div>
     </motion.div>

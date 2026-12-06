@@ -21,7 +21,13 @@ export interface BuildJob {
   source?: 'tenant' | 'create' | 'admin' | null;
   startedBy?: string | null;
   justification?: string | null;
+  /** PW-211: what the stage's model calls cost, and the step attempt and release it produced. */
+  costUsd?: number | null;
+  attempt?: number;
+  releaseId?: string | null;
   llmLogs?: LLMLog[];
+  /** True when prompts and responses were left out because the admin lacks the logs permission. */
+  contentRedacted?: boolean;
 }
 
 export interface LLMLog {
@@ -29,10 +35,18 @@ export interface LLMLog {
   buildJobId: string;
   provider: string;
   model: string;
-  prompt: string;
-  response: string;
+  /** Null when redacted: see `redacted`. */
+  prompt: string | null;
+  response: string | null;
+  /** 'permission': the admin lacks the logs permission; 'retention': the text was purged. */
+  redacted?: 'permission' | 'retention' | null;
+  stage?: string | null;
   tokenCount: number | null;
+  inputTokens?: number | null;
+  outputTokens?: number | null;
+  costUsd?: number | null;
   latency: number | null;
+  error?: string | null;
   createdAt: string;
 }
 
@@ -41,7 +55,9 @@ export interface QueueStatus {
   inProgress: number;
   completedToday: number;
   failedToday: number;
-  averageCompletionTime: number; // in minutes
+  /** Mean stage duration, in minutes, of the stages completed today; null when none has. */
+  averageCompletionTime: number | null;
+  since?: string;
 }
 
 export interface ProviderStats {
@@ -49,9 +65,11 @@ export interface ProviderStats {
   model: string;
   status: 'active' | 'error';
   totalCalls: number;
+  failedCalls?: number;
   totalTokens: number;
   totalCost: number;
-  averageLatency: number;
+  averageLatency: number | null;
+  lastCallAt?: string | null;
   lastError: string | null;
 }
 

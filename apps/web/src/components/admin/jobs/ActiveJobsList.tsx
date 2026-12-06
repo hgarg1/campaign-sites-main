@@ -7,6 +7,8 @@ import { PageLoading } from '@/components/ui/Skeleton';
 
 interface ActiveJobsListProps {
   jobs: BuildJob[];
+  /** Every active stage, when the list shows only the first page of them. */
+  total?: number;
   loading: boolean;
 }
 
@@ -26,7 +28,7 @@ const stageLabels = {
   DEPLOYMENT: 'Deployment',
 };
 
-export function ActiveJobsList({ jobs, loading }: ActiveJobsListProps) {
+export function ActiveJobsList({ jobs, total, loading }: ActiveJobsListProps) {
   if (loading) {
     return (
       <div className="bg-white rounded-xl border border-gray-200 p-6">
@@ -46,7 +48,7 @@ export function ActiveJobsList({ jobs, loading }: ActiveJobsListProps) {
       className="bg-white rounded-xl border border-gray-200 p-6"
     >
       <h3 className="text-lg font-semibold text-gray-900 mb-4">
-        Active Jobs ({activeJobs.length})
+        Active Jobs ({Math.max(total ?? 0, activeJobs.length)})
       </h3>
       
       <div className="space-y-3">

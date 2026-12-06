@@ -75,7 +75,9 @@ export function CostAnalytics({ data, loading, onPeriodChange }: CostAnalyticsPr
       >
         <div className="text-sm font-medium opacity-90">Total Cost ({data.period === 'day' ? 'Today' : `This ${data.period}`})</div>
         <div className="text-4xl font-bold mt-2">{formatCurrency(data.totalCost)}</div>
-        <div className="text-sm opacity-75 mt-2">Infrastructure: {formatCurrency(data.infrastructure)}</div>
+        <div className="text-sm opacity-75 mt-2">
+          {data.infrastructure === null ? 'Model calls only: infrastructure is not measured yet' : `Infrastructure: ${formatCurrency(data.infrastructure)}`}
+        </div>
       </motion.div>
 
       {/* Cost Breakdown Grid */}
@@ -101,10 +103,21 @@ export function CostAnalytics({ data, loading, onPeriodChange }: CostAnalyticsPr
 
         <div className="bg-white rounded-lg border border-gray-200 p-6">
           <h3 className="text-lg font-semibold mb-4">Infrastructure</h3>
-          <div className="text-3xl font-bold text-blue-600">{formatCurrency(data.infrastructure)}</div>
-          <div className="text-sm text-gray-600 mt-2">
-            {((data.infrastructure / data.totalCost) * 100).toFixed(1)}% of total
-          </div>
+          {data.infrastructure === null ? (
+            <>
+              <div className="text-3xl font-bold text-gray-400">Not measured</div>
+              <div className="text-sm text-gray-600 mt-2">Hosting and database spend is not tracked yet.</div>
+            </>
+          ) : (
+            <>
+              <div className="text-3xl font-bold text-blue-600">{formatCurrency(data.infrastructure)}</div>
+              {data.totalCost > 0 && (
+                <div className="text-sm text-gray-600 mt-2">
+                  {((data.infrastructure / data.totalCost) * 100).toFixed(1)}% of total
+                </div>
+              )}
+            </>
+          )}
         </div>
       </motion.div>
 

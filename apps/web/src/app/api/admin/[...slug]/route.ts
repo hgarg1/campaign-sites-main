@@ -92,14 +92,34 @@ function getMonitoringMetrics() {
   return { sample: true, data: points };
 }
 
-function getMonitoringPerformance(snapshot: AdminSnapshot) {
-  const base = Math.max(snapshot.jobs.length, 1);
+/**
+ * PW-211: latency percentiles over the last 24 hours, from what is recorded: stage durations
+ * (BuildJob) and model-call latency (LLMLog). API and database timings are not measured, so
+ * they are null rather than constants.
+ */
+async function getMonitoringPerformance() {
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const [stages, calls] = await Promise.all([
+    prisma.buildJob.findMany({
+      where: { completedAt: { gte: since }, startedAt: { not: null }, status: 'COMPLETED' },
+      select: { startedAt: true, completedAt: true },
+    }),
+    prisma.lLMLog.findMany({ where: { createdAt: { gte: since }, latency: { not: null } }, select: { latency: true } }),
+  ]);
   return {
-    apiResponseTime: { p50: 80, p95: 160, p99: 240 },
-    databaseQueryTime: { p50: 18, p95: 42, p99: 63 },
-    workerJobTime: { p50: 900, p95: 1800, p99: 2800 },
-    llmApiLatency: { p50: 700 + base, p95: 1200 + base, p99: 1800 + base },
+    windowHours: 24,
+    apiResponseTime: null,
+    databaseQueryTime: null,
+    workerJobTime: percentiles(stages.map((j) => j.completedAt!.getTime() - j.startedAt!.getTime())),
+    llmApiLatency: percentiles(calls.map((c) => c.latency as number)),
   };
+}
+
+function percentiles(values: number[]): { p50: number; p95: number; p99: number; count: number } | null {
+  const v = values.filter((x) => Number.isFinite(x) && x >= 0).sort((a, b) => a - b);
+  if (!v.length) return null;
+  const at = (q: number) => Math.round(v[Math.min(v.length - 1, Math.ceil(q * v.length) - 1)]);
+  return { p50: at(0.5), p95: at(0.95), p99: at(0.99), count: v.length };
 }
 
 async function getAnalyticsGrowth() {
@@ -175,10 +195,14 @@ async function getAnalyticsUsage() {
 
   // 1 query instead of the previous 28 (14 days × 2 counts in Promise.all).
   // Fetch all jobs in the window once, then bucket by day in JS.
-  const jobs = await prisma.buildJob.findMany({
-    where: { createdAt: { gte: last14 } },
-    select: { createdAt: true, status: true },
-  });
+  const [jobs, calls] = await Promise.all([
+    prisma.buildJob.findMany({
+      where: { createdAt: { gte: last14 } },
+      select: { createdAt: true, status: true },
+    }),
+    // PW-211: model calls recorded in LLMLog, not an estimate from the job count.
+    prisma.lLMLog.findMany({ where: { createdAt: { gte: last14 } }, select: { createdAt: true } }),
+  ]);
 
   return Array.from({ length: 14 }).map((_, index) => {
     const dayStart = new Date(now.getTime() - (13 - index) * 24 * 60 * 60 * 1000);
@@ -190,7 +214,7 @@ async function getAnalyticsUsage() {
     return {
       date: dayStart.toISOString().split('T')[0],
       dailyActiveUsers: 0,
-      apiCalls: total * 4,
+      apiCalls: calls.filter((c) => c.createdAt >= dayStart && c.createdAt < dayEnd).length,
       buildJobs: total,
       averageBuildTime: 0,
       successRate: total > 0 ? Math.round((completed / total) * 1000) / 10 : 0,
@@ -338,7 +362,7 @@ export async function GET(request: NextRequest, { params }: { params: { slug: st
   const auth = await requireAdminForSlug(params.slug || [], 'GET');
   if (!auth.ok) return auth.error;
 
-  const { getAdminSnapshot, getPaginatedWebsites, getPaginatedOrganizations, getPaginatedJobs } =
+  const { getAdminSnapshot, getPaginatedWebsites, getPaginatedOrganizations } =
     await import('@/lib/admin-live');
   const path = params.slug || [];
   const [first, second, third] = path;
@@ -506,43 +530,6 @@ export async function GET(request: NextRequest, { params }: { params: { slug: st
       }
     }
 
-    if (second === 'costs') {
-      // Cost estimates derived from live counts (no snapshot required)
-      try {
-        const [orgCount, siteCount, jobCount] = await Promise.all([
-          prisma.organization.count({ where: { deletedAt: null } }),
-          prisma.website.count(),
-          prisma.buildJob.count(),
-        ]);
-        const orgs = await prisma.organization.findMany({
-          where: { deletedAt: null },
-          select: { id: true, name: true },
-          take: 50,
-        });
-        const sites = await prisma.website.findMany({ select: { id: true, name: true }, take: 50 });
-        return NextResponse.json({
-          totalCost: Number((jobCount * 0.12).toFixed(2)),
-          period: searchParams.get('period') || 'month',
-          byOrganization: orgs.map((org) => ({
-            organizationId: org.id,
-            organizationName: org.name,
-            cost: Number((0.3).toFixed(2)),
-          })),
-          byUser: [],
-          byWebsite: sites.map((site) => ({
-            websiteId: site.id,
-            websiteName: site.name,
-            cost: 0.25,
-          })),
-          byProvider: [{ provider: 'openai', cost: Number((jobCount * 0.12).toFixed(2)) }],
-          infrastructure: Number((siteCount * 2.5).toFixed(2)),
-        });
-      } catch (err) {
-        console.error('Analytics costs error:', err);
-        return NextResponse.json({ error: 'Failed to load cost analytics' }, { status: 500 });
-      }
-    }
-
     if (second === 'billing') {
       return NextResponse.json({
         invoices: [],
@@ -607,10 +594,6 @@ export async function GET(request: NextRequest, { params }: { params: { slug: st
     return NextResponse.json({ data: [] });
   }
 
-  if (first === 'websites' && second && third === 'llm-logs') {
-    return NextResponse.json({ data: [] });
-  }
-
   if (first === 'organizations' && !second) {
     return NextResponse.json(
       getPaginatedOrganizations(snapshot, page, pageSize, {
@@ -657,63 +640,9 @@ export async function GET(request: NextRequest, { params }: { params: { slug: st
     });
   }
 
-  if (first === 'jobs' && !second) {
-    return NextResponse.json(
-      getPaginatedJobs(snapshot, page, pageSize, {
-        status: searchParams.get('status'),
-        websiteId: searchParams.get('websiteId'),
-      })
-    );
-  }
-
-  if (first === 'jobs' && second === 'queue-status') {
-    const pending = snapshot.jobs.filter((j) => j.status === 'PENDING').length;
-    const inProgress = snapshot.jobs.filter((j) => j.status === 'IN_PROGRESS').length;
-    const completedToday = snapshot.jobs.filter((j) => j.status === 'COMPLETED').length;
-    const failedToday = snapshot.jobs.filter((j) => j.status === 'FAILED').length;
-
-    return NextResponse.json({
-      pending,
-      inProgress,
-      completedToday,
-      failedToday,
-      averageCompletionTime: 0,
-    });
-  }
-
-  if (first === 'jobs' && second) {
-    const job = snapshot.jobs.find((j) => j.id === second);
-    if (!job) return NextResponse.json({ error: 'Job not found' }, { status: 404 });
-    return NextResponse.json(job);
-  }
-
-  if (first === 'llm' && second === 'providers') {
-    return NextResponse.json({
-      data: [
-        {
-          provider: 'openai',
-          model: 'gpt-4.1',
-          status: 'active',
-          totalCalls: snapshot.jobs.length * 4,
-          totalTokens: snapshot.jobs.length * 3200,
-          totalCost: Number((snapshot.jobs.length * 0.12).toFixed(2)),
-          averageLatency: 720,
-          lastError: null,
-        },
-      ],
-    });
-  }
-
-  if (first === 'llm' && second === 'costs') {
-    return NextResponse.json({
-      today: 0,
-      week: 0,
-      month: 0,
-      year: 0,
-      byProvider: [],
-      byOrganization: [],
-    });
-  }
+  // PW-211: jobs, queue status, job detail and cancel, LLM providers and costs, a website's
+  // model calls and the cost analytics have their own routes (app/api/admin/jobs, llm,
+  // websites/[id]/llm-logs, analytics/costs), backed by lib/admin-jobs.
 
   if (first === 'monitoring') {
     if (second === 'health') {
@@ -725,7 +654,7 @@ export async function GET(request: NextRequest, { params }: { params: { slug: st
     }
 
     if (second === 'performance') {
-      return NextResponse.json(getMonitoringPerformance(snapshot));
+      return NextResponse.json(await getMonitoringPerformance());
     }
 
     if (second === 'alerts') {

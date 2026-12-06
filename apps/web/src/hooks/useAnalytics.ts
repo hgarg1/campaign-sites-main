@@ -38,7 +38,9 @@ export interface CostBreakdown {
   byUser: { userId: string; userName: string; cost: number }[];
   byWebsite: { websiteId: string; websiteName: string; cost: number }[];
   byProvider: { provider: string; cost: number }[]; // LLM providers
-  infrastructure: number;
+  /** Hosting and database spend; null until it is measured (only model calls are, today). */
+  infrastructure: number | null;
+  since?: string;
 }
 
 export interface Invoice {

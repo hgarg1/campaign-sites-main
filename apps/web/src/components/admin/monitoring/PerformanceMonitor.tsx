@@ -84,6 +84,23 @@ export function PerformanceMonitor({ metrics, loading }: PerformanceMonitorProps
         {performanceCategories.map((category, index) => {
           const categoryMetrics = metrics[category.key];
           const colors = colorClasses[category.color as keyof typeof colorClasses];
+          if (!categoryMetrics) {
+            return (
+              <div key={category.key} className={`rounded-lg border-2 ${colors.border} ${colors.bg} p-6`}>
+                <div className="flex items-center gap-3">
+                  <div className="text-3xl">{category.icon}</div>
+                  <div>
+                    <h4 className={`font-semibold ${colors.text}`}>{category.label}</h4>
+                    <p className="text-sm text-gray-600 mt-0.5">
+                      {category.key === 'apiResponseTime' || category.key === 'databaseQueryTime'
+                        ? 'Not measured yet'
+                        : 'Nothing recorded in the last 24 hours'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            );
+          }
           const status = getLatencyStatus(categoryMetrics.p99);
 
           return (
@@ -168,7 +185,7 @@ export function PerformanceMonitor({ metrics, loading }: PerformanceMonitorProps
       {/* Footer */}
       <div className="px-6 py-3 bg-gray-50 border-t border-gray-200">
         <p className="text-xs text-gray-500">
-          Auto-refreshes every minute · Percentiles calculated over last 5 minutes
+          Auto-refreshes every minute · Percentiles over the last 24 hours, from recorded stage durations and model calls
         </p>
       </div>
     </div>

@@ -22,27 +22,20 @@ export interface SystemMetrics {
   redisMemory: number; // MB
 }
 
+/** PW-211: percentiles over the last 24 hours; null where nothing is measured or nothing ran. */
+export interface Percentiles {
+  p50: number;
+  p95: number;
+  p99: number;
+  count?: number;
+}
+
 export interface PerformanceMetrics {
-  apiResponseTime: {
-    p50: number;
-    p95: number;
-    p99: number;
-  };
-  databaseQueryTime: {
-    p50: number;
-    p95: number;
-    p99: number;
-  };
-  workerJobTime: {
-    p50: number;
-    p95: number;
-    p99: number;
-  };
-  llmApiLatency: {
-    p50: number;
-    p95: number;
-    p99: number;
-  };
+  windowHours?: number;
+  apiResponseTime: Percentiles | null;
+  databaseQueryTime: Percentiles | null;
+  workerJobTime: Percentiles | null;
+  llmApiLatency: Percentiles | null;
 }
 
 export interface Alert {

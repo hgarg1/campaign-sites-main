@@ -724,7 +724,8 @@ approver flow below is for orgs whose policy requires it.
 
 **Status 2026-12-05: built. Migration `20261205150000_release_approvals`** adds the
 `release_approvals` table, the `ApprovalStatus` enum and the notification type
-`WEBSITE_APPROVAL_REQUESTED`. Vercel builds do not run it; run `prisma migrate deploy`.
+`WEBSITE_APPROVAL_REQUESTED`. The production build applies it: the root `vercel.json` runs
+`prisma migrate deploy` before `next build`.
 - **When the gate applies.** `autoPublishDecision` now says whether a hold is `approvable`.
   That is true only when the denial is of `websites:auto_publish`: publishing itself is allowed,
   the org is active, and the policy engine could be read. In that case the DEPLOYMENT step asks
@@ -810,9 +811,47 @@ and marks the remaining stages `CANCELLED`. The tenant website page shows live p
 Implement `/api/admin/jobs` (list, detail, queue-status, cancel), `/llm/providers`, `/llm/costs` and
 `/websites/:id/llm-logs` from `BuildJob` and `LLMLog`. Remove the fabricated numbers in
 `api/admin/[...slug]` (`jobs × 0.12` and similar).
-- [ ] Every number on the Jobs page traces to a query. Nothing is labelled as a sample.
-- [ ] The LLM log viewer redacts prompt content for admins who lack the logs permission.
+- [x] Every number on the Jobs page traces to a query. Nothing is labelled as a sample.
+- [x] The LLM log viewer redacts prompt content for admins who lack the logs permission.
 - Depends on: PW-204, PW-210.
+
+**Status 2026-12-06: built.** No migration.
+- **Queries.** `apps/web/src/lib/admin-jobs.ts` holds every figure, read from `BuildJob` and
+  `LLMLog` only. Periods are UTC calendar periods (today from midnight, the week from Monday,
+  the month from the 1st). A figure that is not measured is `null` and the page says so; it is
+  never a constant.
+- **Routes**, each with its own `requireAdmin` claim:
+  - `GET /api/admin/jobs` (`jobs:read`) takes `status` (a job status, or `active` for pending
+    and running), `websiteId`, `page` and `pageSize`. Unknown statuses return nothing.
+  - `GET /jobs/queue-status`: pending and running now; completed and failed today; the mean
+    duration of the stages completed today, or `null` when none has.
+  - `GET /jobs/:id`: the stage, the other stages of its run, and its model calls.
+  - `POST /jobs/:id/cancel` (`jobs:write`) goes through `cancelRun`, the tenant cancel path from
+    PW-210. It answers 409 unless the job belongs to the site's running build. Each attempt is
+    audited as `BUILD_CANCELLED` or `BUILD_CANCEL_FAILED`.
+  - `GET /llm/providers` (`analytics:read`, `?days=30`): calls, failed calls, tokens, cost and
+    mean latency per model. A model whose latest call failed shows as `error`, with that error.
+  - `GET /llm/costs`: spend today, this week, month and year, and this month by provider and by
+    organization.
+  - `GET /api/admin/analytics/costs?period=`: model spend by organization, website and
+    provider. `infrastructure` is `null` and `byUser` is empty, because neither is recorded.
+  - `GET /websites/:id/llm-logs` (`websites:read`).
+- **Redaction.** Prompt and response text is returned only to admins holding
+  `system_admin_portal:logs:read`. For everyone else both are `null`, with `redacted:
+  'permission'`. They still see the model, tokens, cost, latency and error. Text removed under
+  the retention policy is `redacted: 'retention'` for everyone. The log viewer says which case
+  applies.
+- **Removed from the catch-all** `api/admin/[...slug]`:
+  - the fabricated cost view (`jobs × 0.12`, and `sites × 2.50` for infrastructure);
+  - its jobs, LLM and site log branches.
+
+  Its usage chart's API calls are now model calls per day. Monitoring performance is now
+  measured over the last 24 hours: stage durations, and model latency from `LLMLog`. API
+  response time and database query time are not measured; the panel says so instead of showing
+  numbers.
+- **Page.** The Jobs page asks the server for active stages, so its count is the real total,
+  not the active rows on one page of recent jobs.
+- Tests: `apps/web/src/__tests__/provisioning/admin-jobs.test.ts` (16).
 
 ### PW-212 · Admin rebuild starts a run — S
 `api/admin/websites/[id]/rebuild` currently only writes an audit log. Make it start a run through

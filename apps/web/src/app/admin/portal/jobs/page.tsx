@@ -18,7 +18,7 @@ export default function JobsPage() {
   const { data: queueStatus, loading: queueLoading } = useQueueStatus();
   const { data: providerStats, loading: providersLoading } = useProviderStats();
   const { data: costAnalytics, loading: costsLoading } = useCostAnalytics();
-  const { data: buildJobs, loading: jobsLoading } = useBuildJobs({ pageSize: 50 });
+  const { data: buildJobs, loading: jobsLoading, pagination: jobsPage } = useBuildJobs({ status: 'active', pageSize: 50 });
 
   return (
     <AdminLayout
@@ -31,7 +31,7 @@ export default function JobsPage() {
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Active Jobs */}
-          <ActiveJobsList jobs={buildJobs} loading={jobsLoading} />
+          <ActiveJobsList jobs={buildJobs} total={jobsPage.total} loading={jobsLoading} />
 
           {/* LLM Providers Stats */}
           <LLMProvidersStats providers={providerStats} loading={providersLoading} />
