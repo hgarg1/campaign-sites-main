@@ -64,6 +64,8 @@ export interface DomainDetails {
   lastCheck?: Record<string, unknown>;
   /** PW-304: the verification run in charge; a newer run replaces it. */
   verifyToken?: string;
+  /** PW-313: the Domain Connect provider last used to connect it. */
+  connect?: { providerId: string; providerName: string; startedAt: string };
 }
 
 export function detailsOf(row: { verification: Prisma.JsonValue | null }): DomainDetails | null {

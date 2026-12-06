@@ -211,12 +211,26 @@ with {providerDisplayName}". Build the signed apply URL with the per-domain vari
 group, and open it as a popup at the provider's width and height, or as a full redirect on mobile.
 The callback handles `access_denied`/`user_cancel` and other errors, then hands off to the PW-304
 verification loop.
-- [ ] Discovery has short timeouts and caches results. Any failure falls back to the manual
-      path, never to an error page.
-- [ ] The callback cannot activate anything (Cloudflare ignores `state`). A forged callback only
+
+**Status 2026-12-06: built.** Migration `20261206230000_domain_connect_events` adds
+`domain_connect_events`. Code: `lib/domains/domain-connect-flow.ts`; routes
+`…/domains/[domainId]/connect` (GET: is it offered; POST: signed URL, needs `websites:publish`) and
+`api/domains/connect/callback`; the return page is `/domains/connect/callback`. Until a provider has
+onboarded our template (PW-312), its template-support query fails and the domains page shows only the
+manual guide, so this is safe to ship before any provider is live.
+- [x] Discovery has short timeouts and caches results. Any failure falls back to the manual
+      path, never to an error page. (3 s per lookup; a hit is cached 15 min, a miss 5 min. The
+      provider host comes from tenant DNS, so only https to a public hostname is fetched, with no
+      redirects, ports or credentials.)
+- [x] The callback cannot activate anything (Cloudflare ignores `state`). A forged callback only
       starts a verification poll for the signed-in user's own pending domain. A test covers this.
-- [ ] "Reconnect" reuses the same flow with the current recommended values.
-- [ ] Discovery and apply events are logged per provider, with the success rate visible to admins.
+      (`state` is stored only as a SHA-256 hash; a mismatch is logged, not trusted.)
+- [x] "Reconnect" reuses the same flow with the current recommended values. (It re-reads Vercel's
+      rank-1 records and updates the records shown for the manual path too. A pending `_vercel`
+      challenge rides along in the `verify` group.)
+- [x] Discovery and apply events are logged per provider, with the success rate visible to admins.
+      (Admin → Jobs → "Domain Connect by provider": success is live domains per attempt, 90 days.)
+- Not here: the per-provider flag and staged rollout belong to PW-312.
 - Depends on: PW-303, PW-304, PW-311.
 
 ### PW-314 · Guided manual setup and DNS preflight — M

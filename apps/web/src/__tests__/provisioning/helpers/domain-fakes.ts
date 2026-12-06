@@ -5,7 +5,7 @@
  */
 type Row = Record<string, any>;
 
-export const tables: Record<string, Row[]> = { siteDomain: [], opsJob: [], website: [] };
+export const tables: Record<string, Row[]> = { siteDomain: [], opsJob: [], website: [], domainConnectEvent: [] };
 let seq = 0;
 
 function cond(value: any, c: any): boolean {
@@ -74,12 +74,14 @@ export const memoryDb = {
   siteDomain: table('siteDomain'),
   opsJob: table('opsJob'),
   website: table('website'),
+  domainConnectEvent: table('domainConnectEvent'),
   $transaction: jest.fn(async (ops: Promise<unknown>[]) => Promise.all(ops)),
 };
 
 export function resetTables(): void {
   tables.siteDomain = [];
   tables.opsJob = [];
+  tables.domainConnectEvent = [];
   tables.website = [
     { id: 'w1', slug: 'jordan', name: 'Jordan for Senate', organizationId: 'o1' },
     { id: 'w2', slug: 'casey', name: 'Casey for Council', organizationId: 'o2' },

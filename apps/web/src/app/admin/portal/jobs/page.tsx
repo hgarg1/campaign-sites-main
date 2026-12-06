@@ -6,6 +6,7 @@ import {
   LLMProvidersStats,
   CostAnalyticsPanel,
   ActiveJobsList,
+  DomainConnectStats,
 } from '@/components/admin/jobs';
 import {
   useQueueStatus,
@@ -39,6 +40,9 @@ export default function JobsPage() {
 
         {/* Cost Analytics */}
         <CostAnalyticsPanel analytics={costAnalytics} loading={costsLoading} />
+
+        {/* Domain Connect by provider (PW-313) */}
+        <DomainConnectStats />
       </div>
     </AdminLayout>
   );

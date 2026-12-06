@@ -72,6 +72,48 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
+/**
+ * PW-313: "Connect automatically" when the domain's DNS provider supports
+ * Domain Connect. Opens the provider's consent screen as a popup (a full
+ * redirect on phones); the page checks DNS when the user comes back.
+ */
+function ConnectButton({ api, domain, onError }: { api: string; domain: Domain; onError: (m: string) => void }) {
+  const [provider, setProvider] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let live = true;
+    fetch(`${api}/${domain.id}/connect`)
+      .then((r) => r.json())
+      .then((d) => live && setProvider(d.supported ? d.providerName : null))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [api, domain.id]);
+  if (!provider) return null;
+
+  async function connect() {
+    setBusy(true);
+    try {
+      const r = await fetch(`${api}/${domain.id}/connect`, { method: 'POST' });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+      const small = window.matchMedia('(max-width: 640px), (pointer: coarse)').matches;
+      const popup = small ? null : window.open(d.url, 'cs-domain-connect', `popup,width=${d.width},height=${d.height}`);
+      if (!popup) window.location.assign(d.url);
+    } catch (e) {
+      onError(e instanceof Error ? e.message : 'Could not connect automatically');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <button type="button" disabled={busy} onClick={connect} className="rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50">
+      {domain.status === 'MISCONFIGURED' ? `Reconnect with ${provider}` : `Connect automatically with ${provider}`}
+    </button>
+  );
+}
+
 function SetupPanel({ api, domain }: { api: string; domain: Domain }) {
   const [setup, setSetup] = useState<Setup | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -174,6 +216,16 @@ export default function DomainsPage() {
     load();
   }, [load]);
   const settling = domains?.some((d) => d.status !== 'ACTIVE' && d.status !== 'CONFLICT');
+  // PW-313: the Domain Connect popup reports back here when the provider returns.
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin !== window.location.origin || e.data?.type !== 'cs-domain-connect') return;
+      setNotice(e.data.status === 'checking' ? 'Records sent. Checking your domain; this usually takes a few minutes.' : 'Connecting was not finished. You can try again or add the records yourself.');
+      load();
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [load]);
   useEffect(() => {
     if (!settling) return;
     const t = setInterval(load, POLL_MS);
@@ -250,6 +302,7 @@ export default function DomainsPage() {
               {d.isPrimary && <span className="text-xs text-gray-500">Main address</span>}
               {d.redirectTo && <span className="text-xs text-gray-500">Redirects to {d.redirectTo}</span>}
               <span className="ml-auto flex gap-2">
+                {NEEDS_SETUP.includes(d.status) && <ConnectButton api={api} domain={d} onError={setError} />}
                 {NEEDS_SETUP.includes(d.status) && (
                   <button type="button" disabled={busy === d.id} onClick={() => check(d)} className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50">
                     Check again

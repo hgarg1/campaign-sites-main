@@ -2,6 +2,7 @@ import type { DomainStatus, Prisma } from '@prisma/client';
 import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
 import { notifyOrgAdmins } from '@/lib/org-notices';
+import { recordDcEvent } from './domain-connect-flow';
 import { detailsOf, moveDomain, type DnsRecord, type DomainDetails } from './site-domains';
 import {
   getDomainConfig,
@@ -126,7 +127,7 @@ export async function verificationCheck(
 ): Promise<VerificationStep> {
   const row = await prisma.siteDomain.findUnique({
     where: { id: domainId },
-    select: { id: true, hostname: true, status: true, verification: true, websiteId: true, website: { select: { organizationId: true, name: true } } },
+    select: { id: true, hostname: true, status: true, connectMethod: true, verification: true, websiteId: true, website: { select: { organizationId: true, name: true } } },
   });
   const details = row && detailsOf(row);
   if (!row || !details || row.status !== 'VERIFYING' || details.verifyToken !== token) return 'superseded';
@@ -150,6 +151,7 @@ export async function verificationCheck(
   });
   if (!moved) return 'superseded';
   await notifyDomain(row, 'live', check);
+  if (row.connectMethod === 'DOMAIN_CONNECT') await recordDcEvent(details.connect?.providerId ?? null, 'verified', row);
   return 'active';
 }
 

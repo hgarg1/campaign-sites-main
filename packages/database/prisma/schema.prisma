@@ -386,6 +386,24 @@ enum DomainStatus {
   REMOVING
 }
 
+/// PW-313: Domain Connect discovery and apply events, per DNS provider, so
+/// admins can see how often "Connect automatically" works for each one.
+model DomainConnectEvent {
+  id        String   @id @default(cuid())
+  /// The provider's providerId from its settings (e.g. cloudflare.com), or "unknown".
+  provider  String
+  /// discovered | unsupported | apply_started | applied | cancelled | error | verified
+  event     String
+  domainId  String?
+  hostname  String?
+  detail    String?
+  createdAt DateTime @default(now())
+
+  @@index([provider, event])
+  @@index([createdAt])
+  @@map("domain_connect_events")
+}
+
 enum DomainConnectMethod {
   DOMAIN_CONNECT
   MANUAL
