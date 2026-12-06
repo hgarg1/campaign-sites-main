@@ -65,6 +65,16 @@ function assets(rand: () => number): PlanAsset[] {
 
 const ALL_KEYS = Object.entries(SECTION_VARIANTS).flatMap(([t, vs]) => (vs as readonly string[]).map((v) => [t, v] as const));
 
+/** Fisher–Yates: the same order on every engine (a random sort comparator is not). */
+function shuffle<T>(xs: T[], rand: () => number): T[] {
+  const out = [...xs];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
 /** Anything a model might answer: shuffled, dropped, re-varied, invented sections, other pages' indexes. */
 function randomProposal(draft: DraftPage[], rand: () => number): Proposal {
   const pick = <T,>(xs: readonly T[]) => xs[Math.floor(rand() * xs.length)];
@@ -82,15 +92,16 @@ function randomProposal(draft: DraftPage[], rand: () => number): Proposal {
           const [type, variant] = pick(ALL_KEYS);
           sections.splice(Math.floor(rand() * (sections.length + 1)), 0, { from: rand() < 0.1 ? 99 : null, type, variant, cta: null });
         }
-        return { slug: p.slug, sections: sections.sort(() => rand() - 0.5) };
+        return { slug: p.slug, sections: shuffle(sections, rand) };
       }),
   };
 }
 
 describe('finalizePlan: generated plans always pass the composition rules', () => {
   it('holds for random photos, facts and model answers over every template', () => {
-    const rand = rng(214);
-    for (let run = 0; run < 600; run++) {
+    // PLAN_SEED and PLAN_RUNS replay a failure or widen the search, e.g. PLAN_SEED=3 PLAN_RUNS=20000.
+    const rand = rng(Number(process.env.PLAN_SEED ?? 214));
+    for (let run = 0; run < Number(process.env.PLAN_RUNS ?? 2000); run++) {
       const template = listTemplates()[run % listTemplates().length];
       const draft = draftOf(template.key);
       const input: PlanInput = {

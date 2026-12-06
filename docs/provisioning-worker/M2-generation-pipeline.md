@@ -301,7 +301,7 @@ viewports, section counts in range. The same lint warns in the editor.
   generated plan sets every background, so a built site does not. Restyling the templates
   means new thumbnails and a new seed migration; left for the designer review.
 - [x] The rules are data that designers maintain, with a test per rule.
-- [x] Generated plans always pass the lint (`art-direction.test.ts`: 600 random combinations of
+- [x] Generated plans always pass the lint (`art-direction.test.ts`: 2,000 random combinations of
       template, photos, facts and model answers). Staff edits that break it show a warning, not
       a block.
 - [x] A media inventory (photo count, orientations, whether a cut-out exists) drives variant

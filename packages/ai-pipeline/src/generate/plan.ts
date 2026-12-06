@@ -250,17 +250,42 @@ function resolveOrder(
     }
   }
 
-  while (!order && working.length > min) {
+  // Repeated types: leave one out, or at the page's minimum swap it for a filler of a type the page lacks.
+  while (!order) {
     const counts = new Map<string, number>();
     working.forEach((w) => counts.set(w.type, (counts.get(w.type) ?? 0) + 1));
     const repeat = [...working].reverse().find((w) => w.mode === 'fill' && w.type !== 'layout' && (counts.get(w.type) ?? 0) > 1);
     if (!repeat) break;
-    working = working.filter((w) => w !== repeat);
-    notes.push(`Left out a second ${repeat.type} section on ${where}: it would sit next to the first.`);
+    if (working.length > min) {
+      working = working.filter((w) => w !== repeat);
+      notes.push(`Left out a second ${repeat.type} section on ${where}: it would sit next to the first.`);
+    } else {
+      const filler = slug === '' ? fillerFor(working, inv, facts, { newTypesOnly: true }) : null;
+      if (!filler) break;
+      working = working.map((w) => (w === repeat ? filler : w));
+      notes.push(`On ${where}, a ${filler.type} section replaces a second ${repeat.type} section, which would sit next to the first.`);
+    }
     order = arrange(working, slug);
   }
 
   return order ?? working;
+}
+
+/**
+ * The next home page filler the campaign can support and the page does not have yet. Types the
+ * page lacks come first: a second section of a type it has can leave no order without neighbours
+ * of the same type.
+ */
+function fillerFor(working: Working[], inv: MediaInventory, facts: PlanFacts, opts: { newTypesOnly?: boolean } = {}): Working | null {
+  const eligible = COMPOSITION_RULES.fillers.home.filter((key) => {
+    const [type, variant] = key.split('.');
+    return variantEligibility(type, variant, inv, facts).ok && !working.some((w) => keyOf(w) === key);
+  });
+  const fresh = eligible.filter((key) => !working.some((w) => w.type === key.split('.')[0]));
+  const key = fresh[0] ?? (opts.newTypesOnly ? undefined : eligible[0]);
+  if (!key) return null;
+  const [type, variant] = key.split('.');
+  return { mode: 'fill', from: null, type, variant, fixedBackground: null, keptDonate: false };
 }
 
 /** Backgrounds for fill sections: never the same as a neighbour, the variant's own where designers want it. */
@@ -448,13 +473,11 @@ export function finalizePlan(input: PlanInput, proposal: Proposal): ArtPlan {
     );
     const [min, max] = countRule && countRule.kind === 'sectionCount' ? [countRule.min, countRule.max] : [1, HOME_MAX];
     if (isHome) {
-      for (const key of COMPOSITION_RULES.fillers.home) {
-        if (working.length >= min) break;
-        const [type, variant] = key.split('.');
-        if (!variantEligibility(type, variant, inv, facts).ok) continue;
-        if (working.some((w) => keyOf(w) === key)) continue;
-        working.push({ mode: 'fill', from: null, type, variant, fixedBackground: null, keptDonate: false });
-        notes.push(`Added a ${type} section: the home page works best with at least ${min}.`);
+      while (working.length < min) {
+        const filler = fillerFor(working, inv, facts);
+        if (!filler) break;
+        working.push(filler);
+        notes.push(`Added a ${filler.type} section: the home page works best with at least ${min}.`);
       }
     }
     while (working.length > max) {
