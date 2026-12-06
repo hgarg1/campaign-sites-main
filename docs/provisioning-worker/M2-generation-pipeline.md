@@ -334,8 +334,8 @@ wiring and the embed:
 Testimonials require `verified: true` in the schema, a value only staff input can set.
 Video links out to the provider today. The privacy-enhanced embed (a click-to-load facade) is
 still to do, and is now this story's main work.
-- [ ] Every new variant is in the variant gallery with visual regression and axe baselines.
-      (All are in the gallery and pass axe; their pixel baselines come from CI after this push.)
+- [x] Every new variant is in the variant gallery with visual regression and axe baselines.
+      (Pixel baselines taken from CI's own shots, run 47615634423, after review.)
 - [x] Generation never invents testimonials or endorsements. Those sections are filled only from
       staff input, and a test enforces it.
 - Depends on: PW-112, PW-117.
