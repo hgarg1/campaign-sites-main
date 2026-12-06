@@ -12,6 +12,12 @@ export const SYSTEM_PAGES = {
     heading: 'Thank you',
     body: 'We got your form. The campaign will be in touch in the ways you agreed to.',
   },
+  // PW-219: supporter-wall messages are published only after review.
+  'message-received': {
+    title: 'Message received',
+    heading: 'Thank you for your message',
+    body: 'The campaign reads every message before it goes on the site, so yours may take a little while to appear.',
+  },
   'form-problem': {
     title: 'Form not sent',
     heading: 'We couldn’t send that form',

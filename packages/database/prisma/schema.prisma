@@ -243,6 +243,7 @@ model Website {
   domains      SiteDomain[]
   assets       SiteAsset[]
   formSubmissions FormSubmission[]
+  supporterMessages SupporterMessage[]
 
   @@unique([liveReleaseId, id])
   @@index([mode])
@@ -1528,4 +1529,35 @@ model FormSubmission {
   @@index([websiteId, createdAt])
   @@index([websiteId, ipHash, createdAt])
   @@map("form_submissions")
+}
+
+/// PW-219: a supporter-wall message. Public only once a person approves it;
+/// the live feed returns name, town, message and approval time, nothing else.
+enum SupporterMessageStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model SupporterMessage {
+  id           String                 @id @default(cuid())
+  websiteId    String
+  releaseId    String?
+  status       SupporterMessageStatus @default(PENDING)
+  name         String
+  town         String?
+  message      String                 @db.Text
+  consentText  String                 @db.Text
+  ipHash       String
+  userAgent    String?
+  createdAt    DateTime               @default(now())
+  reviewedAt   DateTime?
+  reviewedById String?
+
+  website Website @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@index([websiteId, status, reviewedAt])
+  @@index([websiteId, status, createdAt])
+  @@index([websiteId, ipHash, createdAt])
+  @@map("supporter_messages")
 }

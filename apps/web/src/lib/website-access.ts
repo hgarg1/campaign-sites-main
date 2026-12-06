@@ -32,7 +32,8 @@ import {
 } from '@/app/api/tenant/auth-utils';
 
 export type WebsitePermission =
-  | { resource: 'websites'; action: 'read' | 'create' | 'update' | 'publish' | 'delete' }
+  /** PW-219: `moderate` approves or hides visitor content (the supporter wall) on a live site. */
+  | { resource: 'websites'; action: 'read' | 'create' | 'update' | 'publish' | 'delete' | 'moderate' }
   | { resource: 'integrations'; action: 'read' | 'update' }
   /** PW-116: form submissions hold personal data; MEMBERs need a custom role that grants this. */
   | { resource: 'submissions'; action: 'read' | 'export' };

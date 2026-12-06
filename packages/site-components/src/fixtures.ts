@@ -1,4 +1,4 @@
-import type { Card, LayoutFormat, LayoutSection, Party, Section, SiteSpecInput } from '@campaignsites/site-spec';
+import type { Card, LayoutFormat, LayoutSection, LiveData, Party, Section, SiteSpecInput } from '@campaignsites/site-spec';
 import { SECTION_VARIANTS } from '@campaignsites/site-spec';
 import { PARTY_LOOKS } from './theme';
 
@@ -320,6 +320,28 @@ export function sampleSections(party: Party): Record<string, Section> {
         ],
       },
     },
+
+    'supporterWall.grid': {
+      type: 'supporterWall',
+      variant: 'grid',
+      content: {
+        heading: 'Why we’re voting for Jordan',
+        intro: 'Neighbors from across the district, in their own words.',
+        emptyText: 'Be the first to say why you’re in.',
+        formHeading: 'Add your voice',
+        submitLabel: 'Send my message',
+      },
+    },
+    'supporterWall.featured': {
+      type: 'supporterWall',
+      variant: 'featured',
+      content: {
+        heading: 'Notes from the district',
+        intro: 'Every message is read by a person before it goes up.',
+        formHeading: 'Tell us why you’re in',
+        submitLabel: 'Send',
+      },
+    },
   };
   for (const key of Object.keys(s)) {
     const c = (s[key] as { content: Record<string, unknown> }).content;
@@ -451,3 +473,25 @@ export function sampleSite(party: Party, sections: Array<Section | LayoutSection
 
 /** Every content-section variant key, in catalogue order. */
 export const SECTION_KEYS = (Object.entries(SECTION_VARIANTS) as Array<[string, readonly string[]]>).flatMap(([t, vs]) => vs.map((v) => `${t}.${v}`));
+
+/**
+ * PW-219: what the live feeds return for the sample site, for the gallery and
+ * tests. Fictional supporters; the shape is the feed's public projection.
+ */
+export function sampleLive(): LiveData {
+  const at = (day: number) => `2028-09-${String(day).padStart(2, '0')}T15:00:00.000Z`;
+  return {
+    supporterWall: {
+      total: 312,
+      messages: [
+        { id: 'w1', name: 'Dana R.', town: 'Elm Park', message: 'Jordan showed up when the library was closing and stayed until it didn’t. That’s who I want in Albany.', approvedAt: at(13) },
+        { id: 'w2', name: 'Luis M.', town: 'Harbor Point', message: 'Thirty years on the docks. First candidate who asked what our shifts are actually like.', approvedAt: at(12) },
+        { id: 'w3', name: 'Priya S.', town: null, message: 'For my kids’ schools.', approvedAt: at(12) },
+        { id: 'w4', name: 'Tom and Ellen K.', town: 'North Valley', message: 'We knocked doors for the first time this summer.\nWe’ll do it again in October.', approvedAt: at(11) },
+        { id: 'w5', name: 'Marisol G.', town: 'Riverside', message: 'Small business owner. Jordan’s plan on permits would give me back a day a week.', approvedAt: at(10) },
+        { id: 'w6', name: 'Ben A.', town: 'Elm Park', message: 'Steady, honest, and listens. Rare these days.', approvedAt: at(9) },
+        { id: 'w7', name: 'Grace O.', town: 'Harbor Point', message: 'Nurse, 14 years. Jordan gets it.', approvedAt: at(8) },
+      ],
+    },
+  };
+}

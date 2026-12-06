@@ -25,7 +25,8 @@ interface PermissionEntry {
  * OWNERs and ADMINs have access to everything not blocked by policy.
  */
 const MEMBER_DEFAULT_PERMISSIONS: PermissionEntry[] = [
-  { resource: 'websites', actions: ['read', 'create', 'update', 'publish'] },
+  // `moderate` (PW-219): members can publish the whole site, so they can approve wall messages too.
+  { resource: 'websites', actions: ['read', 'create', 'update', 'publish', 'moderate'] },
 ];
 
 function matchesDefault(permissions: PermissionEntry[], resource: string, action: string): boolean {
@@ -114,6 +115,7 @@ export async function getMemberEffectivePermissions(
     { resource: 'websites', action: 'update' },
     { resource: 'websites', action: 'publish' },
     { resource: 'websites', action: 'delete' },
+    { resource: 'websites', action: 'moderate' },
     { resource: 'members', action: 'read' },
     { resource: 'members', action: 'invite' },
     { resource: 'members', action: 'update' },

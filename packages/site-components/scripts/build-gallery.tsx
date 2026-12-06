@@ -35,7 +35,7 @@ import {
   SitePage,
   STYLESHEETS,
 } from '../src';
-import { sampleLayouts, sampleSections, sampleSite, SAMPLE, SECTION_KEYS } from '../src/fixtures';
+import { sampleLayouts, sampleSections, sampleSite, SAMPLE, SECTION_KEYS, sampleLive } from '../src/fixtures';
 
 const ROOT = resolve(__dirname, '..');
 const OUT = join(ROOT, '.gallery');
@@ -59,6 +59,7 @@ const SECTION_LABELS: Record<string, string> = {
   testimonials: 'Testimonials',
   donationGoal: 'Donation goal',
   merch: 'Merch',
+  supporterWall: 'Supporter wall',
 };
 
 export interface Shot {
@@ -110,7 +111,8 @@ function buildParty(party: Party, fontLinks: string, stylesheet: string) {
   const layouts = sampleLayouts();
   const spec = siteSpec.parse(sampleSite(party, [sections['hero.splitPortrait']])) as SiteSpec;
   const theme = buildTheme(spec.theme);
-  const ctx = { today: SAMPLE.today };
+  // PW-219: live sections show the sample feeds, as a live site would.
+  const ctx = { today: SAMPLE.today, live: sampleLive() };
 
   const shots: Shot[] = [];
   const parts: string[] = [];

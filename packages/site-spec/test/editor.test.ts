@@ -8,7 +8,7 @@ const field = (form: ObjectDesc, key: string) => form.fields.find((f) => f.key =
 
 describe('forms from schemas (PW-115)', () => {
   it('covers every section type and variant without throwing', () => {
-    expect(SECTION_TYPES).toHaveLength(17);
+    expect(SECTION_TYPES).toHaveLength(18);
     for (const type of SECTION_TYPES) for (const v of variantsOf(type)) expect(sectionContentForm(type, v).kind).toBe('object');
   });
 

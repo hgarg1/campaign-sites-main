@@ -38,6 +38,7 @@ const BASE: Record<SectionType | 'layout', Record<string, unknown>> = {
   testimonials: { heading: 'Voices', items: many(3, (i) => ({ quote: 'She listens', name: `Person ${i}`, verified: true, media: img('portrait') })) },
   donationGoal: { heading: 'Goal', goal: 10000, raised: 2500, asOf: '2028-01-01T00:00:00Z', ctaLabel: 'Give' },
   merch: { heading: 'Shop', items: many(2, (i) => ({ name: `Shirt ${i}`, media: img('square'), href: 'https://example.org/shop' })) },
+  supporterWall: { heading: 'Why we’re in', intro: 'Neighbors in their own words.', formHeading: 'Add your voice', submitLabel: 'Send', consent: 'Show my message.' },
   layout: { heading: 'More', media: img('landscape'), cards: many(5, (i) => ({ kind: 'text', heading: `Card ${i}` })) },
 };
 

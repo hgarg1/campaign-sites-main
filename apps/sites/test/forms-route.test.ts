@@ -53,3 +53,29 @@ describe('POST /api/forms/[kind] (PW-116)', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe('POST /api/forms/[kind] landing pages (PW-218, PW-219)', () => {
+  const fetchMock = vi.fn();
+  beforeEach(() => {
+    vi.stubEnv('RENDERER_SECRET', 'test-secret');
+    vi.stubEnv('VERCEL_ENV', 'production');
+    fetchMock.mockReset().mockResolvedValue(new Response(null, { status: 201 }));
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it('lands a supporter-wall message on the page that says it will be reviewed', async () => {
+    const res = await POST(post('jordan.campaign-sites.com', 'name=Dana&message=Hi%20there'), { params: Promise.resolve({ kind: 'supporterWall' }) });
+    expect(res.headers.get('location')).toBe('https://jordan.campaign-sites.com/message-received');
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ kind: 'supporterWall', fields: { name: 'Dana', message: 'Hi there' } });
+  });
+
+  it('refuses kinds that do not exist without asking the web app', async () => {
+    const res = await POST(post('jordan.campaign-sites.com', 'x=1'), { params: Promise.resolve({ kind: 'toString' }) });
+    expect(res.status).toBe(404);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

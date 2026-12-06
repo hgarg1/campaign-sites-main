@@ -331,6 +331,29 @@ export const merch = section(
   })
 );
 
+/**
+ * PW-219: the supporter wall. Visitors leave a short message of support,
+ * staff approve it, and approved messages appear through the `supporterWall`
+ * live feed, never in the release. This content is only the frame.
+ */
+export const WALL_VARIANTS = ['grid', 'featured'] as const;
+export const supporterWall = section(
+  'supporterWall',
+  WALL_VARIANTS,
+  z.object({
+    heading: text(60),
+    intro: text(220).optional(),
+    /** Shown until the first message is approved. */
+    emptyText: text(160).optional(),
+    formHeading: text(60),
+    submitLabel: text(24),
+    /** Stop taking new messages; the wall stays up. */
+    closed: z.boolean().optional(),
+    /** Publication consent under the form. Staff may replace the platform wording (WALL_CONSENT). */
+    consent: text(320).optional(),
+  })
+);
+
 export const CONTENT_SECTIONS = [
   hero,
   bio,
@@ -348,6 +371,7 @@ export const CONTENT_SECTIONS = [
   testimonials,
   donationGoal,
   merch,
+  supporterWall,
 ] as const;
 
 export const sectionSchema = z.discriminatedUnion('type', [...CONTENT_SECTIONS]);
@@ -373,4 +397,5 @@ export const SECTION_VARIANTS = {
   testimonials: TESTIMONIAL_VARIANTS,
   donationGoal: GOAL_VARIANTS,
   merch: MERCH_VARIANTS,
+  supporterWall: WALL_VARIANTS,
 } as const satisfies Record<SectionType, readonly string[]>;

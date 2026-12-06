@@ -17,7 +17,7 @@ export interface FormField {
 }
 
 /** System pages a visitor can land on after sending a form (see site-components `SYSTEM_PAGES`). */
-export type FormLanding = 'thanks';
+export type FormLanding = 'thanks' | 'message-received';
 
 export interface FormDef {
   /** What staff call these entries in the dashboard. */
@@ -69,6 +69,17 @@ export const FORM_DEFS = {
       { name: 'message', label: 'Message', type: 'textarea', autoComplete: 'off', max: 4000, wide: true },
     ],
   },
+  // PW-219: kept in the wall's own table, published only after a person approves it.
+  supporterWall: {
+    label: 'Supporter wall',
+    store: 'capability',
+    landing: 'message-received',
+    fields: [
+      { name: 'name', label: 'Your name', type: 'text', autoComplete: 'name', max: 60 },
+      { name: 'town', label: 'Town', type: 'text', autoComplete: 'address-level2', max: 60, optional: true },
+      { name: 'message', label: 'Your message', type: 'textarea', autoComplete: 'off', max: 500, wide: true },
+    ],
+  },
 } as const satisfies Record<string, FormDef>;
 
 export type FormKind = keyof typeof FORM_DEFS;
@@ -107,7 +118,8 @@ export interface SpecForm {
   kind: FormKind;
   /**
    * The consent wording the form shows and the visitor accepts by sending it:
-   * permission to be emailed for sign-ups. Its fingerprint travels as `_c`.
+   * permission to be emailed for sign-ups, permission to publish for the
+   * supporter wall. Its fingerprint travels as `_c`.
    */
   consent: string;
   /** Optional, separately ticked SMS consent; its fingerprint travels as `_cs`. */

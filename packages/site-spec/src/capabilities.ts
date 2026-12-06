@@ -1,4 +1,4 @@
-import type { z } from 'zod';
+import { z } from 'zod';
 import type { SectionOf, SectionType } from './sections';
 import type { Page, SiteSpec } from './site';
 import type { SpecForm } from './forms';
@@ -51,7 +51,35 @@ export interface LiveFeedDef {
   schema: z.ZodTypeAny;
 }
 
-export const LIVE_FEEDS = {} as const satisfies Record<string, LiveFeedDef>;
+/** PW-219: the platform's publication consent for the supporter wall, unless staff replace it. */
+export const WALL_CONSENT =
+  'By sending this, you agree the campaign may show your name, town and message on this site. Every message is reviewed before it appears.';
+/** How many approved messages the wall shows (newest first). */
+export const WALL_FEED_SIZE = 24;
+
+export const LIVE_FEEDS = {
+  supporterWall: {
+    summary: 'The newest approved supporter-wall messages, and how many are approved in all.',
+    schema: z
+      .object({
+        messages: z
+          .array(
+            z
+              .object({
+                id: z.string(),
+                name: z.string().max(60),
+                town: z.string().max(60).nullable(),
+                message: z.string().max(500),
+                approvedAt: z.string().datetime({ offset: true }),
+              })
+              .strict(),
+          )
+          .max(WALL_FEED_SIZE),
+        total: z.number().int().nonnegative(),
+      })
+      .strict(),
+  },
+} as const satisfies Record<string, LiveFeedDef>;
 
 export type LiveFeed = keyof typeof LIVE_FEEDS;
 export type LiveFeedData<F extends LiveFeed> = z.infer<(typeof LIVE_FEEDS)[F]['schema']>;
@@ -137,6 +165,13 @@ export const CAPABILITIES: CapabilityRegistry = {
   merch: {
     summary: 'Campaign merchandise linking to the store.',
     origins: { items: 'fact' },
+  },
+  supporterWall: {
+    summary: 'Messages of support from visitors, shown once staff approve them.',
+    // Legal wording: the platform's, or the campaign's own, never generated.
+    origins: { consent: 'staff' },
+    forms: (s) => (s.content.closed ? [] : [{ kind: 'supporterWall', consent: s.content.consent ?? WALL_CONSENT, interests: [] }]),
+    live: 'supporterWall',
   },
 };
 

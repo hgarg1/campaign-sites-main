@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { CAPABILITIES, pageSection, siteSpec, type Capability, type SectionType } from '@campaignsites/site-spec';
+import { CAPABILITIES, consentHash, pageSection, siteSpec, WALL_CONSENT, type Capability, type SectionType } from '@campaignsites/site-spec';
 import { SECTION_VIEWS, SectionView, SiteRoot } from '../src';
-import { sampleSections, sampleSite, SAMPLE } from '../src/fixtures';
+import { sampleLive, sampleSections, sampleSite, SAMPLE } from '../src/fixtures';
 
 const cap = (t: string) => CAPABILITIES[t as SectionType] as Capability<SectionType>;
 
@@ -30,5 +30,55 @@ describe('section views and the capability registry (PW-218)', () => {
       expect(html.length, `${s.type}.${s.variant}`).toBeGreaterThan(200);
     }
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('supporter wall view (PW-219)', () => {
+  const sections = sampleSections('DEMOCRAT');
+  const spec = siteSpec.parse(sampleSite('DEMOCRAT', [sections['hero.statement']]));
+  const render = (key: 'supporterWall.grid' | 'supporterWall.featured', live?: object, content?: object) => {
+    const s = pageSection.parse({ ...sections[key], content: { ...sections[key].content, ...content } });
+    return renderToStaticMarkup(
+      <SiteRoot spec={spec} context={{ today: SAMPLE.today, ...(live ? { live } : {}) }}>
+        <SectionView section={s} />
+      </SiteRoot>,
+    );
+  };
+
+  it('shows its empty state and a working form before any message is approved', () => {
+    const html = render('supporterWall.grid');
+    expect(html).toContain('Be the first to say why you’re in.');
+    expect(html).toContain('action="/api/forms/supporterWall"');
+    expect(html).toContain(`name="_c" value="${consentHash(WALL_CONSENT)}"`);
+    expect(html).toContain('name="website"');
+    expect(html).not.toContain('cs-wall__card');
+  });
+
+  it('shows approved messages from the feed, newest first, with the rest as a count', () => {
+    const live = sampleLive();
+    const html = render('supporterWall.grid', live);
+    expect(html.match(/cs-wall__card/g)).toHaveLength(7);
+    expect(html.indexOf('Dana R.')).toBeLessThan(html.indexOf('Grace O.'));
+    expect(html).toContain('312 messages of support so far.');
+    const featured = render('supporterWall.featured', live);
+    expect(featured).toContain('cs-wall-featured__lead');
+    expect(featured).toContain('Thirty years on the docks');
+  });
+
+  it('prints messages as text, never as markup', () => {
+    const live = { supporterWall: { total: 1, messages: [{ id: 'x', name: '<b>Eve</b>', town: null, message: '<script>alert(1)</script><a href="https://spam.example">win</a>', approvedAt: '2028-09-14T09:00:00.000Z' }] } };
+    const html = render('supporterWall.grid', live);
+    expect(html).not.toContain('<script>');
+    expect(html).not.toContain('<a href="https://spam.example"');
+    expect(html).toContain('&lt;script&gt;');
+  });
+
+  it('stops taking messages when closed, and uses the campaign’s own consent wording when set', () => {
+    const closed = render('supporterWall.grid', sampleLive(), { closed: true });
+    expect(closed).not.toContain('<form');
+    expect(closed).toContain('no longer taking new messages');
+    const own = render('supporterWall.grid', undefined, { consent: 'We may publish your words.' });
+    expect(own).toContain('We may publish your words.');
+    expect(own).toContain(consentHash('We may publish your words.'));
   });
 });

@@ -643,11 +643,37 @@
 .cs-merch__name { font-weight: 700; }
 .cs-merch__price { color: var(--muted); font-weight: 600; margin-top: -.4rem; }
 
+/* ---- Supporter wall (PW-219) --------------------------------------------- */
+.cs-wall__grid { columns: 3 17rem; column-gap: var(--cs-gap); }
+.cs-wall__card { break-inside: avoid; margin-bottom: var(--cs-gap); padding: 1.5rem 1.6rem; border-radius: var(--cs-radius-lg); background: var(--soft); color: var(--soft-fg); display: grid; gap: 1.1rem; }
+.cs-wall__text { font-size: 1.08rem; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
+.cs-wall__meta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: .25rem 1rem; }
+.cs-wall__meta time { color: var(--muted); font-size: .8rem; }
+.cs-wall__who { display: grid; line-height: 1.3; }
+.cs-wall__who span { color: var(--muted); font-size: .9rem; }
+.cs-wall__empty { padding: 2rem; border: 2px dashed var(--line); border-radius: var(--cs-radius-lg); color: var(--muted); text-align: center; font-size: 1.05rem; }
+.cs-wall__tally { margin-top: .5rem; color: var(--muted); font-weight: 600; }
+.cs-wall__compose { margin-top: clamp(2rem, 4vw, 3rem); max-width: 46rem; padding: clamp(1.5rem, 4vw, 2.5rem); border-radius: var(--cs-radius-lg); border: var(--cs-card-border); }
+.cs-wall__form { gap: .9rem; }
+.cs-wall__form--closed { display: grid; gap: .5rem; }
+.cs-wall__form--closed p { color: var(--muted); }
+.cs-wall__mark { color: var(--cs-brand-text); }
+
+.cs-wall-featured { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: clamp(2rem, 5vw, 4.5rem); align-items: start; }
+.cs-wall-featured__main { display: grid; gap: 1.75rem; }
+.cs-wall-featured__lead { display: grid; gap: 1rem; }
+.cs-wall-featured__lead blockquote p { font-family: var(--cs-font-display); font-size: clamp(1.45rem, 3vw, 2.2rem); line-height: 1.25; font-weight: 600; text-wrap: pretty; overflow-wrap: anywhere; }
+.cs-wall-featured__rest { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1.25rem var(--cs-gap); padding-top: 1.5rem; border-top: 1px solid var(--line); }
+.cs-wall-featured__rest li { display: grid; gap: .6rem; align-content: start; }
+.cs-wall-featured__rest p:first-child { overflow-wrap: anywhere; }
+.cs-wall-featured__side { position: sticky; top: 6rem; padding: clamp(1.5rem, 4vw, 2.25rem); border-radius: var(--cs-radius-lg); box-shadow: 0 30px 60px -34px rgb(0 0 0 / .4); }
+
 /* ---- Responsive ---------------------------------------------------------- */
 @media (max-width: 900px) {
   .cs-hero-split, .cs-hero-collage, .cs-hero-countdown, .cs-bio-long, .cs-bio-timeline, .cs-issue-list, .cs-issue-acc,
   .cs-donate-band, .cs-donate-split, .cs-signup-inline, .cs-signup-split, .cs-vote-check, .cs-contact-split, .cs-faq-acc,
-  .cs-news-featured, .cs-presskit, .cs-events-cal, .cs-events-map, .cs-goal-bar, .cs-endorse-featured__lead { grid-template-columns: minmax(0, 1fr); }
+  .cs-news-featured, .cs-presskit, .cs-events-cal, .cs-events-map, .cs-goal-bar, .cs-endorse-featured__lead, .cs-wall-featured { grid-template-columns: minmax(0, 1fr); }
+  .cs-wall-featured__side { position: static; }
   .cs-bio-long .cs-head, .cs-issue-list__head { position: static; grid-row: auto; }
   .cs-bio-long__lede, .cs-bio-long__body { grid-column: 1; }
   .cs-hero-split__art { max-width: 26rem; justify-self: center; width: 100%; }
@@ -665,6 +691,8 @@
   .cs-thermo__tube { height: 14rem; }
 }
 @media (max-width: 640px) {
+  /* Keep the supporter-wall form within reach on a phone. */
+  .cs-wall__card:nth-child(n+5), .cs-wall-featured__rest li:nth-child(n+4) { display: none; }
   .cs-issue-grid, .cs-issue-grid[data-count="4"], .cs-news-list, .cs-stat-cards, .cs-stat-cards[data-count="4"], .cs-video-grid, .cs-issue-list__items { grid-template-columns: minmax(0, 1fr); }
   .cs-video-grid li:first-child { grid-column: auto; grid-row: auto; }
   .cs-counters { --n: 1 !important; }

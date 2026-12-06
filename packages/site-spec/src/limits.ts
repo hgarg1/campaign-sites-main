@@ -91,6 +91,9 @@ export const VARIANT_LIMITS: Record<string, VariantLimit> = {
 
   'merch.tiles': {},
 
+  'supporterWall.grid': {},
+  'supporterWall.featured': {},
+
   'layout.stack': { count: { cards: [1, 6] } },
   'layout.split': { count: { cards: [2, 2] } },
   'layout.grid': { count: { cards: [2, 12] } },

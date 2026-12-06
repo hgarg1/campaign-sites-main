@@ -68,7 +68,7 @@ interface PermEntry {
 }
 
 const PERM_RESOURCES = ['websites', 'members', 'settings', 'branding', 'integrations', 'billing'];
-const PERM_ACTIONS = ['read', 'create', 'update', 'delete', 'publish'];
+const PERM_ACTIONS = ['read', 'create', 'update', 'delete', 'publish', 'moderate'];
 
 const PERM_STATUS_ICON: Record<string, string> = {
   allowed: '🟢',
@@ -917,7 +917,7 @@ export default function TeamPage() {
                           </td>
                           {PERM_ACTIONS.map(action => {
                             const isPublishNonWebsite =
-                              action === 'publish' && resource !== 'websites';
+                              (action === 'publish' || action === 'moderate') && resource !== 'websites';
                             if (isPublishNonWebsite) {
                               return (
                                 <td key={action} className="px-2 py-2 text-center text-gray-300 text-xs">

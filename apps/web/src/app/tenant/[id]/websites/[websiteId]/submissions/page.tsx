@@ -3,15 +3,13 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
+import { FORM_DEFS, SUBMISSION_FORM_KINDS } from '@campaignsites/site-spec';
 import { TenantLayout } from '@/components/tenant/shared';
 
 /** PW-116: form submissions for staff, by kind, with CSV export. Viewing and exporting are audited. */
 
-const KINDS = [
-  ['volunteer', 'Volunteers'],
-  ['updates', 'Sign-ups'],
-  ['contact', 'Messages'],
-] as const;
+// PW-218: the kinds kept as submissions, with their dashboard names, from the form registry.
+const KINDS = SUBMISSION_FORM_KINDS.map((k) => [k, FORM_DEFS[k].label] as const);
 
 interface Row {
   id: string;
@@ -28,7 +26,7 @@ export default function SubmissionsPage() {
   const orgId = params.id as string;
   const websiteId = params.websiteId as string;
   const api = `/api/tenant/${orgId}/websites/${websiteId}/submissions`;
-  const [kind, setKind] = useState<(typeof KINDS)[number][0]>('volunteer');
+  const [kind, setKind] = useState<(typeof SUBMISSION_FORM_KINDS)[number]>('volunteer');
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState<Row[] | null>(null);
   const [total, setTotal] = useState(0);

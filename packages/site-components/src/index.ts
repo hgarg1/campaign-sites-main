@@ -17,6 +17,7 @@ export { IssuesSection } from './sections/issues';
 export { DonateSection, DonationGoalSection, MerchSection, SignupSection, SignupForm } from './sections/action';
 export { ContactSection, FaqSection, StatsSection, VotingInfoSection } from './sections/info';
 export { EventsSection, NewsSection, VideoSection } from './sections/media';
+export { SupporterWallSection } from './sections/community';
 
 /** Stylesheets in cascade order, relative to the package root. The renderer imports these once. */
 export const STYLESHEETS = [

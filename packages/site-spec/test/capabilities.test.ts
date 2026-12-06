@@ -9,6 +9,7 @@ import {
   FORM_KINDS,
   LIVE_FEEDS,
   SECTION_VARIANTS,
+  WALL_CONSENT,
   STAFF_ONLY_CONTENT,
   VARIANT_LIMITS,
   capabilityParts,
@@ -64,6 +65,7 @@ describe('capability registry (PW-218)', () => {
       events: ['items'],
       testimonials: ['items'],
       donationGoal: ['goal', 'raised', 'asOf', 'deadline'],
+      supporterWall: ['consent'],
     });
   });
 
@@ -86,8 +88,9 @@ describe('capability registry (PW-218)', () => {
 describe('forms through the registry (PW-218)', () => {
   const v1 = JSON.parse(readFileSync(join(__dirname, 'fixtures/v1.json'), 'utf8'));
 
-  it('knows every kind it prints, and only signup prints a form among today’s sections', () => {
-    for (const t of TYPES) expect(capabilityParts(t).publicWrite, t).toBe(t === 'signup');
+  it('knows every kind it prints: signup and the supporter wall print forms, the wall alone reads a feed', () => {
+    for (const t of TYPES) expect(capabilityParts(t).publicWrite, t).toBe(t === 'signup' || t === 'supporterWall');
+    for (const t of TYPES) expect(capabilityParts(t).liveRead, t).toBe(t === 'supporterWall');
     expect(FORM_KINDS).toEqual(Object.keys(FORM_DEFS));
     expect(isFormKind('updates')).toBe(true);
     expect(isFormKind('toString')).toBe(false);
@@ -116,6 +119,41 @@ describe('forms through the registry (PW-218)', () => {
 
   it('finds no live feeds on pages whose sections declare none', () => {
     for (const p of v1.pages) expect(pageLiveFeeds(p)).toEqual([]);
-    expect(specReadsFeed(v1, 'anything')).toBe(false);
+    expect(specReadsFeed(v1, 'supporterWall')).toBe(false);
+  });
+});
+
+describe('supporter wall capability (PW-219)', () => {
+  const v1 = JSON.parse(readFileSync(join(__dirname, 'fixtures/v1.json'), 'utf8'));
+  const wall = (extra: Record<string, unknown> = {}) => ({ type: 'supporterWall', variant: 'grid', content: { heading: 'Why we’re in', formHeading: 'Add your voice', submitLabel: 'Send', ...extra } });
+  const withWall = (extra?: Record<string, unknown>) =>
+    siteSpec.parse({ ...v1, pages: [v1.pages[0], { ...v1.pages[1], sections: [...v1.pages[1].sections, wall(extra), wall(extra)] }] });
+
+  it('prints its form with the platform consent unless staff replaced it, and none once closed', () => {
+    expect(specForms(withWall()).filter((f) => f.kind === 'supporterWall')).toContainEqual({ kind: 'supporterWall', consent: WALL_CONSENT, interests: [] });
+    expect(specForms(withWall({ consent: 'Our own words.' })).find((f) => f.kind === 'supporterWall')!.consent).toBe('Our own words.');
+    expect(specForms(withWall({ closed: true })).some((f) => f.kind === 'supporterWall')).toBe(false);
+    expect(FORM_DEFS.supporterWall).toMatchObject({ store: 'capability', landing: 'message-received' });
+    expect(isSubmissionKind('supporterWall')).toBe(false);
+  });
+
+  it('reads its feed once per page, only on pages that have it', () => {
+    const spec = withWall();
+    expect(pageLiveFeeds(spec.pages[0])).toEqual([]);
+    expect(pageLiveFeeds(spec.pages[1])).toEqual(['supporterWall']);
+    expect(specReadsFeed(spec, 'supporterWall')).toBe(true);
+  });
+
+  it('feeds only the public projection: an extra field is refused, not passed on', () => {
+    const schema = LIVE_FEEDS.supporterWall.schema;
+    const msg = { id: 'm1', name: 'Dana', town: 'Elm Park', message: 'For my kids’ schools.', approvedAt: '2028-09-14T09:00:00.000Z' };
+    expect(schema.safeParse({ messages: [msg], total: 1 }).success).toBe(true);
+    expect(schema.safeParse({ messages: [{ ...msg, ipHash: 'abc' }], total: 1 }).success).toBe(false);
+    expect(schema.safeParse({ messages: [msg], total: 1, reviewer: 'x' }).success).toBe(false);
+  });
+
+  it('never lets generation set the consent wording', () => {
+    expect(fieldOrigin('supporterWall', 'consent')).toBe('staff');
+    expect(fieldOrigin('supporterWall', 'heading')).toBe('design');
   });
 });

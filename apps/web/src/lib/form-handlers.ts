@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { FORM_DEFS, type FormKind, type SiteSpec, type SubmissionFormKind } from '@campaignsites/site-spec';
 import { prisma } from '@/lib/database';
 import { checkSubmission, overRateLimit, type RawFields } from '@/lib/form-submissions';
+import { acceptWallMessage } from '@/lib/supporter-wall';
 
 /**
  * PW-218: one handler per form kind. POST /api/render/forms has already
@@ -61,6 +62,8 @@ export const FORM_HANDLERS: Record<FormKind, FormHandler> = {
   volunteer: acceptSubmission('volunteer'),
   updates: acceptSubmission('updates'),
   contact: acceptSubmission('contact'),
+  // PW-219: kept PENDING in its own table until staff approve it.
+  supporterWall: acceptWallMessage,
 };
 
 /** Where a kind's entries are kept; the submissions screen shows only 'submission' kinds. */

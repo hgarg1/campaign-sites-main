@@ -1,5 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { NextResponse, type NextRequest } from 'next/server';
+import { FORM_DEFS, isFormKind } from '@campaignsites/site-spec';
 import { DEFAULT_PLATFORM_DOMAIN, normalizeHost, resolveHost } from '../../../../lib/host';
 
 /**
@@ -7,7 +8,8 @@ import { DEFAULT_PLATFORM_DOMAIN, normalizeHost, resolveHost } from '../../../..
  * site comes from the host, never from the form. The visitor's IP is reduced
  * to a keyed one-way hash here, so the raw address never leaves the renderer;
  * the web app validates, rate-limits and stores. The answer is a redirect to
- * /thanks or /form-problem on the same site.
+ * the kind's landing page (PW-218: /thanks, or /message-received for the
+ * supporter wall) or /form-problem on the same site.
  */
 
 const MAX_BODY = 64 * 1024;
@@ -21,7 +23,7 @@ function clientIp(req: NextRequest): string {
   return req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || req.headers.get('x-real-ip')?.trim() || 'unknown';
 }
 
-function back(req: NextRequest, path: '/thanks' | '/form-problem') {
+function back(req: NextRequest, path: string) {
   const url = req.nextUrl.clone();
   url.pathname = path;
   url.search = '';
@@ -30,6 +32,7 @@ function back(req: NextRequest, path: '/thanks' | '/form-problem') {
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ kind: string }> }) {
   const { kind } = await params;
+  if (!isFormKind(kind)) return new NextResponse('Not found', { status: 404 });
   const secret = process.env.RENDERER_SECRET;
   if (!secret) return new NextResponse('Forms are not configured', { status: 503 });
 
@@ -92,7 +95,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ kin
       }),
       cache: 'no-store',
     });
-    return back(req, res.ok ? '/thanks' : '/form-problem');
+    return back(req, res.ok ? `/${FORM_DEFS[kind].landing}` : '/form-problem');
   } catch {
     return back(req, '/form-problem');
   }

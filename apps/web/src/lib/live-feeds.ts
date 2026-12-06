@@ -1,4 +1,5 @@
 import { LIVE_FEEDS, type LiveFeed, type LiveFeedData, type LiveFeedDef } from '@campaignsites/site-spec';
+import { loadWallFeed } from '@/lib/supporter-wall';
 
 /**
  * PW-218: one loader per live feed. A loader reads the website's rows and
@@ -10,7 +11,9 @@ import { LIVE_FEEDS, type LiveFeed, type LiveFeedData, type LiveFeedDef } from '
 
 export type LiveLoader<F extends LiveFeed> = (websiteId: string) => Promise<LiveFeedData<F>>;
 
-export const LIVE_LOADERS: { [F in LiveFeed]: LiveLoader<F> } = {};
+export const LIVE_LOADERS: { [F in LiveFeed]: LiveLoader<F> } = {
+  supporterWall: loadWallFeed,
+};
 
 export async function loadLiveFeed(feed: LiveFeed, websiteId: string): Promise<unknown> {
   const loader = (LIVE_LOADERS as Record<string, (id: string) => Promise<unknown>>)[feed];

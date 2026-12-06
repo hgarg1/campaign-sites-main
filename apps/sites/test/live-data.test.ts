@@ -50,3 +50,35 @@ describe('live feeds in the renderer (PW-218)', () => {
     expect((await call(['release:abc'])).status).toBe(400);
   });
 });
+
+describe('the supporter wall page in the renderer (PW-219)', () => {
+  const fetchMock = vi.fn();
+  beforeEach(() => {
+    vi.stubEnv('RENDERER_SECRET', SECRET);
+    vi.stubEnv('WEB_ORIGIN', 'https://web.test');
+    fetchMock.mockReset().mockResolvedValue(Response.json({ data: { total: 0, messages: [] } }));
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it('loads the wall feed only for the page that shows the wall, by slug, under the site’s tag', async () => {
+    const { siteSpec } = await import('@campaignsites/site-spec');
+    const { sampleSections, sampleSite } = await import('@campaignsites/site-components/src/fixtures');
+    const { liveForSite } = await import('../src/lib/render-site');
+    const s = sampleSections('GREEN');
+    const home = sampleSite('GREEN', [s['hero.statement']]) as { pages: unknown[] };
+    const wall = sampleSite('GREEN', [s['supporterWall.grid']], 'voices') as { pages: unknown[] };
+    const spec = siteSpec.parse({ ...home, pages: [...home.pages, ...wall.pages] });
+    const site = { found: true as const, websiteId: 'w1', slug: 'jordan', mode: 'NORMAL' as const, primaryHost: null, hostnames: [], release: { id: 'r1', spec, createdAt: '' } };
+
+    await expect(liveForSite(site, undefined)).resolves.toEqual({});
+    expect(fetchMock).not.toHaveBeenCalled();
+    await expect(liveForSite(site, ['voices'])).resolves.toEqual({ supporterWall: { total: 0, messages: [] } });
+    expect(fetchMock.mock.calls[0][0]).toBe('https://web.test/api/render/live?feed=supporterWall&slug=jordan');
+    expect(fetchMock.mock.calls[0][1].next.tags).toEqual(['live:w1:supporterWall']);
+    await expect(liveForSite({ ...site, mode: 'MAINTENANCE' }, ['voices'])).resolves.toEqual({});
+  });
+});

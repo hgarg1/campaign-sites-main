@@ -59,6 +59,7 @@ export function robotsTxt(input: { target: HostTarget; production: boolean; site
     'User-agent: *',
     'Allow: /',
     'Disallow: /thanks',
+    'Disallow: /message-received',
     'Disallow: /form-problem',
     'Disallow: /api/',
     '',

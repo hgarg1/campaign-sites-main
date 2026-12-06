@@ -385,8 +385,7 @@ a live feed); the visitor is sending something (a public write).
 - [x] Every section type has a registry entry, limits for every variant, a view and a fixture;
       a test fails if one is missing.
 - [x] Sections that declare no feed render with the network disabled.
-- [ ] Every live feed's output parses against its declared public schema; extra fields fail.
-      (The parse is in place; the first feed and its test arrive with PW-219.)
+- [x] Every live feed's output parses against its declared public schema; extra fields fail.
 - [x] Forms and feeds answer 404 for a site whose live release lacks the capability.
 - [x] The editor marks `fact` and `staff` fields; `generatedStaffOnlyChanges` reads the registry.
 - [x] New staff routes are covered by the existing website route-guard test.
@@ -410,9 +409,31 @@ approve it; approved messages appear on the live page within seconds, without a 
   they can already publish. Decisions are audited.
 - **Public read:** the `supporterWall` feed returns the latest approved messages (name, town,
   message, date) and the approved total. Approving or hiding revalidates only that feed.
-- [ ] A message never appears before a person approves it.
-- [ ] Moderating one site's messages from another org's URL is a 404.
-- [ ] Generation can add the section but never writes messages or the consent wording.
+**Status 2026-12-05: built.**
+- **Section:** `supporterWall` (grid, featured) in `site-spec`, view in
+  `site-components/src/sections/community.tsx`. Approved messages arrive through the feed;
+  without one, the wall shows its empty text. Phones show four cards so the form stays near.
+  Messages print as text, never markup. Gallery and tests use `sampleLive()`.
+- **Form:** kind `supporterWall` (`store: 'capability'`, lands on `/message-received`). The web
+  handler (`apps/web/src/lib/supporter-wall.ts`) refuses links and web addresses in any field,
+  keeps line breaks, checks the consent fingerprint against the live release, and limits each
+  visitor to 3 messages in 10 minutes (200 an hour per site). A closed wall prints no form and
+  the endpoint answers 404.
+- **Data:** `SupporterMessage`, migration `20261205130000_add_supporter_messages` (checked
+  against `prisma migrate diff`). **Deploy step:** run `prisma migrate deploy`.
+- **Staff:** `GET …/supporter-wall?status=` and `PATCH …/supporter-wall/[messageId]`, both
+  behind `websites:moderate`. A decision is conditional on the status read (two moderators get
+  a 409, not a double write), is audited as `website.supporter_wall.moderate`, and drops the
+  site's `supporterWall` tag; hiding drops it immediately. The screen is at
+  `/tenant/[id]/websites/[websiteId]/supporter-wall`, linked from the website page.
+  `moderate` is a MEMBER default and appears in the custom-role and member permission grids.
+- **Feed:** the newest 24 approved messages and the approved total. A loader returning any
+  field outside the schema fails with a 500, tested.
+- **Not done:** no notification when messages are waiting (a daily digest would suit better
+  than one per message); no bulk approve.
+- [x] A message never appears before a person approves it.
+- [x] Moderating one site's messages from another org's URL is a 404.
+- [x] Generation can add the section but never writes messages or the consent wording.
 - Depends on: PW-218.
 
 ### PW-207 · Stage 3: audit — L

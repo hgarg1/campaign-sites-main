@@ -181,6 +181,7 @@ export async function writeAuditLog(payload: {
     | 'org.site_design.update'
     | 'website.compliance.update'
     | 'website.submissions.view'
+    | 'website.supporter_wall.moderate'
     | 'website.submissions.export'
     | 'website.build.cancel';
   targetUserId?: string;
