@@ -298,6 +298,98 @@ custom domain.
 - [x] Preview hosts are never indexed (they carry `noindex`).
 - Depends on: PW-105.
 
+### PW-218 · Capability registry — M
+Every site feature is a **capability**: one declaration that says what the feature is, where each
+piece of its data comes from, and which platform endpoints it is allowed to use. The shared
+routes, the renderer, the editor and the tests read that declaration instead of hard-coded lists,
+so adding a feature means adding one module, and every feature gets the same tenant boundaries.
+
+**A capability has up to five parts.** Only the first is required.
+
+| Part | What it is | Where it lives |
+|---|---|---|
+| 1. Spec | The section's settings (variants, copy, options), checked by a schema and frozen into a release | `site-spec` schema and limits, `site-components` view |
+| 2. Public write | Visitors send something in | The renderer's `/api/forms/[kind]` → web `/api/render/forms`, dispatched by kind |
+| 3. Data | Rows that change after publish | A table keyed by `websiteId` |
+| 4. Staff | The campaign manages those rows | `/api/tenant/[orgId]/websites/[websiteId]/<feature>` behind `authorizeWebsiteRequest` and a named permission |
+| 5. Public read | The live page shows those rows | A signed `/api/render/live` feed, cached under its own tag and revalidated on change |
+
+**Every content field has one origin.** The origin decides who may set it.
+
+| Origin | Set by | In the release? |
+|---|---|---|
+| `design` | Generation or staff | Yes |
+| `fact` | Generation only from the campaign's facts (brief, form, config), or staff | Yes |
+| `staff` | People only | Yes |
+| `live` | A data feed, at render time | No: a live value is not a content field at all, so a release cannot hold one |
+
+**Which parts a feature needs follows from one question:** could two visitors loading the same
+release correctly see different content? If not, the feature is spec-only, however interactive it
+looks. If yes, the reason picks the part: only the clock moved (compute at render, no endpoint);
+the visitor typed something (a read-only query); the world changed after publish (data, staff and
+a live feed); the visitor is sending something (a public write).
+
+**Rules every capability inherits**
+1. Public traffic resolves the site from the host, never from the request; renderer-to-web calls
+   carry the renderer secret.
+2. A capability's public endpoints answer only for a site whose live release contains it.
+   Anything else is a 404, so a draft cannot open a door the campaign has not published.
+3. Staff routes take the org and website from the path, authorize through
+   `authorizeWebsiteRequest`, and filter every query by that website.
+4. Live feeds return a declared public projection, checked by schema. Hashes, contact details
+   and reviewer identities never reach the renderer.
+5. A change revalidates only that capability's tag for that site: no new release, no publish.
+6. Generation may set `design` fields, may set `fact` fields only from the campaign's facts, and
+   may never set `staff` fields. Live data is never generated.
+7. No per-campaign code: a site turns a capability on through its spec.
+
+**Scope**
+- A registry in `site-spec`: every section type with its summary, field origins, the forms it
+  prints and the live feed it reads. `STAFF_ONLY_CONTENT`, `specForms` and the form kinds derive
+  from it, and the editor shows each field's origin.
+- A typed view map in `site-components` in place of the section `switch`, so a section without a
+  view does not compile. Live sections read their feed from site context and render an empty
+  state without one (gallery, editor, previews of a site that is not live).
+- Form handling dispatched by kind in the web app: each kind declares its fields, its consent,
+  where it stores and where the visitor lands.
+- `/api/render/live`: one renderer-only endpoint for every feed, with a per-site, per-feed cache
+  tag that the renderer's revalidate route accepts and `provisioning-core` can drop.
+- Every existing section moved into the registry, with origins that match what the section
+  stories already require. Origins that need product decisions are left as they are and listed.
+
+**Acceptance**
+- [ ] Every section type has a registry entry, limits for every variant, a view and a fixture;
+      a test fails if one is missing.
+- [ ] Sections that declare no feed render with the network disabled.
+- [ ] Every live feed's output parses against its declared public schema; extra fields fail.
+- [ ] Forms and feeds answer 404 for a site whose live release lacks the capability.
+- [ ] The editor marks `fact` and `staff` fields; `generatedStaffOnlyChanges` reads the registry.
+- [ ] New staff routes are covered by the existing website route-guard test.
+- Depends on: PW-116, PW-115.
+
+### PW-219 · Supporter wall — M
+The first capability that uses all five parts. Visitors leave a short message of support; staff
+approve it; approved messages appear on the live page within seconds, without a publish.
+
+- **Spec:** a `supporterWall` section (grid and featured variants) with its heading, intro, form
+  copy and whether it is taking messages. The publication consent wording is platform text that
+  staff may replace; generation cannot.
+- **Public write:** a `supporterWall` form kind (name, optional town, message). Links are
+  refused, the consent fingerprint must match the live release, and the visitor rate limits are
+  tighter than other forms. Messages are stored `PENDING`, and the visitor lands on a page that
+  says their message will appear after review.
+- **Data:** `SupporterMessage` rows keyed by website: status (pending, approved, rejected),
+  name, town, message, the consent wording shown, the visitor hash, and who reviewed it and when.
+- **Staff:** a moderation queue under the website (pending, approved, hidden), with approve and
+  hide. Both need the new `websites:moderate` permission, which MEMBERs have by default because
+  they can already publish. Decisions are audited.
+- **Public read:** the `supporterWall` feed returns the latest approved messages (name, town,
+  message, date) and the approved total. Approving or hiding revalidates only that feed.
+- [ ] A message never appears before a person approves it.
+- [ ] Moderating one site's messages from another org's URL is a 404.
+- [ ] Generation can add the section but never writes messages or the consent wording.
+- Depends on: PW-218.
+
 ### PW-207 · Stage 3: audit — L
 Deterministic rules run first: schema, required pages, disclaimer data, link resolution, the donate
 host allow-list, PII and secret scanning, image alt text. Then an LLM reviews only the prose:

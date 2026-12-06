@@ -8,7 +8,7 @@ Design:
 | Milestone | Outcome | Stories | Rough size |
 |---|---|---|---|
 | [M1 — Serve and publish sites](./M1-serve-and-publish.md) | A designed campaign site (direction + section variants) built from a template, edited in the section editor, and live on its own subdomain. It can be published, unpublished and rolled back. No AI involved. | 18 | 8–11 weeks (components largely built) |
-| [M2 — Generation pipeline](./M2-generation-pipeline.md) | "Rebuild" runs the durable pipeline (ingest → art direction → generate → audit → assemble → approve → release) with real progress, cost and cancel. The visual editor, section pack 2, and pages ready for link previews. | 17 | 10–12 weeks |
+| [M2 — Generation pipeline](./M2-generation-pipeline.md) | "Rebuild" runs the durable pipeline (ingest → art direction → generate → audit → assemble → approve → release) with real progress, cost and cancel. The visual editor, section pack 2, and pages ready for link previews. A capability registry for site features, and the supporter wall on it. | 19 | 10–12 weeks |
 | [M3 — Lifecycle and tenancy operations](./M3-lifecycle-operations.md) | Sites follow their org: suspensions, parent rebrands, intake onboarding and teardown happen automatically. Custom domains connect in one click through Domain Connect, with a guided manual fallback. | 15 | 8–10 weeks |
 | [M4 — Revenue, reliability and the campaign calendar](./M4-revenue-reliability-calendar.md) | Donations and CRM work and are watched; usage is metered and plans and premium entitlements enforced; multilingual sites and experiments; sites move through the election lifecycle. | 14 | 8–10 weeks |
 
