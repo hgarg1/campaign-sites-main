@@ -3,10 +3,16 @@
   "installCommand": "ELECTRON_SKIP_BINARY_DOWNLOAD=1 pnpm install --filter @campaignsites/web...",
   "buildCommand": "pnpm --filter @campaignsites/database db:generate && pnpm --filter @campaignsites/database db:migrate:deploy && pnpm --filter @campaignsites/web build",
   "outputDirectory": "apps/web/.next",
-  "crons": [
-    {
+  "schedules": {
+    "governance-sweep": {
+      "schedule": "0 * * * *",
       "path": "/api/cron/governance-sweep",
-      "schedule": "0 * * * *"
+      "requestMethod": "GET"
+    },
+    "hygiene": {
+      "schedule": "30 * * * *",
+      "path": "/api/cron/hygiene",
+      "requestMethod": "GET"
     }
-  ]
+  }
 }

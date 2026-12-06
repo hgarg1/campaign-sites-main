@@ -6,33 +6,22 @@
  * proposal nobody voted on stayed PENDING_VOTES indefinitely and kept counting
  * toward the pending badge and governance stats.
  *
- * Invoked by the Vercel cron declared in vercel.json. This route lives under
+ * Invoked by the `governance-sweep` Vercel Schedule in vercel.json (PW-309
+ * moved it from `crons`; same path, GET, hourly). This route lives under
  * /api, which middleware does not cover, so it authenticates itself against
  * CRON_SECRET.
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { timingSafeEqual } from 'node:crypto';
 import { expireStaleProposals, reevaluateTieBreaks } from '@/lib/governance';
 import { cleanupExpiredOverrides } from '@/lib/rbac';
 import { logger } from '@/lib/logger';
+import { isCronAuthorized } from '@/lib/cron-auth';
 
 export const dynamic = 'force-dynamic';
 
-function isAuthorized(request: NextRequest): boolean {
-  const secret = process.env.CRON_SECRET;
-  // Without a configured secret the endpoint stays closed rather than open.
-  if (!secret) return false;
-
-  const header = request.headers.get('authorization') ?? '';
-  const expected = `Bearer ${secret}`;
-  const a = Buffer.from(header);
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
-}
-
 export async function GET(request: NextRequest) {
-  if (!isAuthorized(request)) {
+  if (!isCronAuthorized(request)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 

@@ -337,8 +337,24 @@ period. Change website deletion to a soft delete with a scheduled hard delete.
 Add Vercel Schedules for: reaping runs stuck `IN_PROGRESS`; redacting or expiring `LLMLog` prompts
 after N days; deleting orphaned `stored_files`; deleting stale previews; retrying failed domain
 events. Move the legacy `governance-sweep` cron to Schedules.
-- [ ] Each sweep is idempotent, bounded per run, and reports counts to `ServerLog`.
-- [ ] No `crons` entry remains in `vercel.json`.
+
+**Status 2026-12-06: built.** `lib/hygiene.ts`, run hourly at :30 by the `hygiene` schedule
+(`/api/cron/hygiene`). Sweeps: start domain events that never started (PW-301); re-check live
+domains (PW-304); finish domains left REMOVING; remind orgs weekly, from day 3 to day 30, to delete
+DNS records that still point at our shared hosting after a domain is removed (closed as soon as DNS
+shows them gone); reap runs stuck for 3 hours whose workflow has ended (stages FAILED, slot freed,
+pending approvals cancelled) and run reservations older than 30 minutes; blank LLMLog prompts and
+responses after `LLM_LOG_RETENTION_DAYS` (30); delete unreferenced private files older than a day;
+delete never-published releases after `PREVIEW_RETENTION_DAYS` (30), always keeping anything ever
+published, the live release, anything with an approval record, and each site's newest three.
+Both schedules are `path` targets with `"requestMethod": "GET"` and check `CRON_SECRET` (shared
+`lib/cron-auth.ts`). Tests: 5 sim scenarios against PostgreSQL, 7 jest tests.
+- [x] Each sweep is idempotent, bounded per run, and reports counts to `ServerLog`.
+      (Source `hygiene`; one row per run, WARN naming any sweep that failed. A failing sweep does
+      not stop the others.)
+- [x] No `crons` entry remains in `vercel.json`. (A test enforces it.)
+- [ ] `CRON_SECRET` is set in the web project (Production), and the first runs show in
+      Project → Schedules.
 
 ### PW-310 · Data residency — S to L, depending on D4
 The intake offers EU, Canada, UK and Australia residency, but storage and serving are single-region.
