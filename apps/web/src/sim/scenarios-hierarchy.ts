@@ -12,7 +12,7 @@ import path from 'node:path';
 import { prisma } from '@/lib/database';
 import { scenario } from './harness';
 import { buildWorld } from './world';
-import { getAncestorIds, getDescendantIds, getEffectiveStatus } from '@/lib/ancestry';
+import { getAncestorIds, getDescendantIds, getEffectiveStatus, insertAncestry, removeAncestry } from '@/lib/ancestry';
 import { resolveNationalTenant } from '@/lib/master-tenant';
 
 const H = 'Hierarchy';
@@ -239,4 +239,102 @@ scenario(H, 'Two mapped ancestors at equal distance are refused, not guessed', a
   const resolution = await resolveNationalTenant(w.org.joint);
   ctx.check('the tie between party trees is refused', resolution.ambiguous, JSON.stringify(resolution));
   ctx.eq('and no tie-breaker is offered', resolution.orgId, null);
+});
+
+// ─── PW-302: sites follow their org's effective status ────────────────────────
+//
+// What the `org.cascade` workflow does for an event, step by step: list the org
+// and its descendants, then set each batch's sites from effective status.
+
+async function cascade(orgId: string) {
+  const { applyOrgStatus, cascadeOrgIds } = await import('@/lib/org-cascade');
+  return applyOrgStatus(await cascadeOrgIds(orgId));
+}
+
+async function site(orgId: string, userId: string, mode: 'NORMAL' | 'MAINTENANCE' | 'SUSPENDED' = 'NORMAL') {
+  const n = Math.random().toString(36).slice(2, 10);
+  return (await prisma.website.create({ data: { name: `site ${n}`, slug: `site-${n}`, organizationId: orgId, userId, mode }, select: { id: true } })).id;
+}
+
+const modeOf = async (id: string) => (await prisma.website.findUniqueOrThrow({ where: { id }, select: { mode: true } })).mode;
+
+scenario(H, 'Suspending a mid-tree org takes down exactly its own and its descendants’ sites', async (ctx) => {
+  const w = await buildWorld(prisma, {
+    orgs: [{ key: 'root' }, { key: 'state', parent: 'root' }, { key: 'county', parent: 'state' }, { key: 'campaign', parent: 'county' }, { key: 'sibling', parent: 'root' }],
+    users: [{ key: 'u' }],
+  });
+  const u = w.user.u;
+  const s = {
+    root: await site(w.org.root, u),
+    state: await site(w.org.state, u),
+    county: await site(w.org.county, u, 'MAINTENANCE'),
+    campaign: await site(w.org.campaign, u),
+    sibling: await site(w.org.sibling, u),
+    byHand: await site(w.org.campaign, u, 'SUSPENDED'),
+  };
+
+  await prisma.organization.update({ where: { id: w.org.state }, data: { ownStatus: 'SUSPENDED', suspendedAt: new Date() } });
+  const down = await cascade(w.org.state);
+  ctx.eq('three sites go down', down.suspended, 3);
+  ctx.eq('the state site is suspended', await modeOf(s.state), 'SUSPENDED');
+  ctx.eq('so is the grandchild campaign', await modeOf(s.campaign), 'SUSPENDED');
+  ctx.eq('the county site in maintenance too', await modeOf(s.county), 'SUSPENDED');
+  ctx.eq('the root is untouched', await modeOf(s.root), 'NORMAL');
+  ctx.eq('so is the sibling branch', await modeOf(s.sibling), 'NORMAL');
+  ctx.eq('running it again changes nothing', (await cascade(w.org.state)).suspended, 0);
+
+  await prisma.organization.update({ where: { id: w.org.state }, data: { ownStatus: 'ACTIVE', suspendedAt: null } });
+  const up = await cascade(w.org.state);
+  ctx.eq('reactivating restores the three', up.restored, 3);
+  ctx.eq('each to its own mode', await modeOf(s.county), 'MAINTENANCE');
+  ctx.eq('the campaign is live again', await modeOf(s.campaign), 'NORMAL');
+  ctx.eq('a site suspended by hand stays suspended', await modeOf(s.byHand), 'SUSPENDED');
+});
+
+scenario(H, 'A site with two co-parents stays down while either parent is suspended', async (ctx) => {
+  const w = await buildWorld(prisma, {
+    orgs: [{ key: 'a' }, { key: 'b' }, { key: 'child', parent: 'a' }],
+    owners: [{ parent: 'a', child: 'child', isPrimary: true }, { parent: 'b', child: 'child' }],
+    users: [{ key: 'u' }],
+  });
+  // The tenant co-parent route writes the second parent's ancestry the same way.
+  await insertAncestry(w.org.child, w.org.b);
+  const s = await site(w.org.child, w.user.u);
+
+  await prisma.organization.updateMany({ where: { id: { in: [w.org.a, w.org.b] } }, data: { ownStatus: 'SUSPENDED' } });
+  await cascade(w.org.a);
+  ctx.eq('down while both are suspended', await modeOf(s), 'SUSPENDED');
+
+  await prisma.organization.update({ where: { id: w.org.a }, data: { ownStatus: 'ACTIVE' } });
+  await cascade(w.org.a);
+  ctx.eq('still down with one parent suspended', await modeOf(s), 'SUSPENDED');
+  ctx.eq('matching getEffectiveStatus', await getEffectiveStatus(w.org.child), 'SUSPENDED');
+
+  await prisma.organization.update({ where: { id: w.org.b }, data: { ownStatus: 'ACTIVE' } });
+  await cascade(w.org.b);
+  ctx.eq('up once neither is', await modeOf(s), 'NORMAL');
+});
+
+scenario(H, 'Re-parenting moves sites out from under, and in under, a suspended org', async (ctx) => {
+  const w = await buildWorld(prisma, {
+    orgs: [{ key: 'root' }, { key: 'suspended', parent: 'root', status: 'SUSPENDED' }, { key: 'county', parent: 'suspended' }, { key: 'other', parent: 'root' }],
+    users: [{ key: 'u' }],
+  });
+  const county = await site(w.org.county, w.user.u);
+  const other = await site(w.org.other, w.user.u);
+  await cascade(w.org.suspended);
+  ctx.eq('the county site starts down', await modeOf(county), 'SUSPENDED');
+
+  // The admin "set parent" route: remove the old ancestry, insert the new.
+  await removeAncestry(w.org.county);
+  await insertAncestry(w.org.county, w.org.root);
+  await prisma.organization.update({ where: { id: w.org.county }, data: { parentId: w.org.root } });
+  await cascade(w.org.county);
+  ctx.eq('moved out, it comes back up', await modeOf(county), 'NORMAL');
+
+  await removeAncestry(w.org.other);
+  await insertAncestry(w.org.other, w.org.suspended);
+  await prisma.organization.update({ where: { id: w.org.other }, data: { parentId: w.org.suspended } });
+  await cascade(w.org.other);
+  ctx.eq('moved in, it goes down', await modeOf(other), 'SUSPENDED');
 });

@@ -15,7 +15,6 @@
  * Models are the scripted ones from ai-pipeline's fixtures, installed with
  * `stubGatewayModels`: no network, and every call still writes its LLMLog row.
  */
-import Module from 'node:module';
 import type { BuildStage, Prisma } from '@prisma/client';
 import { prisma } from '@/lib/database';
 import { callModel, clearModelConfigCache, stubGatewayModels } from '@campaignsites/ai-pipeline';
@@ -26,11 +25,7 @@ import type { ProvisionInput } from '@/workflows/provision-site-steps';
 import { scenario } from './harness';
 import { buildWorld } from './world';
 
-// The steps reach `@/lib/logger`, which imports 'server-only': Next's guard against client bundles,
-// resolved by Next's build and not installed as a package. Outside Next it is an empty module.
-const resolver = Module as unknown as { _resolveFilename: (request: string, ...rest: unknown[]) => string };
-const resolve = resolver._resolveFilename;
-resolver._resolveFilename = (request, ...rest) => (request === 'server-only' ? require.resolve('./server-only-stub') : resolve(request, ...rest));
+// 'server-only' and 'workflow/api' are replaced in module-hooks.ts, which main.ts loads first.
 const steps = () => import('@/workflows/provision-site-steps');
 
 const G = 'Provisioning pipeline';

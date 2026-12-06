@@ -1,2 +1,2 @@
-/** See scenarios-pipeline.ts: 'server-only' outside Next. */
+/** See module-hooks.ts: 'server-only' outside Next. */
 export {};

@@ -6,6 +6,7 @@ import type { Prisma } from '@prisma/client';
 import { getStepMetadata } from 'workflow';
 import { prisma } from '@/lib/database';
 import type { DomainEventInput, DomainJobKind } from '@/lib/domain-events';
+import { applyOrgStatus, cascadeOrgIds, type CascadeBatchResult } from '@/lib/org-cascade';
 
 export interface ClaimedEvent {
   kind: DomainJobKind;
@@ -35,4 +36,16 @@ export async function finishEventJob(
       ? { status: 'COMPLETED', completedAt: new Date(), result: outcome.result as Prisma.InputJsonValue, error: null }
       : { status: 'FAILED', completedAt: new Date(), error: outcome.error.slice(0, 500) },
   });
+}
+
+/** PW-302: the org and every org below it. */
+export async function listCascadeOrgs(orgId: string): Promise<string[]> {
+  'use step';
+  return cascadeOrgIds(orgId);
+}
+
+/** PW-302: sets the sites of one batch of orgs from their effective status. */
+export async function applyCascadeBatch(orgIds: string[]): Promise<CascadeBatchResult> {
+  'use step';
+  return applyOrgStatus(orgIds);
 }

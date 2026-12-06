@@ -47,9 +47,10 @@ It found four real bugs on its first run, three of them in shipped code:
 | `db.ts` | Provisions `campaignsites_sim` from the committed migrations. Refuses to run against a non-local host. |
 | `world.ts` | Builds orgs, users, memberships, ownership edges and rules. Populates ancestry through the application's own `insertAncestry`, never by hand. |
 | `harness.ts` | Scenario registry, assertions, seeded xorshift RNG. |
-| `scenarios-hierarchy.ts` | The closure table, and the repair migration that rebuilds it. |
+| `scenarios-hierarchy.ts` | The closure table, the repair migration that rebuilds it, and the PW-302 cascade of org status to sites. |
 | `scenarios-core.ts` | Scripted governance cases: weighting, electorate, ties, self-amendment, proxies, concurrency. |
 | `scenarios-fuzz.ts` | Property and chaos runs over randomly generated elections. |
+| `module-hooks.ts` | Loaded first by `main.ts`: replaces `server-only` and `workflow/api` (governance actions emit domain events, PW-301). |
 | `scenarios-pipeline.ts` | PW-213: what the provisioning run relies on PostgreSQL for. Concurrent model calls all add to the stage's cost (the gateway's raw `COALESCE` update). A retried ingest makes one call, and a rebuild reuses it through the JSON-path filter. Racing `createRelease` calls leave one release (the `prisma:error` line in the output is that race's P2002, caught as designed). The run itself is tested end to end in `src/__pipeline__`. |
 
 ## The three layers

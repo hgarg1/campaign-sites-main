@@ -54,9 +54,28 @@ starts the matching workflow and records an `OpsJob`.
 ### PW-302 · Org state cascade — M
 On suspend, deactivate or reactivate, walk `OrganizationAncestry` to every descendant. Set
 `Website.mode` from each org's effective status, and revalidate the affected sites in batches.
-- [ ] A site whose org has two co-parents stays suspended while either parent is suspended,
+
+**Status 2026-12-06: built.** Migration `20261206210000_site_mode_before_suspension` adds
+`websites.modeBeforeSuspension`.
+- The `org.cascade` job (PW-301) lists the org and every org below it, then sets the sites of each
+  batch of 100 orgs in one workflow step (`lib/org-cascade.ts`, `applyOrgStatus`).
+  - Effective status is computed for the whole batch in two queries, with the same rule as
+    `getEffectiveStatus`. Deactivated anywhere wins, then suspended anywhere, then the org's own.
+  - A site of an org that is not active goes to `SUSPENDED`, and its mode is saved in
+    `modeBeforeSuspension`, so a site in maintenance stays in maintenance when it comes back.
+  - A site of an active org comes back only if the cascade took it down (its saved mode is set).
+    A site suspended by hand stays suspended.
+  - Each update is conditional on the mode it read, so running a batch twice changes nothing.
+  - The renderer's cache for each changed site, including its active custom domains, is dropped
+    at once. Failures are counted in the job's result and logged; they do not fail the job.
+- Deactivated orgs' sites are suspended too. Removing them is teardown (PW-308).
+- The simulation now loads `src/sim/module-hooks.ts` first. Governance actions emit events, so
+  `workflow/api` is stubbed there next to `server-only`.
+- [x] A site whose org has two co-parents stays suspended while either parent is suspended,
       matching `getEffectiveStatus`.
-- [ ] `src/sim` scenarios: suspend a mid-tree node, reactivate it, and re-parent while suspended.
+- [x] `src/sim` scenarios: suspend a mid-tree node, reactivate it, and re-parent while suspended
+      (out from under a suspended org, and in under one). Also: a co-parent scenario, and that a
+      site suspended by hand stays down. The full simulation passes, 46 of 46.
 - Depends on: PW-301, PW-105.
 
 Custom domains follow [`../CUSTOM_DOMAINS_DESIGN.md`](../CUSTOM_DOMAINS_DESIGN.md): Domain

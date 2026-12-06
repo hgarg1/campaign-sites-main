@@ -224,6 +224,10 @@ model Website {
   activeRunId   String?
   /// Renderer mode, switched without a rebuild.
   mode          SiteMode  @default(NORMAL)
+  /// PW-302: the mode to go back to when the org cascade lifts a suspension it
+  /// set. Null when the site was not suspended by the cascade (a site suspended
+  /// by hand stays suspended when its org is reactivated).
+  modeBeforeSuspension SiteMode?
   /// From the intake; drives the election lifecycle (PW-410).
   electionDate  DateTime?
   archivedAt    DateTime?

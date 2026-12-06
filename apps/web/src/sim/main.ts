@@ -14,6 +14,8 @@
  * dynamically below. This is the one file where that matters.
  */
 
+// Before anything that can reach the engine: see module-hooks.ts.
+import './module-hooks';
 import { prepareDatabase, resetData, SIM_DB_NAME } from './db';
 
 interface Args {
