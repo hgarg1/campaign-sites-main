@@ -1,0 +1,59 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const db = vi.hoisted(() => ({ website: { findUnique: vi.fn() } }));
+vi.mock('@campaignsites/database', () => ({ prisma: db }));
+const lock = vi.hoisted(() => ({ resolveSiteDesignLock: vi.fn() }));
+vi.mock('../src/site-design-lock', () => lock);
+
+import { loadGenerationSource } from '../src/generation-source';
+
+const page = (path: string, sections: unknown[], title = 'Home') => ({ id: `p${path}`, path, title, content: { sections }, seo: {} });
+const written = { type: 'bio', variant: 'longform', content: { heading: 'My story', paragraphs: ['Real words.'] } };
+const template = { type: 'hero', variant: 'statement', content: { headline: '[Your headline]', primaryCta: { label: 'Donate', target: 'donate' } } };
+const SITE = {
+  organizationId: 'org_1',
+  campaignInfo: { templateKey: 'grassroots', direction: 'hometown' },
+  siteDraft: { site: { name: 'Jordan', candidateName: 'Jordan Rivera', office: 'Senate' }, theme: { direction: 'hometown' } },
+  pages: [page('/about', [written], 'About'), page('/', [template])],
+  assets: [{ id: 'a1', kind: 'portrait', alt: '', width: 900, height: 1200 }],
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  db.website.findUnique.mockResolvedValue(SITE);
+  lock.resolveSiteDesignLock.mockResolvedValue(null);
+});
+
+describe('loadGenerationSource (PW-214)', () => {
+  it('reads the pages home first, the photos and the direction choices', async () => {
+    const s = await loadGenerationSource('w1');
+    expect(s?.pages.map((p) => p.slug)).toEqual(['', 'about']);
+    expect(s?.assets).toEqual(SITE.assets);
+    expect(s?.direction).toEqual({ locked: null, chosen: 'hometown', current: 'hometown' });
+    expect(s?.needsGeneration).toBe(true);
+  });
+
+  it('puts a parent org lock first', async () => {
+    lock.resolveSiteDesignLock.mockResolvedValue({ direction: 'civic-classic', sourceOrgId: 'p', sourceOrgName: 'Party' });
+    expect((await loadGenerationSource('w1'))?.direction.locked).toBe('civic-classic');
+  });
+
+  it('does not generate a site whose every section staff have written', async () => {
+    db.website.findUnique.mockResolvedValue({ ...SITE, pages: [page('/', [written])] });
+    expect((await loadGenerationSource('w1'))?.needsGeneration).toBe(false);
+  });
+
+  it('generates while the site facts still hold template text', async () => {
+    db.website.findUnique.mockResolvedValue({
+      ...SITE,
+      siteDraft: { ...SITE.siteDraft, site: { ...SITE.siteDraft.site, candidateName: '[Candidate name]' } },
+      pages: [page('/', [written])],
+    });
+    expect((await loadGenerationSource('w1'))?.needsGeneration).toBe(true);
+  });
+
+  it('returns null for a site that is gone', async () => {
+    db.website.findUnique.mockResolvedValue(null);
+    expect(await loadGenerationSource('w1')).toBeNull();
+  });
+});

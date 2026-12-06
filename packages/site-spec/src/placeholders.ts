@@ -32,3 +32,8 @@ export function findPlaceholders(spec: SiteSpec): PlaceholderIssue[] {
   walk(spec, '');
   return out;
 }
+
+/** Whether any [bracketed] text or placeholder image is left in a value (a section, a page). */
+export function hasPlaceholders(value: unknown): boolean {
+  return findPlaceholders(value as SiteSpec).length > 0;
+}

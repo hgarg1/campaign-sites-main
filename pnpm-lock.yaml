@@ -441,6 +441,9 @@ importers:
       '@campaignsites/database':
         specifier: workspace:*
         version: link:../database
+      '@campaignsites/site-spec':
+        specifier: workspace:*
+        version: link:../site-spec
       ai:
         specifier: ^7.1.1
         version: 7.1.1(zod@3.25.76)

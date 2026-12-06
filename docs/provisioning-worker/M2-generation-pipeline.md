@@ -210,9 +210,60 @@ media: for example, "split portrait" only when a cut-out photo exists, and "coun
 election date. The choice must pass the designer-written **composition lint**: alternating
 backgrounds, no two image-heavy sections in a row, a donate CTA within the first two mobile
 viewports, section counts in range. The same lint warns in the editor.
-- [ ] The rules are data that designers maintain, with a test per rule.
-- [ ] Generated plans always pass the lint. Staff edits that break it show a warning, not a block.
-- [ ] A media inventory (photo count, orientations, whether a cut-out exists) drives variant
+
+**Status 2026-12-05: built.**
+- **The rules are data**: `packages/site-spec/src/composition-rules.json`, which designers own.
+  `composition.ts` only knows how each kind of rule is checked. The file holds:
+  - five rules: alternate backgrounds, no two image-heavy sections in a row, a donate button
+    within the first two phone screens of the home page, 4–9 sections on the home page and 1–6
+    on other pages. Each has its message, and each rule id has a test; a test fails when a
+    rule is added without one.
+  - which variants are image-heavy, and roughly how many phone screens each fills;
+  - eligibility: what photos or facts a variant needs (split portrait: a cut-out or a portrait;
+    full bleed: a landscape; collage: 3 photos; countdown: the election date; bio: a biography;
+    issue lists: enough stated priorities);
+  - which sections the step may plan, in the designers' order of preference; the fillers for a
+    thin home page; the background rotation.
+- **Backgrounds** are now known to site-spec (`DEFAULT_BACKGROUNDS`, what each variant renders
+  on without a style). A site-components test renders every variant to keep it in step with
+  the components.
+- **The editor** shows broken rules as "Design suggestions" under the preview. They never block
+  a save or a release. The two old warnings they replace ("Two brand bands in a row", "The home
+  page has no donate section") are gone.
+- **The plan** (`ai-pipeline/src/generate/plan.ts`): per page, the sections in order, each with
+  its variant, background, the hero's main button, and the uploaded photos for its slots.
+  Sections staff wrote (no template text left) and sections the pipeline cannot write (events,
+  endorsements, stats and the like) are `keep`: copied as they are. The rest are `fill`: PW-206
+  writes their copy.
+- **The model proposes, code decides** (`art-direction.ts`). The art-direction model (Opus 5.5
+  by default) gets a menu of only the variants the campaign's photos and facts support, the
+  drafted pages, and the facts as quoted data. `finalizePlan` then:
+  - keeps staff sections, swaps variants the campaign cannot fill, and leaves out sections (and
+    pages) that cannot be written yet, with a note saying why;
+  - puts one hero first on the home page and fixes the section counts;
+  - searches for the order closest to the proposal that breaks no rule (it also keeps two
+    sections of one type apart), then lightens image-heavy variants or adds a donate section
+    if no order works;
+  - assigns backgrounds that never repeat a neighbour, and the best-fitting photos to each slot.
+  - An answer that does not fit the schema falls back to the draft's own layout, made valid the
+    same way. A failed call is thrown, so the workflow step retries it.
+- **The direction**: a parent org's lock, else the one the user picked in the wizard (now saved
+  in `campaignInfo.direction`), else the model's choice, else the draft's.
+- **In the run**: BUILDER runs art direction after the ingest, only while the draft still holds
+  template text (`loadGenerationSource` in provisioning-core). A finished site is built as staff
+  wrote it, so a rebuild never rewrites their work. The plan is saved on the BUILDER row as
+  `output.artDirection` and reused, like the ingest, when the inputs are the same.
+- Not yet called live: the tests stub the model at the gateway wrapper. The release is still
+  built from the draft until PW-206 writes the copy.
+- The four templates themselves break the background rule in places (for example two surface
+  sections in a row), so the editor shows suggestions on an unbuilt template draft. The
+  generated plan sets every background, so a built site does not. Restyling the templates
+  means new thumbnails and a new seed migration; left for the designer review.
+- [x] The rules are data that designers maintain, with a test per rule.
+- [x] Generated plans always pass the lint (`art-direction.test.ts`: 600 random combinations of
+      template, photos, facts and model answers). Staff edits that break it show a warning, not
+      a block.
+- [x] A media inventory (photo count, orientations, whether a cut-out exists) drives variant
       eligibility.
 - Depends on: PW-205, PW-106, PW-114.
 

@@ -7,3 +7,5 @@ export * from './auditor';
 export * from './ingest/brief-text';
 export * from './ingest/facts';
 export * from './ingest/ingest';
+export * from './generate/plan';
+export * from './generate/art-direction';

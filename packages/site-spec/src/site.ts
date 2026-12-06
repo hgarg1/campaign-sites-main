@@ -7,6 +7,7 @@ import { checkVariantLimits } from './limits';
 import { CURRENT_SPEC_VERSION, migrate } from './migrate';
 import { refcode } from './donate';
 import { compliance } from './compliance';
+import { checkComposition, specComposition } from './composition';
 
 export const pageSection = z.discriminatedUnion('type', [...CONTENT_SECTIONS, layoutSection]);
 export type PageSection = z.infer<typeof pageSection>;
@@ -95,6 +96,8 @@ export interface SpecIssue {
   severity: Severity;
   path: string;
   message: string;
+  /** The composition rule that raised it (PW-214), when one did. */
+  rule?: string;
 }
 
 const MAX_EXOTIC_PER_PAGE = 2;
@@ -117,7 +120,10 @@ export function siteNav(spec: Pick<SiteSpec, 'pages' | 'chrome'>): NavItem[] {
   return [...pages, ...spec.chrome.header.nav.filter((n) => !seen.has(n.href))];
 }
 
-/** Rules about how sections combine on a page. Errors block release; warnings show in the editor. */
+/**
+ * Rules about how sections combine on a page. Errors block release; warnings
+ * show in the editor. The designers' composition rules (PW-214) are warnings.
+ */
 export function lintComposition(spec: SiteSpec): SpecIssue[] {
   const issues: SpecIssue[] = [];
   const slugs = new Set<string>();
@@ -130,9 +136,6 @@ export function lintComposition(spec: SiteSpec): SpecIssue[] {
     if (heroes > 1) issues.push({ severity: 'error', path: `pages[${pi}]`, message: 'A page can have one hero' });
     if (p.slug === '' && p.sections[0]?.type !== 'hero') {
       issues.push({ severity: 'error', path: at(0), message: 'The home page starts with a hero' });
-    }
-    if (p.slug === '' && !p.sections.some((s) => s.type === 'donate' || s.type === 'donationGoal')) {
-      issues.push({ severity: 'warning', path: `pages[${pi}]`, message: 'The home page has no donate section' });
     }
 
     const exotic = p.sections.filter(
@@ -155,11 +158,6 @@ export function lintComposition(spec: SiteSpec): SpecIssue[] {
       if (prev.type === s.type && s.type !== 'layout') {
         issues.push({ severity: 'warning', path: at(si), message: `Two ${s.type} sections in a row` });
       }
-      const bg = s.style?.background ?? 'surface';
-      const prevBg = prev.style?.background ?? 'surface';
-      if (bg === prevBg && bg !== 'surface' && bg !== 'alt') {
-        issues.push({ severity: 'warning', path: at(si), message: `Two ${bg} bands in a row merge into one` });
-      }
     });
   });
   if (!slugs.has('')) issues.push({ severity: 'error', path: 'pages', message: 'There is no home page (slug "")' });
@@ -181,6 +179,7 @@ export function lintComposition(spec: SiteSpec): SpecIssue[] {
       message: `The menu holds ${NAV_MAX_ITEMS} links (got ${nav.length}); hide some pages from the menu`,
     });
   }
+  issues.push(...checkComposition(specComposition(spec)));
   return issues;
 }
 

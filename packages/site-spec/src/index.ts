@@ -14,3 +14,4 @@ export * from './compliance';
 export * from './editor';
 export * from './forms';
 export * from './capabilities';
+export * from './composition';

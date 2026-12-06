@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  checkComposition,
   DIRECTIONS,
   IMAGE_TREATMENTS,
   fieldLabel,
@@ -10,6 +11,7 @@ import {
   sectionContentForm,
   SECTION_TYPES,
   siteSpec,
+  specComposition,
   variantsOf,
   type PageSection,
   type SiteSpec,
@@ -174,6 +176,17 @@ export function SiteEditor({ orgId, websiteId }: { orgId: string; websiteId: str
     }, 250);
     return () => clearTimeout(t);
   }, [mod, built, edit, data]);
+
+  // PW-214: the designers' composition rules, as suggestions; staff may break them.
+  const designNotes = useMemo(() => {
+    const page = built.spec?.pages.find((p) => p.slug === edit?.slug);
+    if (!page) return [];
+    return checkComposition(specComposition({ pages: [page] })).map((i) => {
+      const at = /sections\[(\d+)\]/.exec(i.path);
+      const s = at ? page.sections[Number(at[1])] : undefined;
+      return { key: `${i.rule}:${i.path}`, where: s ? `Section ${Number(at![1]) + 1} (${fieldLabel(s.type)})` : 'This page', message: i.message };
+    });
+  }, [built.spec, edit?.slug]);
 
   const section = edit?.sections[selected] as PageSection | undefined;
   const hidden = useMemo(() => {
@@ -492,6 +505,19 @@ export function SiteEditor({ orgId, websiteId }: { orgId: string; websiteId: str
         </div>
         {built.skipped > 0 && <p className="text-xs text-amber-700">{built.skipped} {built.skipped === 1 ? 'section is' : 'sections are'} left out of the preview until fixed.</p>}
         {!built.spec && <p className="text-xs text-amber-700">The preview updates once the page has a valid section.</p>}
+        {designNotes.length > 0 && (
+          <div className="rounded-lg border border-amber-200 bg-amber-50 p-3" role="note" aria-label="Design suggestions">
+            <p className="text-xs font-semibold text-amber-900">Design suggestions</p>
+            <p className="mb-1 text-xs text-amber-800">The page can be saved and published as it is; these are our designers&apos; rules of thumb.</p>
+            <ul className="list-disc space-y-1 pl-5 text-xs text-amber-900">
+              {designNotes.map((n) => (
+                <li key={n.key}>
+                  <span className="font-medium">{n.where}:</span> {n.message}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
           <iframe
             title="Page preview"

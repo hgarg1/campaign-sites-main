@@ -10,3 +10,4 @@ export * from './site-design-lock';
 export * from './site-publish';
 export * from './site-release';
 export * from './ingest-source';
+export * from './generation-source';

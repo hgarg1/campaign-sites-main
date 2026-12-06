@@ -1,0 +1,232 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MockLanguageModelV4 } from 'ai/test';
+import {
+  checkComposition,
+  isImageHeavy,
+  SECTION_VARIANTS,
+  variantEligibility,
+  mediaInventory,
+  VARIANT_LIMITS,
+  type Direction,
+} from '@campaignsites/site-spec';
+// Test-only: the wizard templates are the drafts the pipeline starts from.
+import { instantiateTemplate, listTemplates } from '../../site-components/src/templates';
+
+const db = vi.hoisted(() => ({
+  systemConfig: { findUnique: vi.fn() },
+  lLMLog: { create: vi.fn() },
+  $executeRaw: vi.fn(),
+  $transaction: vi.fn(),
+}));
+vi.mock('@campaignsites/database', () => ({
+  prisma: db,
+  Prisma: { Decimal: class { constructor(private v: string) {} toString() { return this.v; } } },
+}));
+
+import { artDirect, draftProposal, finalizePlan, planComposition, type DraftPage, type PlanAsset, type PlanInput, type Proposal } from '../src';
+import { clearModelConfigCache } from '../src/models';
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  clearModelConfigCache();
+  db.systemConfig.findUnique.mockResolvedValue(null);
+  db.lLMLog.create.mockImplementation(async () => ({ id: `log_${db.lLMLog.create.mock.calls.length}` }));
+  db.$executeRaw.mockResolvedValue(1);
+  db.$transaction.mockImplementation(async (ops: Promise<unknown>[]) => Promise.all(ops));
+});
+
+/** A small seeded PRNG, so a failing case can be replayed. */
+function rng(seed: number) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function draftOf(key: string): DraftPage[] {
+  const t = listTemplates().find((x) => x.key === key)!;
+  const spec = instantiateTemplate(t, { name: 'Test' });
+  return (spec.pages as DraftPage[]).map((p) => ({ slug: p.slug, title: p.title, sections: p.sections }));
+}
+
+const KINDS = ['portrait', 'cutout', 'landscape', 'square', 'logo'];
+function assets(rand: () => number): PlanAsset[] {
+  const out: PlanAsset[] = [];
+  for (const kind of KINDS) {
+    const n = Math.floor(rand() * 3);
+    for (let i = 0; i < n; i++) out.push({ id: `${kind}${i}`.padEnd(24, 'x'), kind, alt: '', width: 1600, height: 1200 });
+  }
+  return out;
+}
+
+const ALL_KEYS = Object.entries(SECTION_VARIANTS).flatMap(([t, vs]) => (vs as readonly string[]).map((v) => [t, v] as const));
+
+/** Anything a model might answer: shuffled, dropped, re-varied, invented sections, other pages' indexes. */
+function randomProposal(draft: DraftPage[], rand: () => number): Proposal {
+  const pick = <T,>(xs: readonly T[]) => xs[Math.floor(rand() * xs.length)];
+  return {
+    direction: rand() < 0.5 ? pick(['civic-classic', 'hometown', 'bold-grassroots', 'modern-minimal'] as Direction[]) : null,
+    rationale: 'x',
+    pages: draft
+      .filter(() => rand() < 0.9)
+      .map((p) => {
+        const sections: Proposal['pages'][number]['sections'] = p.sections
+          .map((s, i) => ({ from: i as number | null, type: s.type, variant: rand() < 0.4 ? pick(ALL_KEYS)[1] : s.variant, cta: rand() < 0.5 ? ('volunteer' as const) : null }))
+          .filter(() => rand() < 0.8);
+        const extra = Math.floor(rand() * 5);
+        for (let i = 0; i < extra; i++) {
+          const [type, variant] = pick(ALL_KEYS);
+          sections.splice(Math.floor(rand() * (sections.length + 1)), 0, { from: rand() < 0.1 ? 99 : null, type, variant, cta: null });
+        }
+        return { slug: p.slug, sections: sections.sort(() => rand() - 0.5) };
+      }),
+  };
+}
+
+describe('finalizePlan: generated plans always pass the composition rules', () => {
+  it('holds for random photos, facts and model answers over every template', () => {
+    const rand = rng(214);
+    for (let run = 0; run < 600; run++) {
+      const template = listTemplates()[run % listTemplates().length];
+      const draft = draftOf(template.key);
+      const input: PlanInput = {
+        pages: draft,
+        facts: { electionDate: rand() < 0.5, bio: rand() < 0.6, issues: Math.floor(rand() * 9) },
+        assets: assets(rand),
+        direction: { locked: null, chosen: null, current: template.direction },
+      };
+      const proposal = rand() < 0.15 ? draftProposal(input) : randomProposal(draft, rand);
+      const plan = finalizePlan(input, proposal);
+      const ctx = `run ${run} (${template.key})`;
+
+      expect(plan.issues, ctx).toEqual([]);
+      expect(checkComposition(planComposition(plan.pages)), ctx).toEqual([]);
+      expect(plan.pages[0]?.slug, ctx).toBe('');
+      expect(plan.pages[0].sections[0].type, ctx).toBe('hero');
+
+      const inv = mediaInventory(input.assets);
+      for (const page of plan.pages) {
+        expect(page.sections.filter((s) => s.type === 'hero').length, ctx).toBeLessThanOrEqual(1);
+        page.sections.forEach((s, i) => {
+          const prev = page.sections[i - 1];
+          if (prev && s.type !== 'layout') expect(prev.type, `${ctx}: ${page.slug} ${i}`).not.toBe(s.type);
+          if (prev) expect(isImageHeavy(prev.type, prev.variant) && isImageHeavy(s.type, s.variant), ctx).toBe(false);
+          if (s.mode !== 'fill' || s.type === 'layout') return;
+          expect(variantEligibility(s.type, s.variant, inv, input.facts).ok, `${ctx}: ${s.type}.${s.variant}`).toBe(true);
+          const limit = VARIANT_LIMITS[`${s.type}.${s.variant}`];
+          if (limit.required?.includes('media')) expect(s.media.length, `${ctx}: ${s.type}.${s.variant} photo`).toBe(1);
+          if (limit.required?.includes('gallery')) expect(s.media.length, ctx).toBeGreaterThanOrEqual(3);
+        });
+      }
+    }
+  });
+
+  it('keeps what staff wrote: variant, place in the draft and background', () => {
+    const draft = draftOf('classic-political');
+    const about = draft.find((p) => p.slug === 'about')!;
+    about.sections[0] = {
+      type: 'bio',
+      variant: 'timeline',
+      content: { heading: 'My story', paragraphs: ['Real words.'], milestones: [{ year: '2001', title: 'Joined' }, { year: '2010', title: 'Ran' }, { year: '2020', title: 'Won' }] },
+    };
+    const input: PlanInput = { pages: draft, facts: { electionDate: false, bio: false, issues: 0 }, assets: [], direction: { locked: null, chosen: null, current: 'civic-classic' } };
+    const plan = finalizePlan(input, { direction: null, rationale: null, pages: [{ slug: 'about', sections: [] }] });
+    const kept = plan.pages.find((p) => p.slug === 'about')!.sections;
+    expect(kept).toEqual([{ mode: 'keep', from: 0, type: 'bio', variant: 'timeline', background: 'alt', media: [] }]);
+  });
+
+  it('swaps variants the campaign cannot fill, and says why', () => {
+    const input: PlanInput = { pages: draftOf('modern-campaign'), facts: { electionDate: false, bio: true, issues: 3 }, assets: [], direction: { locked: null, chosen: null, current: 'modern-minimal' } };
+    const plan = finalizePlan(input, draftProposal(input));
+    expect(plan.pages[0].sections[0]).toMatchObject({ type: 'hero', variant: 'statement', cta: 'donate' });
+    expect(plan.notes.join(' ')).toContain('hero uses statement instead of splitPortrait');
+  });
+
+  it('leaves out what cannot be written, and the pages left empty', () => {
+    const input: PlanInput = { pages: draftOf('issue-focused'), facts: { electionDate: false, bio: false, issues: 1 }, assets: [], direction: { locked: null, chosen: null, current: 'hometown' } };
+    const plan = finalizePlan(input, draftProposal(input));
+    expect(plan.pages.map((p) => p.slug)).toEqual(['', 'contact']);
+    expect(plan.notes.some((n) => n.includes('Left out the Issues page'))).toBe(true);
+    expect(plan.pages[0].sections.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('gives the best-fitting photos to the slots, using each once where it can', () => {
+    const photos: PlanAsset[] = [
+      { id: 'a'.repeat(24), kind: 'cutout', alt: '', width: 1200, height: 1600 },
+      { id: 'b'.repeat(24), kind: 'landscape', alt: '', width: 1600, height: 900 },
+    ];
+    const input: PlanInput = { pages: draftOf('modern-campaign'), facts: { electionDate: true, bio: true, issues: 4 }, assets: photos, direction: { locked: null, chosen: null, current: 'modern-minimal' } };
+    const plan = finalizePlan(input, draftProposal(input));
+    expect(plan.pages[0].sections[0]).toMatchObject({ variant: 'splitPortrait', media: ['a'.repeat(24)] });
+  });
+
+  it('takes the direction from the lock, then the user, then the model', () => {
+    const base: PlanInput = { pages: draftOf('grassroots'), facts: { electionDate: false, bio: true, issues: 3 }, assets: [], direction: { locked: null, chosen: null, current: 'bold-grassroots' } };
+    const p = { ...draftProposal(base), direction: 'hometown' as Direction };
+    expect(finalizePlan(base, p)).toMatchObject({ direction: 'hometown', directionSource: 'model' });
+    expect(finalizePlan({ ...base, direction: { ...base.direction, chosen: 'civic-classic' } }, p)).toMatchObject({ direction: 'civic-classic', directionSource: 'user' });
+    expect(finalizePlan({ ...base, direction: { locked: 'modern-minimal', chosen: 'civic-classic', current: 'hometown' } }, p)).toMatchObject({ direction: 'modern-minimal', directionSource: 'lock' });
+    expect(finalizePlan(base, draftProposal(base))).toMatchObject({ direction: 'bold-grassroots', directionSource: 'draft' });
+  });
+});
+
+function modelAnswering(text: string) {
+  return new MockLanguageModelV4({
+    modelId: 'anthropic/claude-opus-5.5',
+    doGenerate: async () => ({
+      content: [{ type: 'text', text }],
+      finishReason: { unified: 'stop', raw: undefined },
+      usage: { inputTokens: { total: 900, noCache: 900, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 200, text: 200, reasoning: 0 } },
+      warnings: [],
+      providerMetadata: { gateway: { cost: '0.02', generationId: 'gen_art' } },
+    }),
+  });
+}
+
+describe('artDirect', () => {
+  const ctx = { buildJobId: 'job_1', organizationId: 'org_1' };
+  const input = () => ({
+    pages: draftOf('grassroots'),
+    facts: { electionDate: true, bio: true, issues: 4 },
+    assets: [{ id: 'l'.repeat(24), kind: 'landscape', alt: 'Rally', width: 1600, height: 900 }],
+    direction: { locked: null, chosen: null, current: 'bold-grassroots' as Direction },
+    factsText: 'Candidate: Jordan Rivera',
+  });
+
+  it('asks the art-direction model with a menu of what the campaign can support, and logs the call', async () => {
+    const answer = {
+      direction: 'hometown',
+      rationale: 'Warm and local.',
+      pages: [{ slug: '', sections: [{ from: 0, type: 'hero', variant: 'countdown', cta: 'donate' }, { from: 3, type: 'donate', variant: 'band', cta: null }, { from: 2, type: 'signup', variant: 'inline', cta: null }, { from: 1, type: 'layout', variant: 'zigzag', cta: null }] }],
+    };
+    const model = modelAnswering(JSON.stringify(answer));
+    const r = await artDirect(ctx, input(), { model });
+    expect(r).toMatchObject({ fallback: false, logId: 'log_1', model: 'anthropic/claude-opus-5.5' });
+    expect(r.plan).toMatchObject({ direction: 'hometown', directionSource: 'model', rationale: 'Warm and local.' });
+    expect(r.plan.pages[0].sections.map((s) => `${s.type}.${s.variant}`).slice(0, 2)).toEqual(['hero.countdown', 'donate.band']);
+    expect(db.lLMLog.create.mock.calls[0][0].data).toMatchObject({ stage: 'art_direction', buildJobId: 'job_1' });
+
+    const sent = JSON.stringify(model.doGenerateCalls[0].prompt);
+    expect(sent).toContain('hero.fullBleed');
+    expect(sent).not.toContain('hero.splitPortrait:'); // no portrait uploaded
+    expect(sent).not.toContain('hero.collage:');
+    expect(sent).toContain('<untrusted_data source=\\"campaign_facts\\">');
+  });
+
+  it('falls back to the draft when the answer does not fit the schema', async () => {
+    const r = await artDirect(ctx, input(), { model: modelAnswering('{"direction": "neon"}') });
+    expect(r.fallback).toBe(true);
+    expect(r.plan.notes[0]).toContain('could not be used');
+    expect(r.plan.issues).toEqual([]);
+    expect(db.lLMLog.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('throws a failed call, so the workflow step retries it', async () => {
+    const model = new MockLanguageModelV4({ doGenerate: async () => { throw new Error('gateway timeout'); } });
+    await expect(artDirect(ctx, input(), { model })).rejects.toThrow('gateway timeout');
+  });
+});

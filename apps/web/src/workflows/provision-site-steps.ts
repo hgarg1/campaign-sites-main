@@ -9,8 +9,17 @@ import { FatalError, getStepMetadata } from 'workflow';
 import { prisma } from '@/lib/database';
 import { goLiveAfterJob } from '@/lib/go-live-policy';
 import { notifyRunOutcome } from '@/lib/build-notifications';
-import { createRelease, loadIngestSource } from '@campaignsites/provisioning-core';
-import { ingestBrief, ingestInputHash } from '@campaignsites/ai-pipeline';
+import { createRelease, loadGenerationSource, loadIngestSource } from '@campaignsites/provisioning-core';
+import {
+  artDirect,
+  artDirectionInputHash,
+  factsText,
+  ingestBrief,
+  ingestInputHash,
+  planFactsFrom,
+  type CampaignFacts,
+  type PlanInput,
+} from '@campaignsites/ai-pipeline';
 
 export const STAGES: BuildStage[] = ['BUILDER', 'AUDITOR_1', 'CICD_BUILDER', 'AUDITOR_2', 'DEPLOYMENT'];
 
@@ -137,6 +146,74 @@ export async function ingestStage(input: ProvisionInput, runId: string): Promise
   }
   await prisma.buildJob.update({ where: { id: jobId }, data: { output: json({ ingest }) } });
   return ingest;
+}
+
+/**
+ * An earlier completed BUILDER row of this site whose `output[key].inputHash`
+ * matches: its result can be reused without a model call.
+ */
+async function reusable(input: ProvisionInput, key: string, inputHash: string): Promise<Record<string, unknown> | null> {
+  const jobId = input.jobIds.BUILDER;
+  const previous = await prisma.buildJob.findFirst({
+    where: {
+      websiteId: input.websiteId,
+      stage: 'BUILDER',
+      status: 'COMPLETED',
+      id: { not: jobId },
+      output: { path: [key, 'inputHash'], equals: inputHash },
+    },
+    orderBy: { completedAt: 'desc' },
+    select: { id: true, output: true },
+  });
+  const found = obj(obj(previous?.output)[key]);
+  return previous && found.inputHash === inputHash ? { ...found, reusedFrom: previous.id } : null;
+}
+
+/** Adds one key to the BUILDER row's output, keeping what earlier parts of the stage wrote. */
+async function saveBuilderPart(input: ProvisionInput, key: string, value: unknown): Promise<void> {
+  const jobId = input.jobIds.BUILDER;
+  const job = await prisma.buildJob.findUnique({ where: { id: jobId }, select: { output: true } });
+  await prisma.buildJob.update({ where: { id: jobId }, data: { output: json({ ...obj(job?.output), [key]: value }) } });
+}
+
+/**
+ * BUILDER, part 2 (PW-214): art direction. Picks the direction, the sections'
+ * variants and order, and the photos for each, inside the composition rules.
+ * Runs only while the draft still holds template text: a site staff have
+ * finished is built as they wrote it. Saved and reused like the ingest.
+ */
+export async function artDirectionStage(input: ProvisionInput, runId: string, ingest: Record<string, unknown>): Promise<Record<string, unknown>> {
+  'use step';
+  const jobId = input.jobIds.BUILDER;
+  const job = await prisma.buildJob.findUnique({ where: { id: jobId }, select: { output: true } });
+  const done = obj(job?.output).artDirection;
+  if (done && typeof done === 'object') return done as Record<string, unknown>;
+  await assertStillActive(input, runId);
+
+  const source = await loadGenerationSource(input.websiteId);
+  if (!source) throw new FatalError('The website no longer exists');
+  let artDirection: Record<string, unknown>;
+  if (!source.needsGeneration) {
+    artDirection = { skipped: 'Every section is written, so the site is built as it stands.' };
+  } else {
+    const facts = ingest.facts as CampaignFacts;
+    const planInput: PlanInput & { factsText: string } = {
+      pages: source.pages.map((p) => ({ slug: p.slug, title: p.title, sections: p.sections as PlanInput['pages'][number]['sections'] })),
+      facts: planFactsFrom(facts),
+      assets: source.assets,
+      direction: source.direction,
+      factsText: factsText(facts),
+    };
+    const inputHash = await artDirectionInputHash(planInput);
+    const previous = await reusable(input, 'artDirection', inputHash);
+    if (previous) artDirection = previous;
+    else {
+      const r = await artDirect({ buildJobId: jobId, organizationId: input.organizationId }, planInput);
+      artDirection = { ...r, inputHash, reusedFrom: null };
+    }
+  }
+  await saveBuilderPart(input, 'artDirection', artDirection);
+  return artDirection;
 }
 
 /** CICD_BUILDER: builds and stores the release from the current draft (idempotent by spec hash). */

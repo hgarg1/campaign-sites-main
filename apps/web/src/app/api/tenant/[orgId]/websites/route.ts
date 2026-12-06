@@ -164,6 +164,8 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
     stateDistrict: optionalText(body.stateDistrict, 200),
     campaignType: optionalText(body.campaignType, 60),
     description: optionalText(body.description, 4000),
+    // PW-214: a direction the user chose is kept; art direction picks one only when they did not.
+    ...(requestedDirection ? { direction: requestedDirection } : {}),
   };
 
   // A requested slug is taken as-is or rejected; a derived one may be suffixed.

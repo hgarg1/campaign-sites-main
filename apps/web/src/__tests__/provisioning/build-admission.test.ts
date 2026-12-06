@@ -50,14 +50,14 @@ const db = {
     update: jest.fn(async ({ where, data }: Row) => Object.assign(state.jobs.get(where.id)!, data)),
     findUnique: jest.fn(async ({ where }: Row) => state.jobs.get(where.id) ?? null),
     // Plain filters, plus the two shapes the code uses: `id: { not }` and an
-    // `output` JSON path (ingestStage's earlier BUILDER rows with the same input hash).
+    // `output` JSON path (earlier BUILDER rows with the same input hash for ingest or art direction).
     findFirst: jest.fn(async ({ where }: Row) => {
       const { output, id, ...rest } = where;
       const hits = [...state.jobs.values()].filter(
         (j) =>
           matches(j, rest) &&
           (id?.not === undefined || j.id !== id.not) &&
-          (output === undefined || j.output?.ingest?.inputHash === output.equals),
+          (output === undefined || j.output?.[output.path[0]]?.inputHash === output.equals),
       );
       hits.sort((a, b) => (b.createdAt?.getTime?.() ?? 0) - (a.createdAt?.getTime?.() ?? 0));
       return hits[0] ?? null;
@@ -97,18 +97,23 @@ jest.mock('@campaignsites/provisioning-core', () => ({
   draftSpecHash: jest.fn(async () => 'abc123'),
   createRelease: jest.fn(),
   loadIngestSource: jest.fn(),
+  loadGenerationSource: jest.fn(),
 }));
 jest.mock('@campaignsites/ai-pipeline', () => ({
   ingestBrief: jest.fn(),
   ingestInputHash: jest.fn(async () => 'hash_1'),
+  artDirect: jest.fn(),
+  artDirectionInputHash: jest.fn(async () => 'art_hash_1'),
+  planFactsFrom: jest.fn(() => ({ electionDate: false, bio: false, issues: 0 })),
+  factsText: jest.fn(() => 'Candidate: Jordan Rivera'),
 }));
 
 import { start } from 'workflow/api';
 import { isOrgAccessible } from '@/app/api/tenant/auth-utils';
 import { checkMemberPermission } from '@/lib/member-policy';
 import { goLiveAfterJob } from '@/lib/go-live-policy';
-import { createRelease, loadIngestSource } from '@campaignsites/provisioning-core';
-import { ingestBrief, ingestInputHash } from '@campaignsites/ai-pipeline';
+import { createRelease, loadGenerationSource, loadIngestSource } from '@campaignsites/provisioning-core';
+import { artDirect, ingestBrief, ingestInputHash } from '@campaignsites/ai-pipeline';
 import { admitRun, monthStart, STALE_RESERVATION_MS } from '@/lib/build-admission';
 import { cancelRun, latestRun } from '@/lib/build-runs';
 import { notifyRunOutcome } from '@/lib/build-notifications';
@@ -239,6 +244,20 @@ const INGEST_RESULT = {
   logId: 'log_1',
 };
 
+const GENERATION_SOURCE = (needsGeneration: boolean) => ({
+  pages: [{ id: 'p1', slug: '', title: 'Home', sections: [{ type: 'hero', variant: 'statement', content: { headline: '[Headline]' } }] }],
+  assets: [],
+  direction: { locked: null, chosen: 'hometown', current: 'hometown' },
+  needsGeneration,
+  siteDraft: {},
+});
+const ART_RESULT = {
+  plan: { version: 1, direction: 'hometown', directionSource: 'user', pages: [], rationale: 'Warm.', notes: [], issues: [] },
+  model: 'anthropic/claude-opus-5.5',
+  logId: 'log_art',
+  fallback: false,
+};
+
 describe('PW-203 provisioning workflow', () => {
   async function admitted(): Promise<{ input: ProvisionInput; runId: string }> {
     const r = await admit();
@@ -253,6 +272,8 @@ describe('PW-203 provisioning workflow', () => {
     (createRelease as jest.Mock).mockResolvedValue({ ok: true, created: true, release: { id: 'rel_1' }, warnings: [] });
     (loadIngestSource as jest.Mock).mockResolvedValue({ ok: true, source: INGEST_SOURCE });
     (ingestBrief as jest.Mock).mockResolvedValue({ ok: true, result: INGEST_RESULT });
+    (loadGenerationSource as jest.Mock).mockResolvedValue(GENERATION_SOURCE(false));
+    (artDirect as jest.Mock).mockResolvedValue(ART_RESULT);
   });
 
   it('builds the release, goes live and frees the slot', async () => {
@@ -321,6 +342,58 @@ describe('PW-203 provisioning workflow', () => {
     expect(ingestBrief).not.toHaveBeenCalled();
     expect(createRelease).not.toHaveBeenCalled();
     expect(state.websites.get('w1')).toMatchObject({ activeRunId: 'wrun_other', status: 'BUILDING' });
+  });
+
+  describe('PW-214 BUILDER: art direction', () => {
+    it('skips art direction when every section is written', async () => {
+      const { input } = await admitted();
+      await provisionSite(input);
+      expect(artDirect).not.toHaveBeenCalled();
+      expect(jobs().BUILDER.output.artDirection).toEqual({ skipped: expect.stringContaining('built as it stands') });
+    });
+
+    it('plans a draft that still holds template text, from the facts, and saves the plan on the BUILDER row', async () => {
+      (loadGenerationSource as jest.Mock).mockResolvedValue(GENERATION_SOURCE(true));
+      const { input } = await admitted();
+      await provisionSite(input);
+      expect(artDirect).toHaveBeenCalledTimes(1);
+      const [ctx, planInput] = (artDirect as jest.Mock).mock.calls[0];
+      expect(ctx).toEqual({ buildJobId: input.jobIds.BUILDER, organizationId: 'o1' });
+      expect(planInput).toMatchObject({
+        direction: { chosen: 'hometown' },
+        facts: { electionDate: false, bio: false, issues: 0 },
+        factsText: 'Candidate: Jordan Rivera',
+        pages: [{ slug: '', title: 'Home' }],
+      });
+      expect(jobs().BUILDER.output).toMatchObject({
+        ingest: { inputHash: 'hash_1' },
+        artDirection: { ...ART_RESULT, inputHash: 'art_hash_1', reusedFrom: null },
+      });
+    });
+
+    it('reuses an earlier plan for the same inputs, and makes no second call on a retried step', async () => {
+      (loadGenerationSource as jest.Mock).mockResolvedValue(GENERATION_SOURCE(true));
+      state.jobs.set('job_old', {
+        id: 'job_old',
+        websiteId: 'w1',
+        stage: 'BUILDER',
+        status: 'COMPLETED',
+        output: { artDirection: { ...ART_RESULT, inputHash: 'art_hash_1', reusedFrom: null } },
+      });
+      const { input } = await admitted();
+      await provisionSite(input);
+      expect(artDirect).not.toHaveBeenCalled();
+      expect(jobs().BUILDER.output.artDirection).toMatchObject({ reusedFrom: 'job_old', plan: ART_RESULT.plan });
+
+      state.jobs.delete('job_old');
+      state.websites.get('w1')!.activeRunId = null;
+      const again = await admit();
+      if (!again.ok) throw new Error('not admitted');
+      const retried: ProvisionInput = startMock.mock.calls.at(-1)[1][0];
+      state.jobs.get(retried.jobIds.BUILDER)!.output = { artDirection: { plan: ART_RESULT.plan, inputHash: 'x' } };
+      await provisionSite(retried);
+      expect(artDirect).not.toHaveBeenCalled();
+    });
   });
 
   describe('PW-205 BUILDER: ingest', () => {

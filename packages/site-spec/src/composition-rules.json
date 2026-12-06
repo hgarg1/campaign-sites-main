@@ -1,0 +1,129 @@
+{
+  "$comment": "PW-214: the composition rules. Designers maintain this file; composition.ts only knows how each rule kind is checked. Every rule id needs a test in test/composition.test.ts. The art-direction step generates plans that pass every rule, and the editor shows a broken rule as a warning, never a block. Keys are `type.variant`.",
+  "reviewed": null,
+
+  "imageHeavy": [
+    "hero.splitPortrait",
+    "hero.fullBleed",
+    "hero.collage",
+    "bio.photoLed",
+    "donate.split",
+    "signup.split",
+    "contact.split",
+    "news.featured",
+    "video.featured",
+    "video.gallery",
+    "events.map",
+    "testimonials.storyCards",
+    "merch.tiles",
+    "layout.scrolly",
+    "layout.overlap",
+    "layout.masonry",
+    "layout.mosaic"
+  ],
+
+  "mobileViewports": {
+    "$comment": "Roughly how many 390x844 viewports a section fills on a phone. Used by the donate-early rule.",
+    "default": 1.2,
+    "hero.statement": 0.8,
+    "hero.splitPortrait": 1.4,
+    "hero.fullBleed": 1,
+    "hero.collage": 1.4,
+    "hero.countdown": 0.9,
+    "bio.longform": 1.3,
+    "bio.timeline": 1.8,
+    "bio.photoLed": 1.4,
+    "issues.cardGrid": 2,
+    "issues.iconList": 1.6,
+    "issues.accordion": 1,
+    "issues.detail": 3,
+    "donate.band": 0.6,
+    "donate.amountLadder": 0.9,
+    "donate.split": 1.2,
+    "signup.inline": 0.8,
+    "signup.split": 1.4,
+    "signup.card": 1,
+    "faq.accordion": 1,
+    "faq.twoColumn": 1.6,
+    "contact.simple": 0.7,
+    "contact.split": 1.2
+  },
+
+  "rules": [
+    {
+      "id": "alternate-backgrounds",
+      "kind": "alternateBackgrounds",
+      "message": "This section and the one above both sit on the {background} background, so they read as one band. Give one of them another background."
+    },
+    {
+      "id": "image-heavy-apart",
+      "kind": "imageHeavyApart",
+      "message": "Two image-heavy sections in a row ({previous}, then {current}) compete for attention. Put a text section between them."
+    },
+    {
+      "id": "donate-early",
+      "kind": "donateWithin",
+      "pages": "home",
+      "viewports": 2,
+      "message": "On a phone, the first donate button on the home page is about {at} screens down. Bring one within the first {viewports}: a donate button in the hero, or a donate section higher up.",
+      "messageNone": "The home page has no donate button. Add a donate section, or a donate button in the hero."
+    },
+    {
+      "id": "home-section-count",
+      "kind": "sectionCount",
+      "pages": "home",
+      "min": 4,
+      "max": 9,
+      "message": "The home page works best with {min} to {max} sections (it has {count})."
+    },
+    {
+      "id": "page-section-count",
+      "kind": "sectionCount",
+      "pages": "other",
+      "min": 1,
+      "max": 6,
+      "message": "A page works best with {min} to {max} sections (this one has {count})."
+    }
+  ],
+
+  "eligibility": {
+    "$comment": "What a variant needs before the art-direction step may choose it. `media` lists alternatives: the site's photos must meet at least one (counts by kind, or `photos` for any photo). `fact` names a campaign fact that must be known; `minIssues` is how many issues the campaign must have stated.",
+    "hero.splitPortrait": { "media": [{ "cutout": 1 }, { "portrait": 1 }] },
+    "hero.fullBleed": { "media": [{ "landscape": 1 }] },
+    "hero.collage": { "media": [{ "photos": 3 }] },
+    "hero.countdown": { "fact": "electionDate" },
+    "bio.photoLed": { "fact": "bio", "media": [{ "portrait": 1 }, { "cutout": 1 }, { "landscape": 1 }] },
+    "bio.longform": { "fact": "bio" },
+    "issues.detail": { "minIssues": 2 },
+    "issues.cardGrid": { "minIssues": 3 },
+    "issues.iconList": { "minIssues": 3 },
+    "issues.accordion": { "minIssues": 3 },
+    "donate.split": { "media": [{ "photos": 1 }] },
+    "signup.split": { "media": [{ "photos": 1 }] },
+    "contact.split": { "media": [{ "photos": 1 }] },
+    "faq.accordion": { "minIssues": 2 },
+    "faq.twoColumn": { "minIssues": 4 }
+  },
+
+  "plannable": {
+    "$comment": "The sections the art-direction step may add or re-vary, in the order it prefers each type's variants. Sections that state facts about the world (events, endorsements, stats, voting info, testimonials, news) come only from staff and are never planned.",
+    "hero": ["splitPortrait", "fullBleed", "statement", "countdown", "collage"],
+    "bio": ["photoLed", "longform"],
+    "issues": ["cardGrid", "iconList", "accordion", "detail"],
+    "donate": ["amountLadder", "band", "split"],
+    "signup": ["inline", "card", "split"],
+    "contact": ["simple", "split"],
+    "faq": ["accordion", "twoColumn"]
+  },
+
+  "fillers": {
+    "$comment": "What the art-direction step adds, in this order, when the home page has too few sections.",
+    "home": ["donate.band", "issues.cardGrid", "signup.inline", "bio.longform", "signup.card"]
+  },
+
+  "backgrounds": {
+    "$comment": "Backgrounds the art-direction step uses for sections that do not insist on their own, in order of preference. Hero and donate sections keep their variant's default.",
+    "rotation": ["surface", "alt"],
+    "keepDefault": ["hero", "donate"]
+  }
+}

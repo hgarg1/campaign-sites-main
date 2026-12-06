@@ -4,8 +4,9 @@
  * this workflow; it orchestrates only, and all I/O happens in steps.
  *
  * Until generation lands, the run builds from the current draft:
- *   BUILDER             - reads the brief into campaign facts (PW-205); the
- *                         spec is generated from them with PW-206
+ *   BUILDER             - reads the brief into campaign facts (PW-205), then
+ *                         plans the design inside the composition rules
+ *                         (PW-214); the spec is generated from both with PW-206
  *   AUDITOR_1           - skipped (PW-207 audits)
  *   CICD_BUILDER        - builds the release (createRelease)
  *   AUDITOR_2           - skipped (PW-208 verifies)
@@ -13,6 +14,7 @@
  */
 import { getWorkflowMetadata } from 'workflow';
 import {
+  artDirectionStage,
   buildRelease,
   claimRun,
   completeStage,
@@ -36,8 +38,9 @@ export async function provisionSite(input: ProvisionInput): Promise<RunOutcome> 
 
     await startStage(jobs.BUILDER);
     const ingest = await ingestStage(input, runId);
+    const artDirection = await artDirectionStage(input, runId, ingest);
     await completeStage(jobs.BUILDER, {
-      output: { ingest, generation: 'The release is built from the current draft until generation lands (PW-206)' },
+      output: { ingest, artDirection, generation: 'The release is built from the current draft until generation lands (PW-206)' },
     });
 
     await startStage(jobs.AUDITOR_1);
