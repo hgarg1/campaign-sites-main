@@ -10,6 +10,8 @@ module.exports = {
   testEnvironment: 'jsdom',
   roots: ['<rootDir>/src'],
   testMatch: ['**/__tests__/**/*.test.ts?(x)', '**/?(*.)+(spec|test).ts?(x)'],
+  // PW-213: the pipeline integration tests run under vitest (vitest.pipeline.config.mts).
+  testPathIgnorePatterns: ['/node_modules/', '<rootDir>/src/__pipeline__/'],
   moduleFileExtensions: ['ts', 'tsx', 'js', 'jsx', 'json'],
 
   // Module resolution

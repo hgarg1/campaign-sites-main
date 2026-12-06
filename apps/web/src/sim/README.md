@@ -50,6 +50,7 @@ It found four real bugs on its first run, three of them in shipped code:
 | `scenarios-hierarchy.ts` | The closure table, and the repair migration that rebuilds it. |
 | `scenarios-core.ts` | Scripted governance cases: weighting, electorate, ties, self-amendment, proxies, concurrency. |
 | `scenarios-fuzz.ts` | Property and chaos runs over randomly generated elections. |
+| `scenarios-pipeline.ts` | PW-213: what the provisioning run relies on PostgreSQL for. Concurrent model calls all add to the stage's cost (the gateway's raw `COALESCE` update). A retried ingest makes one call, and a rebuild reuses it through the JSON-path filter. Racing `createRelease` calls leave one release (the `prisma:error` line in the output is that race's P2002, caught as designed). The run itself is tested end to end in `src/__pipeline__`. |
 
 ## The three layers
 

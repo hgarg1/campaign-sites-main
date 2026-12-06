@@ -55,6 +55,20 @@ export interface CallOptions {
   now?: () => number;
 }
 
+type ModelStub = (task: ModelTask) => LanguageModel | null | undefined;
+let modelStub: ModelStub | null = null;
+
+/**
+ * PW-213, tests only: answer calls with a scripted model per task instead of the gateway,
+ * for code that reaches callModel without a way to pass `opts.model` (the workflow tests).
+ * Everything else (the log row, the cost, the prompt) is unchanged. Pass null to remove it.
+ * Refused in production.
+ */
+export function stubGatewayModels(stub: ModelStub | null): void {
+  if (stub && process.env.NODE_ENV === 'production') throw new Error('stubGatewayModels is for tests only');
+  modelStub = stub;
+}
+
 function numeric(v: unknown): number | null {
   const n = typeof v === 'string' ? Number(v) : v;
   return typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n : null;
@@ -125,7 +139,8 @@ export async function callModel<T = never>(
 ): Promise<CallResult<T>> {
   const now = opts.now ?? Date.now;
   const config = await getTaskModel(ctx.task);
-  const modelId = opts.model ? (typeof opts.model === 'string' ? opts.model : opts.model.modelId) : config.model;
+  const model = opts.model ?? modelStub?.(ctx.task) ?? config.model;
+  const modelId = typeof model === 'string' ? model : model.modelId;
   const instructions = withDataRules(req.instructions);
   const prompt = buildPrompt(req.task, req.data);
   const started = now();
@@ -133,7 +148,7 @@ export async function callModel<T = never>(
   let result: Awaited<ReturnType<typeof generateText>>;
   try {
     result = await generateText({
-      model: opts.model ?? config.model,
+      model,
       instructions,
       prompt,
       maxRetries: 0,

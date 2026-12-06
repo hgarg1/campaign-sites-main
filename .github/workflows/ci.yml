@@ -49,6 +49,7 @@ jobs:
       - name: Lint
         run: pnpm --filter @campaignsites/web exec next lint --max-warnings 250
 
+      # jest, then the PW-213 pipeline integration tests (vitest; models stubbed, no network).
       - name: Test
         run: pnpm --filter @campaignsites/web test
 

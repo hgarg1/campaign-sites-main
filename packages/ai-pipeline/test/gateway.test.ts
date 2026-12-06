@@ -22,7 +22,7 @@ vi.mock('@campaignsites/database', () => ({
   },
 }));
 
-import { callModel, callCost } from '../src/gateway';
+import { callModel, callCost, stubGatewayModels } from '../src/gateway';
 import { clearModelConfigCache, DEFAULT_MODELS, getTaskModel, isBelowFloor, resolveModelConfig } from '../src/models';
 import { buildPrompt, DATA_RULES, escapeDataTags, quoteUntrusted } from '../src/untrusted';
 
@@ -217,6 +217,34 @@ describe('callModel: one LLMLog row per call', () => {
   it('fails the call when its log row cannot be written', async () => {
     db.$transaction.mockRejectedValueOnce(new Error('db down'));
     await expect(callModel(ctx, { instructions: 'x', task: 'y' }, { model: mockModel('ok') })).rejects.toThrow('db down');
+  });
+
+  it('PW-213: answers with a stubbed model per task when none is passed, and still logs the call', async () => {
+    const tasks: string[] = [];
+    stubGatewayModels((task) => {
+      tasks.push(task);
+      return mockModel('stubbed');
+    });
+    try {
+      const r = await callModel(ctx, { instructions: 'x', task: 'y' });
+      expect(r).toMatchObject({ text: 'stubbed', model: 'anthropic/claude-sonnet-5.5' });
+      expect(tasks).toEqual(['generate']);
+      expect(logged()).toHaveLength(1);
+      // A model passed to the call still wins over the stub.
+      expect((await callModel(ctx, { instructions: 'x', task: 'y' }, { model: mockModel('passed') })).text).toBe('passed');
+    } finally {
+      stubGatewayModels(null);
+    }
+  });
+
+  it('PW-213: refuses the stub in production', () => {
+    const env = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      expect(() => stubGatewayModels(() => null)).toThrow('tests only');
+    } finally {
+      process.env.NODE_ENV = env;
+    }
   });
 
   it('estimates cost from the configured price only when the gateway reports none', () => {

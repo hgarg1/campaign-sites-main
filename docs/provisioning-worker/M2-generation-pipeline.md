@@ -143,8 +143,9 @@ through AI Gateway).
   - The instructions always end with rules that data cannot change the task or format.
   - `test/fixtures/prompt-injection-brief.txt` tries to close the block, fake an admin block
     and redirect donations; the test checks it stays inside one quoted block.
-  - Whether a live model obeys the rules is for the PW-213 harness. Outputs are still
-    schema-checked, and releases still go through `parseSiteSpec` and the audits.
+  - Whether a live model obeys the rules is not tested: the PW-213 harness uses scripted
+    models and runs without network. Outputs are still schema-checked, and releases still go
+    through `parseSiteSpec` and the audits.
 - The hand-wired OpenAI, Anthropic and Google clients (retired model IDs) and their SDKs are
   removed. `LLMRing` and `Auditor` keep only the `LLMProvider` interface until M4 deletes them.
 - Not yet called live: no gateway key is used locally, and nothing in the run calls a model
@@ -840,6 +841,48 @@ the same admission path, with the admin's justification recorded.
 ### PW-213 · Pipeline test harness — M
 Integration tests for the workflow: the happy path, the audit loop, a budget stop, cancellation,
 an approval timeout, and a crash and resume mid-stage. Add pipeline scenarios to `src/sim`.
-- [ ] The tests run in CI without network access; models are stubbed at the gateway wrapper.
-- [ ] A resumed run makes no duplicate `LLMLog` rows or releases.
+- [x] The tests run in CI without network access; models are stubbed at the gateway wrapper.
+- [x] A resumed run makes no duplicate `LLMLog` rows or releases.
 - Depends on: PW-203 through PW-210.
+
+**Status 2026-12-05: built.**
+- **Where.** `apps/web/src/__pipeline__/provision-site.test.ts`, run by
+  `pnpm --filter @campaignsites/web test` (jest, then this suite) and by `test:pipeline` on its own.
+  It runs under vitest (`vitest.pipeline.config.mts`) because the code it exercises imports the AI
+  SDK, which ships ESM only; jest ignores the folder.
+- **What is real.** The workflow function, every step, admission, cancellation, the approval
+  helpers, provisioning-core (sources, assembly, release, verification with axe, publishing) and
+  ai-pipeline (ingest, art direction, copy, audit rules and review, the gateway).
+- **What is stood in for:**
+  - **The database** (`harness/fake-database.ts`): an in-memory Prisma that handles `select` and
+    `include` with relations, the filters the pipeline uses, compound unique keys, P2002 on a
+    duplicate, both `$transaction` forms, and the gateway's cost update.
+  - **The Workflow runtime** (`harness/workflow.ts`): it journals step results by call order and
+    replays them on resume. Hooks are resolved with `resumeHook`; sleeps end at once or never.
+    `crashAt` kills one step, either before its body or after its body but before its result is
+    saved. The workflow function dies with it, while steps already running finish, as separate
+    invocations would.
+  - **The models:** scripted per task (`packages/ai-pipeline/test/fixtures/scripted-models.ts`),
+    installed with the new test-only `stubGatewayModels`, which is refused in production. Each
+    call still writes its `LLMLog` row and adds its cost.
+  - **Mocked:** the policy engine, the org-status check and notifications.
+  - **No network:** `fetch` throws.
+- **Scenarios (17):**
+  - **Happy path.** Checks the stages, one log row per call with its cost on the right stage, one
+    verified `LIVE` release with no template text, and the site `PUBLISHED`.
+  - **Audit loop.** A critical review finding rewrites only that section and the second round
+    passes. A reviewer that never relents ends the run after two rewrites, with nothing built.
+  - **Budget stop.** The run stops before writing and gives the reason.
+  - **Cancellation.** Steps already queued make no model call and build nothing, and the site is
+    left `DRAFT`, not `FAILED`.
+  - **Approval timeout.** One reminder, then expiry, a `REJECTED` release and a clean end. An
+    approval while the run waits resumes it and the site goes live.
+  - **Crash and resume** at nine points: before a section, after the facts, after the plan, after
+    assembly, after the audit, after the release is built, after verification, after going live,
+    and between stages. Each resumed run has the same `LLMLog` rows as an uninterrupted one and a
+    single release.
+  - **One documented exception:** a section step cut off after its model call is written again,
+    which repeats that one call.
+- **`src/sim`.** `scenarios-pipeline.ts` covers what the in-memory database can only imitate,
+  against PostgreSQL: concurrent calls' costs, ingest reuse through the JSON-path filter, and
+  racing release builds. The sim needs a local database, so it is not run in CI.

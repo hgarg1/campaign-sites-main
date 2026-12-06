@@ -29,6 +29,7 @@ import {
   type WriteResult,
 } from '../src';
 import { clearModelConfigCache } from '../src/models';
+import { copyAnswer, HERO_ANSWER, scriptedModel } from './fixtures/scripted-models';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -83,14 +84,7 @@ const brief = (section: PlannedSection, over: Partial<SectionBrief> = {}): Secti
 });
 const ctx = { buildJobId: 'job_b', organizationId: 'org_1' };
 
-const HERO = {
-  options: [
-    { eyebrow: 'State Senate', headline: 'A teacher for District 14', subhead: 'Jordan Rivera will fund our schools.' },
-    { eyebrow: 'State Senate', headline: 'Clean water for every home', subhead: 'Lead pipes out, for good.' },
-  ],
-  countdownLabel: null,
-  pageDescription: 'Jordan Rivera for State Senate in District 14: schools, clean water and good jobs.',
-};
+const HERO = HERO_ANSWER;
 
 describe('writeSection', () => {
   it('writes a hero with options; buttons and photos come from code, not the model', async () => {
@@ -192,25 +186,7 @@ describe('writeSection', () => {
 
 /** A copywriter that answers each section's schema with plausible copy within limits. */
 function fakeCopywriter() {
-  return new MockLanguageModelV4({
-    modelId: 'anthropic/claude-opus-5.5',
-    doGenerate: async (options) => {
-      const prompt = JSON.stringify(options.prompt);
-      const type = /Section: the (\w+) section/.exec(prompt)?.[1];
-      const n = Number(/exactly (\d+) items/.exec(prompt)?.[1] ?? /Write (\d+) questions/.exec(prompt)?.[1] ?? 3);
-      const answer: Record<string, unknown> =
-        type === 'hero' ? HERO
-        : type === 'bio' ? { heading: 'Meet Jordan', lede: null, paragraphs: ['Jordan taught science in Millbrook.', 'Jordan is running to fund schools.'] }
-        : type === 'issues' ? { heading: 'Where I stand', intro: null, items: Array.from({ length: n }, (_, i) => ({ title: `Priority ${i + 1}`, summary: 'What Jordan will do about it.', icon: null, body: 'The problem, the plan and how we will know it worked.', points: ['A commitment', 'Another commitment'] })) }
-        : type === 'donate' ? { heading: 'Chip in', body: null, ctaLabel: 'Donate' }
-        : type === 'signup' ? { heading: 'Join us', body: null, submitLabel: 'Sign up' }
-        : type === 'contact' ? { heading: 'Get in touch', body: null }
-        : type === 'faq' ? { heading: 'Questions', items: Array.from({ length: n }, (_, i) => ({ q: `Question ${i + 1}?`, a: 'A straight answer.' })) }
-        : type === 'layout' ? { texts: Array.from({ length: (prompt.match(/\\n\d+\. /g) ?? []).length }, (_, i) => `Text ${i + 1}`) }
-        : {};
-      return { content: [{ type: 'text', text: JSON.stringify(answer) }], finishReason: { unified: 'stop', raw: undefined }, usage, warnings: [] };
-    },
-  });
+  return scriptedModel((prompt) => copyAnswer(prompt));
 }
 
 describe('a whole site, from each template', () => {
