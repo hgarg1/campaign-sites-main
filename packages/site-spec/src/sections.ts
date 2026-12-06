@@ -8,33 +8,15 @@ import {
   isoDateTime,
   mediaRef,
   officialUrl,
-  sectionStyle,
   social,
   text,
 } from './common';
 import { refcode } from './donate';
 import { SUBMISSION_FORM_KINDS } from './forms';
 
-/**
- * Every section is { type, variant, style?, content }. Variants are layouts
- * our designers drew; content is what the AI or staff fill in. Variant-specific
- * length limits and media requirements live in `limits.ts`.
- */
-function section<T extends string, V extends readonly [string, ...string[]], C extends z.ZodTypeAny>(
-  type: T,
-  variants: V,
-  content: C
-) {
-  return z
-    .object({
-      id: z.string().max(40).optional(),
-      type: z.literal(type),
-      variant: z.enum(variants),
-      style: sectionStyle.optional(),
-      content,
-    })
-    .strict();
-}
+export { section } from './section-base';
+import { section } from './section-base';
+import { ENGAGE_SECTIONS, ENGAGE_VARIANTS } from './engage';
 
 export const HERO_VARIANTS = ['statement', 'splitPortrait', 'fullBleed', 'collage', 'countdown'] as const;
 export const hero = section(
@@ -372,6 +354,7 @@ export const CONTENT_SECTIONS = [
   donationGoal,
   merch,
   supporterWall,
+  ...ENGAGE_SECTIONS,
 ] as const;
 
 export const sectionSchema = z.discriminatedUnion('type', [...CONTENT_SECTIONS]);
@@ -398,4 +381,5 @@ export const SECTION_VARIANTS = {
   donationGoal: GOAL_VARIANTS,
   merch: MERCH_VARIANTS,
   supporterWall: WALL_VARIANTS,
+  ...ENGAGE_VARIANTS,
 } as const satisfies Record<SectionType, readonly string[]>;

@@ -60,6 +60,22 @@ const SECTION_LABELS: Record<string, string> = {
   donationGoal: 'Donation goal',
   merch: 'Merch',
   supporterWall: 'Supporter wall',
+  petition: 'Petition',
+  pledge: 'Vote pledge',
+  yardSign: 'Yard sign',
+  rideToPolls: 'Rides to the polls',
+  issuePoll: 'Issue poll',
+  neighborhoodConcerns: 'Neighborhood concerns',
+  askCandidate: 'Ask the candidate',
+  storyShare: 'Story share',
+  communityEndorsers: 'Community endorsers',
+  eventRsvp: 'Event RSVP',
+  volunteerShifts: 'Volunteer shifts',
+  hostEvent: 'Host an event',
+  pressRequest: 'Press desk',
+  liveUpdates: 'Live updates',
+  candidateToday: 'Candidate today',
+  factCheck: 'Fact check',
 };
 
 export interface Shot {

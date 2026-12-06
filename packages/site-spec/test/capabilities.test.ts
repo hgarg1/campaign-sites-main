@@ -5,6 +5,8 @@ import type { z } from 'zod';
 import {
   CAPABILITIES,
   CONTENT_SECTIONS,
+  ENGAGE_VARIANTS,
+  ENTRY_FEATURES,
   FORM_DEFS,
   FORM_KINDS,
   LIVE_FEEDS,
@@ -13,6 +15,8 @@ import {
   STAFF_ONLY_CONTENT,
   VARIANT_LIMITS,
   capabilityParts,
+  isEntryFeature,
+  optionKeys,
   fieldOrigin,
   isFormKind,
   isSubmissionKind,
@@ -59,14 +63,17 @@ describe('capability registry (PW-218)', () => {
   });
 
   it('derives the staff-only fields from staff origins', () => {
-    expect(STAFF_ONLY_CONTENT).toEqual({
+    expect(STAFF_ONLY_CONTENT).toMatchObject({
       votingInfo: '*',
       endorsements: ['items'],
       events: ['items'],
       testimonials: ['items'],
       donationGoal: ['goal', 'raised', 'asOf', 'deadline'],
       supporterWall: ['consent'],
+      eventRsvp: ['title', 'start', 'end', 'venue', 'address', 'capacity', 'consent'],
     });
+    // Consent wording is legal text: wherever a section has it, only staff set it.
+    for (const t of TYPES) if (contentKeys(t).includes('consent') && t !== 'signup') expect(STAFF_ONLY_CONTENT[t], t).toContain('consent');
   });
 
   it('defaults to design, and a whole-content origin covers every field', () => {
@@ -88,9 +95,9 @@ describe('capability registry (PW-218)', () => {
 describe('forms through the registry (PW-218)', () => {
   const v1 = JSON.parse(readFileSync(join(__dirname, 'fixtures/v1.json'), 'utf8'));
 
-  it('knows every kind it prints: signup and the supporter wall print forms, the wall alone reads a feed', () => {
-    for (const t of TYPES) expect(capabilityParts(t).publicWrite, t).toBe(t === 'signup' || t === 'supporterWall');
-    for (const t of TYPES) expect(capabilityParts(t).liveRead, t).toBe(t === 'supporterWall');
+  it('knows every kind it prints, and which sections need no endpoint at all', () => {
+    const specOnly = TYPES.filter((t) => !capabilityParts(t).publicWrite && !capabilityParts(t).liveRead);
+    expect(specOnly.sort()).toEqual(['bio', 'contact', 'donate', 'donationGoal', 'endorsements', 'events', 'faq', 'hero', 'issues', 'merch', 'news', 'stats', 'testimonials', 'video', 'votingInfo'].sort());
     expect(FORM_KINDS).toEqual(Object.keys(FORM_DEFS));
     expect(isFormKind('updates')).toBe(true);
     expect(isFormKind('toString')).toBe(false);
@@ -155,5 +162,76 @@ describe('supporter wall capability (PW-219)', () => {
   it('never lets generation set the consent wording', () => {
     expect(fieldOrigin('supporterWall', 'consent')).toBe('staff');
     expect(fieldOrigin('supporterWall', 'heading')).toBe('design');
+  });
+});
+
+describe('engagement pack (PW-220)', () => {
+  const v1 = JSON.parse(readFileSync(join(__dirname, 'fixtures/v1.json'), 'utf8'));
+  const ENGAGE = Object.keys(ENGAGE_VARIANTS) as SectionType[];
+  const withSections = (...sections: unknown[]) => siteSpec.parse({ ...v1, pages: [v1.pages[0], { ...v1.pages[1], sections: [...v1.pages[1].sections, ...sections] }] });
+  const poll = (extra: Record<string, unknown> = {}) => ({
+    type: 'issuePoll',
+    variant: 'ballot',
+    content: { heading: 'Quick poll', question: 'What first?', options: [{ label: 'Roads' }, { key: 'schools', label: 'Schools' }], submitLabel: 'Vote', ...extra },
+  });
+
+  it('every section in the pack needs the registry: a form, a feed, or both', () => {
+    for (const t of ENGAGE) {
+      const parts = capabilityParts(t);
+      expect(parts.publicWrite || parts.liveRead, t).toBe(true);
+    }
+  });
+
+  it('keeps every form kind of the pack out of the generic submissions table', () => {
+    for (const k of FORM_KINDS) {
+      if (FORM_DEFS[k].store === 'capability') expect(isSubmissionKind(k), k).toBe(false);
+    }
+    // A kind whose entries can become public waits for a person.
+    for (const k of ['askCandidate', 'storyShare', 'communityEndorser'] as const) expect(FORM_DEFS[k].review, k).toBe('moderated');
+  });
+
+  it('gives each visitor entry feature a form kind of the same name, and each feed a reader', () => {
+    for (const [name, def] of Object.entries(ENTRY_FEATURES)) {
+      if (def.source === 'visitor') expect(isFormKind(name), name).toBe(true);
+      else expect((def as { staffFields?: unknown[] }).staffFields?.length, name).toBeGreaterThan(0);
+      const feed = (def as { feed?: string }).feed;
+      if (feed) expect(Object.keys(LIVE_FEEDS), name).toContain(feed);
+    }
+    expect(isEntryFeature('constructor')).toBe(false);
+  });
+
+  it('names the instance and the allowed choices on the form, with stable fallbacks', () => {
+    const spec = withSections(poll(), poll({ key: 'second', options: [{ label: 'A' }, { label: 'B' }, { label: 'C' }] }));
+    const polls = specForms(spec).filter((f) => f.kind === 'issuePoll');
+    expect(polls.map((f) => f.ref)).toEqual(['main', 'second']);
+    expect(polls[0].choices).toEqual({ choice: ['o1', 'schools'] });
+    expect(optionKeys([{}, { key: 'y' }, {}])).toEqual(['o1', 'y', 'o3']);
+    // A poll records no personal data, so it carries no consent wording.
+    expect(polls[0].consent).toBe('');
+  });
+
+  it('prints no form once a section is closed, but keeps reading its feed', () => {
+    const spec = withSections(poll({ closed: true }));
+    expect(specForms(spec).some((f) => f.kind === 'issuePoll')).toBe(false);
+    expect(pageLiveFeeds(spec.pages[1])).toContain('issuePoll');
+  });
+
+  it('feeds staff-written sections without any visitor form', () => {
+    const spec = withSections({ type: 'liveUpdates', variant: 'timeline', content: { heading: 'Latest' } }, { type: 'factCheck', variant: 'cards', content: { heading: 'Facts' } });
+    expect(pageLiveFeeds(spec.pages[1])).toEqual(expect.arrayContaining(['liveUpdates', 'factCheck']));
+    expect(capabilityParts('liveUpdates')).toEqual({ publicWrite: false, liveRead: true });
+  });
+
+  it('refuses anything private in a public feed', () => {
+    const q = { id: 'q1', question: 'Bus routes?', name: 'Sam', town: null, answer: 'Yes.', answeredAt: '2028-09-14T09:00:00.000Z' };
+    expect(LIVE_FEEDS.askCandidate.schema.safeParse({ items: [q] }).success).toBe(true);
+    expect(LIVE_FEEDS.askCandidate.schema.safeParse({ items: [{ ...q, email: 'x@y.z' }] }).success).toBe(false);
+    expect(LIVE_FEEDS.petition.schema.safeParse({ counts: { main: 12 } }).success).toBe(true);
+    expect(LIVE_FEEDS.petition.schema.safeParse({ counts: { main: -1 } }).success).toBe(false);
+  });
+
+  it('times out count feeds instead of revalidating on every entry', () => {
+    for (const f of ['petition', 'pledge', 'issuePoll', 'eventRsvp'] as const) expect(LIVE_FEEDS[f].maxAgeSeconds, f).toBeGreaterThan(0);
+    expect((LIVE_FEEDS.askCandidate as { maxAgeSeconds?: number }).maxAgeSeconds).toBeUndefined();
   });
 });

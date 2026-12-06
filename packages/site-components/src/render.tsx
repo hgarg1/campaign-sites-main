@@ -10,6 +10,7 @@ import { DonateSection, DonationGoalSection, MerchSection, SignupSection } from 
 import { ContactSection, FaqSection, StatsSection, VotingInfoSection } from './sections/info';
 import { EventsSection, NewsSection, VideoSection } from './sections/media';
 import { SupporterWallSection } from './sections/community';
+import { ENGAGE_VIEWS } from './sections/engage';
 import { buildTheme, type Theme } from './theme';
 import { LegalContent, type LegalPageKind } from './legal';
 import { SystemContent, type SystemPageKind } from './system-pages';
@@ -37,6 +38,7 @@ export const SECTION_VIEWS: { [T in SectionType]: (props: { section: SectionOf<T
   donationGoal: DonationGoalSection,
   merch: MerchSection,
   supporterWall: SupporterWallSection,
+  ...ENGAGE_VIEWS,
 };
 
 export function SectionView({ section }: { section: PageSection }) {

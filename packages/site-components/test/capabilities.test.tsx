@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { CAPABILITIES, consentHash, pageSection, siteSpec, WALL_CONSENT, type Capability, type SectionType } from '@campaignsites/site-spec';
+import { CAPABILITIES, consentHash, ENGAGE_VARIANTS, FORM_DEFS, pageSection, siteSpec, WALL_CONSENT, type Capability, type SectionType } from '@campaignsites/site-spec';
 import { SECTION_VIEWS, SectionView, SiteRoot } from '../src';
 import { sampleLive, sampleSections, sampleSite, SAMPLE } from '../src/fixtures';
 
@@ -80,5 +80,62 @@ describe('supporter wall view (PW-219)', () => {
     const own = render('supporterWall.grid', undefined, { consent: 'We may publish your words.' });
     expect(own).toContain('We may publish your words.');
     expect(own).toContain(consentHash('We may publish your words.'));
+  });
+});
+
+describe('engagement pack views (PW-220)', () => {
+  const sections = sampleSections('DEMOCRAT');
+  const spec = siteSpec.parse(sampleSite('DEMOCRAT', [sections['hero.statement']]));
+  const render = (key: string, live?: object, content?: object) => {
+    const s = pageSection.parse({ ...sections[key], content: { ...sections[key].content, ...content } });
+    return renderToStaticMarkup(
+      <SiteRoot spec={spec} context={{ today: SAMPLE.today, ...(live ? { live } : {}) }}>
+        <SectionView section={s} />
+      </SiteRoot>,
+    );
+  };
+  const keys = (Object.entries(ENGAGE_VARIANTS) as Array<[string, readonly string[]]>).flatMap(([t, vs]) => vs.map((v) => `${t}.${v}`));
+
+  it('renders every section of the pack with and without its feed, and never invents numbers without one', () => {
+    for (const k of keys) {
+      expect(render(k, sampleLive()).length, k).toBeGreaterThan(200);
+      const bare = render(k);
+      expect(bare, k).not.toMatch(/3,712|1,284|2,140|268 going|spots left/);
+    }
+    expect(render('petition.progress')).toContain('Goal: <strong>5,000</strong>');
+    expect(render('petition.progress', sampleLive())).toContain('3,712');
+  });
+
+  it('posts each form to its kind, naming the instance and the consent wording the visitor saw', () => {
+    const petition = render('petition.progress');
+    expect(petition).toContain('action="/api/forms/petition"');
+    expect(petition).toContain('name="_ref" value="main"');
+    expect(petition).toContain(consentHash((FORM_DEFS.petition as { defaultConsent: string }).defaultConsent));
+    const poll = render('issuePoll.ballot', sampleLive());
+    expect(poll).toMatch(/name="choice"[^>]*value="o1"/);
+    expect(poll).not.toContain('name="_c"');
+    expect(render('eventRsvp.ticket')).toContain('name="_ref" value="kickoff"');
+  });
+
+  it('offers only open shifts, and stops taking entries when closed or full', () => {
+    const shifts = render('volunteerShifts.schedule', sampleLive());
+    expect(shifts).toContain('value="s1"');
+    expect(shifts).not.toContain('value="s3"');
+    for (const k of keys.filter((k) => !/^(liveUpdates|candidateToday|factCheck)/.test(k))) expect(render(k, sampleLive(), { closed: true }), k).not.toContain('<form');
+    const live = { ...sampleLive(), eventRsvp: { events: { kickoff: { going: 400 } } } };
+    expect(render('eventRsvp.ticket', live)).toContain('This event is full');
+  });
+
+  it('escapes what visitors and staff wrote, and links only https sources', () => {
+    const live = {
+      askCandidate: { items: [{ id: 'q', question: '<script>x</script>', name: '<b>Eve</b>', town: null, answer: 'ok', answeredAt: '2028-09-14T09:00:00.000Z' }] },
+      factCheck: { items: [{ id: 'f', claim: 'c', fact: 'f', source: 'javascript:alert(1)', postedAt: '2028-09-14T09:00:00-04:00' }] },
+      liveUpdates: { items: [{ id: 'u', title: null, body: 'b', href: 'http://plain.example', postedAt: '2028-09-14T09:00:00-04:00' }] },
+    };
+    const q = render('askCandidate.qa', live);
+    expect(q).not.toContain('<script>');
+    expect(q).toContain('&lt;b&gt;Eve&lt;/b&gt;');
+    expect(render('factCheck.cards', live)).not.toContain('javascript:');
+    expect(render('liveUpdates.timeline', live)).not.toContain('href="http://plain.example"');
   });
 });

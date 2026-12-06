@@ -30,6 +30,18 @@ describe('live feeds in the renderer (PW-218)', () => {
     expect(fetchMock.mock.calls[1][0]).toBe('https://web.test/api/render/live?feed=demo&release=r1');
   });
 
+  it('lets count feeds go stale on their timer instead of caching them until a tag drops (PW-220)', async () => {
+    fetchMock.mockResolvedValue(Response.json({ websiteId: 'w1', feed: 'petition', data: { counts: {} } }));
+    await getLiveFeed({ slug: 'jordan' }, 'w1', 'petition');
+    const [, init] = fetchMock.mock.calls[0];
+    expect(init.cache).toBeUndefined();
+    expect(init.next).toEqual({ tags: ['live:w1:petition'], revalidate: 120 });
+
+    await getLiveFeed({ slug: 'jordan' }, 'w1', 'askCandidate');
+    expect(fetchMock.mock.calls[1][1]).toMatchObject({ cache: 'force-cache', next: { tags: ['live:w1:askCandidate'] } });
+    expect(fetchMock.mock.calls[1][1].next.revalidate).toBeUndefined();
+  });
+
   it('leaves a feed out rather than failing the page', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 500 })).mockRejectedValueOnce(new Error('down'));

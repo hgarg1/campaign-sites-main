@@ -436,6 +436,72 @@ approve it; approved messages appear on the live page within seconds, without a 
 - [x] Generation can add the section but never writes messages or the consent wording.
 - Depends on: PW-218.
 
+### PW-220 · Engagement pack — L
+Sixteen sections that each need the registry, built on one generic entries layer instead of a
+table and a screen per feature. Every one is either spec plus a public write, spec plus a live
+read, or both; none is cosmetic.
+
+| Section | Visitors send | The page shows | Kept as |
+|---|---|---|---|
+| petition | name, email, ZIP | signatures toward the goal | counted, one per email |
+| pledge | name, email, ZIP | how many pledged | counted, one per email |
+| yardSign | address | signs requested | private request |
+| rideToPolls | rider or driver, when | drivers and riders | private request |
+| issuePoll | one choice | live percentages | counted, one per visitor |
+| neighborhoodConcerns | topic and note | counts by topic, never the words | private, counted by topic |
+| askCandidate | a question | answered questions | moderated; needs an answer |
+| storyShare | a story | approved stories | moderated |
+| communityEndorsers | name, role, town | approved names and total | moderated |
+| eventRsvp | name, email, guests | going and spots left | counted against capacity |
+| volunteerShifts | a shift | upcoming shifts, spots left | counted against spots |
+| hostEvent | contact, date, notes | (nothing) | private request |
+| pressRequest | outlet, deadline, request | (nothing) | private request |
+| liveUpdates | (nothing) | staff posts | staff-written |
+| candidateToday | (nothing) | the candidate's stops | staff-written |
+| factCheck | (nothing) | claims and facts | staff-written |
+
+**Status 2026-12-05: built.**
+- **Spec:** the sections live in `site-spec/src/engage.ts` (one variant each). Consent wording
+  is staff-only and falls back to the platform's per-kind wording (`FORM_DEFS[kind].defaultConsent`);
+  a poll records nothing personal and has none. Repeatable sections (petition, poll, RSVP)
+  count under an optional `key`, defaulting to `main`; poll options count under their key or
+  position, so renaming one keeps its votes. The event's title, time, venue and capacity are
+  staff facts generation cannot invent.
+- **Registry:** 13 form kinds (`store: 'capability'`, `review: 'moderated' | 'received'`),
+  14 live feeds, and `ENTRY_FEATURES`: 17 features (13 visitor, 4 staff), each naming the
+  permission staff need and the feed it changes. Forms name their instance in `_ref`
+  (`REF_FIELD`) and the server accepts only choices the page offered (`SpecForm.choices`), or
+  open shifts from the feed.
+- **Data:** one `CapabilityEntry` table (`capability_entries`, migration
+  `20261205140000_add_capability_entries`, checked against `prisma migrate diff`): feature,
+  instance (`ref`), one counting `facet` (poll choice, topic, ride role), `quantity` (RSVP
+  guests), `startsAt` for scheduled posts, status (RECEIVED, PENDING, APPROVED, REJECTED), the
+  checked fields as JSON, a published `reply`, the consent wording shown, and a hashed
+  `dedupeKey` that a unique index uses to make "one per person" a database rule. A duplicate
+  gets the same thanks and is not counted twice. **Deploy step:** `prisma migrate deploy`.
+- **Server:** `apps/web/src/lib/entries.ts` (`acceptEntry`, registered for all 13 kinds;
+  `checkStaffEntry`), `entry-feeds.ts` (14 loaders, parsed against each strict feed schema).
+  Rate limits: 8 entries per visitor per 10 minutes for counted kinds, 3 for moderated ones.
+  RSVPs over capacity and full shifts are refused (409); the check is read-then-write, so two
+  last-second RSVPs can overshoot capacity by one.
+- **Renderer:** count feeds declare `maxAgeSeconds` (2 to 10 minutes) and are refetched on that
+  timer, so a signature never purges the page; reviewed and staff feeds stay tag-cached until
+  staff act.
+- **Staff:** `GET/POST …/entries` and `PATCH …/entries/[entryId]`, and one Activity screen at
+  `/tenant/[id]/websites/[websiteId]/activity` listing every feature. Viewing private entries
+  needs `submissions:read` (audited); moderating needs `websites:moderate`; posting needs
+  `websites:update`. Writes are conditional on the row read (409), audited
+  (`website.entries.*`), and drop the feature's feed tag; hiding something public drops it
+  immediately. Staff date-times are stored at the author's UTC offset so the page shows the
+  time they meant.
+- **Not done:** no CSV export for these entries yet (the submissions export covers only the
+  three original kinds); no email confirmation to visitors; shift and event reminders need the
+  notifications work.
+- [x] Nothing a visitor writes is public before a person approves it.
+- [x] Counts never include discarded entries, and one person counts once where it matters.
+- [x] Each feature's entries are reachable only with the permission its registry entry names.
+- Depends on: PW-218, PW-219.
+
 ### PW-207 · Stage 3: audit — L
 Deterministic rules run first: schema, required pages, disclaimer data, link resolution, the donate
 host allow-list, PII and secret scanning, image alt text. Then an LLM reviews only the prose:

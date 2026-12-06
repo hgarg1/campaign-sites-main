@@ -175,6 +175,9 @@ export default function WebsiteDetailPage() {
               <Link href={`/tenant/${orgId}/websites/${websiteId}/supporter-wall`} className="flex items-center gap-2 text-brand hover:text-brand-700 text-sm font-medium">
                 Supporter wall →
               </Link>
+              <Link href={`/tenant/${orgId}/websites/${websiteId}/activity`} className="flex items-center gap-2 text-brand hover:text-brand-700 text-sm font-medium">
+                Activity: petitions, RSVPs, questions, posts →
+              </Link>
               <Link href={`/tenant/${orgId}/websites/${websiteId}/integrations`} className="flex items-center gap-2 text-brand hover:text-brand-700 text-sm font-medium">
                 Manage Integrations →
               </Link>

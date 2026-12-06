@@ -15,5 +15,7 @@ exports[`forms from schemas (PW-115) > starts every variant with content that va
   "events.map: items.0.start",
   "donationGoal.bar: goal, asOf",
   "donationGoal.thermometer: goal, asOf",
+  "petition.progress: goal",
+  "eventRsvp.ticket: start",
 ]
 `;

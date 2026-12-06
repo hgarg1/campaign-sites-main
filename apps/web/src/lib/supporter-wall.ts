@@ -17,7 +17,7 @@ import type { RawFields } from '@/lib/form-submissions';
 
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f​-‏‪-‮⁦-⁩]/g;
 /** Anything that reads as a link or an address to visit. The wall is not a place for links. */
-const LINKISH = /(?:https?:\/\/|www\.|\b[a-z0-9-]{2,}\.(?:com|org|net|info|biz|io|co|us|xyz|ru|top|ly|me|gg|app|site|online|shop)\b)/i;
+export const LINKISH = /(?:https?:\/\/|www\.|\b[a-z0-9-]{2,}\.(?:com|org|net|info|biz|io|co|us|xyz|ru|top|ly|me|gg|app|site|online|shop)\b)/i;
 
 const one = (v: string | string[] | undefined): string => (Array.isArray(v) ? v[0] ?? '' : v ?? '').replace(CONTROL, '');
 const issue = (path: string, message: string): SpecIssue => ({ severity: 'error', path, message });

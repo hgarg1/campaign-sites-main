@@ -18,6 +18,8 @@ export { DonateSection, DonationGoalSection, MerchSection, SignupSection, Signup
 export { ContactSection, FaqSection, StatsSection, VotingInfoSection } from './sections/info';
 export { EventsSection, NewsSection, VideoSection } from './sections/media';
 export { SupporterWallSection } from './sections/community';
+export { ENGAGE_VIEWS } from './sections/engage';
+export { EngageForm, FormShell, Fields } from './sections/engage-form';
 
 /** Stylesheets in cascade order, relative to the package root. The renderer imports these once. */
 export const STYLESHEETS = [

@@ -244,6 +244,7 @@ model Website {
   assets       SiteAsset[]
   formSubmissions FormSubmission[]
   supporterMessages SupporterMessage[]
+  capabilityEntries CapabilityEntry[]
 
   @@unique([liveReleaseId, id])
   @@index([mode])
@@ -1560,4 +1561,56 @@ model SupporterMessage {
   @@index([websiteId, status, createdAt])
   @@index([websiteId, ipHash, createdAt])
   @@map("supporter_messages")
+}
+
+/// PW-220: what a visitor sends or staff post through an engagement-pack
+/// section, one table for every feature (ENTRY_FEATURES in site-spec).
+///   RECEIVED  kept privately; counted where the feature shows a count
+///   PENDING   visitor words waiting for a person; never public
+///   APPROVED  public (approved visitor entries, live staff posts)
+///   REJECTED  hidden or discarded; never public, never counted
+enum CapabilityEntryStatus {
+  RECEIVED
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model CapabilityEntry {
+  id           String                @id @default(cuid())
+  websiteId    String
+  releaseId    String?
+  /// The ENTRY_FEATURES key: petition, issuePoll, volunteerShift, ...
+  feature      String
+  /// The instance it counts under: petition, poll or event key, or a shift's id.
+  ref          String                @default("")
+  /// The one category it is counted by: poll choice, concern topic, ride role.
+  facet        String?
+  /// How many it counts for (an RSVP with two guests is 3).
+  quantity     Int                   @default(1)
+  /// When it happens, for scheduled staff entries (shifts, stops).
+  startsAt     DateTime?
+  status       CapabilityEntryStatus @default(RECEIVED)
+  /// The feature's fields, as checked against FORM_DEFS or its staff fields.
+  data         Json
+  /// A staff reply published with it (answers to visitor questions).
+  reply        String?               @db.Text
+  consentText  String?               @db.Text
+  /// One entry per person where the feature allows only one (a hash, never the raw value).
+  dedupeKey    String?
+  ipHash       String?
+  userAgent    String?
+  authorId     String?
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
+  reviewedAt   DateTime?
+  reviewedById String?
+
+  website Website @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@unique([websiteId, feature, ref, dedupeKey])
+  @@index([websiteId, feature, status, createdAt])
+  @@index([websiteId, feature, status, startsAt])
+  @@index([websiteId, ipHash, createdAt])
+  @@map("capability_entries")
 }

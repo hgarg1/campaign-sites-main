@@ -342,6 +342,165 @@ export function sampleSections(party: Party): Record<string, Section> {
         submitLabel: 'Send',
       },
     },
+
+    // ---- PW-220: the engagement pack -----------------------------------------
+    'petition.progress': {
+      type: 'petition',
+      variant: 'progress',
+      content: {
+        heading: 'Fully fund District 14’s schools',
+        body: 'Our schools are short 140 teachers. Sign to tell the legislature to keep its promise and fund the formula in full this session.',
+        goal: 5000,
+        submitLabel: 'Add my name',
+      },
+    },
+    'pledge.banner': {
+      type: 'pledge',
+      variant: 'banner',
+      content: {
+        heading: 'Make it official',
+        body: 'People who commit to vote are far more likely to follow through. Take thirty seconds.',
+        pledgeText: 'I pledge to vote on November 7, and to bring one friend with me.',
+        submitLabel: 'I’m in',
+      },
+    },
+    'yardSign.split': {
+      type: 'yardSign',
+      variant: 'split',
+      content: {
+        heading: 'Put a sign in your yard',
+        body: 'Signs start conversations. We’ll bring one to your door, free.',
+        deliveryNote: 'Volunteers deliver within a week, anywhere in the district.',
+        media: ph('sign', 'A campaign yard sign on a front lawn'),
+        submitLabel: 'Request a sign',
+      },
+    },
+    'rideToPolls.match': {
+      type: 'rideToPolls',
+      variant: 'match',
+      content: {
+        heading: 'Nobody misses their vote for want of a ride',
+        body: 'Need a ride to your polling place, or have a car and a free afternoon? Tell us and a volunteer coordinator will match you.',
+        submitLabel: 'Count me in',
+      },
+    },
+    'issuePoll.ballot': {
+      type: 'issuePoll',
+      variant: 'ballot',
+      content: {
+        heading: 'Quick poll',
+        question: 'What should Jordan tackle first in Albany?',
+        options: [{ label: 'Property taxes' }, { label: 'School funding' }, { label: 'Fixing our roads' }, { label: 'Child care costs' }],
+        submitLabel: 'Cast my vote',
+        note: 'One vote per visitor. Not a scientific survey.',
+      },
+    },
+    'neighborhoodConcerns.tally': {
+      type: 'neighborhoodConcerns',
+      variant: 'tally',
+      content: {
+        heading: 'What’s happening on your street?',
+        intro: 'Tell us what needs fixing. Only the campaign reads what you write; we show the count by topic, never your words.',
+        topics: ['Roads and potholes', 'Schools', 'Housing costs', 'Public safety', 'Parks'],
+        submitLabel: 'Send to the campaign',
+      },
+    },
+    'askCandidate.qa': {
+      type: 'askCandidate',
+      variant: 'qa',
+      content: {
+        heading: 'Ask Jordan anything',
+        intro: 'Real questions from neighbors, answered by Jordan.',
+        emptyText: 'Answers to your questions will appear here.',
+        formHeading: 'Your question',
+        submitLabel: 'Send my question',
+      },
+    },
+    'storyShare.cards': {
+      type: 'storyShare',
+      variant: 'cards',
+      content: {
+        heading: 'Stories from the district',
+        intro: 'What’s at stake, told by the people living it.',
+        topics: ['Health care', 'Schools', 'Jobs', 'Housing'],
+        formHeading: 'Share your story',
+        submitLabel: 'Send my story',
+      },
+    },
+    'communityEndorsers.roll': {
+      type: 'communityEndorsers',
+      variant: 'roll',
+      content: {
+        heading: 'Neighbors for Jordan',
+        intro: 'Teachers, nurses, small business owners and retirees, all in.',
+        formHeading: 'Add your name',
+        submitLabel: 'Sign on',
+      },
+    },
+    'eventRsvp.ticket': {
+      type: 'eventRsvp',
+      variant: 'ticket',
+      content: {
+        key: 'kickoff',
+        title: 'Fall kickoff rally',
+        start: '2028-09-27T17:30:00-04:00',
+        end: '2028-09-27T19:30:00-04:00',
+        venue: 'Harbor Point Green',
+        address: '1 Water St, Harbor City',
+        description: 'Music, food trucks and a short speech from Jordan. Bring the family; the playground is right there.',
+        capacity: 400,
+        submitLabel: 'RSVP',
+      },
+    },
+    'volunteerShifts.schedule': {
+      type: 'volunteerShifts',
+      variant: 'schedule',
+      content: {
+        heading: 'Pick a shift',
+        intro: 'Two hours makes a difference. New shifts every week.',
+        submitLabel: 'Sign me up',
+      },
+    },
+    'hostEvent.steps': {
+      type: 'hostEvent',
+      variant: 'steps',
+      content: {
+        heading: 'Host a house party',
+        body: 'The best conversations happen in living rooms. We’ll help with everything else.',
+        steps: [
+          { title: 'Pick a date', body: 'Any evening or weekend afternoon. Ten guests or forty.' },
+          { title: 'We send a kit', body: 'Sign-in sheets, talking points, buttons and a yard sign.' },
+          { title: 'Jordan calls in', body: 'A live video drop-in or, when the calendar allows, a visit.' },
+        ],
+        submitLabel: 'I want to host',
+      },
+    },
+    'pressRequest.desk': {
+      type: 'pressRequest',
+      variant: 'desk',
+      content: {
+        heading: 'Press desk',
+        body: 'Interview requests, comment and photos. We answer same day on weekdays.',
+        pressEmail: 'press@example.org',
+        pressKitHref: '/press',
+        submitLabel: 'Send request',
+      },
+    },
+    'liveUpdates.timeline': {
+      type: 'liveUpdates',
+      variant: 'timeline',
+      content: { heading: 'From the trail', intro: 'Short updates from the campaign, as they happen.' },
+    },
+    'candidateToday.itinerary': {
+      type: 'candidateToday',
+      variant: 'itinerary',
+      content: { heading: 'Where’s Jordan today?', intro: 'Public stops. Come say hello.' },
+    },
+    'factCheck.cards': {
+      type: 'factCheck',
+      variant: 'cards',
+      content: { heading: 'Get the facts', intro: 'What’s being said about Jordan, and what’s true.' },
+    },
   };
   for (const key of Object.keys(s)) {
     const c = (s[key] as { content: Record<string, unknown> }).content;
@@ -491,6 +650,72 @@ export function sampleLive(): LiveData {
         { id: 'w5', name: 'Marisol G.', town: 'Riverside', message: 'Small business owner. Jordan’s plan on permits would give me back a day a week.', approvedAt: at(10) },
         { id: 'w6', name: 'Ben A.', town: 'Elm Park', message: 'Steady, honest, and listens. Rare these days.', approvedAt: at(9) },
         { id: 'w7', name: 'Grace O.', town: 'Harbor Point', message: 'Nurse, 14 years. Jordan gets it.', approvedAt: at(8) },
+      ],
+    },
+    // PW-220: the engagement pack. Times are written in the district's own offset.
+    petition: { counts: { main: 3712 } },
+    pledge: { count: 1284 },
+    yardSign: { count: 412 },
+    rideToPolls: { drivers: 38, riders: 61 },
+    issuePoll: { polls: { main: { total: 2140, counts: { o1: 588, o2: 802, o3: 471, o4: 279 } } } },
+    neighborhoodConcerns: { total: 486, topics: { 'Roads and potholes': 171, Schools: 122, 'Housing costs': 104, 'Public safety': 52, Parks: 37 } },
+    eventRsvp: { events: { kickoff: { going: 268 } } },
+    volunteerShifts: {
+      shifts: [
+        { id: 's1', title: 'Door knocking', start: '2028-09-16T10:00:00-04:00', end: '2028-09-16T12:00:00-04:00', location: 'Elm Park office, 44 Grove Ave', spots: 20, spotsLeft: 7 },
+        { id: 's2', title: 'Phone bank', start: '2028-09-16T13:00:00-04:00', end: '2028-09-16T15:00:00-04:00', location: 'Remote, from home', spots: 30, spotsLeft: 18 },
+        { id: 's3', title: 'Farmers market table', start: '2028-09-17T08:30:00-04:00', end: '2028-09-17T11:30:00-04:00', location: 'Riverside market', spots: 6, spotsLeft: 0 },
+        { id: 's4', title: 'Door knocking', start: '2028-09-17T13:00:00-04:00', end: '2028-09-17T15:00:00-04:00', location: 'Harbor Point, meet at the library', spots: 20, spotsLeft: 12 },
+      ],
+    },
+    askCandidate: {
+      items: [
+        { id: 'q1', question: 'Would you support a property tax freeze for seniors on fixed incomes?', name: 'Ruth B.', town: 'North Valley', answer: 'Yes. I’ve co-sponsored the circuit-breaker bill, which caps property tax at a share of income for homeowners over 65. It’s paid for by closing the second-home exemption.', answeredAt: at(12) },
+        { id: 'q2', question: 'What will you do about the Route 9 bridge?', name: 'Carlos D.', town: 'Riverside', answer: 'Get it into this year’s capital plan. The engineering study is done; what’s missing is the line item, and that’s a fight I’ll take to the budget committee.', answeredAt: at(10) },
+        { id: 'q3', question: 'How will you make child care affordable?', name: 'Amira K.', town: null, answer: 'Expand the state subsidy to families up to 85% of median income, and raise pay for providers so centers can stay open.', answeredAt: at(9) },
+      ],
+    },
+    storyShare: {
+      items: [
+        { id: 'st1', name: 'Keisha W.', town: 'Elm Park', topic: 'Health care', title: 'Two jobs and still no coverage', story: 'I work at the grocery and clean offices at night. Neither job offers insurance. Last winter my daughter’s ear infection cost us a month of rent.', approvedAt: at(13) },
+        { id: 'st2', name: 'Frank P.', town: 'Harbor Point', topic: 'Jobs', title: 'The yard closed, the town didn’t', story: 'When the shipyard shut down, half my street lost work. The retraining program got me certified in welding inspection. We need more of that, not less.', approvedAt: at(11) },
+        { id: 'st3', name: 'Lena S.', town: 'North Valley', topic: 'Schools', title: '32 kids, one teacher', story: 'My son’s third-grade class has 32 students. His teacher buys supplies with her own money. She is wonderful, and she is exhausted.', approvedAt: at(10) },
+      ],
+    },
+    communityEndorsers: {
+      total: 1140,
+      items: [
+        { id: 'e1', name: 'Maria Lopez', role: 'Teacher, Lincoln Elementary', town: 'Elm Park' },
+        { id: 'e2', name: 'Dr. James Chen', role: 'Family physician', town: 'Riverside' },
+        { id: 'e3', name: 'Pat O’Neill', role: 'Retired firefighter', town: 'Harbor Point' },
+        { id: 'e4', name: 'Aisha Rahman', role: 'Owner, Corner Bakery', town: 'Elm Park' },
+        { id: 'e5', name: 'Tom Becker', role: null, town: 'North Valley' },
+        { id: 'e6', name: 'Rosa Jimenez', role: 'Home health aide', town: 'Riverside' },
+        { id: 'e7', name: 'Sam Whitaker', role: 'Union electrician', town: 'Harbor Point' },
+        { id: 'e8', name: 'Linda Park', role: 'PTA president', town: null },
+        { id: 'e9', name: 'Derek Mills', role: 'Pastor, Grace Fellowship', town: 'North Valley' },
+        { id: 'e10', name: 'Nina Rossi', role: 'Nurse', town: 'Elm Park' },
+      ],
+    },
+    liveUpdates: {
+      items: [
+        { id: 'u1', title: 'Endorsed by the Harbor City firefighters', body: 'Local 112 voted unanimously to endorse Jordan this morning. Thank you to every member who came out.', href: 'https://example.org/news/firefighters', postedAt: '2028-09-14T11:20:00-04:00' },
+        { id: 'u2', title: null, body: '200 volunteers knocked 9,400 doors this weekend. A district record.', href: null, postedAt: '2028-09-13T18:05:00-04:00' },
+        { id: 'u3', title: 'Debate set for October 4', body: 'Jordan has accepted the League of Women Voters debate. Details on the events page.', href: null, postedAt: '2028-09-12T09:40:00-04:00' },
+      ],
+    },
+    candidateToday: {
+      stops: [
+        { id: 't1', start: '2028-09-14T08:00:00-04:00', place: 'Riverside Diner', note: 'Coffee with neighbors' },
+        { id: 't2', start: '2028-09-14T11:30:00-04:00', place: 'Lincoln Elementary', note: 'Reading to the second grade' },
+        { id: 't3', start: '2028-09-14T15:00:00-04:00', place: 'Harbor Point docks', note: null },
+        { id: 't4', start: '2028-09-14T18:30:00-04:00', place: 'Elm Park town hall', note: 'Open Q&A, all welcome' },
+      ],
+    },
+    factCheck: {
+      items: [
+        { id: 'f1', claim: '“Jordan voted to raise property taxes.”', fact: 'The vote was to cap property tax increases at 2% a year. Jordan voted yes; the cap passed.', source: 'https://example.org/votes/hb-221', postedAt: '2028-09-13T10:00:00-04:00' },
+        { id: 'f2', claim: '“Jordan doesn’t live in the district.”', fact: 'Jordan has lived at the same Elm Park address since 2011 and votes there.', source: null, postedAt: '2028-09-11T10:00:00-04:00' },
       ],
     },
   };

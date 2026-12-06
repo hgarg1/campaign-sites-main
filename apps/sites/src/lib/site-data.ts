@@ -1,4 +1,4 @@
-import { pageLiveFeeds, type LiveData, type LiveFeed, type Page, type SiteSpec } from '@campaignsites/site-spec';
+import { LIVE_FEEDS, pageLiveFeeds, type LiveData, type LiveFeed, type LiveFeedDef, type Page, type SiteSpec } from '@campaignsites/site-spec';
 
 /**
  * The renderer never talks to the database. It asks the web app
@@ -81,6 +81,13 @@ export async function getReleaseForPreview(releaseId: string): Promise<ReleasePr
  * rather than failing the page: its section shows its empty state, and the
  * next render tries again.
  */
+const maxAgeOf = (feed: LiveFeed): number | undefined => (LIVE_FEEDS as Record<string, LiveFeedDef | undefined>)[feed]?.maxAgeSeconds;
+const cachePolicy = (feed: LiveFeed): { cache?: RequestCache } => (maxAgeOf(feed) ? {} : { cache: 'force-cache' });
+const revalidateAfter = (feed: LiveFeed): { revalidate?: number } => {
+  const s = maxAgeOf(feed);
+  return s ? { revalidate: s } : {};
+};
+
 export async function getLiveFeed(source: { slug: string } | { release: string }, websiteId: string, feed: LiveFeed): Promise<unknown> {
   const secret = process.env.RENDERER_SECRET;
   if (!secret) return undefined;
@@ -88,8 +95,10 @@ export async function getLiveFeed(source: { slug: string } | { release: string }
   try {
     const res = await fetch(`${webOrigin()}/api/render/live?feed=${encodeURIComponent(feed)}&${by}`, {
       headers: { authorization: `Bearer ${secret}` },
-      cache: 'force-cache',
-      next: { tags: [liveTag(websiteId, feed)] },
+      // PW-220: count feeds go stale on a timer (a visitor's signature must not
+      // purge the page); the rest change only when staff act and drop the tag.
+      ...cachePolicy(feed),
+      next: { tags: [liveTag(websiteId, feed)], ...revalidateAfter(feed) },
     });
     if (!res.ok) {
       console.warn(`Live feed ${feed} for ${websiteId}: HTTP ${res.status}`);
