@@ -62,6 +62,8 @@ export interface DomainDetails {
   conflict?: string;
   /** PW-304 writes its latest check here. */
   lastCheck?: Record<string, unknown>;
+  /** PW-304: the verification run in charge; a newer run replaces it. */
+  verifyToken?: string;
 }
 
 export function detailsOf(row: { verification: Prisma.JsonValue | null }): DomainDetails | null {
@@ -87,6 +89,8 @@ export interface DomainView {
   redirectTo: string | null;
   records: DnsRecord[];
   guidance: string;
+  /** What the last check found missing (PW-304). */
+  problems: string[];
   lastCheckedAt: string | null;
   activatedAt: string | null;
 }
@@ -110,7 +114,13 @@ export function domainView(row: Row): DomainView {
     isPrimary: row.isPrimary,
     redirectTo: d?.redirectTo ?? null,
     records: d?.records ?? [],
-    guidance: row.status === 'CONFLICT' && d?.conflict ? d.conflict : GUIDANCE[row.status],
+    guidance:
+      row.status === 'CONFLICT' && d?.conflict
+        ? d.conflict
+        : row.status === 'AWAITING_DNS' && d?.lastCheck?.stoppedAt
+          ? 'Still waiting for DNS. We stopped checking automatically; once the records are in place, press Check again.'
+          : GUIDANCE[row.status],
+    problems: row.status === 'ACTIVE' ? [] : ((d?.lastCheck?.problems as string[] | undefined) ?? []),
     lastCheckedAt: row.lastCheckedAt?.toISOString() ?? null,
     activatedAt: row.activatedAt?.toISOString() ?? null,
   };

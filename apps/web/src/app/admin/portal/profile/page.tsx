@@ -66,6 +66,8 @@ const NOTIFICATION_CATEGORIES = [
     types: [
       { key: 'WEBSITE_PUBLISHED', label: 'Website Published' },
       { key: 'WEBSITE_BUILD_FAILED', label: 'Website Build Failed' },
+      { key: 'WEBSITE_DOMAIN_LIVE', label: 'Custom Domain Live' },
+      { key: 'WEBSITE_DOMAIN_PROBLEM', label: 'Custom Domain Problem' },
     ],
   },
 ] as const;

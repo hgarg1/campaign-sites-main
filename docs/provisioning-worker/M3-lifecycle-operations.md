@@ -141,11 +141,35 @@ is verified (calling `…/verify` when a TXT challenge exists) and TLS is issued
 `ACTIVE`. A daily schedule re-checks `ACTIVE` domains. It detects record drift, TLS problems and
 changes to Vercel's recommended records, then marks the domain `MISCONFIGURED` and offers a
 one-click Reconnect (PW-313) or updated manual records.
-- [ ] Activation happens only through this verification, never through the Domain Connect
-      redirect.
-- [ ] Polling uses backoff and stops after a bounded window with a clear "still waiting for DNS"
-      state.
-- [ ] A misconfigured domain alerts the org once per incident, not every day.
+
+**Status 2026-12-06: built.** Migration `20261206220000_domain_notifications` adds the
+`WEBSITE_DOMAIN_LIVE` and `WEBSITE_DOMAIN_PROBLEM` notification types.
+- `lib/domains/verification.ts`. A check is three things:
+  - Vercel's config says the DNS is configured;
+  - the project domain is verified (Vercel is asked to verify when a TXT challenge is pending);
+  - the name answers over HTTPS. Any HTTP answer to a `HEAD` means TLS works.
+  The view lists what is still missing in plain words.
+- `workflows/verify-domain.ts` starts when a domain is attached, and again on "Check again"
+  (`POST …/domains/[domainId]/check`, which waits 30 seconds between starts). It moves the domain
+  to `VERIFYING` and checks at 30s, 1m, 2m, 5m, 10m, 15m and 30m, then hourly, for 48 hours at most.
+  A newer run takes over with a new token, and the older one ends.
+- `recheckDomains` re-checks `ACTIVE` and `MISCONFIGURED` domains every 20 hours, bounded per run.
+  It runs from the hourly hygiene sweep (PW-309).
+  - A live domain needs two failed checks in a row, about 50 minutes apart, before it becomes
+    `MISCONFIGURED`, so a passing DNS blip does not take a site off its domain. It comes back to
+    `ACTIVE` by itself once a check passes.
+  - When Vercel recommends new records but the old ones still work, the domain **stays live**.
+    The records shown are updated, and the org is asked once to Reconnect. Marking it misconfigured
+    would take a working site off its domain.
+- `lib/org-notices.ts`: `notifyOrgAdmins` sends one in-app notice and email per key to the org's
+  owners and admins. Domain notices use it, and PW-306 and PW-308 will too.
+- [x] Activation happens only through this verification, never through the Domain Connect
+      redirect. A structural test finds no other code that moves a domain to `ACTIVE`.
+- [x] Polling uses backoff and stops after a bounded window with a clear "still waiting for DNS"
+      state: `AWAITING_DNS` with `lastCheck.stoppedAt`, and the view says to press Check again.
+- [x] A misconfigured domain alerts the org once per incident, not every day. The key is the
+      domain plus the moment it went `MISCONFIGURED`; there is one "live" notice per activation and
+      one "update records" notice per new set of records.
 - Depends on: PW-303.
 
 ### PW-311 · Domain Connect template and signing keys — M

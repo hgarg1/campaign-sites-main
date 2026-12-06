@@ -1146,6 +1146,9 @@ enum NotificationEventType {
   WEBSITE_PUBLISHED
   WEBSITE_BUILD_FAILED
   WEBSITE_APPROVAL_REQUESTED
+  // Custom domains (PW-304)
+  WEBSITE_DOMAIN_LIVE
+  WEBSITE_DOMAIN_PROBLEM
 }
 
 model Notification {

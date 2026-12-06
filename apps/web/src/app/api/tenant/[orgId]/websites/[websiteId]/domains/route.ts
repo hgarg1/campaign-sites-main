@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { writeAuditLog } from '@/app/api/tenant/auth-utils';
 import { attachDomain, listDomains } from '@/lib/domains/site-domains';
+import { startDomainVerification } from '@/lib/domains/verify-start';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,7 +33,9 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
     const result = await attachDomain(access.website!, body.hostname);
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
     await writeAuditLog({ orgId: params.orgId, actorUserId: access.userId, action: 'website.domain.add', extra: { websiteId: access.website!.id, hostname: body.hostname } });
-    return NextResponse.json({ domains: result.value }, { status: result.status });
+    // PW-304: start checking right away, so the domain goes live soon after the records are added.
+    for (const d of result.value) if (d.status === 'AWAITING_DNS') await startDomainVerification(d.id);
+    return NextResponse.json({ domains: await listDomains(access.website!.id) }, { status: result.status });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }

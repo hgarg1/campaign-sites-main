@@ -8,58 +8,7 @@
  * and leaves a cleanup job with the records to delete.
  */
 
-// ─── A small in-memory database for the queries these modules make ─────────────
-type Row = Record<string, any>;
-const tables: Record<string, Row[]> = { siteDomain: [], opsJob: [], website: [] };
-let seq = 0;
-const matches = (row: Row, where: Row = {}): boolean =>
-  Object.entries(where).every(([k, v]) => {
-    if (v && typeof v === 'object' && 'in' in v) return (v.in as unknown[]).includes(row[k]);
-    return row[k] === v;
-  });
-const pick = (row: Row) => ({ ...row });
-function table(name: string) {
-  const rows = () => tables[name];
-  return {
-    findMany: jest.fn(async ({ where }: Row = {}) => rows().filter((r) => matches(r, where)).map(pick)),
-    findFirst: jest.fn(async ({ where }: Row = {}) => { const r = rows().find((x) => matches(x, where)); return r ? pick(r) : null; }),
-    findUnique: jest.fn(async ({ where }: Row) => { const r = rows().find((x) => matches(x, where)); return r ? pick(r) : null; }),
-    findUniqueOrThrow: jest.fn(async ({ where }: Row) => {
-      const r = rows().find((x) => matches(x, where));
-      if (!r) throw new Error('not found');
-      return pick(r);
-    }),
-    count: jest.fn(async ({ where }: Row = {}) => rows().filter((r) => matches(r, where)).length),
-    create: jest.fn(async ({ data }: Row) => {
-      if (name === 'siteDomain' && rows().some((r) => r.hostname === data.hostname)) throw Object.assign(new Error('unique'), { code: 'P2002' });
-      const row = { id: `${name}_${++seq}`, status: 'PENDING', isPrimary: false, lastCheckedAt: null, activatedAt: null, createdAt: new Date(), ...data };
-      rows().push(row);
-      return row;
-    }),
-    update: jest.fn(async ({ where, data }: Row) => {
-      const r = rows().find((x) => matches(x, where));
-      Object.assign(r!, data);
-      return r;
-    }),
-    updateMany: jest.fn(async ({ where, data }: Row) => {
-      const hit = rows().filter((r) => matches(r, where));
-      hit.forEach((r) => Object.assign(r, data));
-      return { count: hit.length };
-    }),
-    deleteMany: jest.fn(async ({ where }: Row) => {
-      const before = rows().length;
-      tables[name] = rows().filter((r) => !matches(r, where));
-      return { count: before - tables[name].length };
-    }),
-  };
-}
-const db = {
-  siteDomain: table('siteDomain'),
-  opsJob: table('opsJob'),
-  website: table('website'),
-  $transaction: jest.fn(async (ops: Promise<unknown>[]) => Promise.all(ops)),
-};
-jest.mock('@/lib/database', () => ({ prisma: db }));
+jest.mock('@/lib/database', () => ({ prisma: require('./helpers/domain-fakes').memoryDb }));
 jest.mock('@/lib/logger', () => ({ logger: { warn: jest.fn(), error: jest.fn(), info: jest.fn() } }));
 jest.mock('@campaignsites/provisioning-core', () => ({ revalidateSite: jest.fn(async () => true) }));
 
@@ -67,58 +16,16 @@ import { revalidateSite } from '@campaignsites/provisioning-core';
 import { parseHostname } from '@/lib/domains/hostnames';
 import { attachDomain, canMove, listDomains, moveDomain, removeDomain } from '@/lib/domains/site-domains';
 import { recommended, vercelDomainsConfig } from '@/lib/domains/vercel-domains';
-
-// ─── A fake Vercel API ─────────────────────────────────────────────────────────
-const cfg = { token: 'tok', teamId: 'team_1', project: 'renderer' };
-interface FakeVercel {
-  ours: Map<string, { redirect: string | null; verification?: unknown[] }>;
-  elsewhere: Set<string>;
-  down: boolean;
-  calls: Array<{ method: string; url: URL; body?: any }>;
-}
-let vercel: FakeVercel;
-const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
-const fetchFn = jest.fn(async (input: URL | RequestInfo, init?: RequestInit) => {
-  const url = new URL(String(input));
-  const method = init?.method ?? 'GET';
-  const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-  vercel.calls.push({ method, url, body });
-  if (vercel.down) return json(503, { error: { code: 'unavailable', message: 'down' } });
-  const path = url.pathname;
-  let m: RegExpMatchArray | null;
-  if (method === 'POST' && path === '/v10/projects/renderer/domains') {
-    if (vercel.elsewhere.has(body.name)) return json(409, { error: { code: 'domain_already_in_use', message: 'in use' } });
-    if (vercel.ours.has(body.name)) return json(409, { error: { code: 'domain_already_exists', message: 'exists' } });
-    const verification = body.name.startsWith('taken-') ? [{ type: 'TXT', domain: `_vercel.${body.name}`, value: 'vc-domain-verify=abc', reason: 'pending' }] : undefined;
-    vercel.ours.set(body.name, { redirect: body.redirect ?? null, verification });
-    return json(200, { name: body.name, apexName: body.name, verified: !verification, redirect: body.redirect ?? null, verification });
-  }
-  if ((m = path.match(/^\/v9\/projects\/renderer\/domains\/([^/]+)$/))) {
-    const name = decodeURIComponent(m[1]);
-    if (method === 'GET') return vercel.ours.has(name) ? json(200, { name, apexName: name, verified: true }) : json(404, { error: { code: 'not_found' } });
-    if (method === 'DELETE') return vercel.ours.delete(name) ? json(200, {}) : json(404, { error: { code: 'not_found' } });
-  }
-  if ((m = path.match(/^\/v6\/domains\/([^/]+)\/config$/))) {
-    return json(200, {
-      misconfigured: true,
-      recommendedIPv4: [{ rank: 2, value: ['198.51.100.9'] }, { rank: 1, value: ['203.0.113.7', '203.0.113.8'] }],
-      recommendedCNAME: [{ rank: 1, value: 'abc123.vercel-dns-017.com.' }],
-    });
-  }
-  return json(404, { error: { code: 'unexpected', message: `${method} ${path}` } });
-}) as unknown as typeof fetch;
+import { resetTables, resetVercel, row, tables, vercel, vercelCfg as cfg, vercelFetch as fetchFn } from './helpers/domain-fakes';
 
 const site = { id: 'w1' };
 const attach = (name: string, opts: { cfg?: typeof cfg | null } = {}) => attachDomain(site, name, { cfg: opts.cfg === undefined ? cfg : opts.cfg, fetchFn });
 const remove = (id: string) => removeDomain(site, id, { cfg, fetchFn });
-const row = (hostname: string) => tables.siteDomain.find((r) => r.hostname === hostname)!;
 
 beforeEach(() => {
   jest.clearAllMocks();
-  tables.siteDomain = [];
-  tables.opsJob = [];
-  tables.website = [{ id: 'w1', slug: 'jordan', organizationId: 'o1' }, { id: 'w2', slug: 'casey', organizationId: 'o2' }];
-  vercel = { ours: new Map(), elsewhere: new Set(), down: false, calls: [] };
+  resetTables();
+  resetVercel();
 });
 
 describe('parseHostname', () => {
