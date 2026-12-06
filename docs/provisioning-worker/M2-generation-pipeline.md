@@ -83,7 +83,7 @@ quota and budget estimates, allow one active run per site (`activeRunId`, key
   `attempt` and `releaseId`.
   - The stages:
     - BUILDER reads the brief, plans and writes the site (PW-205/214/206).
-    - AUDITOR_1 completes as skipped until PW-207.
+    - AUDITOR_1 audits it, rewriting at most twice (PW-207).
     - CICD_BUILDER writes the generated draft to the site and builds the release (PW-208).
     - AUDITOR_2 verifies the release (PW-208).
     - DEPLOYMENT goes live through the go-live policy (D1). If the actor lacks
@@ -238,8 +238,8 @@ and builds the release from it.
   of the four templates, planned and written, passes `parseSiteSpec` with no template text left.
 - [x] The output always passes `parseSiteSpec()`, including the variant length limits. Invalid
       output is retried within the stage.
-- [ ] Audit feedback (from PW-207) is used on the next attempt. (The copywriter takes it; PW-207
-      sends it.)
+- [x] Audit feedback (from PW-207) is used on the next attempt. (PW-207 sends a section's critical
+      findings back to the copywriter as `feedback`.)
 - [x] Generation cost is shown against the per-build budget.
 - Depends on: PW-205, PW-214.
 
@@ -598,11 +598,59 @@ Deterministic rules run first: schema, required pages, disclaimer data, link res
 host allow-list, PII and secret scanning, image alt text. Then an LLM reviews only the prose:
 unsupported claims, voting-logistics errors, tone, and platform neutrality. Critical findings
 loop back to stage 2 at most twice. This replaces `Auditor.parseAuditResponse`, which always passed.
-- [ ] Rule findings and LLM findings are stored separately on the `BuildJob` output.
-- [ ] A fixture with a missing disclaimer or an off-list donate URL always fails, whatever the
+- [x] Rule findings and LLM findings are stored separately on the `BuildJob` output.
+- [x] A fixture with a missing disclaimer or an off-list donate URL always fails, whatever the
       LLM says.
-- [ ] After the loop limit, the build fails with the remaining findings listed.
+- [x] After the loop limit, the build fails with the remaining findings listed.
 - Depends on: PW-206, PW-110, **D2**.
+
+**Status 2026-12-05: built. The disclaimer rule set still waits for counsel (D2, see PW-110).**
+- **Rules** (`ai-pipeline/src/audit/rules.ts`, `auditRules`) run on the site built exactly as a
+  release would be (`loadAuditSource` in provisioning-core): the site's real disclaimer
+  settings and public integration data, with the generated draft in place of the pages. Each
+  finding records where it is and, when it sits in a generated section, that section's key.
+  - `schema`: the site validates.
+  - `required-pages`: a home page that opens with a hero. The privacy and accessibility pages
+    are always served.
+  - `disclaimer`: `checkCompliance` (PW-110).
+  - `links`: every site path a button, card, menu, footer or announcement points to exists.
+    Donate and volunteer buttons are resolved as the renderer does. A donate button with no
+    donate link (and so no `/donate` page) is critical and tells the campaign to connect its
+    fundraising page in Integrations. A volunteer button with no `/volunteer` page is a
+    warning, since there is no volunteer-link setting yet.
+  - `donate-hosts`: no link to a payment host off the allow-list, anywhere. An off-list
+    `donateUrl` already fails `schema`.
+  - `urls-in-copy`: generated words carry no web addresses.
+  - `pii`: generated words carry no email address or phone number that does not appear
+    elsewhere on the site (where staff entered it), and no SSN- or card-like number.
+  - `secrets`: no credential-like string anywhere. The finding never repeats the value.
+  - `alt-text`: every photo has a description.
+  - `staff-only`: generated sections write no staff-only field (PW-112). A site field filled
+    from the forms (the election date) is a warning for staff to confirm. Kept sections have
+    no ids to match by, so they are not compared.
+- **Prose review** (`audit/review.ts`, `reviewProse`) uses the `audit` model, which is on a
+  different family from the writer's. It reads only the words of generated sections, with
+  the facts and the wizard description as quoted data. It reports four kinds of problem:
+  unsupported claims, voting logistics, tone (claims about named people), and neutrality
+  (positions the campaign did not state, or anything spoken for the platform). It can only
+  add findings, never clear a rule's. A finding whose quoted words are not in the copy is
+  kept as a warning, and one naming an unknown section is dropped.
+- **The loop** (AUDITOR_1).
+  - Critical findings in generated sections go back to the writer as `feedback`, and only
+    those sections are rewritten. The draft is put together again and audited again, at most
+    twice (`MAX_AUDIT_REWRITES`).
+  - A critical finding only a person can fix ends the run at once with what to change, and no
+    review is asked for: the disclaimer facts, a link setting, a photo description, or anything
+    outside generated copy.
+  - After the second rewrite the run fails with the remaining findings listed, and no release
+    is built.
+  - Each round is saved on the AUDITOR_1 row as `output.rounds[n] = { rules, review,
+    reviewNote }`. A retried step reuses its saved round.
+  - The review counts against the per-build budget.
+- A run that generated nothing (staff wrote every section) is audited by the rules alone.
+- Every template's generated site passes the rules once it has a donate link
+  (`copy.test.ts`). `audit.test.ts` has one case per rule and checks the review's grounding.
+- The old `Auditor` class (its `parseAuditResponse` always passed) is removed.
 
 ### PW-208 · Stage 4 assemble and stage 5 verification — M
 Resolve the inherited theme, wire public integration data (donate and embed URLs from

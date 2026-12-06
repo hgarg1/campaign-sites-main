@@ -15,3 +15,4 @@ export * from './public-integrations';
 export * from './apply-generated';
 export * from './verify-release';
 export * from './hero-options';
+export * from './audit-source';

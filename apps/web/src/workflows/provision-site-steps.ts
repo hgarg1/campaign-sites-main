@@ -14,6 +14,7 @@ import {
   checkGeneratedDraft,
   createRelease,
   loadGenerationSource,
+  loadAuditSource,
   loadIngestSource,
   verifyRelease,
   type GeneratedDraftIn,
@@ -25,6 +26,12 @@ import {
   artDirect,
   artDirectionInputHash,
   assembleGenerated,
+  auditRules,
+  describeFinding,
+  reviewProse,
+  sectionProse,
+  summarizeAudit,
+  type AuditFinding,
   factsText,
   ingestBrief,
   ingestInputHash,
@@ -371,6 +378,101 @@ export async function assembleGenerationStep(
   };
   await saveBuilderPart(input, 'generation', generation);
   return generation;
+}
+
+/** PW-207: rounds of rewriting the audit may ask for before the build fails. */
+export const MAX_AUDIT_REWRITES = 2;
+
+export interface AuditOutcome {
+  ok: boolean;
+  /** Per generated section, the critical findings for the writer to fix. */
+  rewrite: Record<string, string[]>;
+  /** Critical findings only a person can fix: the build ends at once. */
+  blocking: string[];
+  /** Every critical finding, one line each, for the failure message. */
+  critical: string[];
+}
+
+/**
+ * AUDITOR_1 (PW-207): audits the generated draft (or, when nothing was
+ * generated, the draft as staff wrote it). The deterministic rules run first
+ * and decide alone; then a model on another family reviews only the generated
+ * prose against the facts. Each round's findings are saved on the AUDITOR_1
+ * row as `output.rounds[n]`, rules and review apart, and a retried step
+ * reuses them without a second call.
+ */
+export async function auditStep(input: ProvisionInput, runId: string, round: number): Promise<AuditOutcome> {
+  'use step';
+  const jobId = input.jobIds.AUDITOR_1;
+  const job = await prisma.buildJob.findUnique({ where: { id: jobId }, select: { output: true } });
+  const rounds = Array.isArray(obj(job?.output).rounds) ? (obj(job?.output).rounds as Array<Record<string, unknown>>) : [];
+  let saved = rounds[round];
+  if (!saved) {
+    await assertStillActive(input, runId);
+    const out = await builderOutput(input);
+    const draft = obj(out.generation).draft as GeneratedDraftIn | undefined;
+    const source = await loadAuditSource(input.websiteId, draft ?? null);
+    if (!source) throw new FatalError('The website no longer exists');
+    const rules = auditRules({ spec: source.spec, schemaIssues: source.issues, before: source.before, origins: source.origins });
+
+    // The review reads only generated words, and only when the rules leave something a rewrite could fix.
+    let review: AuditFinding[] = [];
+    let reviewNote: Record<string, unknown> = { skipped: 'Nothing was generated' };
+    const generated = draft && source.spec ? reviewSections(source.spec, source.origins) : [];
+    if (generated.length && !summarizeAudit(rules).blocking.length) {
+      const [limits, spent] = await Promise.all([getProvisioningLimits(), runSpend(runId)]);
+      if (spent >= limits.buildBudgetUsd) {
+        throw new FatalError(
+          `This build reached its $${limits.buildBudgetUsd.toFixed(2)} model budget ($${spent.toFixed(2)} spent) before the copy was reviewed. Try again, or ask an administrator to raise the per-build budget.`,
+        );
+      }
+      const ingest = obj(out.ingest);
+      const site = await prisma.website.findUnique({ where: { id: input.websiteId }, select: { campaignInfo: true } });
+      const r = await reviewProse(
+        { buildJobId: jobId, organizationId: input.organizationId },
+        { sections: generated, factsText: factsText(ingest.facts as CampaignFacts), description: textOrNull(obj(site?.campaignInfo).description) },
+      );
+      review = r.findings;
+      reviewNote = { model: r.model, logId: r.logId, dropped: r.dropped, sections: generated.length };
+    } else if (generated.length) {
+      reviewNote = { skipped: 'The rules found problems only a person can fix' };
+    }
+    saved = { round, rules, review, reviewNote, checkedAt: new Date().toISOString() };
+    const next = [...rounds];
+    next[round] = saved;
+    await prisma.buildJob.update({ where: { id: jobId }, data: { output: json({ ...obj(job?.output), rounds: next }) } });
+  }
+
+  const summary = summarizeAudit([...(saved.rules as AuditFinding[]), ...(saved.review as AuditFinding[])]);
+  return {
+    ok: summary.ok,
+    rewrite: summary.rewrite,
+    blocking: summary.blocking.map(describeFinding),
+    critical: summary.critical.map(describeFinding),
+  };
+}
+
+/** The generated sections of a spec, with the words a visitor reads. */
+function reviewSections(
+  spec: { pages: Array<{ slug: string; title: string; sections: Array<{ type: string }> }> },
+  origins: Record<string, Array<string | null>>,
+) {
+  return spec.pages.flatMap((p) =>
+    p.sections.flatMap((s, i) => {
+      const key = origins[p.slug]?.[i];
+      return key ? [{ key, page: p.title, type: s.type, text: sectionProse(s) }] : [];
+    }),
+  );
+}
+
+/** The message a failed audit ends the run with. */
+export function auditFailure(outcome: AuditOutcome, rounds: number): string {
+  const lines = outcome.blocking.length ? outcome.blocking : outcome.critical;
+  const head = outcome.blocking.length
+    ? 'The site needs changes only you can make before it can be published.'
+    : `The audit still found problems after ${rounds} ${rounds === 1 ? 'rewrite' : 'rewrites'}.`;
+  const more = lines.length > 6 ? ` (and ${lines.length - 6} more)` : '';
+  return `${head} ${lines.slice(0, 6).join('; ')}${more}`;
 }
 
 /**

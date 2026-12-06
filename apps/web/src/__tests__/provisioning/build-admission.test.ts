@@ -101,6 +101,7 @@ jest.mock('@campaignsites/provisioning-core', () => ({
   checkGeneratedDraft: jest.fn(async () => ({ ok: true, warnings: [] })),
   applyGeneratedDraft: jest.fn(async () => ({ written: ['/'], removed: [] })),
   verifyRelease: jest.fn(),
+  loadAuditSource: jest.fn(),
 }));
 jest.mock('@campaignsites/ai-pipeline', () => ({
   ingestBrief: jest.fn(),
@@ -112,14 +113,20 @@ jest.mock('@campaignsites/ai-pipeline', () => ({
   writeSection: jest.fn(),
   assembleGenerated: jest.fn(),
   sectionKey: (slug: string, i: number) => `${slug || 'home'}#${i}`,
+  auditRules: jest.fn(() => []),
+  reviewProse: jest.fn(),
+  sectionProse: jest.fn(() => ({ 'content.headline': 'Words' })),
+  // The audit's summary is pure: the real one decides what is rewritten and what ends the run.
+  summarizeAudit: jest.requireActual('@campaignsites/ai-pipeline/src/audit/rules').summarizeAudit,
+  describeFinding: jest.requireActual('@campaignsites/ai-pipeline/src/audit/rules').describeFinding,
 }));
 
 import { start } from 'workflow/api';
 import { isOrgAccessible } from '@/app/api/tenant/auth-utils';
 import { checkMemberPermission } from '@/lib/member-policy';
 import { goLiveAfterJob } from '@/lib/go-live-policy';
-import { applyGeneratedDraft, checkGeneratedDraft, createRelease, loadGenerationSource, loadIngestSource, verifyRelease } from '@campaignsites/provisioning-core';
-import { artDirect, assembleGenerated, ingestBrief, ingestInputHash, writeSection } from '@campaignsites/ai-pipeline';
+import { applyGeneratedDraft, checkGeneratedDraft, createRelease, loadAuditSource, loadGenerationSource, loadIngestSource, verifyRelease } from '@campaignsites/provisioning-core';
+import { artDirect, assembleGenerated, auditRules, ingestBrief, ingestInputHash, reviewProse, writeSection } from '@campaignsites/ai-pipeline';
 import { admitRun, monthStart, STALE_RESERVATION_MS } from '@/lib/build-admission';
 import { cancelRun, latestRun } from '@/lib/build-runs';
 import { notifyRunOutcome } from '@/lib/build-notifications';
@@ -282,6 +289,9 @@ describe('PW-203 provisioning workflow', () => {
     (artDirect as jest.Mock).mockResolvedValue(ART_RESULT);
     (assembleGenerated as jest.Mock).mockReturnValue({ ok: true, draft: { site: {}, theme: {}, pages: [], heroOptions: null, notes: [] } });
     (verifyRelease as jest.Mock).mockResolvedValue({ ok: true, checkedAt: 'now', pages: [{}, {}, {}], failures: [], skipped: ['not fetched'] });
+    (loadAuditSource as jest.Mock).mockResolvedValue({ spec: { pages: [] }, issues: [], before: null, origins: {} });
+    (auditRules as jest.Mock).mockReturnValue([]);
+    (reviewProse as jest.Mock).mockResolvedValue({ findings: [], model: 'openai/gpt-6.2-astra', logId: 'log_r', dropped: 0 });
   });
 
   it('builds the release, goes live and frees the slot', async () => {
@@ -297,6 +307,10 @@ describe('PW-203 provisioning workflow', () => {
     expect(Object.values(jobs()).every((j) => j.status === 'COMPLETED')).toBe(true);
     expect(jobs().CICD_BUILDER).toMatchObject({ releaseId: 'rel_1' });
     expect(state.websites.get('w1')).toMatchObject({ activeRunId: null, status: 'PUBLISHED' });
+    // PW-207: nothing was generated, so the rules audit the draft as it stands, and no prose is reviewed.
+    expect(loadAuditSource).toHaveBeenCalledWith('w1', null);
+    expect(reviewProse).not.toHaveBeenCalled();
+    expect(jobs().AUDITOR_1.output.rounds).toEqual([expect.objectContaining({ round: 0, rules: [], review: [], reviewNote: { skipped: 'Nothing was generated' } })]);
     // PW-208: nothing was generated, so nothing is written to the site; the release is verified before going live.
     expect(applyGeneratedDraft).not.toHaveBeenCalled();
     expect(verifyRelease).toHaveBeenCalledWith('rel_1', { fetchStatus: undefined });
@@ -473,6 +487,70 @@ describe('PW-203 provisioning workflow', () => {
       await expect(provisionSite(input)).rejects.toThrow('This build reached its $10.00 model budget ($10.50 spent)');
       expect(writeSection).not.toHaveBeenCalled();
       expect(jobs().BUILDER.status).toBe('FAILED');
+    });
+
+    describe('PW-207 AUDITOR_1: audit and rewrite', () => {
+      const AUDIT_SPEC = { pages: [{ slug: '', title: 'Home', sections: [{ type: 'hero' }, { type: 'events' }, { type: 'donate' }] }] };
+      const claim = {
+        source: 'review',
+        rule: 'unsupported_claim',
+        severity: 'critical',
+        path: 'content.heading',
+        section: 'home#2',
+        message: 'The facts give no such number.',
+        quote: 'Raised $2 million',
+      };
+      beforeEach(() => {
+        (loadAuditSource as jest.Mock).mockResolvedValue({ spec: AUDIT_SPEC, issues: [], before: null, origins: { '': ['home#0', null, 'home#2'] } });
+      });
+
+      it('runs the rules, then reviews only the generated prose, and keeps the two apart on the AUDITOR_1 row', async () => {
+        const warning = { source: 'rule', rule: 'staff-only', severity: 'warning', path: 'site.electionDate', section: null, message: 'Confirm it.' };
+        (auditRules as jest.Mock).mockReturnValue([warning]);
+        const { input } = await admitted();
+        await expect(provisionSite(input)).resolves.toMatchObject({ ok: true });
+        expect(loadAuditSource).toHaveBeenCalledWith('w1', DRAFT);
+        const [ctx, review] = (reviewProse as jest.Mock).mock.calls[0];
+        expect(ctx).toEqual({ buildJobId: input.jobIds.AUDITOR_1, organizationId: 'o1' });
+        expect(review.sections.map((x: { key: string }) => x.key)).toEqual(['home#0', 'home#2']);
+        expect(jobs().AUDITOR_1).toMatchObject({
+          status: 'COMPLETED',
+          output: { rounds: [{ round: 0, rules: [warning], review: [], reviewNote: { model: 'openai/gpt-6.2-astra', sections: 2 } }] },
+        });
+      });
+
+      it('sends critical findings back to the writer as feedback, then audits again', async () => {
+        (reviewProse as jest.Mock)
+          .mockResolvedValueOnce({ findings: [claim], model: 'm', logId: 'l1', dropped: 0 })
+          .mockResolvedValue({ findings: [], model: 'm', logId: 'l2', dropped: 0 });
+        const { input } = await admitted();
+        await expect(provisionSite(input)).resolves.toMatchObject({ ok: true });
+        const calls = (writeSection as jest.Mock).mock.calls;
+        expect(calls.map(([, b]) => b.section.type)).toEqual(['hero', 'donate', 'donate']);
+        expect(calls[2][1].feedback).toEqual(['"Raised $2 million": The facts give no such number.']);
+        expect(jobs().AUDITOR_1.output.rounds).toHaveLength(2);
+        expect(jobs().AUDITOR_1.status).toBe('COMPLETED');
+      });
+
+      it('fails after two rewrites, listing what is left, and builds no release', async () => {
+        (reviewProse as jest.Mock).mockResolvedValue({ findings: [claim], model: 'm', logId: 'l', dropped: 0 });
+        const { input } = await admitted();
+        await expect(provisionSite(input)).rejects.toThrow('The audit still found problems after 2 rewrites. home#2: "Raised $2 million": The facts give no such number.');
+        expect((writeSection as jest.Mock).mock.calls).toHaveLength(4);
+        expect(jobs().AUDITOR_1).toMatchObject({ status: 'FAILED', output: { rounds: [expect.anything(), expect.anything(), expect.anything()] } });
+        expect(createRelease).not.toHaveBeenCalled();
+      });
+
+      it('ends the run at once on a finding only a person can fix, without asking the review', async () => {
+        (auditRules as jest.Mock).mockReturnValue([
+          { source: 'rule', rule: 'disclaimer', severity: 'critical', path: 'compliance', section: null, message: "Add the committee's name." },
+        ]);
+        const { input } = await admitted();
+        await expect(provisionSite(input)).rejects.toThrow("The site needs changes only you can make before it can be published. Add the committee's name.");
+        expect(reviewProse).not.toHaveBeenCalled();
+        expect((writeSection as jest.Mock).mock.calls).toHaveLength(2);
+        expect(jobs().AUDITOR_1.output.rounds[0].reviewNote).toEqual({ skipped: 'The rules found problems only a person can fix' });
+      });
     });
 
     it('ends the run when the generated draft does not validate', async () => {

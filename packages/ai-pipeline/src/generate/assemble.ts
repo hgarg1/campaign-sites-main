@@ -27,6 +27,8 @@ export interface GeneratedPage {
   navLabel?: string;
   hideFromNav?: boolean;
   sections: unknown[];
+  /** PW-207: per section, the key it was written under, or null for a kept section. */
+  origins?: Array<string | null>;
 }
 
 export interface GeneratedDraft {
@@ -62,11 +64,15 @@ export function assembleGenerated(input: {
     const draft = input.pages.find((p) => p.slug === planned.slug);
     if (!draft) continue;
     const sections: unknown[] = [];
+    const origins: Array<string | null> = [];
     let description = draft.description;
     planned.sections.forEach((s, i) => {
       if (s.mode === 'keep') {
         const original = s.from !== null ? draft.sections[s.from] : undefined;
-        if (original) sections.push(original);
+        if (original) {
+          sections.push(original);
+          origins.push(null);
+        }
         return;
       }
       const w = written[sectionKey(planned.slug, i)];
@@ -75,6 +81,7 @@ export function assembleGenerated(input: {
         return;
       }
       sections.push(w.section);
+      origins.push(sectionKey(planned.slug, i));
       if (planned.slug === '' && s.type === 'hero') {
         heroOptions = w.heroOptions ?? null;
         if (w.pageDescription && (isPlaceholder(description) || !description)) description = w.pageDescription;
@@ -94,6 +101,7 @@ export function assembleGenerated(input: {
       ...(draft.navLabel ? { navLabel: draft.navLabel } : {}),
       ...(draft.hideFromNav ? { hideFromNav: true } : {}),
       sections,
+      origins,
     });
   }
 

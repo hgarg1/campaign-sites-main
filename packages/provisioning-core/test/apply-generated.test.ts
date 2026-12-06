@@ -99,7 +99,7 @@ describe('hero alternatives (PW-208)', () => {
   });
 
   it("puts the chosen words on the hero and keeps its photo, buttons and layout", async () => {
-    const before = hero('Jordan Rivera for Senate', { eyebrow: 'For the 5th', subhead: 'Working for every family.', secondaryCta: { label: 'Volunteer', target: 'volunteer' } });
+    const before: { type: string; variant: string; content: Record<string, unknown> } = hero('Jordan Rivera for Senate', { eyebrow: 'For the 5th', subhead: 'Working for every family.', secondaryCta: { label: 'Volunteer', target: 'volunteer' } });
     db.website.findUnique.mockResolvedValue(site({ sections: [before, staff], navLabel: 'Home' }));
     expect(await chooseHeroOption('w1', 1)).toEqual({ ok: true, chosen: 1 });
     const saved = db.page.update.mock.calls[0][0];

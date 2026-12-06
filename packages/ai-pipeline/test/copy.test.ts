@@ -17,6 +17,7 @@ vi.mock('@campaignsites/database', () => ({
 
 import {
   assembleGenerated,
+  auditRules,
   draftProposal,
   finalizePlan,
   sectionKey,
@@ -248,13 +249,17 @@ describe('a whole site, from each template', () => {
       site: a.draft.site,
       theme: a.draft.theme,
       chrome: { ...spec.chrome, footer: { ...spec.chrome.footer, paidForBy: 'Paid for by Friends of Jordan Rivera' } },
-      integrations: {},
-      pages: a.draft.pages,
+      integrations: { donateUrl: 'https://secure.actblue.com/donate/jordan' },
+      pages: a.draft.pages.map(({ origins: _o, ...p }) => p),
     };
     const parsed = parseSiteSpec(full);
     expect(parsed.ok ? [] : parsed.issues).toEqual([]);
     if (!parsed.ok) throw new Error('unreachable');
     expect(findPlaceholders(parsed.spec)).toEqual([]);
+    // PW-207: the audit's rules find nothing critical in a generated site but the missing disclaimer settings.
+    const origins = Object.fromEntries(a.draft.pages.map((p) => [p.slug, p.origins ?? []]));
+    const critical = auditRules({ spec: parsed.spec, schemaIssues: [], origins }).filter((f) => f.severity === 'critical');
+    expect(critical.filter((f) => f.rule !== 'disclaimer')).toEqual([]);
     expect(parsed.spec.site).toMatchObject({ candidateName: 'Jordan Rivera', office: 'State Senate', jurisdiction: 'District 14' });
     expect(a.draft.heroOptions).toHaveLength(2);
     expect(a.draft.pages[0].description).toContain('Jordan Rivera');

@@ -8,7 +8,9 @@
  *                         the design inside the composition rules (PW-214),
  *                         and writes each planned section (PW-206), a few at
  *                         a time, one step per section
- *   AUDITOR_1           - skipped (PW-207 audits)
+ *   AUDITOR_1           - audits the site: rules first, then a review of the
+ *                         generated prose; critical findings in generated
+ *                         sections are rewritten, at most twice (PW-207)
  *   CICD_BUILDER        - writes the generated draft to the site and builds
  *                         the release (PW-208)
  *   AUDITOR_2           - verifies the release: renders, disclaimer,
@@ -23,7 +25,10 @@ const WRITE_CONCURRENCY = 4;
 import {
   artDirectionStage,
   assembleGenerationStep,
+  auditFailure,
+  auditStep,
   buildRelease,
+  MAX_AUDIT_REWRITES,
   verifyReleaseStep,
   sectionsToWrite,
   writeSectionStep,
@@ -52,22 +57,36 @@ export async function provisionSite(input: ProvisionInput): Promise<RunOutcome> 
     const artDirection = await artDirectionStage(input, runId, ingest);
     let generation: Record<string, unknown> | null = null;
     const plan = artDirection.plan as ArtPlan | undefined;
-    if (plan) {
-      const keys = sectionsToWrite(plan);
-      const written: Record<string, WriteResult> = {};
+    const written: Record<string, WriteResult> = {};
+    const writeAll = async (keys: string[], feedback: Record<string, string[]> = {}) => {
       for (let i = 0; i < keys.length; i += WRITE_CONCURRENCY) {
         const batch = keys.slice(i, i + WRITE_CONCURRENCY);
-        const results = await Promise.all(batch.map((key) => writeSectionStep(input, runId, key)));
+        const results = await Promise.all(batch.map((key) => writeSectionStep(input, runId, key, feedback[key] ?? [])));
         batch.forEach((key, n) => (written[key] = results[n]));
       }
+    };
+    if (plan) {
+      await writeAll(sectionsToWrite(plan));
       generation = await assembleGenerationStep(input, runId, written);
     }
     await completeStage(jobs.BUILDER, {
       output: { ingest, artDirection, ...(generation ? { generation } : {}) },
     });
 
+    // PW-207: critical findings in generated sections go back to the writer, at most twice.
     await startStage(jobs.AUDITOR_1);
-    await completeStage(jobs.AUDITOR_1, { output: { skipped: 'Audits land with PW-207' } });
+    let audit = await auditStep(input, runId, 0);
+    let rewrites = 0;
+    while (!audit.ok && !audit.blocking.length && generation && rewrites < MAX_AUDIT_REWRITES) {
+      const keys = Object.keys(audit.rewrite).filter((k) => k in written);
+      if (!keys.length) break;
+      rewrites++;
+      await writeAll(keys, audit.rewrite);
+      generation = await assembleGenerationStep(input, runId, written);
+      audit = await auditStep(input, runId, rewrites);
+    }
+    if (!audit.ok) throw new Error(auditFailure(audit, rewrites));
+    await completeStage(jobs.AUDITOR_1);
 
     await startStage(jobs.CICD_BUILDER);
     const release = await buildRelease(input, runId);

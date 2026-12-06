@@ -85,7 +85,7 @@ export async function loadGenerationSource(websiteId: string): Promise<Generatio
 export interface GeneratedDraftIn {
   site: Obj;
   theme: Obj;
-  pages: Array<{ slug: string; title: string; description?: string; navLabel?: string; hideFromNav?: boolean; sections: unknown[] }>;
+  pages: Array<{ slug: string; title: string; description?: string; navLabel?: string; hideFromNav?: boolean; sections: unknown[]; origins?: Array<string | null> }>;
 }
 
 export function generatedPageRows(g: GeneratedDraftIn): Array<{ path: string; title: string; content: Obj; seo: Obj }> {
