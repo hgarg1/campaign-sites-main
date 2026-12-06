@@ -6,7 +6,7 @@
  * attachment with nosniff, and audited. Nothing else reads `storedFile` rows.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { NextRequest } from 'next/server';
 
 const db = {
@@ -120,7 +120,7 @@ const relOf = (p: string) => relative(SRC, p).split('\\').join('/');
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const p = join(dir, name);
-    if (statSync(p).isDirectory()) return name === '__tests__' || name === 'node_modules' ? [] : sourceFiles(p);
+    if (statSync(p).isDirectory()) return ['__tests__', '__pipeline__', 'sim', 'test', 'node_modules'].includes(name) ? [] : sourceFiles(p); // test harnesses are not served
     return /\.(ts|tsx)$/.test(name) ? [p] : [];
   });
 }
@@ -128,13 +128,20 @@ function sourceFiles(dir: string): string[] {
 /** Files allowed to read stored file rows, and why. */
 const READERS: Record<string, string> = {
   'lib/stored-file-access.ts': 'the authorized download path',
+  'packages/provisioning-core/src/ingest-source.ts': "the pipeline reading the site's own org's brief (never served)",
 };
+/** The shared packages, which run inside the web app too. */
+const REPO = join(SRC, '..', '..', '..');
+const PACKAGES = readdirSync(join(REPO, 'packages'))
+  .map((name) => join(REPO, 'packages', name, 'src'))
+  .filter((p) => { try { return statSync(p).isDirectory(); } catch { return false; } });
 
 describe('no route serves a stored file without the authorization check', () => {
   const files = sourceFiles(SRC).map((p) => ({ rel: relOf(p), text: readFileSync(p, 'utf8') }));
 
   it('only the allowed modules read stored_files rows', () => {
-    const readers = files
+    const shared = PACKAGES.flatMap(sourceFiles).map((p) => ({ rel: relative(REPO, p).split(sep).join('/'), text: readFileSync(p, 'utf8') }));
+    const readers = [...files, ...shared]
       .filter((f) => /\bstoredFile\s*\.\s*(find\w*|aggregate|groupBy)\b|\$queryRaw[\s\S]{0,300}stored_files/.test(f.text))
       .map((f) => f.rel)
       .sort();
