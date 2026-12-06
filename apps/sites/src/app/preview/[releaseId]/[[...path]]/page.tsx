@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { pageMeta, resolvePage, ResolvedPage } from '@/lib/render-site';
-import { getReleaseForPreview } from '@/lib/site-data';
+import { getPageLive, getReleaseForPreview } from '@/lib/site-data';
 
 /**
  * PW-109: <releaseId>.preview.<platform>. The proxy only rewrites here after a
@@ -31,12 +31,14 @@ export default async function ReleasePreview({ params }: Props) {
   if (!data.found) notFound();
   const resolved = resolvePage(data.release.spec, path);
   if (!resolved) notFound();
+  // PW-218: live sections show the site's real data, asked for by release id.
+  const live = resolved.kind === 'page' ? await getPageLive(resolved.page, { release: data.release.id }, data.websiteId) : {};
   return (
     <>
       <div className="preview-bar" role="status">
         Preview of release <code>{data.release.id.slice(-8)}</code>. Only people with this link can see this page.
       </div>
-      <ResolvedPage spec={data.release.spec} resolved={resolved} today={new Date().toISOString().slice(0, 10)} />
+      <ResolvedPage spec={data.release.spec} resolved={resolved} today={new Date().toISOString().slice(0, 10)} live={live} />
     </>
   );
 }

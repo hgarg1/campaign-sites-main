@@ -2,7 +2,7 @@
  * @jest-environment node
  */
 
-import { hasRendererAuth, rendererSecret, siteCacheTags } from '@campaignsites/provisioning-core';
+import { hasRendererAuth, liveFeedTag, rendererSecret, revalidateLiveFeed, siteCacheTags } from '@campaignsites/provisioning-core';
 
 const SECRET = 'x'.repeat(40);
 
@@ -33,5 +33,24 @@ describe('renderer access', () => {
       'site-slug:jordan',
       'site-host:vote.example.com',
     ]);
+  });
+
+  it('drops one live feed of one site, and only that tag (PW-218)', async () => {
+    process.env.RENDERER_SECRET = SECRET;
+    const savedOrigin = process.env.RENDERER_ORIGIN;
+    process.env.RENDERER_ORIGIN = 'https://renderer.test';
+    const fetchMock = jest.fn().mockResolvedValue(new Response(null, { status: 200 }));
+    const savedFetch = global.fetch;
+    global.fetch = fetchMock as unknown as typeof fetch;
+    try {
+      expect(liveFeedTag('w1', 'supporterWall')).toBe('live:w1:supporterWall');
+      await expect(revalidateLiveFeed('w1', 'supporterWall', { immediate: true })).resolves.toBe(true);
+      const [url, init] = fetchMock.mock.calls[0];
+      expect(String(url)).toBe('https://renderer.test/.well-known/campaign-sites/revalidate');
+      expect(JSON.parse(init.body)).toEqual({ tags: ['live:w1:supporterWall'], immediate: true });
+    } finally {
+      global.fetch = savedFetch;
+      process.env.RENDERER_ORIGIN = savedOrigin;
+    }
   });
 });

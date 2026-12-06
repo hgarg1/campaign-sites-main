@@ -1,4 +1,4 @@
-import { consentHash, FORM_FIELDS, FORM_KINDS, HONEYPOT_FIELD, specForms, type FormKind, type SiteSpec, type SpecIssue } from '@campaignsites/site-spec';
+import { consentHash, FORM_FIELDS, HONEYPOT_FIELD, isSubmissionKind, specForms, type SiteSpec, type SpecIssue, type SubmissionFormKind } from '@campaignsites/site-spec';
 import { prisma } from '@/lib/database';
 
 /**
@@ -23,11 +23,10 @@ const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
 const one = (v: string | string[] | undefined): string => (Array.isArray(v) ? v[0] ?? '' : v ?? '').replace(CONTROL, '').trim();
 const issue = (path: string, message: string): SpecIssue => ({ severity: 'error', path, message });
 
-export function isFormKind(kind: string): kind is FormKind {
-  return (FORM_KINDS as readonly string[]).includes(kind);
-}
+/** Kinds the submissions screen and export may ask for (the ones kept in form_submissions). */
+export const isFormKind = isSubmissionKind;
 
-export function checkSubmission(spec: SiteSpec, kind: FormKind, raw: RawFields): SubmissionCheck {
+export function checkSubmission(spec: SiteSpec, kind: SubmissionFormKind, raw: RawFields): SubmissionCheck {
   // A filled honeypot is a bot: accept quietly, store nothing.
   if (one(raw[HONEYPOT_FIELD])) return { ok: true, dropped: true };
 
@@ -66,7 +65,7 @@ export function checkSubmission(spec: SiteSpec, kind: FormKind, raw: RawFields):
     else fields.interests = picked;
   }
 
-  const emailForm = forms.find((f) => consentHash(f.emailConsent) === one(raw._c));
+  const emailForm = forms.find((f) => consentHash(f.consent) === one(raw._c));
   if (!emailForm) issues.push(issue('consent', 'This form is out of date. Reload the page and try again.'));
 
   let smsConsentText: string | null = null;
@@ -78,7 +77,7 @@ export function checkSubmission(spec: SiteSpec, kind: FormKind, raw: RawFields):
   }
 
   if (issues.length) return { ok: false, status: 400, issues };
-  return { ok: true, fields, emailConsentText: emailForm!.emailConsent, smsConsentText };
+  return { ok: true, fields, emailConsentText: emailForm!.consent, smsConsentText };
 }
 
 /** Per visitor: 5 forms in 10 minutes. Per site: 300 an hour (a flood, not a busy day). */

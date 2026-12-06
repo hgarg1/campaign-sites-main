@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { getSiteByHost } from '@/lib/site-data';
-import { SiteView, siteMetadata } from '@/lib/render-site';
+import { liveForSite, SiteView, siteMetadata } from '@/lib/render-site';
 
 /**
  * Custom domains. The web app answers only for hosts whose SiteDomain is
@@ -21,5 +21,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function DomainRoute({ params }: Props) {
   const { host, path } = await params;
-  return <SiteView site={await getSiteByHost(decodeURIComponent(host))} path={path} />;
+  const site = await getSiteByHost(decodeURIComponent(host));
+  return <SiteView site={site} path={path} live={await liveForSite(site, path)} />;
 }

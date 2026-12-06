@@ -1,4 +1,4 @@
-import type { ImageTreatment } from '@campaignsites/site-spec';
+import type { ImageTreatment, LiveData } from '@campaignsites/site-spec';
 
 export interface SiteContextValue {
   candidateName: string;
@@ -15,6 +15,12 @@ export interface SiteContextValue {
   resolveAsset: (src: string) => string;
   /** Where uploaded-image derivatives are served (PW-114): the renderer's /cs-media, or the editor's route. */
   mediaBase: string;
+  /**
+   * PW-218: the live feeds this page reads, as the renderer loaded them. A
+   * feed is missing in the gallery, the editor, a preview of a site that is not
+   * live, or when it could not be loaded; sections then show their empty state.
+   */
+  live: LiveData;
 }
 
 export const defaultSiteContext: SiteContextValue = {
@@ -24,4 +30,5 @@ export const defaultSiteContext: SiteContextValue = {
   formAction: (kind) => `/api/forms/${kind}`,
   resolveAsset: (src) => src,
   mediaBase: '/cs-media',
+  live: {},
 };

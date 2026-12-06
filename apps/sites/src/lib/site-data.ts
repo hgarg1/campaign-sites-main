@@ -1,4 +1,4 @@
-import type { SiteSpec } from '@campaignsites/site-spec';
+import { pageLiveFeeds, type LiveData, type LiveFeed, type Page, type SiteSpec } from '@campaignsites/site-spec';
 
 /**
  * The renderer never talks to the database. It asks the web app
@@ -24,6 +24,8 @@ export type LiveSite =
 
 export const slugTag = (slug: string) => `site-slug:${slug}`;
 export const hostTag = (host: string) => `site-host:${host.toLowerCase()}`;
+/** PW-218: one live feed of one site. Must match provisioning-core `liveFeedTag`. */
+export const liveTag = (websiteId: string, feed: string) => `live:${websiteId}:${feed}`;
 
 function webOrigin(): string {
   return process.env.WEB_ORIGIN || 'https://campaign-sites.com';
@@ -53,7 +55,7 @@ export function getSiteByHost(host: string): Promise<LiveSite> {
 
 export type ReleasePreview =
   | { found: false }
-  | { found: true; release: { id: string; spec: SiteSpec; createdAt: string }; slug: string };
+  | { found: true; release: { id: string; spec: SiteSpec; createdAt: string }; slug: string; websiteId: string };
 
 /**
  * A release by id, for previews (PW-109). Releases are immutable, so the answer
@@ -70,4 +72,44 @@ export async function getReleaseForPreview(releaseId: string): Promise<ReleasePr
   });
   if (!res.ok) throw new Error(`Release lookup failed: ${res.status}`);
   return (await res.json()) as ReleasePreview;
+}
+
+/**
+ * PW-218: one live feed for a page, from GET /api/render/live, cached under
+ * the site's feed tag (staff actions drop it). A live site is asked for by
+ * slug, a preview by release id. A feed that cannot be loaded is left out
+ * rather than failing the page: its section shows its empty state, and the
+ * next render tries again.
+ */
+export async function getLiveFeed(source: { slug: string } | { release: string }, websiteId: string, feed: LiveFeed): Promise<unknown> {
+  const secret = process.env.RENDERER_SECRET;
+  if (!secret) return undefined;
+  const by = 'slug' in source ? `slug=${encodeURIComponent(source.slug)}` : `release=${encodeURIComponent(source.release)}`;
+  try {
+    const res = await fetch(`${webOrigin()}/api/render/live?feed=${encodeURIComponent(feed)}&${by}`, {
+      headers: { authorization: `Bearer ${secret}` },
+      cache: 'force-cache',
+      next: { tags: [liveTag(websiteId, feed)] },
+    });
+    if (!res.ok) {
+      console.warn(`Live feed ${feed} for ${websiteId}: HTTP ${res.status}`);
+      return undefined;
+    }
+    return ((await res.json()) as { data?: unknown }).data;
+  } catch (error) {
+    console.warn(`Live feed ${feed} for ${websiteId} failed`, error);
+    return undefined;
+  }
+}
+
+/** Every live feed a page's sections read, loaded in parallel. */
+export async function getPageLive(page: Pick<Page, 'sections'>, source: { slug: string } | { release: string }, websiteId: string): Promise<LiveData> {
+  const feeds = pageLiveFeeds(page);
+  if (feeds.length === 0) return {};
+  const data = await Promise.all(feeds.map((f) => getLiveFeed(source, websiteId, f)));
+  const live: Record<string, unknown> = {};
+  feeds.forEach((f, i) => {
+    if (data[i] !== undefined) live[f] = data[i];
+  });
+  return live as LiveData;
 }

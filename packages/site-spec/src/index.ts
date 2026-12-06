@@ -12,3 +12,4 @@ export * from './placeholders';
 export * from './compliance';
 export * from './editor';
 export * from './forms';
+export * from './capabilities';

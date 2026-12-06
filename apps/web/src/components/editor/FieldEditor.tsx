@@ -185,6 +185,7 @@ function ObjectFields({ desc, value, onChange, path, ctx }: { desc: ObjectDesc; 
         const badges = (
           <>
             {f.staffOnly && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">Staff only</span>}
+            {f.origin === 'fact' && <span className="ml-2 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-medium text-sky-800" title="Must match the campaign's facts: the brief, the intake form or configuration. Never invented.">From campaign facts</span>}
             {ctx.hidden.has(p) && <span className="ml-2 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-600">Not shown in this variant</span>}
           </>
         );
@@ -198,7 +199,7 @@ function ObjectFields({ desc, value, onChange, path, ctx }: { desc: ObjectDesc; 
         }
         return (
           <div key={f.key}>
-            {(f.staffOnly || ctx.hidden.has(p) || optionalGroup) && (
+            {(f.staffOnly || f.origin === 'fact' || ctx.hidden.has(p) || optionalGroup) && (
               <div className="mb-1 flex items-center">
                 {badges}
                 {optionalGroup && <button type="button" className={`${btn} ml-auto`} onClick={() => set(f, undefined)}>Remove {f.label.toLowerCase()}</button>}

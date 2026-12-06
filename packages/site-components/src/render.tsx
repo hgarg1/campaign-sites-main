@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { siteNav, type Page, type PageSection, type SiteSpec } from '@campaignsites/site-spec';
+import { siteNav, type Page, type PageSection, type SectionOf, type SectionType, type SiteSpec } from '@campaignsites/site-spec';
 import { AnnouncementBar, Footer, Header, MobileDonateBar } from './chrome';
 import { defaultSiteContext, SiteContextProvider, type SiteContextValue } from '#site-context';
 import { LayoutView } from './layouts';
@@ -13,43 +13,34 @@ import { buildTheme, type Theme } from './theme';
 import { LegalContent, type LegalPageKind } from './legal';
 import { SystemContent, type SystemPageKind } from './system-pages';
 
+/**
+ * PW-218: one view per section type. The mapped type makes a section type
+ * without a view a compile error, the component half of the capability
+ * registry (`CAPABILITIES` in site-spec is the other).
+ */
+export const SECTION_VIEWS: { [T in SectionType]: (props: { section: SectionOf<T> }) => ReactNode } = {
+  hero: HeroSection,
+  bio: BioSection,
+  issues: IssuesSection,
+  donate: DonateSection,
+  signup: SignupSection,
+  endorsements: EndorsementsSection,
+  votingInfo: VotingInfoSection,
+  contact: ContactSection,
+  faq: FaqSection,
+  stats: StatsSection,
+  news: NewsSection,
+  video: VideoSection,
+  events: EventsSection,
+  testimonials: TestimonialsSection,
+  donationGoal: DonationGoalSection,
+  merch: MerchSection,
+};
+
 export function SectionView({ section }: { section: PageSection }) {
-  switch (section.type) {
-    case 'hero':
-      return <HeroSection section={section} />;
-    case 'bio':
-      return <BioSection section={section} />;
-    case 'issues':
-      return <IssuesSection section={section} />;
-    case 'donate':
-      return <DonateSection section={section} />;
-    case 'signup':
-      return <SignupSection section={section} />;
-    case 'endorsements':
-      return <EndorsementsSection section={section} />;
-    case 'votingInfo':
-      return <VotingInfoSection section={section} />;
-    case 'contact':
-      return <ContactSection section={section} />;
-    case 'faq':
-      return <FaqSection section={section} />;
-    case 'stats':
-      return <StatsSection section={section} />;
-    case 'news':
-      return <NewsSection section={section} />;
-    case 'video':
-      return <VideoSection section={section} />;
-    case 'events':
-      return <EventsSection section={section} />;
-    case 'testimonials':
-      return <TestimonialsSection section={section} />;
-    case 'donationGoal':
-      return <DonationGoalSection section={section} />;
-    case 'merch':
-      return <MerchSection section={section} />;
-    case 'layout':
-      return <LayoutView section={section} />;
-  }
+  if (section.type === 'layout') return <LayoutView section={section} />;
+  const View = SECTION_VIEWS[section.type] as (props: { section: PageSection }) => ReactNode;
+  return <View section={section} />;
 }
 
 export interface SiteRootProps {
@@ -71,6 +62,7 @@ export function SiteRoot({ spec, theme, context, children, inlineTheme = true }:
     refcode: spec.integrations.refcode,
     volunteerHref: spec.integrations.volunteerHref,
     treatment: spec.theme.imageTreatment,
+    live: {},
     ...context,
   };
   return (

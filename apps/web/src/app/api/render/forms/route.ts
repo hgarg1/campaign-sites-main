@@ -1,14 +1,12 @@
-import { Prisma } from '@prisma/client';
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/database';
-import { hasRendererAuth, rendererSecret, upgradeStoredSpec } from '@campaignsites/provisioning-core';
-import { checkSubmission, isFormKind, overRateLimit, type RawFields } from '@/lib/form-submissions';
-import type { SiteSpec } from '@campaignsites/site-spec';
+import { hasRendererAuth, rendererSecret } from '@campaignsites/provisioning-core';
+import { isFormKind } from '@campaignsites/site-spec';
+import type { RawFields } from '@/lib/form-submissions';
+import { FORM_HANDLERS } from '@/lib/form-handlers';
+import { findLiveSite, HOST, SLUG } from '@/lib/render-sites';
 
 export const dynamic = 'force-dynamic';
 
-const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/;
-const HOST = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 const HASH = /^[0-9a-f]{64}$/;
 
 /**
@@ -16,7 +14,8 @@ const HASH = /^[0-9a-f]{64}$/;
  * the request host, hashes the visitor's IP with a key the web app never sees
  * the input for, and forwards the posted fields. Only a live site in NORMAL
  * mode accepts submissions; the live release decides which forms exist and
- * what consent wording they showed.
+ * what consent wording they showed. PW-218: each kind's handler validates and
+ * stores (`FORM_HANDLERS`).
  */
 export async function POST(req: NextRequest) {
   if (!rendererSecret()) return NextResponse.json({ error: 'Renderer access is not configured' }, { status: 503 });
@@ -36,41 +35,18 @@ export async function POST(req: NextRequest) {
   if (!body.fields || typeof body.fields !== 'object') return NextResponse.json({ error: 'Missing fields' }, { status: 400 });
 
   try {
-    let websiteId: string | null = null;
-    if (slug) websiteId = (await prisma.website.findUnique({ where: { slug }, select: { id: true } }))?.id ?? null;
-    else {
-      const d = await prisma.siteDomain.findUnique({ where: { hostname: host! }, select: { websiteId: true, status: true } });
-      websiteId = d?.status === 'ACTIVE' ? d.websiteId : null;
-    }
-    const site = websiteId
-      ? await prisma.website.findUnique({ where: { id: websiteId }, select: { id: true, mode: true, liveRelease: { select: { id: true, spec: true } } } })
-      : null;
-    if (!site || site.mode !== 'NORMAL' || !site.liveRelease) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-
-    const spec = upgradeStoredSpec(site.liveRelease.spec) as unknown as SiteSpec;
-    const checked = checkSubmission(spec, body.kind, body.fields);
-    if (!checked.ok) return NextResponse.json({ error: 'Check the form', issues: checked.issues }, { status: checked.status });
-    if (checked.dropped) return NextResponse.json({ ok: true });
-
-    if (await overRateLimit(site.id, body.ipHash)) return NextResponse.json({ error: 'Too many forms. Try again in a few minutes.' }, { status: 429 });
-
-    const now = new Date();
-    await prisma.formSubmission.create({
-      data: {
-        websiteId: site.id,
-        releaseId: site.liveRelease.id,
-        kind: body.kind,
-        fields: checked.fields as Prisma.InputJsonValue,
-        emailConsentText: checked.emailConsentText,
-        smsConsentText: checked.smsConsentText,
-        smsConsentAt: checked.smsConsentText ? now : null,
-        ipHash: body.ipHash,
-        userAgent: body.userAgent?.slice(0, 300) || null,
-        pagePath: body.pagePath && body.pagePath.startsWith('/') ? body.pagePath.slice(0, 200) : null,
-        createdAt: now,
-      },
+    const site = await findLiveSite(slug ? { slug } : { host });
+    if (!site) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    const outcome = await FORM_HANDLERS[body.kind]({
+      websiteId: site.id,
+      releaseId: site.release.id,
+      spec: site.release.spec,
+      fields: body.fields,
+      ipHash: body.ipHash,
+      userAgent: body.userAgent,
+      pagePath: body.pagePath,
     });
-    return NextResponse.json({ ok: true }, { status: 201 });
+    return NextResponse.json(outcome.body, { status: outcome.status });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }

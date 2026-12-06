@@ -34,7 +34,7 @@ describe('forms (PW-116)', () => {
 
   it('lists every form a spec prints, with its wording', () => {
     const { spec } = render([signup('volunteer', 'Text me.'), signup('contact')]);
-    const forms = specForms(spec).map((f) => [f.kind, f.emailConsent, f.smsConsent]);
+    const forms = specForms(spec).map((f) => [f.kind, f.consent, f.smsConsent]);
     expect(forms.slice(0, 2)).toEqual([
       ['volunteer', 'You agree to get email from us.', 'Text me.'],
       ['contact', 'You agree to get email from us.', undefined],

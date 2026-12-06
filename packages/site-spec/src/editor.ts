@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { mediaRef } from './common';
 import { layoutSection } from './layouts';
 import { VARIANT_LIMITS } from './limits';
-import { isStaffOnly } from './provenance';
+import { fieldOrigin } from './capabilities';
 import { CONTENT_SECTIONS, SECTION_VARIANTS } from './sections';
 
 /**
@@ -37,6 +37,8 @@ export interface ObjectField {
   required: boolean;
   /** Filled from configuration or by staff, never by generation (PW-112). */
   staffOnly?: boolean;
+  /** PW-218: where the value comes from, when it is not ordinary copy (see `FieldOrigin`). */
+  origin?: 'fact' | 'staff';
   desc: FieldDesc;
 }
 export interface ObjectDesc {
@@ -181,7 +183,12 @@ export function sectionContentForm(type: string, variant: string): ObjectDesc {
   const schema = SECTION_SCHEMAS.get(type);
   if (!schema) throw new Error(`Unknown section type ${type}`);
   const form = structuredClone(describeSchema(schema.shape.content)) as ObjectDesc;
-  for (const f of form.fields) if (isStaffOnly(type, f.key)) f.staffOnly = true;
+  for (const f of form.fields) {
+    const origin = type === 'layout' ? 'design' : fieldOrigin(type, f.key);
+    if (origin === 'design') continue;
+    f.origin = origin;
+    if (origin === 'staff') f.staffOnly = true;
+  }
   const limit = VARIANT_LIMITS[`${type}.${variant}`] ?? {};
   for (const [path, max] of Object.entries(limit.text ?? {})) {
     const f = fieldAt(form, path);

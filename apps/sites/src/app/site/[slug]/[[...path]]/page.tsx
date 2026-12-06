@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { getSiteBySlug } from '@/lib/site-data';
-import { SiteView, siteMetadata } from '@/lib/render-site';
+import { liveForSite, SiteView, siteMetadata } from '@/lib/render-site';
 
 /**
  * <slug>.campaign-sites.com (the proxy rewrites here). Rendered on
@@ -22,5 +22,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function SiteRoute({ params }: Props) {
   const { slug, path } = await params;
-  return <SiteView site={await getSiteBySlug(slug)} path={path} />;
+  const site = await getSiteBySlug(slug);
+  return <SiteView site={site} path={path} live={await liveForSite(site, path)} />;
 }

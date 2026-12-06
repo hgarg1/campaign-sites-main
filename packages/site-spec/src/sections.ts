@@ -13,6 +13,7 @@ import {
   text,
 } from './common';
 import { refcode } from './donate';
+import { SUBMISSION_FORM_KINDS } from './forms';
 
 /**
  * Every section is { type, variant, style?, content }. Variants are layouts
@@ -121,7 +122,7 @@ export const signup = section(
     heading: text(60),
     body: text(240).optional(),
     /** The field set is fixed per form kind; the spec cannot add fields. */
-    formKind: z.enum(['volunteer', 'updates', 'contact']),
+    formKind: z.enum(SUBMISSION_FORM_KINDS),
     interests: z.array(text(40)).max(6).optional(),
     submitLabel: text(24),
     consent: z.object({ email: text(320), sms: text(420).optional() }),

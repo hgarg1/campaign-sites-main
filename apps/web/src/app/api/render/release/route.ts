@@ -22,12 +22,12 @@ export async function GET(req: NextRequest) {
   try {
     const release = await prisma.siteRelease.findUnique({
       where: { id },
-      select: { id: true, spec: true, createdAt: true, website: { select: { slug: true } } },
+      select: { id: true, websiteId: true, spec: true, createdAt: true, website: { select: { slug: true } } },
     });
     const headers = { 'cache-control': 'no-store' };
     if (!release) return NextResponse.json({ found: false }, { headers });
     return NextResponse.json(
-      { found: true, release: { id: release.id, spec: upgradeStoredSpec(release.spec), createdAt: release.createdAt }, slug: release.website.slug },
+      { found: true, release: { id: release.id, spec: upgradeStoredSpec(release.spec), createdAt: release.createdAt }, slug: release.website.slug, websiteId: release.websiteId },
       { headers },
     );
   } catch {

@@ -357,14 +357,39 @@ a live feed); the visitor is sending something (a public write).
 - Every existing section moved into the registry, with origins that match what the section
   stories already require. Origins that need product decisions are left as they are and listed.
 
+**Status 2026-12-05: built.**
+- **Registry:** `packages/site-spec/src/capabilities.ts`. `CAPABILITIES` has one entry per
+  section type (summary, origins, forms, live feed); `LIVE_FEEDS` declares each feed's public
+  schema. `STAFF_ONLY_CONTENT`, `specForms` and the editor's field origins derive from it.
+- **Forms:** `FORM_DEFS` in `forms.ts` gives each kind its fields, store and landing page.
+  `SpecForm.emailConsent` is now `consent`, since not every form's consent is about email. The
+  web app dispatches through `FORM_HANDLERS` (`apps/web/src/lib/form-handlers.ts`). Site lookup
+  for renderer routes is shared in `lib/render-sites.ts`.
+- **Views:** `SECTION_VIEWS` in `site-components` replaces the `switch`. Live data reaches
+  sections as `useSite().live`, read with `useLiveFeed(feed)`.
+- **Live feeds:** `GET /api/render/live?feed=…&slug=…|&release=…` with `LIVE_LOADERS`, parsed
+  against the declared schema. The renderer loads only the feeds the requested page reads and
+  tags each `live:<websiteId>:<feed>`. `revalidateLiveFeed` in `provisioning-core` drops one,
+  and the renderer's revalidate route accepts it. A feed that fails to load is left out, and the
+  section shows its empty state. Previews read the site's real data by release id; the release
+  route now returns `websiteId`.
+- **Origins of the existing sections.** These changed:
+  - endorsements and events `items` became `staff`, as PW-216 already required.
+  - The donate link, the hero countdown date, contact details, news items and the press kit,
+    video items and merch items are `fact`: they are labelled in the editor, and generation
+    must take them from the campaign's facts (enforced in PW-206/207).
+  - Still `design` and needing a product decision: the consent wording on signup sections,
+    signup cards and the footer form, which is legal text.
+
 **Acceptance**
-- [ ] Every section type has a registry entry, limits for every variant, a view and a fixture;
+- [x] Every section type has a registry entry, limits for every variant, a view and a fixture;
       a test fails if one is missing.
-- [ ] Sections that declare no feed render with the network disabled.
+- [x] Sections that declare no feed render with the network disabled.
 - [ ] Every live feed's output parses against its declared public schema; extra fields fail.
-- [ ] Forms and feeds answer 404 for a site whose live release lacks the capability.
-- [ ] The editor marks `fact` and `staff` fields; `generatedStaffOnlyChanges` reads the registry.
-- [ ] New staff routes are covered by the existing website route-guard test.
+      (The parse is in place; the first feed and its test arrive with PW-219.)
+- [x] Forms and feeds answer 404 for a site whose live release lacks the capability.
+- [x] The editor marks `fact` and `staff` fields; `generatedStaffOnlyChanges` reads the registry.
+- [x] New staff routes are covered by the existing website route-guard test.
 - Depends on: PW-116, PW-115.
 
 ### PW-219 · Supporter wall — M

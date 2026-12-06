@@ -1,4 +1,6 @@
 import type { SiteSpec } from './site';
+import { CAPABILITIES, fieldsWithOrigin } from './capabilities';
+import type { SectionType } from './sections';
 
 /**
  * PW-112: fields that must come from configuration or from a person, never
@@ -6,16 +8,15 @@ import type { SiteSpec } from './site';
  * fills them from config and checks with `generatedStaffOnlyChanges` that
  * generation left them alone.
  *
- * `'*'` means the whole content of the section.
+ * PW-218: derived from the capability registry's `staff` origins, so a new
+ * section declares them once. `'*'` means the whole content of the section.
  */
-export const STAFF_ONLY_CONTENT: Partial<Record<string, readonly string[] | '*'>> = {
-  // Voting logistics: dates, steps and links come from election configuration.
-  votingInfo: '*',
-  // Only staff can attest a testimonial is real and consented.
-  testimonials: ['items'],
-  // Totals come from the processor integration.
-  donationGoal: ['goal', 'raised', 'asOf', 'deadline'],
-};
+export const STAFF_ONLY_CONTENT: Partial<Record<string, readonly string[] | '*'>> = Object.fromEntries(
+  (Object.keys(CAPABILITIES) as SectionType[]).flatMap((t) => {
+    const fields = fieldsWithOrigin(t, 'staff');
+    return fields ? [[t, fields]] : [];
+  }),
+);
 
 export const STAFF_ONLY_SITE_FIELDS = ['site.electionDate', 'chrome.footer.paidForBy', 'compliance', 'integrations.donateUrl'] as const;
 

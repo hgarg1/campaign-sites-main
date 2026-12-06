@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { FORM_FIELDS, FORM_KINDS } from '@campaignsites/site-spec';
+import { FORM_FIELDS, SUBMISSION_FORM_KINDS } from '@campaignsites/site-spec';
 import { prisma } from '@/lib/database';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { writeAuditLog } from '@/app/api/tenant/auth-utils';
@@ -16,7 +16,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   if (!access.ok) return access.response;
 
   const kind = req.nextUrl.searchParams.get('kind') ?? '';
-  if (!isFormKind(kind)) return NextResponse.json({ error: `kind must be one of ${FORM_KINDS.join(', ')}` }, { status: 400 });
+  if (!isFormKind(kind)) return NextResponse.json({ error: `kind must be one of ${SUBMISSION_FORM_KINDS.join(', ')}` }, { status: 400 });
 
   const website = access.website!;
   try {

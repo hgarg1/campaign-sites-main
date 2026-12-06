@@ -11,9 +11,9 @@ import {
   type LegalPageKind,
   type SystemPageKind,
 } from '@campaignsites/site-components';
-import type { Page, SiteSpec } from '@campaignsites/site-spec';
+import type { LiveData, Page, SiteSpec } from '@campaignsites/site-spec';
 import { canonicalOrigin, jsonLdText, ogImagePath, pageUrl, structuredData } from './seo';
-import type { LiveSite } from './site-data';
+import { getPageLive, type LiveSite } from './site-data';
 
 const MODE_NOTICE = {
   MAINTENANCE: { title: 'We’ll be right back', body: 'This site is being updated. Please check back shortly.' },
@@ -50,9 +50,9 @@ export function pageMeta(spec: SiteSpec, r: Resolved): { slug: string; title: st
   return { slug: r.system, title: SYSTEM_PAGES[r.system].title };
 }
 
-/** Render a resolved page. */
-export function ResolvedPage({ spec, resolved, today }: { spec: SiteSpec; resolved: Resolved; today: string }) {
-  const context = { today };
+/** Render a resolved page, with the live feeds its sections read (PW-218). */
+export function ResolvedPage({ spec, resolved, today, live = {} }: { spec: SiteSpec; resolved: Resolved; today: string; live?: LiveData }) {
+  const context = { today, live };
   if (resolved.kind === 'page') return <SitePage spec={spec} page={resolved.page} context={context} />;
   if (resolved.kind === 'legal') return <SiteLegalPage spec={spec} kind={resolved.legal} context={context} />;
   return <SiteSystemPage spec={spec} kind={resolved.system} context={context} />;
@@ -89,7 +89,18 @@ export function siteMetadata(site: LiveSite, path: string[] | undefined): Metada
   };
 }
 
-export function SiteView({ site, path }: { site: LiveSite; path: string[] | undefined }) {
+/**
+ * The live feeds the requested page of a live site reads (PW-218). Pages
+ * without live sections cost nothing: no request leaves the renderer.
+ */
+export async function liveForSite(site: LiveSite, path: string[] | undefined): Promise<LiveData> {
+  if (!site.found || site.mode !== 'NORMAL' || !site.release) return {};
+  const resolved = resolvePage(site.release.spec, path);
+  if (resolved?.kind !== 'page') return {};
+  return getPageLive(resolved.page, { slug: site.slug }, site.websiteId);
+}
+
+export function SiteView({ site, path, live }: { site: LiveSite; path: string[] | undefined; live?: LiveData }) {
   if (!site.found) notFound();
   if (site.mode !== 'NORMAL' || !site.release) {
     const notice = MODE_NOTICE[site.mode as keyof typeof MODE_NOTICE] ?? MODE_NOTICE.SUSPENDED;
@@ -109,7 +120,7 @@ export function SiteView({ site, path }: { site: LiveSite; path: string[] | unde
     <>
       {/* PW-217: the campaign, the candidate and this page's events, for search and link previews. */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdText(ld) }} />
-      <ResolvedPage spec={spec} resolved={resolved} today={new Date().toISOString().slice(0, 10)} />
+      <ResolvedPage spec={spec} resolved={resolved} today={new Date().toISOString().slice(0, 10)} live={live} />
     </>
   );
 }
