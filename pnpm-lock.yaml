@@ -516,6 +516,9 @@ importers:
 
   packages/provisioning-core:
     dependencies:
+      '@campaignsites/ai-pipeline':
+        specifier: workspace:*
+        version: link:../ai-pipeline
       '@campaignsites/database':
         specifier: workspace:*
         version: link:../database
@@ -5621,7 +5624,7 @@ packages:
       '@vitest/spy': 3.2.7
       estree-walker: 3.0.3
       magic-string: 0.30.21
-      vite: 5.4.21(@types/node@20.19.35)
+      vite: 5.4.21(@types/node@24.19.4)
     dev: true
 
   /@vitest/pretty-format@3.2.7:

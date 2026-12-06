@@ -16,6 +16,8 @@ export interface ProvisioningLimits {
   llmBudgetUsdPerMonth: number;
   /** PW-206: the most one run may spend on models; generation stops there. */
   buildBudgetUsd: number;
+  /** PW-215: what one editor AI action is assumed to spend, checked against the monthly budget before it runs. */
+  estimatedSectionActionUsd: number;
 }
 
 /** Defaults until plans exist (D5); AI_PIPELINE.md sets the $5 build and $500 monthly figures. */
@@ -24,6 +26,7 @@ export const DEFAULT_LIMITS: ProvisioningLimits = {
   estimatedBuildUsd: 5,
   llmBudgetUsdPerMonth: 500,
   buildBudgetUsd: 10,
+  estimatedSectionActionUsd: 0.25,
 };
 
 function num(value: unknown, fallback: number): number {
@@ -38,6 +41,7 @@ export async function getProvisioningLimits(): Promise<ProvisioningLimits> {
     estimatedBuildUsd: num(v.estimatedBuildUsd, DEFAULT_LIMITS.estimatedBuildUsd),
     llmBudgetUsdPerMonth: num(v.llmBudgetUsdPerMonth, DEFAULT_LIMITS.llmBudgetUsdPerMonth),
     buildBudgetUsd: num(v.buildBudgetUsd, DEFAULT_LIMITS.buildBudgetUsd),
+    estimatedSectionActionUsd: num(v.estimatedSectionActionUsd, DEFAULT_LIMITS.estimatedSectionActionUsd),
   };
 }
 

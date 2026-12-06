@@ -16,3 +16,4 @@ export * from './apply-generated';
 export * from './verify-release';
 export * from './hero-options';
 export * from './audit-source';
+export * from './publish-audit';

@@ -16,7 +16,8 @@
 import { z } from 'zod';
 import { prisma } from '@campaignsites/database';
 
-export const MODEL_TASKS = ['ingest', 'art_direction', 'generate', 'audit', 'verify'] as const;
+/** `edit`: the editor's per-section AI actions (PW-215). */
+export const MODEL_TASKS = ['ingest', 'art_direction', 'generate', 'audit', 'verify', 'edit'] as const;
 export type ModelTask = (typeof MODEL_TASKS)[number];
 
 export const MODELS_CONFIG_KEY = 'ai.models';
@@ -72,6 +73,7 @@ export const DEFAULT_MODELS: Record<ModelTask, TaskModel> = {
   generate: { model: 'anthropic/claude-opus-5.5', fallbacks: ['openai/gpt-6.2-astra', 'google/gemini-4-carbon'], maxOutputTokens: 16000 },
   audit: { model: 'openai/gpt-6.2-astra', fallbacks: ['google/gemini-4-carbon'], maxOutputTokens: 8000 },
   verify: { model: 'anthropic/claude-sonnet-5.5', fallbacks: ['openai/gpt-6.2-sol', 'google/gemini-4-neon'], maxOutputTokens: 4000 },
+  edit: { model: 'anthropic/claude-opus-5.5', fallbacks: ['openai/gpt-6.2-astra', 'google/gemini-4-carbon'], maxOutputTokens: 4000 },
 };
 
 const CACHE_MS = 30_000;

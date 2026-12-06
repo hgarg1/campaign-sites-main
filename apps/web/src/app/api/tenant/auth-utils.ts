@@ -188,7 +188,8 @@ export async function writeAuditLog(payload: {
     | 'website.submissions.export'
     | 'website.build.cancel'
     | 'website.release.approve'
-    | 'website.release.reject';
+    | 'website.release.reject'
+    | 'website.ai_edit';
   targetUserId?: string;
   targetEmail?: string;
   fromRole?: string;

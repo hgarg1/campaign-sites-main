@@ -10,7 +10,10 @@
  *             qa-baselines/ (pixelmatch, half-resolution shots);
  *   budgets   Lighthouse (default mobile profile: mid-range phone, throttled
  *             network and CPU) on a reference home page per direction:
- *             LCP < 2.5s, CLS < 0.1.
+ *             LCP < 2.5s, CLS < 0.1;
+ *   preview   the editor's preview of that reference page (PW-215: its
+ *             document, the in-place editing markers and the editor's
+ *             styles) is pixel-identical to the page as served, at both widths.
  *
  * Baselines are only comparable with the Chrome and fonts that made them, so
  * they are made and checked in the same Linux container CI uses:
@@ -31,7 +34,10 @@ import puppeteer, { type Browser, type Page } from 'puppeteer-core';
 import { PNG } from 'pngjs';
 import type Pixelmatch from 'pixelmatch';
 import { LAYOUT_FORMATS, siteSpec, type LayoutSection, type Party, type Section, type SiteSpec } from '@campaignsites/site-spec';
+import { JSDOM } from 'jsdom';
 import { buildTheme, LayoutView, SectionView, SitePage, SiteRoot } from '../src';
+import { markedPage, previewDocument } from '../src/editor';
+import { annotatePreview, EDITOR_PREVIEW_CSS, valueAtPath } from '../src/editor-bridge';
 import { sampleLayouts, sampleSections, sampleSite, SAMPLE, SECTION_KEYS } from '../src/fixtures';
 import { EXTREME_THEMES, extremeSection, TOKEN_SETS, type TokenSet } from './extremes';
 import { buildPreviewAssets, OUT as PREVIEW_DIR } from './preview-assets';
@@ -69,7 +75,7 @@ const arg = (name: string) => {
   return i > -1 ? process.argv[i + 1] : undefined;
 };
 
-type Failure = { page: string; check: 'axe' | 'overflow' | 'pixels' | 'budget' | 'render'; detail: string };
+type Failure = { page: string; check: 'axe' | 'overflow' | 'pixels' | 'budget' | 'preview' | 'render'; detail: string };
 
 // ---------------------------------------------------------------- pages
 
@@ -112,9 +118,33 @@ function qaPage(party: Party, set: TokenSet): { html: string; keys: string[] } {
 
 /** The reference site for the budgets: a full home page as the renderer serves it. */
 function referencePage(party: Party): string {
+  const spec = referenceSpec(party);
+  const body = renderToStaticMarkup(<SitePage spec={spec} page={spec.pages[0]} context={{ today: SAMPLE.today }} />);
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${spec.site.name}</title><meta name="description" content="Reference site"><link rel="stylesheet" href="/site.css"></head><body style="margin:0">${body}</body></html>`;
+}
+
+/**
+ * PW-215: the same page in the editor's preview, as the editor shows it: its
+ * document, every field it can edit in place marked, and the editor's styles.
+ */
+function editorPreviewPage(party: Party): string {
+  const spec = referenceSpec(party);
+  const page = spec.pages[0];
+  const context = { today: SAMPLE.today };
+  const dom = new JSDOM(previewDocument(spec, page, { stylesheet: '/site.css', context }));
+  const doc = dom.window.document;
+  const marked = annotatePreview(doc, markedPage(spec, page, { context }), (f) => valueAtPath(page.sections[f.section].content, f.path), page.sections.length);
+  if (!marked.sections || marked.fields.length === 0) throw new Error('the editor found nothing to edit on the reference page');
+  const style = doc.createElement('style');
+  style.textContent = EDITOR_PREVIEW_CSS;
+  doc.head.append(style);
+  return dom.serialize();
+}
+
+function referenceSpec(party: Party): SiteSpec {
   const s = sampleSections(party);
   const l = sampleLayouts();
-  const spec = siteFor(party, 'base', [
+  return siteFor(party, 'base', [
     s['hero.splitPortrait'],
     s['stats.counters'],
     s['issues.cardGrid'],
@@ -124,8 +154,6 @@ function referencePage(party: Party): string {
     s['donate.band'],
     s['signup.inline'],
   ]);
-  const body = renderToStaticMarkup(<SitePage spec={spec} page={spec.pages[0]} context={{ today: SAMPLE.today }} />);
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${spec.site.name}</title><meta name="description" content="Reference site"><link rel="stylesheet" href="/site.css"></head><body style="margin:0">${body}</body></html>`;
 }
 
 // ---------------------------------------------------------------- server
@@ -216,6 +244,34 @@ export function countDiffs(mask: PNG, w: number, h: number): number {
     return n;
   });
   return rows.reduce((sum, n, y) => (n >= w * 0.9 && !rows[y - 1] && !rows[y + 1] ? sum : sum + n), 0);
+}
+
+/** PW-215: null when two pages render pixel for pixel the same, else what differs. */
+async function samePixels(browser: Browser, origin: string, a: string, b: string, mode: Mode, pixelmatch: typeof Pixelmatch): Promise<string | null> {
+  const shot = async (name: string) => {
+    const page = await browser.newPage();
+    try {
+      await page.setViewport({ deviceScaleFactor: 1, ...VIEWPORTS[mode] });
+      await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+      await page.goto(`${origin}/${name}.html`, { waitUntil: 'networkidle0' });
+      await page.evaluate(async () => {
+        for (const img of document.images) img.loading = 'eager';
+        await document.fonts.ready;
+        await Promise.all([...document.images].map((img) => (img.complete ? null : new Promise((r) => img.addEventListener('load', r, { once: true })))));
+      });
+      return PNG.sync.read(Buffer.from(await page.screenshot({ type: 'png', fullPage: true })));
+    } finally {
+      await page.close();
+    }
+  };
+  const [x, y] = [await shot(a), await shot(b)];
+  if (x.width !== y.width || x.height !== y.height) return `size ${y.width}×${y.height}, the page is ${x.width}×${x.height}`;
+  const diff = pixelmatch(x.data, y.data, undefined, x.width, x.height, { threshold: 0 });
+  if (diff === 0) return null;
+  mkdirSync(join(CURRENT, 'preview'), { recursive: true });
+  writeFileSync(join(CURRENT, 'preview', `${b}-${mode}.png`), PNG.sync.write(y));
+  writeFileSync(join(CURRENT, 'preview', `${a}-${mode}.png`), PNG.sync.write(x));
+  return `${diff} pixels differ from the page`;
 }
 
 async function comparePixels(page: Page, keys: string[], dir: string, update: boolean, pixelmatch: typeof Pixelmatch): Promise<string[]> {
@@ -316,6 +372,11 @@ async function main() {
       }
     }
     writeFileSync(join(PAGES, `ref-${party.toLowerCase()}.html`), referencePage(party));
+    try {
+      writeFileSync(join(PAGES, `editor-${party.toLowerCase()}.html`), editorPreviewPage(party));
+    } catch (e) {
+      failures.push({ page: `editor-${party.toLowerCase()}`, check: 'render', detail: (e as Error).message.slice(0, 500) });
+    }
   }
 
   const { css } = buildPreviewAssets();
@@ -342,6 +403,14 @@ async function main() {
         await page.close();
       }
       console.log(`${p.name} checked`);
+    }
+    if (!update) {
+      for (const party of parties) {
+        for (const mode of ['desktop', 'mobile'] as const) {
+          const detail = await samePixels(browser, origin, `ref-${party.toLowerCase()}`, `editor-${party.toLowerCase()}`, mode, pixelmatch);
+          if (detail) failures.push({ page: `editor-${party.toLowerCase()}@${VIEWPORTS[mode].width}`, check: 'preview', detail });
+        }
+      }
     }
     if (!flag('no-lighthouse') && !update) {
       for (const party of parties) {

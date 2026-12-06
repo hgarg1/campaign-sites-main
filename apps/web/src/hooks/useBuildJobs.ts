@@ -5,7 +5,7 @@ import { useEffect, useState, useCallback } from 'react';
 export interface BuildJob {
   id: string;
   websiteId: string;
-  stage: 'BUILDER' | 'AUDITOR_1' | 'CICD_BUILDER' | 'AUDITOR_2' | 'DEPLOYMENT';
+  stage: 'BUILDER' | 'AUDITOR_1' | 'CICD_BUILDER' | 'AUDITOR_2' | 'DEPLOYMENT' | 'EDITOR';
   status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
   error: string | null;
   startedAt: string | null;

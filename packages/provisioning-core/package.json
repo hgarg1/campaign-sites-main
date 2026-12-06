@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@campaignsites/ai-pipeline": "workspace:*",
     "@campaignsites/database": "workspace:*",
     "@campaignsites/site-components": "workspace:*",
     "@campaignsites/site-spec": "workspace:*",

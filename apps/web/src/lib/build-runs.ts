@@ -20,6 +20,7 @@ export const STAGE_LABELS: Record<BuildStage, string> = {
   CICD_BUILDER: 'Build the release',
   AUDITOR_2: 'Verify the preview',
   DEPLOYMENT: 'Publish',
+  EDITOR: 'Editor AI action',
 };
 
 const RESERVATION_PREFIX = 'pending:';
@@ -78,7 +79,7 @@ export async function latestRun(websiteId: string): Promise<RunProgress | null> 
   // Admission creates a run's rows in one transaction; until the run id is
   // recorded they are found by that moment instead.
   const rows = (await prisma.buildJob.findMany({
-    where: builder.runId ? { websiteId, runId: builder.runId } : { websiteId, runId: null, createdAt: { gte: builder.createdAt } },
+    where: builder.runId ? { websiteId, runId: builder.runId } : { websiteId, runId: null, stage: { not: 'EDITOR' }, createdAt: { gte: builder.createdAt } },
     select: {
       id: true,
       stage: true,

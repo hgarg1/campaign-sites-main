@@ -12,8 +12,9 @@ jest.mock('@/lib/database', () => ({ prisma: db }));
 jest.mock('@/lib/logger', () => ({ logger: { warn: jest.fn(), error: jest.fn(), info: jest.fn() } }));
 jest.mock('@campaignsites/provisioning-core/src/renderer', () => ({ revalidateSite: jest.fn() }));
 jest.mock('@campaignsites/provisioning-core/src/site-release', () => ({ createRelease: jest.fn(), upgradeStoredSpec: (s: unknown) => s }));
+jest.mock('@campaignsites/provisioning-core/src/publish-audit', () => ({ auditForPublish: jest.fn(async () => ({ blocking: [], warnings: [] })), contentHash: jest.fn() }));
 
-import { createRelease, publishWebsite, revalidateSite, unpublishWebsite } from '@campaignsites/provisioning-core';
+import { auditForPublish, createRelease, publishWebsite, revalidateSite, unpublishWebsite } from '@campaignsites/provisioning-core';
 
 const site = { id: 'w1', slug: 'avery', organizationId: 'o1', liveReleaseId: 'rel_new' as string | null };
 const older = { id: 'rel_old', websiteId: 'w1', status: 'SUPERSEDED', createdAt: new Date('2026-11-01'), publishedAt: new Date('2026-11-01') };
@@ -65,6 +66,33 @@ describe('publishWebsite (PW-108)', () => {
 
     (createRelease as jest.Mock).mockResolvedValue({ ok: true, release: { ...draft, verification: { ok: true, failures: [] } }, warnings: [] });
     await expect(publishWebsite(site, 'u1')).resolves.toMatchObject({ ok: true });
+  });
+
+  it('audits a release made from the editor draft before it first goes live (PW-215)', async () => {
+    const edited = { ...draft, runId: null, spec: { site: { name: 'Avery' }, pages: [{ slug: '', sections: [] }] } };
+    (createRelease as jest.Mock).mockResolvedValue({ ok: true, release: edited, warnings: [] });
+    (auditForPublish as jest.Mock).mockResolvedValueOnce({
+      blocking: [{ severity: 'error', path: 'pages[0].sections[0].content.primaryCta.href', message: 'The "Read more" button links to /platform, which is not a page of this site.' }],
+      warnings: [{ severity: 'warning', path: 'chrome.header.cta', message: 'Add a Volunteer page.' }],
+    });
+    const blocked = await publishWebsite(site, 'u1');
+    expect(blocked).toMatchObject({ ok: false, status: 422, error: 'The site did not pass the audit' });
+    if (blocked.ok) throw new Error('unreachable');
+    expect(blocked.issues?.map((i) => i.severity)).toEqual(['error', 'warning']);
+    expect(auditForPublish).toHaveBeenCalledWith('w1', edited.spec);
+    expect(db.website.updateMany).not.toHaveBeenCalled();
+
+    (auditForPublish as jest.Mock).mockResolvedValueOnce({ blocking: [], warnings: [{ severity: 'warning', path: 'x', message: 'Check this.' }] });
+    await expect(publishWebsite(site, 'u1')).resolves.toMatchObject({ ok: true, warnings: [{ message: 'Check this.' }] });
+  });
+
+  it('does not audit again what a run audited, nor a release that was live before (a rollback)', async () => {
+    const fromRun = { ...draft, runId: 'run_1', spec: { pages: [] } };
+    db.siteRelease.findFirst.mockResolvedValueOnce(fromRun);
+    await publishWebsite(site, 'u1', { releaseId: 'rel_draft' });
+    db.siteRelease.findFirst.mockResolvedValueOnce({ ...older, spec: { pages: [] } });
+    await publishWebsite(site, 'u1', { releaseId: 'rel_old' });
+    expect(auditForPublish).not.toHaveBeenCalled();
   });
 
   it('builds a release from the draft and moves the pointer conditionally', async () => {

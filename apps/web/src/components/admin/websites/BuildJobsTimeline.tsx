@@ -16,9 +16,10 @@ const stageLabels = {
   CICD_BUILDER: 'CI/CD builder: build the release',
   AUDITOR_2: 'Auditor 2: verify the preview',
   DEPLOYMENT: 'Deployment: publish',
+  EDITOR: 'Editor: AI action on one section',
 };
 
-const STAGE_ORDER: BuildJob['stage'][] = ['BUILDER', 'AUDITOR_1', 'CICD_BUILDER', 'AUDITOR_2', 'DEPLOYMENT'];
+const STAGE_ORDER: BuildJob['stage'][] = ['BUILDER', 'AUDITOR_1', 'CICD_BUILDER', 'AUDITOR_2', 'DEPLOYMENT', 'EDITOR'];
 
 export interface RunGroup {
   key: string;

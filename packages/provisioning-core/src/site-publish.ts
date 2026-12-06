@@ -3,6 +3,7 @@ import type { SiteRelease, Website } from '@campaignsites/database';
 import { prisma } from '@campaignsites/database';
 import { revalidateSite } from './renderer';
 import { createRelease, upgradeStoredSpec } from './site-release';
+import { auditForPublish } from './publish-audit';
 import { findPlaceholders, type SiteSpec, type SpecIssue } from '@campaignsites/site-spec';
 
 /**
@@ -91,7 +92,8 @@ export async function publishWebsite(
   }
 
   // Template copy and placeholder art may be previewed but never go live (PW-106).
-  const placeholders = findPlaceholders(upgradeStoredSpec(target.spec) as unknown as SiteSpec);
+  const spec = upgradeStoredSpec(target.spec) as unknown as SiteSpec;
+  const placeholders = findPlaceholders(spec);
   if (placeholders.length) {
     return {
       ok: false,
@@ -99,6 +101,16 @@ export async function publishWebsite(
       error: 'Replace the template text and placeholder images before publishing',
       issues: placeholders.map((p) => ({ severity: 'error' as const, path: p.path, message: p.message })),
     };
+  }
+
+  // PW-215: a release made from the editor's draft is audited before it first goes live.
+  // A run's release was audited by the run; one that was live before is a rollback.
+  if (!target.runId && !target.publishedAt && Array.isArray(spec?.pages)) {
+    const audit = await auditForPublish(site.id, spec);
+    if (audit.blocking.length) {
+      return { ok: false, status: 422, error: 'The site did not pass the audit', issues: [...audit.blocking, ...audit.warnings] };
+    }
+    warnings = [...warnings, ...audit.warnings];
   }
 
   const previousId = site.liveReleaseId;

@@ -476,6 +476,8 @@ enum BuildStage {
   CICD_BUILDER   // 3+ LLM Ring
   AUDITOR_2      // Single LLM
   DEPLOYMENT
+  /// PW-215: one editor AI action on one section (no run); its model spend counts toward the org's budget.
+  EDITOR
 }
 
 enum JobStatus {

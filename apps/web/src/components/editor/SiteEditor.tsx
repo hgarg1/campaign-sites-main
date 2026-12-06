@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AI_ACTION_LABELS,
   checkComposition,
   DIRECTIONS,
   IMAGE_TREATMENTS,
@@ -13,16 +14,29 @@ import {
   siteSpec,
   specComposition,
   variantsOf,
+  withSlotTexts,
   type PageSection,
+  type SectionAiAction,
   type SiteSpec,
 } from '@campaignsites/site-spec';
+import { AiActions, type AiRun } from './AiActions';
 import { FieldEditor, type FieldContext } from './FieldEditor';
-import { sectionErrors, type Errors } from './paths';
+import { sectionErrors } from './paths';
+import { DEVICES, PreviewPane, type Device, type PreviewRender } from './PreviewPane';
+import { useHistory } from './useHistory';
 
 /**
  * PW-115: the section editor. Pages on the left, the selected section's form
  * in the middle, a live preview rendered with the real site components on the
  * right. Saving goes through the same validation as the server.
+ *
+ * PW-215 (v2): text is edited in place on the preview too; sections are
+ * dragged to reorder; the selected section has a toolbar on the preview with
+ * its variant and AI actions; the preview shows desktop, tablet and phone
+ * widths; every change can be undone and redone. AI actions rewrite one
+ * section on the server (metered, logged, audited) and come back as an edit.
+ * Saving stores the draft; it reaches the site only through publish, which
+ * assembles, audits and releases it.
  */
 
 type Obj = Record<string, unknown>;
@@ -60,6 +74,12 @@ interface Issue {
 }
 type EditorModule = typeof import('@campaignsites/site-components/src/editor');
 
+interface AiNote {
+  tone: 'ok' | 'error';
+  text: string;
+  warnings?: Array<{ path: string; message: string }>;
+}
+
 const STYLESHEET = `/site-preview/site.css?v=${process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA?.slice(0, 8) ?? 'dev'}`;
 const btn = 'rounded border border-gray-300 px-2 py-1 text-xs text-gray-700 hover:bg-gray-50 disabled:opacity-40';
 const input = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand';
@@ -80,18 +100,25 @@ const DEFAULT_CHROME = {
   footer: { variant: 'standard', paidForBy: '', disclaimers: [], links: [], socials: [] },
 };
 
-/** A spec for the preview: valid sections only, preview-only placeholders for missing facts. */
-function previewSpec(data: EditorData, pageId: string, edit: PageEdit, theme: Obj): { spec: SiteSpec | null; skipped: number } {
+/**
+ * A spec for the preview: valid sections only, preview-only placeholders for missing facts.
+ * `shownIndexes` maps the current page's preview sections to their places in the edit.
+ */
+function previewSpec(data: EditorData, pageId: string, edit: PageEdit, theme: Obj): { spec: SiteSpec | null; skipped: number; shownIndexes: number[] } {
   const draft = data.draft;
   const site = { name: data.website.name, candidateName: '[Candidate name]', office: '[Office sought]', locale: 'en-US', ...((draft.site as Obj) ?? {}) };
   const chrome = structuredClone((draft.chrome as Obj) ?? DEFAULT_CHROME) as typeof DEFAULT_CHROME;
   if (!chrome.footer?.paidForBy) chrome.footer = { ...chrome.footer, paidForBy: '[Paid for by: add it in Compliance settings]' };
   let skipped = 0;
+  let shownIndexes: number[] = [];
   const pages = data.pages
     .map((p) => {
       const e = p.id === pageId ? edit : toEdit(p);
       const valid = e.sections.filter((s) => pageSection.safeParse(s).success);
-      if (p.id === pageId) skipped = e.sections.length - valid.length;
+      if (p.id === pageId) {
+        skipped = e.sections.length - valid.length;
+        shownIndexes = e.sections.flatMap((s, i) => (pageSection.safeParse(s).success ? [i] : []));
+      }
       return {
         id: p.id,
         slug: e.slug,
@@ -104,7 +131,7 @@ function previewSpec(data: EditorData, pageId: string, edit: PageEdit, theme: Ob
     .filter((p) => p.sections.length > 0 || p.id === pageId)
     .sort((a, b) => (a.slug === '' ? -1 : b.slug === '' ? 1 : a.slug.localeCompare(b.slug)));
   const current = pages.find((p) => p.id === pageId);
-  if (!current || current.sections.length === 0) return { spec: null, skipped };
+  if (!current || current.sections.length === 0) return { spec: null, skipped, shownIndexes };
   const parsed = siteSpec.safeParse({
     version: 1,
     site,
@@ -113,7 +140,7 @@ function previewSpec(data: EditorData, pageId: string, edit: PageEdit, theme: Ob
     integrations: draft.integrations ?? {},
     pages: pages.map(({ id: _id, ...p }) => p),
   });
-  return { spec: parsed.success ? parsed.data : null, skipped };
+  return { spec: parsed.success ? parsed.data : null, skipped, shownIndexes };
 }
 
 export function SiteEditor({ orgId, websiteId }: { orgId: string; websiteId: string }) {
@@ -121,8 +148,10 @@ export function SiteEditor({ orgId, websiteId }: { orgId: string; websiteId: str
   const [data, setData] = useState<EditorData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [pageId, setPageId] = useState<string | null>(null);
-  const [edit, setEdit] = useState<PageEdit | null>(null);
-  const [dirty, setDirty] = useState(false);
+  const history = useHistory<PageEdit>();
+  const edit = history.value;
+  const [saved, setSaved] = useState<PageEdit | null>(null);
+  const dirty = useMemo(() => !!edit && !!saved && JSON.stringify(edit) !== JSON.stringify(saved), [edit, saved]);
   const [selected, setSelected] = useState(0);
   const [theme, setTheme] = useState<Obj | null>(null);
   const [themeDirty, setThemeDirty] = useState(false);
@@ -131,8 +160,11 @@ export function SiteEditor({ orgId, websiteId }: { orgId: string; websiteId: str
   const [status, setStatus] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [mod, setMod] = useState<EditorModule | null>(null);
-  const [preview, setPreview] = useState<string>('');
-  const [viewport, setViewport] = useState<'desktop' | 'mobile'>('desktop');
+  const [preview, setPreview] = useState<PreviewRender | null>(null);
+  const [device, setDevice] = useState<Device>('desktop');
+  const [dragging, setDragging] = useState<{ from: number; over: number } | null>(null);
+  const [aiBusy, setAiBusy] = useState<{ index: number; action: SectionAiAction } | null>(null);
+  const [aiNote, setAiNote] = useState<AiNote | null>(null);
   const [adding, setAdding] = useState<{ type: string; variant: string } | null>(null);
   const [switching, setSwitching] = useState<{ index: number; to: string; hidden: string[] | null; issues: Issue[] } | null>(null);
   const today = useRef(new Date().toISOString().slice(0, 10));
@@ -147,12 +179,13 @@ export function SiteEditor({ orgId, websiteId }: { orgId: string; websiteId: str
       const first = d.pages.find((p: PageRow) => p.path === '/') ?? d.pages[0];
       if (first) {
         setPageId(first.id);
-        setEdit(toEdit(first));
+        history.reset(toEdit(first));
+        setSaved(toEdit(first));
       }
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : 'Could not load the editor');
     }
-  }, [apiBase]);
+  }, [apiBase]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     load();
     import('@campaignsites/site-components/src/editor').then(setMod).catch(() => setLoadError('Could not load the preview'));
@@ -160,7 +193,10 @@ export function SiteEditor({ orgId, websiteId }: { orgId: string; websiteId: str
 
   const errors = useMemo(() => (edit ? edit.sections.map(sectionErrors) : []), [edit]);
   const errorCount = errors.reduce((n, e) => n + Object.keys(e).length, 0);
-  const built = useMemo(() => (data && pageId && edit && theme ? previewSpec(data, pageId, edit, theme) : { spec: null, skipped: 0 }), [data, pageId, edit, theme]);
+  const built = useMemo(
+    () => (data && pageId && edit && theme ? previewSpec(data, pageId, edit, theme) : { spec: null, skipped: 0, shownIndexes: [] as number[] }),
+    [data, pageId, edit, theme],
+  );
 
   // Re-render the preview a moment after typing stops.
   useEffect(() => {
@@ -169,7 +205,12 @@ export function SiteEditor({ orgId, websiteId }: { orgId: string; websiteId: str
       const page = built.spec!.pages.find((p) => p.slug === edit.slug);
       if (!page) return;
       try {
-        setPreview(mod.previewDocument(built.spec!, page, { stylesheet: STYLESHEET, context: { mediaBase: data!.mediaBase, today: today.current } }));
+        const context = { mediaBase: data!.mediaBase, today: today.current };
+        setPreview({
+          html: mod.previewDocument(built.spec!, page, { stylesheet: STYLESHEET, context }),
+          marked: mod.markedPage(built.spec!, page, { context }),
+          sections: page.sections,
+        });
       } catch {
         /* keep the last good preview */
       }
@@ -194,20 +235,92 @@ export function SiteEditor({ orgId, websiteId }: { orgId: string; websiteId: str
     return mod.unusedFields(built.spec, section.type, section.variant) ?? new Set<string>();
   }, [mod, built.spec, section?.type, section?.variant]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Undo and redo from the keyboard, except inside a form field (which has its own).
+  const { undo, redo } = history;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.closest('input, textarea, select') || t.isContentEditable)) return;
+      const key = e.key.toLowerCase();
+      if (key === 'z' && !e.shiftKey) undo();
+      else if ((key === 'z' && e.shiftKey) || key === 'y') redo();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [undo, redo]);
+
   if (loadError) return <p className="text-sm text-red-700">{loadError}</p>;
   if (!data || !edit || !theme) return <p className="text-sm text-gray-500">Loading the editor…</p>;
 
-  const update = (next: Partial<PageEdit>) => {
-    setEdit({ ...edit, ...next });
-    setDirty(true);
+  /** One change to the page; `group` merges quick successive changes (typing) into one undo step. */
+  const update = (next: Partial<PageEdit>, group?: string) => {
+    history.set({ ...edit, ...next }, group);
     setStatus(null);
   };
-  const setSections = (sections: Obj[]) => update({ sections });
-  const move = (i: number, d: number) => {
+  const setSections = (sections: Obj[], group?: string) => update({ sections }, group);
+  /** Moves a section, and the selection with it. */
+  const reorder = (from: number, to: number) => {
+    if (from === to || to < 0 || to >= edit.sections.length) return;
     const s = [...edit.sections];
-    [s[i], s[i + d]] = [s[i + d], s[i]];
+    const [moved] = s.splice(from, 1);
+    s.splice(to, 0, moved);
     setSections(s);
-    setSelected(i + d);
+    setSelected(to);
+  };
+  const move = (i: number, d: number) => reorder(i, i + d);
+  const selectSection = (i: number) => {
+    setSelected(i);
+    setTab('sections');
+  };
+  const discard = () => {
+    const p = data.pages.find((x) => x.id === pageId);
+    if (p) {
+      history.reset(toEdit(p));
+      setSaved(toEdit(p));
+    }
+  };
+
+  /** A field edited in place on the preview (its section by preview index). */
+  const commitInline = (shown: number, path: string, text: string) => {
+    const index = built.shownIndexes[shown];
+    const target = edit.sections[index];
+    if (target === undefined) return;
+    setSections(edit.sections.map((x, i) => (i === index ? { ...x, content: withSlotTexts(x.content, [{ path }], [text]) } : x)));
+    setSelected(index);
+  };
+
+  const runAi = async (index: number, { action, locale }: AiRun) => {
+    const section = edit.sections[index];
+    setAiBusy({ index, action });
+    setAiNote(null);
+    try {
+      const res = await fetch(`${apiBase}/editor/ai`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pageId, section, action, ...(locale ? { locale } : {}) }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
+      if (!d.changed?.length) {
+        setAiNote({ tone: 'ok', text: `${AI_ACTION_LABELS[action]}: no changes suggested.` });
+        return;
+      }
+      // Applied to the page as it is now; the section is found by position, so it must still be the same one.
+      history.set({ ...edit, sections: edit.sections.map((x, i) => (i === index && x === section ? d.section : x)) });
+      setSelected(index);
+      setAiNote({
+        tone: 'ok',
+        text: `${AI_ACTION_LABELS[action]}: ${d.changed.length} ${d.changed.length === 1 ? 'text' : 'texts'} rewritten. Review them in the preview; Undo puts them back. Nothing is saved until you save.`,
+        warnings: d.warnings,
+      });
+    } catch (e) {
+      setAiNote({ tone: 'error', text: e instanceof Error ? e.message : 'The AI action failed' });
+    } finally {
+      setAiBusy(null);
+    }
   };
 
   const requestVariant = (index: number, to: string) => {
@@ -243,7 +356,7 @@ export function SiteEditor({ orgId, websiteId }: { orgId: string; websiteId: str
         throw new Error(d.error || `HTTP ${res.status}`);
       }
       setData({ ...data, pages: data.pages.map((p) => (p.id === pageId ? d : p)) });
-      setDirty(false);
+      setSaved(edit);
       setStatus('Saved');
     } catch (e) {
       setStatus(e instanceof Error ? e.message : 'Could not save');
@@ -289,9 +402,11 @@ export function SiteEditor({ orgId, websiteId }: { orgId: string; websiteId: str
                   title={dirty && p.id !== pageId ? 'Save or discard changes first' : undefined}
                   onClick={() => {
                     setPageId(p.id);
-                    setEdit(toEdit(p));
+                    history.reset(toEdit(p));
+                    setSaved(toEdit(p));
                     setSelected(0);
                     setServerIssues([]);
+                    setAiNote(null);
                   }}
                   aria-current={p.id === pageId ? 'page' : undefined}
                   className={`w-full rounded px-2 py-1 text-left text-sm disabled:opacity-40 ${p.id === pageId ? 'bg-brand-50 font-medium text-gray-900' : 'text-gray-700 hover:bg-gray-50'}`}
@@ -303,11 +418,33 @@ export function SiteEditor({ orgId, websiteId }: { orgId: string; websiteId: str
           </ul>
         </div>
         <div className="rounded-xl border border-gray-200 bg-white p-3">
-          <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">Sections</h2>
+          <h2 className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500">Sections</h2>
+          <p className="mb-2 text-xs text-gray-500">Drag to reorder, or use the arrows.</p>
           <ol className="space-y-1">
             {edit.sections.map((s, i) => (
-              <li key={i} className={`rounded border px-2 py-1 ${i === selected ? 'border-brand bg-brand-50' : 'border-transparent'}`}>
-                <button type="button" onClick={() => setSelected(i)} className="block w-full text-left text-sm text-gray-800">
+              <li
+                key={i}
+                draggable
+                onDragStart={(e) => {
+                  e.dataTransfer.effectAllowed = 'move';
+                  e.dataTransfer.setData('text/plain', String(i));
+                  setDragging({ from: i, over: i });
+                }}
+                onDragOver={(e) => {
+                  if (!dragging) return;
+                  e.preventDefault();
+                  if (dragging.over !== i) setDragging({ ...dragging, over: i });
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (dragging) reorder(dragging.from, i);
+                  setDragging(null);
+                }}
+                onDragEnd={() => setDragging(null)}
+                className={`cursor-grab rounded border px-2 py-1 ${i === selected ? 'border-brand bg-brand-50' : 'border-transparent'} ${dragging && dragging.over === i && dragging.from !== i ? (dragging.from < i ? 'border-b-brand border-b-2' : 'border-t-brand border-t-2') : ''} ${dragging?.from === i ? 'opacity-50' : ''}`}
+              >
+                <button type="button" onClick={() => selectSection(i)} className="block w-full text-left text-sm text-gray-800">
+                  <span aria-hidden="true" className="mr-1 text-gray-400">⠿</span>
                   {label(s)}
                   {Object.keys(errors[i] ?? {}).length > 0 && <span className="ml-1 text-xs text-red-700">({Object.keys(errors[i]).length} to fix)</span>}
                 </button>
@@ -379,19 +516,28 @@ export function SiteEditor({ orgId, websiteId }: { orgId: string; websiteId: str
 
         {tab === 'sections' && section && (
           <div className="rounded-xl border border-gray-200 bg-white p-4" role="tabpanel">
-            <div className="mb-4">
-              <label htmlFor="variant" className="mb-1 block text-sm font-medium text-gray-700">{fieldLabel(section.type)} variant</label>
-              <select id="variant" className={input} value={section.variant} onChange={(e) => requestVariant(selected, e.target.value)}>
-                {variantsOf(section.type).map((v) => (
-                  <option key={v} value={v}>{fieldLabel(v)}</option>
-                ))}
-              </select>
+            <div className="mb-4 flex items-end gap-2">
+              <div className="flex-1">
+                <label htmlFor="variant" className="mb-1 block text-sm font-medium text-gray-700">{fieldLabel(section.type)} variant</label>
+                <select id="variant" className={input} value={section.variant} onChange={(e) => requestVariant(selected, e.target.value)}>
+                  {variantsOf(section.type).map((v) => (
+                    <option key={v} value={v}>{fieldLabel(v)}</option>
+                  ))}
+                </select>
+              </div>
+              <AiActions
+                section={section}
+                siteLocale={String((data.draft.site as Obj | undefined)?.locale ?? 'en-US')}
+                busy={aiBusy?.index === selected ? aiBusy.action : aiBusy ? aiBusy.action : null}
+                onRun={(run) => runAi(selected, run)}
+              />
             </div>
+            {aiNote && <AiNoteView note={aiNote} onClose={() => setAiNote(null)} />}
             {ctx.errors[''] && <p className="mb-3 text-sm text-red-700">{ctx.errors['']}</p>}
             <FieldEditor
               desc={sectionContentForm(section.type, section.variant)}
               value={section.content}
-              onChange={(content) => setSections(edit.sections.map((s, i) => (i === selected ? { ...s, content } : s)))}
+              onChange={(content) => setSections(edit.sections.map((s, i) => (i === selected ? { ...s, content } : s)), `content:${selected}`)}
               path=""
               label="Content"
               ctx={ctx}
@@ -413,14 +559,14 @@ export function SiteEditor({ orgId, websiteId }: { orgId: string; websiteId: str
                   <label htmlFor={`page-${k}`} className="text-sm font-medium text-gray-700">{l}</label>
                   <span className={`text-xs tabular-nums ${edit[k].length > max ? 'font-semibold text-red-700' : 'text-gray-400'}`}>{edit[k].length}/{max}</span>
                 </div>
-                <input id={`page-${k}`} className={input} value={edit[k]} onChange={(e) => update({ [k]: e.target.value })} />
+                <input id={`page-${k}`} className={input} value={edit[k]} onChange={(e) => update({ [k]: e.target.value }, `page:${k}`)} />
               </div>
             ))}
             {edit.slug !== '' && (
               <div>
                 <label htmlFor="page-slug" className="mb-1 block text-sm font-medium text-gray-700">Address</label>
                 <div className="flex items-center gap-1 text-sm text-gray-500">
-                  /<input id="page-slug" className={input} value={edit.slug} onChange={(e) => update({ slug: e.target.value })} />
+                  /<input id="page-slug" className={input} value={edit.slug} onChange={(e) => update({ slug: e.target.value }, 'page:slug')} />
                 </div>
               </div>
             )}
@@ -471,11 +617,15 @@ export function SiteEditor({ orgId, websiteId }: { orgId: string; websiteId: str
         )}
 
         <div className="sticky bottom-0 flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 bg-white p-3">
+          <div className="flex gap-1" role="group" aria-label="History">
+            <button type="button" className={btn} disabled={!history.canUndo} onClick={history.undo} title="Undo (Ctrl+Z)" aria-label="Undo">↶ Undo</button>
+            <button type="button" className={btn} disabled={!history.canRedo} onClick={history.redo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">↷ Redo</button>
+          </div>
           <button type="button" onClick={save} disabled={!dirty || saving || errorCount > 0} className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50">
             {saving ? 'Saving…' : 'Save page'}
           </button>
           {dirty && (
-            <button type="button" className={btn} onClick={() => { const p = data.pages.find((x) => x.id === pageId); if (p) setEdit(toEdit(p)); setDirty(false); }}>
+            <button type="button" className={btn} onClick={discard}>
               Discard changes
             </button>
           )}
@@ -495,10 +645,10 @@ export function SiteEditor({ orgId, websiteId }: { orgId: string; websiteId: str
       <div className="space-y-2">
         <div className="flex items-center gap-2">
           <h2 className="text-sm font-semibold text-gray-900">Preview</h2>
-          <div className="ml-auto flex gap-1" role="group" aria-label="Preview width">
-            {(['desktop', 'mobile'] as const).map((v) => (
-              <button key={v} type="button" aria-pressed={viewport === v} onClick={() => setViewport(v)} className={`${btn} ${viewport === v ? 'bg-gray-100 font-medium' : ''}`}>
-                {fieldLabel(v)}
+          <div className="ml-auto flex gap-1" role="group" aria-label="Preview device">
+            {(Object.keys(DEVICES) as Device[]).map((v) => (
+              <button key={v} type="button" aria-pressed={device === v} onClick={() => setDevice(v)} className={`${btn} ${device === v ? 'bg-gray-100 font-medium' : ''}`}>
+                {DEVICES[v].label}
               </button>
             ))}
           </div>
@@ -518,15 +668,38 @@ export function SiteEditor({ orgId, websiteId }: { orgId: string; websiteId: str
             </ul>
           </div>
         )}
-        <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
-          <iframe
-            title="Page preview"
-            sandbox="allow-same-origin"
-            srcDoc={preview}
-            className="mx-auto block h-[78vh] border-0"
-            style={{ width: viewport === 'mobile' ? 390 : '100%' }}
-          />
-        </div>
+        <PreviewPane
+          render={preview}
+          device={device}
+          selected={built.shownIndexes.indexOf(selected)}
+          onSelect={(shown) => {
+            const i = built.shownIndexes[shown];
+            if (i !== undefined) selectSection(i);
+          }}
+          onCommit={commitInline}
+          toolbar={
+            section ? (
+              <div className="flex items-center gap-1 rounded-lg border border-gray-200 bg-white/95 p-1 shadow-md">
+                <span className="px-1 text-xs font-medium text-gray-700">{fieldLabel(section.type)}</span>
+                <select aria-label="Variant" className="rounded border border-gray-300 px-1 py-0.5 text-xs" value={section.variant} onChange={(e) => requestVariant(selected, e.target.value)}>
+                  {variantsOf(section.type).map((v) => (
+                    <option key={v} value={v}>{fieldLabel(v)}</option>
+                  ))}
+                </select>
+                <button type="button" className={btn} disabled={selected === 0} onClick={() => move(selected, -1)} aria-label="Move section up">↑</button>
+                <button type="button" className={btn} disabled={selected === edit.sections.length - 1} onClick={() => move(selected, 1)} aria-label="Move section down">↓</button>
+                <AiActions
+                  compact
+                  section={section}
+                  siteLocale={String((data.draft.site as Obj | undefined)?.locale ?? 'en-US')}
+                  busy={aiBusy ? aiBusy.action : null}
+                  onRun={(run) => runAi(selected, run)}
+                />
+              </div>
+            ) : null
+          }
+        />
+        {aiNote && tab !== 'sections' && <AiNoteView note={aiNote} onClose={() => setAiNote(null)} />}
       </div>
 
       {switching && (
@@ -569,6 +742,27 @@ export function SiteEditor({ orgId, websiteId }: { orgId: string; websiteId: str
             </div>
           </div>
         </div>
+      )}
+    </div>
+  );
+}
+
+function AiNoteView({ note, onClose }: { note: AiNote; onClose(): void }) {
+  return (
+    <div role="status" className={`mb-3 rounded-lg border p-3 text-sm ${note.tone === 'error' ? 'border-red-200 bg-red-50 text-red-800' : 'border-violet-200 bg-violet-50 text-violet-900'}`}>
+      <div className="flex items-start gap-2">
+        <p className="flex-1">{note.text}</p>
+        <button type="button" onClick={onClose} aria-label="Dismiss" className="text-xs opacity-70 hover:opacity-100">✕</button>
+      </div>
+      {note.warnings && note.warnings.length > 0 && (
+        <>
+          <p className="mt-2 text-xs font-semibold">The review flagged these for you to check:</p>
+          <ul className="list-disc pl-5 text-xs">
+            {note.warnings.map((w) => (
+              <li key={w.path + w.message}>{w.message}</li>
+            ))}
+          </ul>
+        </>
       )}
     </div>
   );

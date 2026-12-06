@@ -42,35 +42,38 @@ type Obj = Record<string, unknown>;
 
 const PROBE_ASSET = 'asset:probe0000000000000000';
 
-/** Replace every free-text value (and image description) with a numbered marker; returns marker → path. */
-function mark(value: unknown, desc: FieldDesc, path: string, out: Map<string, string>): unknown {
+/**
+ * Replace every free-text value (and, unless `media` is false, image description) with a numbered
+ * marker; returns marker → path. `prefix` keeps markers of several sections apart.
+ */
+function mark(value: unknown, desc: FieldDesc, path: string, out: Map<string, string>, opts: { media?: boolean; prefix?: string } = {}): unknown {
   if (value === undefined || value === null) return value;
   switch (desc.kind) {
     case 'text': {
       if (desc.format || typeof value !== 'string' || !value.trim()) return value;
-      const m = `⟦${out.size}⟧`;
+      const m = `⟦${opts.prefix ?? ''}${out.size}⟧`;
       out.set(m, path);
       return m;
     }
     case 'media': {
       const v = value as Obj;
-      if (!v.src) return value;
+      if (!v.src || opts.media === false) return value;
       const m = `⟦${out.size}⟧`;
       out.set(m, path);
       // Placeholder art does not print its alt text, so probe as an uploaded asset.
       return { ...v, src: PROBE_ASSET, alt: m };
     }
     case 'array':
-      return Array.isArray(value) ? value.map((x, i) => mark(x, desc.of, `${path}[${i}]`, out)) : value;
+      return Array.isArray(value) ? value.map((x, i) => mark(x, desc.of, `${path}[${i}]`, out, opts)) : value;
     case 'union': {
       const v = value as Obj;
       const opt = desc.options[v[desc.discriminator] as string];
-      return opt ? { ...(mark(v, opt, path, out) as Obj), [desc.discriminator]: v[desc.discriminator] } : value;
+      return opt ? { ...(mark(v, opt, path, out, opts) as Obj), [desc.discriminator]: v[desc.discriminator] } : value;
     }
     case 'object': {
       const v = value as Obj;
       const res: Obj = { ...v };
-      for (const f of desc.fields) if (f.key in v) res[f.key] = mark(v[f.key], f.desc, path ? `${path}.${f.key}` : f.key, out);
+      for (const f of desc.fields) if (f.key in v) res[f.key] = mark(v[f.key], f.desc, path ? `${path}.${f.key}` : f.key, out, opts);
       return res;
     }
     default:
@@ -95,6 +98,36 @@ export function renderedPaths(spec: SiteSpec, section: PageSection): string[] | 
   } catch {
     return null;
   }
+}
+
+export interface MarkedField {
+  /** The section's index on the page. */
+  section: number;
+  /** The content path, as in `items[2].title`. */
+  path: string;
+}
+
+/**
+ * PW-215: the page's body markup with each section's free text replaced by a
+ * marker, and what each marker stands for. Its element structure is the
+ * preview's (images are left as they are), so the editor can find, in the
+ * real preview, the element that shows a field and make it editable there.
+ */
+export function markedPage(spec: SiteSpec, page: Page, { context }: Pick<PreviewOptions, 'context'> = {}): { html: string; fields: Map<string, MarkedField> } {
+  const fields = new Map<string, MarkedField>();
+  const sections = page.sections.map((section, i) => {
+    const local = new Map<string, string>();
+    let content: unknown = section.content;
+    try {
+      content = mark(section.content, sectionContentForm(section.type, section.variant), '', local, { media: false, prefix: `${i}:` });
+    } catch {
+      /* an unknown type renders as it is */
+    }
+    for (const [m, path] of local) fields.set(m, { section: i, path });
+    return { ...section, content } as PageSection;
+  });
+  const html = renderToStaticMarkup(<SitePage spec={spec} page={{ ...page, sections }} context={context} />);
+  return { html, fields };
 }
 
 /** Probe values for every field, optional ones included. Never saved: only rendered to see what shows. */

@@ -26,6 +26,7 @@ const stageLabels = {
   CICD_BUILDER: 'CI/CD Builder',
   AUDITOR_2: 'Auditor 2',
   DEPLOYMENT: 'Deployment',
+  EDITOR: 'Editor AI',
 };
 
 export function ActiveJobsList({ jobs, total, loading }: ActiveJobsListProps) {

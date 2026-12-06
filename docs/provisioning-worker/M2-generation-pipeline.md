@@ -111,7 +111,7 @@ stage, org, input and output tokens, cost and latency. Add those columns.
 through AI Gateway).
 - **`callModel(ctx, request)`** is the one way the pipeline calls a model.
   - `ctx` is `{ buildJobId, organizationId, task }`, with task one of `ingest`,
-    `art_direction`, `generate`, `audit` or `verify`.
+    `art_direction`, `generate`, `audit`, `verify` or `edit` (the editor's AI actions, PW-215).
   - The request is trusted `instructions` and `task` text plus untrusted `data` blocks, and
     optionally a zod `schema` for structured output.
   - The SDK's retries are off: a workflow step retry is a new call with its own row.
@@ -119,7 +119,8 @@ through AI Gateway).
   maxOutputTokens?, temperature?, price? }`. It is read at most every 30 seconds.
   - An invalid entry falls back to that task's default, with a warning.
   - Defaults, checked against the live model list on 2026-12-05 (raised the same day):
-    - Claude Opus 5.5 for art direction and copy; fallbacks GPT-6.2 Astra, then Gemini 4 Carbon.
+    - Claude Opus 5.5 for art direction, copy and the editor's AI actions; fallbacks GPT-6.2
+      Astra, then Gemini 4 Carbon.
     - GPT-6.2 Astra for audits, a different family from the copywriter; fallback Gemini 4
       Carbon.
     - Claude Sonnet 5.5 for ingest and verify; fallbacks GPT-6.2 Sol, then Gemini 4 Neon.
@@ -313,10 +314,77 @@ Upgrade the PW-115 editor: inline text editing on the live preview, drag-to-reor
 in-place variant switcher, device preview, and undo/redo. Per-section AI actions ("tighten",
 "more urgent", "regenerate", "translate") run single-section steps whose output is validated
 against the schema like any other edit.
-- [ ] The preview is pixel-identical to the published page, using the same components package.
-- [ ] Section AI actions are metered to the org's budget and logged in `LLMLog`.
-- [ ] Edits still go through audit, assemble and release before going live.
+- [x] The preview is pixel-identical to the published page, using the same components package.
+- [x] Section AI actions are metered to the org's budget and logged in `LLMLog`.
+- [x] Edits still go through audit, assemble and release before going live.
 - Depends on: PW-115, PW-204.
+
+**Status 2026-12-06: built.**
+- **Editing in place.** Staff click text in the preview and type there; Enter keeps it, Escape
+  puts it back, and the change reaches the form and the history like any other.
+  - The preview still runs no scripts. The editor reaches into the frame (same origin) and
+    finds each field's element with `markedPage`, which renders the page with markers in
+    place of the text and keeps the element structure.
+    - A field is editable only where its element holds its text and nothing else.
+    - Every heading and headline in the gallery qualifies, and most other copy does too
+      (`site-components/test/editor-bridge.test.tsx`). The rest is edited in the form.
+  - `contenteditable` is set only on the field being edited, since browsers lay out editable
+    text a little differently. The editor's styles are outlines, which take no space.
+  - Clicks never navigate or submit inside the frame; a click in a section selects it.
+  - Re-renders swap the frame's `<body>` in place, so the scroll position holds. They wait
+    while a field is being edited.
+- **Drag to reorder** in the section list; the arrow buttons stay for keyboards.
+- **Toolbar on the preview** over the selected section: its variant (with the PW-115 switch
+  report), up and down, and its AI actions.
+- **Device preview**: desktop at 1280px scaled to fit (not reflowed), tablet at 768px and phone
+  at 390px.
+- **Undo and redo** (buttons, Ctrl+Z and Ctrl+Shift+Z/Ctrl+Y outside form fields). Typing in one
+  field within a second is one step. Switching pages starts a new history.
+- **Pixel-identical.** The design-QA harness renders each direction's reference page twice in
+  Chrome: once as served, once as the editor's preview with every editable field marked and the
+  editor's styles. It requires zero differing pixels at 1280px and 390px (check `preview`). A
+  check that a padding rule in the editor styles fails it was run once by hand.
+- **AI actions**: tighten, more urgent, regenerate, and translate (English or Spanish).
+  - `POST …/editor/ai` runs one section through `runSectionAction` (ai-pipeline,
+    `edit/section-action.ts`).
+  - The model gets only the section's rewritable text as quoted data, and answers with one
+    text per slot. Code puts the words back.
+  - The answer must pass the schema, the variant's limits and the copy rules: no web
+    addresses or contact details the section did not already have. Tightened text may not
+    grow.
+  - The prose review (audit task, another model family) then judges the changed words against
+    the facts and the section's own words before the edit.
+  - Any failure goes back to the writer, up to three tries.
+  - The result is not saved: it comes back as an edit staff keep, change or undo. Review
+    warnings are shown with it.
+- **Never staff-only content** (site-spec `aiTextSlots`). An action never touches:
+  - sections staff write;
+  - staff cards in layouts;
+  - fields from facts or staff;
+  - figures, years, quotations, consent wording;
+  - stats' items;
+  - the topics visitors' answers are counted under.
+
+  An action on a section with nothing to rewrite is refused before any call.
+- **Metered and logged.** Each action is one `EDITOR` BuildJob row (new stage, migration
+  `20261206100000_editor_ai_actions`).
+  - Every call writes its LLMLog row against that row and adds its cost to it, so the spend
+    counts toward the org's monthly budget with the builds' (PW-203).
+  - An action is refused (429) when the month's spend plus `estimatedSectionActionUsd`
+    (`provisioning.limits`, default $0.25) would pass the budget.
+  - One action at a time per site.
+  - The tenant audit log records each action (`website.ai_edit`).
+- **Audit before going live.** Publishing a release built from the editor's draft now runs the
+  build's deterministic audit rules (`provisioning-core/src/publish-audit.ts`).
+  - The rules cover required pages, the disclaimer, links, donation hosts, secrets and photo
+    descriptions.
+  - Words an AI action wrote are recognized by the content hash its EDITOR row keeps, and are
+    held to the generated-copy rules (no web addresses or unprovided contact details).
+  - Critical findings block the publish (422); warnings come back with it.
+  - A run's release (already audited by AUDITOR_1) and a rollback to a release that was live
+    before are not audited again.
+  - Assembly and release are unchanged: save stores the draft, and publish builds the
+    release from it.
 
 ### PW-216 · Section pack 2 — M
 Add stats, news/press (with press kit), video (privacy-enhanced embeds from allow-listed hosts
