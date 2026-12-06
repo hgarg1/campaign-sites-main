@@ -21,9 +21,35 @@ Add `emitDomainEvent(type, payload)`, called from the admin suspend, deactivate 
 routes, the tenant child-suspend routes, and `lib/governance.ts` `executeAction` (`SUSPEND`,
 `DEACTIVATE`, `REACTIVATE`, `UPDATE_BRANDING`, `UPDATE_INTEGRATIONS`, `SET_CHILD_POLICY`). It
 starts the matching workflow and records an `OpsJob`.
-- [ ] Every state-changing path emits exactly one event. A structural test lists the call sites.
-- [ ] If the event cannot be started, the triggering action still succeeds, the failure is logged,
-      and a sweep retries it (PW-309).
+
+**Status 2026-12-06: built.** Migration `20261206200000_ops_job_input` adds `ops_jobs.input`.
+- `apps/web/src/lib/domain-events.ts`: `emitDomainEvent(type, { orgId, actorUserId, source })`.
+  - Status events (`org.suspended`, `org.deactivated`, `org.reactivated`) and `org.reparented` make
+    an `org.cascade` job (PW-302).
+  - `org.branding_changed`, `org.integrations_changed` and `org.child_policy_changed` make an
+    `org.inherited` job (PW-305).
+  - The event is stored as the job's `input`, then `workflows/domain-event.ts` starts. The workflow
+    claims the job, runs the handler for its kind and records the result. A second delivery of a
+    finished job does nothing.
+- Call sites:
+  - governance `executeAction`, once per executed proposal (`GOVERNANCE_EVENTS`). This covers the
+    tenant child suspend and reactivate routes, which go through proposals.
+  - the admin suspend, deactivate and reactivate routes, and batch suspend (one per org);
+  - the admin catch-all: tree suspend, deactivate and reactivate, the status PATCH, set parent,
+    remove parent, and hierarchy commit (one per edge);
+  - the tenant co-parent add and remove routes;
+  - the tenant site design lock route.
+- Reparenting is also an event: a site's effective status and its inherited design lock both
+  depend on its ancestors. The tenant settings route needs none, because sites inherit only
+  `branding.siteDesign`, and that route never writes it.
+- [x] Every state-changing path emits exactly one event. A structural test lists the call sites
+      (`__tests__/provisioning/domain-events.test.ts`). Any server file that writes an org's status,
+      its parents or its design lock fails the test until it emits, or is listed as exempt with the
+      reason.
+- [x] If the event cannot be started, the triggering action still succeeds, the failure is logged,
+      and a sweep retries it (PW-309). `emitDomainEvent` never throws. A job that never started stays
+      `PENDING` with no run. `retryUnstartedEvents` starts such jobs after 5 minutes and gives up
+      after a day.
 
 ### PW-302 · Org state cascade — M
 On suspend, deactivate or reactivate, walk `OrganizationAncestry` to every descendant. Set

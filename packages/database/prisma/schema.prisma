@@ -397,6 +397,8 @@ model OpsJob {
   kind        String
   subjectType String
   subjectId   String
+  /// What the job was asked to do, e.g. the domain event that started it (PW-301).
+  input       Json?
   status      JobStatus @default(PENDING)
   /// Workflow run id when the job runs as a workflow.
   runId       String?

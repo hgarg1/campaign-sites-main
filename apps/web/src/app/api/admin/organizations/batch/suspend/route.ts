@@ -12,6 +12,7 @@ import { prisma } from '@/lib/database';
 import { parseAndVerifySessionToken } from '@/lib/session-auth';
 import { hasSystemAdminPermission } from '@/lib/rbac';
 import { logSystemAdminAction } from '@/lib/audit-log';
+import { emitDomainEvent } from '@/lib/domain-events';
 
 export const dynamic = 'force-dynamic';
 
@@ -103,6 +104,7 @@ export async function POST(request: NextRequest) {
         });
 
         suspended.push(orgId);
+        await emitDomainEvent('org.suspended', { orgId, actorUserId: userId, source: 'admin.batch_suspend' });
 
         // Log each suspension separately with same justification
         await logSystemAdminAction({

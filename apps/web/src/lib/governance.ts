@@ -20,6 +20,7 @@ import {
   OwnershipStatus,
 } from '@prisma/client';
 import { logSystemAdminAction } from '@/lib/audit-log';
+import { emitDomainEvent, GOVERNANCE_EVENTS } from '@/lib/domain-events';
 import { getSystemConfigValue as readConfig } from '@/lib/system-config';
 import { assertNoVoteConcentration } from '@/lib/governance-proxy';
 import { tally as tallyBallots, type Ballot, type BallotDecision } from '@/lib/governance-math';
@@ -811,6 +812,7 @@ export async function evaluateProposal(proposalId: string): Promise<GovernancePr
 export async function executeAction(proposal: GovernanceProposal): Promise<void> {
   try {
     await performAction(proposal);
+    await emitGovernanceEvent(proposal);
     await logSystemAdminAction({
       action: `GOVERNANCE_${proposal.actionType}`,
       resourceType: 'Organization',
@@ -834,6 +836,22 @@ export async function executeAction(proposal: GovernanceProposal): Promise<void>
     });
     throw error;
   }
+}
+
+/**
+ * PW-301: the org's sites follow the change. ADD_CHILD and the child policies
+ * name the org they change in the payload; the rest change the proposal's child.
+ */
+async function emitGovernanceEvent(proposal: GovernanceProposal): Promise<void> {
+  const type = GOVERNANCE_EVENTS[proposal.actionType];
+  if (!type) return;
+  const payload = (proposal.actionPayload ?? {}) as ActionPayload;
+  const named = ['ADD_CHILD', 'SET_CHILD_POLICY', 'REMOVE_CHILD_POLICY'].includes(proposal.actionType);
+  await emitDomainEvent(type, {
+    orgId: (named && payload.childOrgId) || proposal.childOrgId,
+    actorUserId: proposal.initiatorUserId,
+    source: `governance.${proposal.actionType}`,
+  });
 }
 
 async function performAction(proposal: GovernanceProposal): Promise<void> {

@@ -11,6 +11,7 @@ import {
   wouldCreateCycle,
 } from '@/lib/ancestry';
 import { executeAction } from '@/lib/governance';
+import { emitDomainEvent } from '@/lib/domain-events';
 import { requireAdminForSlug } from '@/lib/require-admin';
 import { logSystemAdminAction } from '@/lib/audit-log';
 import {
@@ -1009,6 +1010,7 @@ export async function POST(request: NextRequest, { params }: { params: { slug: s
       where: { id: second },
       data: { parentId: body.parentId },
     });
+    await emitDomainEvent('org.reparented', { orgId: second, actorUserId: auth.userId, source: 'admin.set_parent' });
     return NextResponse.json(updated);
   }
 
@@ -1057,6 +1059,7 @@ export async function POST(request: NextRequest, { params }: { params: { slug: s
           where: { id: edge.targetId },
           data: { parentId: edge.sourceId },
         });
+        await emitDomainEvent('org.reparented', { orgId: edge.targetId, actorUserId: auth.userId, source: 'admin.hierarchy_commit' });
 
         results.successful++;
       } catch (error) {
@@ -1097,6 +1100,7 @@ export async function POST(request: NextRequest, { params }: { params: { slug: s
           where: { id: childId },
           data: { parentId: null },
         });
+        await emitDomainEvent('org.reparented', { orgId: childId, actorUserId: auth.userId, source: 'admin.hierarchy_commit' });
 
         results.successful++;
       } catch (error) {
@@ -1128,6 +1132,7 @@ export async function POST(request: NextRequest, { params }: { params: { slug: s
       where: { id: second },
       data: { ownStatus: 'SUSPENDED', suspendedAt: now, suspendedByOrgId: null },
     });
+    await emitDomainEvent('org.suspended', { orgId: second, actorUserId: auth.userId, source: 'admin.suspend_tree' });
     return NextResponse.json({ ...updated, cascadedCount: descendantIds.length });
   }
 
@@ -1148,6 +1153,7 @@ export async function POST(request: NextRequest, { params }: { params: { slug: s
       where: { id: second },
       data: { ownStatus: 'DEACTIVATED', suspendedAt: now, suspendedByOrgId: null },
     });
+    await emitDomainEvent('org.deactivated', { orgId: second, actorUserId: auth.userId, source: 'admin.deactivate_tree' });
     return NextResponse.json({ ...updated, cascadedCount: descendantIds.length });
   }
 
@@ -1167,6 +1173,7 @@ export async function POST(request: NextRequest, { params }: { params: { slug: s
       where: { id: second },
       data: { ownStatus: 'ACTIVE', suspendedAt: null, suspendedByOrgId: null },
     });
+    await emitDomainEvent('org.reactivated', { orgId: second, actorUserId: auth.userId, source: 'admin.reactivate_tree' });
     return NextResponse.json({ ...updated, restoredCount: count });
   }
 
@@ -1265,6 +1272,13 @@ export async function PATCH(request: NextRequest, { params }: { params: { slug: 
         ...(body.whiteLabel !== undefined && { whiteLabel: body.whiteLabel }),
       },
     });
+    if (body.status !== undefined && updated.ownStatus !== org.ownStatus) {
+      await emitDomainEvent(updated.ownStatus === 'ACTIVE' ? 'org.reactivated' : 'org.suspended', {
+        orgId: second,
+        actorUserId: auth.userId,
+        source: 'admin.set_status',
+      });
+    }
 
     // Count members and websites for this organization
     const memberCount = await prisma.organizationMember.count({
@@ -1425,6 +1439,7 @@ export async function DELETE(request: NextRequest, { params }: { params: { slug:
       where: { id: second },
       data: { parentId: null },
     });
+    await emitDomainEvent('org.reparented', { orgId: second, actorUserId: auth.userId, source: 'admin.remove_parent' });
     return NextResponse.json(updated);
   }
 

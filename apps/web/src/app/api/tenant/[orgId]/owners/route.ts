@@ -3,6 +3,7 @@ import { prisma } from '@/lib/database';
 import { getAuthUserId, verifyOrgAdmin, verifyOrgOwner } from '@/app/api/tenant/auth-utils';
 import { getSystemConfigValue } from '@/lib/governance';
 import { getDescendantIds, insertAncestry, removeAncestry } from '@/lib/ancestry';
+import { emitDomainEvent } from '@/lib/domain-events';
 import { OwnershipStatus } from '@prisma/client';
 
 export const dynamic = 'force-dynamic';
@@ -137,6 +138,7 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
   });
 
   await insertAncestry(params.orgId, parentOrgId);
+  await emitDomainEvent('org.reparented', { orgId: params.orgId, actorUserId: userId, source: 'tenant.add_owner' });
 
   return NextResponse.json({ data: ownership }, { status: 201 });
 }
@@ -207,6 +209,7 @@ export async function DELETE(req: NextRequest, { params }: { params: { orgId: st
   for (const owner of remainingOwners) {
     await insertAncestry(params.orgId, owner.parentOrgId);
   }
+  await emitDomainEvent('org.reparented', { orgId: params.orgId, actorUserId: userId, source: 'tenant.remove_owner' });
 
   return NextResponse.json({ data: updated });
 }

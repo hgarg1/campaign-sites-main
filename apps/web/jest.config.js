@@ -26,6 +26,7 @@ module.exports = {
     // ESM-only Workflow SDK: CommonJS stand-ins (jest-stubs/).
     '^workflow$': '<rootDir>/jest-stubs/workflow.js',
     '^workflow/api$': '<rootDir>/jest-stubs/workflow-api.js',
+    '^server-only$': '<rootDir>/jest-stubs/server-only.js',
     '\\.(css|less|scss|sass)$': 'identity-obj-proxy',
   },
 

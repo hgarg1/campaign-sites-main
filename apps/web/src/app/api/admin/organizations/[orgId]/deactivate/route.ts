@@ -9,6 +9,7 @@ import { prisma } from '@/lib/database';
 import { parseAndVerifySessionToken } from '@/lib/session-auth';
 import { hasSystemAdminPermission } from '@/lib/rbac';
 import { logSystemAdminAction } from '@/lib/audit-log';
+import { emitDomainEvent } from '@/lib/domain-events';
 
 export const dynamic = 'force-dynamic';
 
@@ -99,6 +100,8 @@ export async function POST(
       changes: { ownStatus: 'DEACTIVATED' },
       status: 'success',
     });
+
+    await emitDomainEvent('org.deactivated', { orgId: params.orgId, actorUserId: userId, source: 'admin.deactivate' });
 
     return NextResponse.json(updated, { status: 200 });
   } catch (error) {
