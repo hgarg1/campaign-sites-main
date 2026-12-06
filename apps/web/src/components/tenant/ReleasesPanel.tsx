@@ -16,7 +16,22 @@ interface Release {
   publishedAt: string | null;
   /** PW-208: set when the release failed its checks; it cannot go live. */
   failedChecks?: string[] | null;
+  /** PW-209: the request for approval, if the build asked for one. */
+  approval?: {
+    status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED' | 'CANCELLED';
+    expiresAt: string;
+    decidedAt: string | null;
+    note: string | null;
+  } | null;
 }
+
+const APPROVAL_LABEL: Record<NonNullable<Release['approval']>['status'], string> = {
+  PENDING: 'Waiting for approval',
+  APPROVED: 'Approved',
+  REJECTED: 'Rejected',
+  EXPIRED: 'Approval request expired',
+  CANCELLED: 'Approval request cancelled',
+};
 
 interface Issue {
   path: string;
@@ -46,6 +61,7 @@ export function ReleasesPanel({
   const base = `/api/tenant/${orgId}/websites/${websiteId}`;
   const [releases, setReleases] = useState<Release[]>([]);
   const [liveId, setLiveId] = useState<string | null>(null);
+  const [approver, setApprover] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -56,9 +72,10 @@ export function ReleasesPanel({
     try {
       const res = await fetch(`${base}/releases`, { cache: 'no-store' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const body = (await res.json()) as { liveReleaseId: string | null; releases: Release[] };
+      const body = (await res.json()) as { liveReleaseId: string | null; releases: Release[]; canApprove?: boolean };
       setReleases(body.releases);
       setLiveId(body.liveReleaseId);
+      setApprover(Boolean(body.canApprove));
     } catch {
       setError('Could not load releases');
     } finally {
@@ -213,6 +230,13 @@ export function ReleasesPanel({
                       </ul>
                     </details>
                   )}
+                  {r.approval && (
+                    <p className={`mt-1 text-xs ${r.approval.status === 'PENDING' ? 'text-amber-700' : 'text-gray-600'}`}>
+                      {APPROVAL_LABEL[r.approval.status]}
+                      {r.approval.status === 'PENDING' && ` until ${new Date(r.approval.expiresAt).toLocaleDateString()}`}
+                      {r.approval.note && `: ${r.approval.note}`}
+                    </p>
+                  )}
                 </div>
                 <div className="flex gap-2 shrink-0">
                   <button
@@ -223,7 +247,33 @@ export function ReleasesPanel({
                   >
                     {busy === `preview:${r.id}` ? 'Opening…' : 'Preview'}
                   </button>
-                  {!isLive && r.status !== 'REJECTED' && !r.failedChecks && (
+                  {r.approval?.status === 'PENDING' && approver && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={busy !== null}
+                        onClick={() =>
+                          run(`approve:${r.id}`, `${base}/releases/${r.id}/approve`, { decision: 'approve' }, () => 'Approved. The build carries it out.')
+                        }
+                        className="text-green-700 hover:text-green-900 font-medium disabled:opacity-50"
+                      >
+                        {busy === `approve:${r.id}` ? 'Approving…' : 'Approve'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy !== null}
+                        onClick={() => {
+                          const note = prompt('Why is it rejected? (optional, shown to the team)');
+                          if (note === null) return;
+                          run(`reject:${r.id}`, `${base}/releases/${r.id}/approve`, { decision: 'reject', note }, () => 'Rejected.');
+                        }}
+                        className="text-red-700 hover:text-red-900 font-medium disabled:opacity-50"
+                      >
+                        {busy === `reject:${r.id}` ? 'Rejecting…' : 'Reject'}
+                      </button>
+                    </>
+                  )}
+                  {!isLive && r.status !== 'REJECTED' && !r.failedChecks && r.approval?.status !== 'PENDING' && (
                     <button
                       type="button"
                       disabled={busy !== null}

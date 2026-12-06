@@ -22,18 +22,22 @@ import { publishWebsite, type PublishResult } from '@campaignsites/provisioning-
 
 const ACTIONS = ['publish', 'auto_publish'] as const;
 
-export type AutoPublishDecision = { allowed: true } | { allowed: false; reason: string };
+/**
+ * `approvable` (PW-209): only automatic publishing is denied, so a person may
+ * still publish it; the run asks the org's approvers when it has any.
+ */
+export type AutoPublishDecision = { allowed: true } | { allowed: false; reason: string; approvable: boolean };
 
 export async function autoPublishDecision(orgId: string): Promise<AutoPublishDecision> {
   try {
     if (!(await isOrgAccessible(orgId))) {
-      return { allowed: false, reason: 'The organization is suspended or deactivated' };
+      return { allowed: false, reason: 'The organization is suspended or deactivated', approvable: false };
     }
     for (const action of ACTIONS) {
       const sys = await checkSystemPolicy(orgId, 'websites', action);
-      if (!sys.allowed) return { allowed: false, reason: sys.reason ?? `websites.${action} is denied by system policy` };
+      if (!sys.allowed) return { allowed: false, reason: sys.reason ?? `websites.${action} is denied by system policy`, approvable: action === 'auto_publish' };
       const org = await checkOrgPolicy(orgId, 'websites', action);
-      if (!org.allowed) return { allowed: false, reason: org.reason ?? `websites.${action} is denied by a parent organization` };
+      if (!org.allowed) return { allowed: false, reason: org.reason ?? `websites.${action} is denied by a parent organization`, approvable: action === 'auto_publish' };
     }
     return { allowed: true };
   } catch (error) {
@@ -41,13 +45,13 @@ export async function autoPublishDecision(orgId: string): Promise<AutoPublishDec
       orgId,
       error: error instanceof Error ? error.message : String(error),
     });
-    return { allowed: false, reason: 'The policy engine could not be read' };
+    return { allowed: false, reason: 'The policy engine could not be read', approvable: false };
   }
 }
 
 export type GoLiveOutcome =
   | { live: true; result: Extract<PublishResult, { ok: true }> }
-  | { live: false; held: true; reason: string }
+  | { live: false; held: true; reason: string; approvable: boolean }
   | { live: false; held: false; error: Extract<PublishResult, { ok: false }> };
 
 /**
@@ -67,7 +71,7 @@ export async function goLiveAfterJob(input: {
   if (!site) return { live: false, held: false, error: { ok: false, status: 404, error: 'Not found' } };
 
   const decision = await autoPublishDecision(site.organizationId);
-  if (!decision.allowed) return { live: false, held: true, reason: decision.reason };
+  if (!decision.allowed) return { live: false, held: true, reason: decision.reason, approvable: decision.approvable };
 
   const result = await publishWebsite(site, input.actorUserId, { releaseId: input.releaseId });
   return result.ok ? { live: true, result } : { live: false, held: false, error: result };

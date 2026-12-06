@@ -286,8 +286,9 @@ model SiteRelease {
   publishedAt  DateTime?
   createdAt    DateTime      @default(now())
 
-  website Website  @relation("WebsiteReleases", fields: [websiteId], references: [id], onDelete: Cascade)
-  liveFor Website? @relation("WebsiteLiveRelease")
+  website  Website          @relation("WebsiteReleases", fields: [websiteId], references: [id], onDelete: Cascade)
+  liveFor  Website?         @relation("WebsiteLiveRelease")
+  approval ReleaseApproval?
 
   @@unique([id, websiteId])
   @@index([websiteId, createdAt])
@@ -295,6 +296,44 @@ model SiteRelease {
   /// returns the existing release instead of a duplicate (PW-107).
   @@unique([websiteId, specHash])
   @@map("site_releases")
+}
+
+/// PW-209: a request for someone to approve a release before it goes live,
+/// made when the org's policy denies `websites:auto_publish` and names
+/// approvers (members whose role grants `websites:approve`). The provisioning
+/// run waits on a hook keyed to the release (`token`) until a decision, a
+/// reminder after 48 hours, and expiry after 7 days.
+model ReleaseApproval {
+  id             String         @id @default(cuid())
+  releaseId      String         @unique
+  websiteId      String
+  organizationId String
+  /// The provisioning run waiting on the decision.
+  runId          String
+  /// The workflow hook token the decision resumes.
+  token          String         @unique
+  status         ApprovalStatus @default(PENDING)
+  requestedBy    String
+  requestedAt    DateTime       @default(now())
+  remindedAt     DateTime?
+  expiresAt      DateTime
+  decidedBy      String?
+  decidedAt      DateTime?
+  note           String?
+
+  release SiteRelease @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+
+  @@index([websiteId, status])
+  @@map("release_approvals")
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+  /// The run stopped (cancelled, or ended) before anyone decided.
+  CANCELLED
 }
 
 enum ReleaseStatus {
@@ -1098,6 +1137,7 @@ enum NotificationEventType {
   // Campaign
   WEBSITE_PUBLISHED
   WEBSITE_BUILD_FAILED
+  WEBSITE_APPROVAL_REQUESTED
 }
 
 model Notification {

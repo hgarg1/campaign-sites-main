@@ -116,6 +116,8 @@ export async function getMemberEffectivePermissions(
     { resource: 'websites', action: 'publish' },
     { resource: 'websites', action: 'delete' },
     { resource: 'websites', action: 'moderate' },
+    // PW-209: who may approve a release before it goes live. Not in MEMBER's defaults: owners, admins, or a custom role.
+    { resource: 'websites', action: 'approve' },
     { resource: 'members', action: 'read' },
     { resource: 'members', action: 'invite' },
     { resource: 'members', action: 'update' },

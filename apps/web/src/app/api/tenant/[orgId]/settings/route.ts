@@ -60,6 +60,7 @@ export async function GET(req: NextRequest, { params }: { params: { orgId: strin
       notifyOnBuildComplete: branding?.notifyOnBuildComplete ?? true,
       notifyOnBuildFailed: branding?.notifyOnBuildFailed ?? true,
       notifyOnTeamChanges: branding?.notifyOnTeamChanges ?? false,
+      autoPublishOnApproval: branding?.autoPublishOnApproval ?? true,
       webhookUrl: branding?.webhookUrl ?? null,
       webhookLog: branding?.webhookLog ?? [],
     });
@@ -100,6 +101,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { orgId: str
       notifyOnBuildComplete,
       notifyOnBuildFailed,
       notifyOnTeamChanges,
+      autoPublishOnApproval,
       webhookUrl,
     } = body;
 
@@ -119,6 +121,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { orgId: str
       ...(notifyOnBuildComplete !== undefined && { notifyOnBuildComplete }),
       ...(notifyOnBuildFailed !== undefined && { notifyOnBuildFailed }),
       ...(notifyOnTeamChanges !== undefined && { notifyOnTeamChanges }),
+      // PW-209: publish a release as soon as an approver approves it (default on).
+      ...(typeof autoPublishOnApproval === 'boolean' && { autoPublishOnApproval }),
       ...(webhookUrl !== undefined && { webhookUrl }),
     };
 
@@ -151,6 +155,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { orgId: str
       notifyOnBuildComplete: branding?.notifyOnBuildComplete ?? true,
       notifyOnBuildFailed: branding?.notifyOnBuildFailed ?? true,
       notifyOnTeamChanges: branding?.notifyOnTeamChanges ?? false,
+      autoPublishOnApproval: branding?.autoPublishOnApproval ?? true,
       webhookUrl: branding?.webhookUrl ?? null,
       webhookLog: branding?.webhookLog ?? [],
     });

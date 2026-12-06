@@ -36,7 +36,6 @@ import {
   ingestBrief,
   ingestInputHash,
   planFactsFrom,
-  sectionKey,
   writeSection,
   type ArtPlan,
   type CampaignFacts,
@@ -45,6 +44,11 @@ import {
   type WriteResult,
 } from '@campaignsites/ai-pipeline';
 import { getProvisioningLimits } from '@/lib/provisioning-limits';
+import { expireApproval, publishWhenApproved, remindApprovers, requestApproval } from '@/lib/release-approvals';
+import { publishWebsite } from '@campaignsites/provisioning-core';
+import type { ApprovalDecision, AuditOutcome } from './provision-site-shared';
+
+export { sectionsToWrite } from './provision-site-shared';
 
 export const STAGES: BuildStage[] = ['BUILDER', 'AUDITOR_1', 'CICD_BUILDER', 'AUDITOR_2', 'DEPLOYMENT'];
 
@@ -268,11 +272,6 @@ async function runSpend(runId: string): Promise<number> {
   return rows.reduce((sum, r) => sum + Number(r.costUsd ?? 0), 0);
 }
 
-/** The keys of the plan's sections that the pipeline writes, in page order. */
-export function sectionsToWrite(plan: ArtPlan): string[] {
-  return plan.pages.flatMap((p) => p.sections.map((s, i) => (s.mode === 'fill' ? sectionKey(p.slug, i) : null)).filter((k): k is string => k !== null));
-}
-
 /**
  * BUILDER, part 3 (PW-206): writes one planned section. One step per section,
  * so a crash or retry costs one section, not the whole site. Stops the run
@@ -380,19 +379,6 @@ export async function assembleGenerationStep(
   return generation;
 }
 
-/** PW-207: rounds of rewriting the audit may ask for before the build fails. */
-export const MAX_AUDIT_REWRITES = 2;
-
-export interface AuditOutcome {
-  ok: boolean;
-  /** Per generated section, the critical findings for the writer to fix. */
-  rewrite: Record<string, string[]>;
-  /** Critical findings only a person can fix: the build ends at once. */
-  blocking: string[];
-  /** Every critical finding, one line each, for the failure message. */
-  critical: string[];
-}
-
 /**
  * AUDITOR_1 (PW-207): audits the generated draft (or, when nothing was
  * generated, the draft as staff wrote it). The deterministic rules run first
@@ -465,16 +451,6 @@ function reviewSections(
   );
 }
 
-/** The message a failed audit ends the run with. */
-export function auditFailure(outcome: AuditOutcome, rounds: number): string {
-  const lines = outcome.blocking.length ? outcome.blocking : outcome.critical;
-  const head = outcome.blocking.length
-    ? 'The site needs changes only you can make before it can be published.'
-    : `The audit still found problems after ${rounds} ${rounds === 1 ? 'rewrite' : 'rewrites'}.`;
-  const more = lines.length > 6 ? ` (and ${lines.length - 6} more)` : '';
-  return `${head} ${lines.slice(0, 6).join('; ')}${more}`;
-}
-
 /**
  * CICD_BUILDER: writes the generated draft to the site, when this run
  * generated one (PW-208), then builds and stores the release from the draft
@@ -523,12 +499,19 @@ export async function verifyReleaseStep(
   return { pages: result.pages.length, skipped: result.skipped };
 }
 
-/** DEPLOYMENT: goes live through the go-live policy (D1), or holds the release. */
-export async function deployRelease(
-  input: ProvisionInput,
-  releaseId: string,
-  runId: string,
-): Promise<{ live: boolean; held?: string }> {
+export interface DeployResult {
+  live: boolean;
+  held?: string;
+  /** PW-209: the run waits for an approver; resume the hook with this token. */
+  approval?: { token: string; expiresAt: string; approvers: number };
+}
+
+/**
+ * DEPLOYMENT: goes live through the go-live policy (D1), or holds the
+ * release. When the policy holds only automatic publishing and the org has
+ * approvers, it asks them (PW-209) and the run waits for a decision.
+ */
+export async function deployRelease(input: ProvisionInput, releaseId: string, runId: string): Promise<DeployResult> {
   'use step';
   await assertStillActive(input, runId);
   if (!input.canPublish) {
@@ -536,8 +519,62 @@ export async function deployRelease(
   }
   const outcome = await goLiveAfterJob({ websiteId: input.websiteId, releaseId, actorUserId: input.actorUserId });
   if (outcome.live) return { live: true };
-  if (outcome.held) return { live: false, held: outcome.reason };
+  if (outcome.held) {
+    if (outcome.approvable) {
+      const approval = await requestApproval({
+        websiteId: input.websiteId,
+        organizationId: input.organizationId,
+        releaseId,
+        runId,
+        requestedBy: input.actorUserId,
+      });
+      if (approval) return { live: false, held: 'Waiting for an approver', approval };
+      return { live: false, held: `${outcome.reason}. Nobody in the organization may approve releases, so it waits for someone to publish it.` };
+    }
+    return { live: false, held: outcome.reason };
+  }
   throw new FatalError(`Publishing failed: ${outcome.error.error}`);
+}
+
+/** PW-209: the 48-hour reminder to the approvers, once. */
+export async function remindApproversStep(input: ProvisionInput, runId: string, releaseId: string): Promise<boolean> {
+  'use step';
+  return remindApprovers({ websiteId: input.websiteId, organizationId: input.organizationId, releaseId, runId, requestedBy: input.actorUserId });
+}
+
+/**
+ * PW-209: acts on the approvers' decision, or on its absence after 7 days.
+ * Approved: published when the org publishes approved releases on its own
+ * (the default), otherwise marked approved and left READY. Rejected or
+ * expired: the release becomes REJECTED. Either way the run ends cleanly.
+ */
+export async function settleApprovalStep(
+  input: ProvisionInput,
+  runId: string,
+  releaseId: string,
+  received: ApprovalDecision | null,
+): Promise<DeployResult & { approval?: undefined; decision: 'approved' | 'rejected' | 'expired' }> {
+  'use step';
+  // A decision recorded just as the wait ran out still counts.
+  const decision = received ?? (await expireApproval(releaseId, runId));
+  if (!decision) {
+    await prisma.siteRelease.updateMany({ where: { id: releaseId, status: 'READY' }, data: { status: 'REJECTED' } });
+    return { live: false, held: 'Nobody approved the release within 7 days, so it was rejected. Build again to ask again.', decision: 'expired' };
+  }
+  if (decision.decision === 'reject') {
+    await prisma.siteRelease.updateMany({ where: { id: releaseId, status: 'READY' }, data: { status: 'REJECTED' } });
+    return { live: false, held: `An approver rejected the release${decision.note ? `: ${decision.note}` : '.'}`, decision: 'rejected' };
+  }
+  await prisma.siteRelease.updateMany({ where: { id: releaseId }, data: { approvedBy: decision.userId, approvedAt: new Date() } });
+  if (!(await publishWhenApproved(input.organizationId))) {
+    return { live: false, held: 'Approved. Publish it from the release history when you are ready.', decision: 'approved' };
+  }
+  await assertStillActive(input, runId);
+  const site = await prisma.website.findUnique({ where: { id: input.websiteId }, select: { id: true, slug: true, organizationId: true, liveReleaseId: true } });
+  if (!site) throw new FatalError('The website no longer exists');
+  const published = await publishWebsite(site, decision.userId, { releaseId, runId });
+  if (!published.ok) throw new FatalError(`Publishing the approved release failed: ${published.error}`);
+  return { live: true, decision: 'approved' };
 }
 
 /**

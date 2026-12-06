@@ -15,9 +15,12 @@
  *                         the release (PW-208)
  *   AUDITOR_2           - verifies the release: renders, disclaimer,
  *                         accessibility, budgets (PW-208)
- *   DEPLOYMENT          - goes live through the go-live policy, or holds
+ *   DEPLOYMENT          - goes live through the go-live policy, or holds; when
+ *                         the policy wants a person to decide and the org has
+ *                         approvers, waits for one (reminder at 48h, expiry
+ *                         at 7 days) (PW-209)
  */
-import { getWorkflowMetadata } from 'workflow';
+import { createHook, getWorkflowMetadata, sleep } from 'workflow';
 import type { ArtPlan, WriteResult } from '@campaignsites/ai-pipeline';
 
 /** Sections written at once: enough to keep a build quick, few enough to stop near the budget. */
@@ -25,12 +28,11 @@ const WRITE_CONCURRENCY = 4;
 import {
   artDirectionStage,
   assembleGenerationStep,
-  auditFailure,
   auditStep,
   buildRelease,
-  MAX_AUDIT_REWRITES,
+  remindApproversStep,
+  settleApprovalStep,
   verifyReleaseStep,
-  sectionsToWrite,
   writeSectionStep,
   claimRun,
   completeStage,
@@ -42,6 +44,7 @@ import {
   type ProvisionInput,
   type RunOutcome,
 } from './provision-site-steps';
+import { APPROVAL_REMIND_AFTER_MS, auditFailure, MAX_AUDIT_REWRITES, sectionsToWrite, type ApprovalDecision } from './provision-site-shared';
 
 export async function provisionSite(input: ProvisionInput): Promise<RunOutcome> {
   'use workflow';
@@ -100,10 +103,25 @@ export async function provisionSite(input: ProvisionInput): Promise<RunOutcome> 
     await completeStage(jobs.AUDITOR_2, { releaseId: release.releaseId, output: { verified } });
 
     await startStage(jobs.DEPLOYMENT);
-    const deploy = await deployRelease(input, release.releaseId, runId);
+    let deploy: { live: boolean; held?: string; decision?: string } = await deployRelease(input, release.releaseId, runId);
+    const approval = (deploy as { approval?: { token: string; expiresAt: string } }).approval;
+    if (approval) {
+      // PW-209: wait for an approver, remind them once, and give up when the request expires.
+      const hook = createHook<ApprovalDecision>({ token: approval.token });
+      let received: ApprovalDecision | 'remind' | 'expired' = await Promise.race([hook, sleep(APPROVAL_REMIND_AFTER_MS).then(() => 'remind' as const)]);
+      if (received === 'remind') {
+        await remindApproversStep(input, runId, release.releaseId);
+        received = await Promise.race([hook, sleep(new Date(approval.expiresAt)).then(() => 'expired' as const)]);
+      }
+      hook.dispose();
+      deploy = await settleApprovalStep(input, runId, release.releaseId, received === 'expired' ? null : received);
+    }
     await completeStage(jobs.DEPLOYMENT, {
       releaseId: release.releaseId,
-      output: deploy.live ? { live: true } : { live: false, held: deploy.held },
+      output: {
+        ...(deploy.live ? { live: true } : { live: false, held: deploy.held }),
+        ...(deploy.decision ? { approval: deploy.decision } : {}),
+      },
     });
 
     outcome = { ok: true, releaseId: release.releaseId, live: deploy.live, ...(deploy.held ? { held: deploy.held } : {}) };

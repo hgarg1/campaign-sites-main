@@ -20,7 +20,7 @@ interface OrgCustomRole {
 
 const RESOURCES = ['websites', 'members', 'settings', 'branding', 'integrations', 'billing'] as const;
 // `moderate` (PW-219): approve or hide supporter-wall messages. Websites only, like publish.
-const ACTIONS = ['read', 'create', 'update', 'delete', 'publish', 'moderate'] as const;
+const ACTIONS = ['read', 'create', 'update', 'delete', 'publish', 'moderate', 'approve'] as const;
 
 const PRESET_COLORS = [
   '#6366f1',
@@ -383,7 +383,7 @@ export default function RolesPage() {
                           </td>
                           {ACTIONS.map(action => {
                             const isPublishNonWebsite =
-                              (action === 'publish' || action === 'moderate') && resource !== 'websites';
+                              (action === 'publish' || action === 'moderate' || action === 'approve') && resource !== 'websites';
                             const blocked = isBlocked(resource, action);
                             const checked = (formPerms[resource] ?? []).includes(action);
 

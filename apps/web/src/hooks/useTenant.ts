@@ -103,6 +103,8 @@ export interface TenantSettings {
   notifyOnBuildComplete: boolean;
   notifyOnBuildFailed: boolean;
   notifyOnTeamChanges: boolean;
+  /** PW-209: publish a release as soon as an approver approves it. */
+  autoPublishOnApproval?: boolean;
   webhookUrl: string | null;
   webhookLog?: WebhookLogEntry[];
   // Extended fields

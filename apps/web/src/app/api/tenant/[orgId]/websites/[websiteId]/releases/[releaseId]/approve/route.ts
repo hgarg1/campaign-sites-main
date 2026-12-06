@@ -1,0 +1,82 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { resumeHook } from 'workflow/api';
+import { prisma } from '@/lib/database';
+import { logger } from '@/lib/logger';
+import { authorizeWebsiteRequest } from '@/lib/website-access';
+import { writeAuditLog } from '@/app/api/tenant/auth-utils';
+import { recordDecision, type ApprovalDecision } from '@/lib/release-approvals';
+
+export const dynamic = 'force-dynamic';
+
+type Params = { params: { orgId: string; websiteId: string; releaseId: string } };
+
+/**
+ * PW-209: an approver's decision on a release waiting for approval.
+ *   body { decision: 'approve' | 'reject', note? }
+ *   200 { status: 'APPROVED' | 'REJECTED' }   recorded; the waiting build carries it out
+ *   403 not an approver   404 no request   409 already decided, or the build stopped waiting
+ *   410 expired
+ * Every decision is written to the audit log.
+ */
+export async function POST(req: NextRequest, { params }: Params) {
+  const access = await authorizeWebsiteRequest({
+    orgId: params.orgId,
+    websiteId: params.websiteId,
+    permission: { resource: 'websites', action: 'approve' },
+  });
+  if (!access.ok) return access.response;
+
+  let body: { decision?: unknown; note?: unknown };
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+  }
+  if (body.decision !== 'approve' && body.decision !== 'reject') {
+    return NextResponse.json({ error: "decision must be 'approve' or 'reject'" }, { status: 400 });
+  }
+  const note = typeof body.note === 'string' ? body.note : null;
+
+  try {
+    const result = await recordDecision({
+      organizationId: params.orgId,
+      websiteId: access.website!.id,
+      releaseId: params.releaseId,
+      userId: access.userId,
+      decision: body.decision,
+      note,
+    });
+    if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+
+    await writeAuditLog({
+      orgId: params.orgId,
+      actorUserId: access.userId,
+      action: result.status === 'APPROVED' ? 'website.release.approve' : 'website.release.reject',
+      extra: { websiteId: access.website!.id, releaseId: params.releaseId, runId: result.runId, ...(note ? { note } : {}) },
+    });
+
+    const payload: ApprovalDecision = { decision: body.decision, userId: access.userId, note };
+    try {
+      await resumeHook(result.token, payload);
+    } catch (error) {
+      // The build stopped waiting (it was cancelled, or crashed). The decision stands on the record,
+      // but nothing will act on it: the release stays as it is, for someone to publish or leave.
+      logger.warn('Could not resume the build waiting for approval', 'provisioning', {
+        releaseId: params.releaseId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      if (result.status === 'APPROVED') {
+        await prisma.siteRelease.updateMany({ where: { websiteId: access.website!.id, id: params.releaseId }, data: { approvedBy: access.userId, approvedAt: new Date() } });
+      } else {
+        await prisma.siteRelease.updateMany({ where: { websiteId: access.website!.id, id: params.releaseId, status: 'READY' }, data: { status: 'REJECTED' } });
+      }
+      return NextResponse.json(
+        { status: result.status, error: 'The build that asked for approval has stopped. The decision is recorded; publish the release from the history if it should go live.' },
+        { status: 409 },
+      );
+    }
+    return NextResponse.json({ status: result.status });
+  } catch {
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  }
+}

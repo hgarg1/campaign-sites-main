@@ -717,9 +717,52 @@ applies only when the policy engine says so: a system or parent-org policy that 
 `websites:publish` or `websites:auto_publish` holds the release (`READY`, publishable by hand
 from the release history), and so does a suspended org or an unreadable policy engine. The
 approver flow below is for orgs whose policy requires it.
-- [ ] Only users the policy names as approvers can approve, and every decision is audited.
-- [ ] An expired request ends the run cleanly, and the release becomes `REJECTED`.
+- [x] Only users the policy names as approvers can approve, and every decision is audited.
+- [x] An expired request ends the run cleanly, and the release becomes `REJECTED`.
 - Depends on: PW-208, **D1**.
+
+**Status 2026-12-05: built. Migration `20261205150000_release_approvals`** adds the
+`release_approvals` table, the `ApprovalStatus` enum and the notification type
+`WEBSITE_APPROVAL_REQUESTED`. Vercel builds do not run it; run `prisma migrate deploy`.
+- **When the gate applies.** `autoPublishDecision` now says whether a hold is `approvable`.
+  That is true only when the denial is of `websites:auto_publish`: publishing itself is allowed,
+  the org is active, and the policy engine could be read. In that case the DEPLOYMENT step asks
+  the approvers (`lib/release-approvals.ts`). With no approvers, the release is held as before
+  and the message says so. Every other hold is unchanged.
+- **Approvers** are the members whose role grants the new action `websites:approve`: owners and
+  admins, or a custom role that grants it (it is in the team and role editors). Members' default
+  permissions do not include it. The same system and parent-org policy ceiling applies as for
+  any other action.
+- **The request** (`ReleaseApproval`, one per release) stores the run, the hook token
+  (`release-approval:<release>:<run>`), the expiry 7 days out, the reminder time and the
+  decision. Approvers get an in-app notification and an email. A rebuild that produces the same
+  release replaces the request; a release rejected earlier goes back to `READY`.
+- **The wait.** The workflow awaits `createHook` raced against `sleep(48h)`. On a timeout it
+  sends one reminder, then races the hook against `sleep(until expiry)`. Running out of time
+  calls `expireApproval`, so a decision recorded just as the wait ended still counts.
+  - **Approved:** `approvedBy` and `approvedAt` are set, and the release is published with the
+    approver as publisher. If the org's new setting "Publish a site as soon as it is approved"
+    (General settings, `branding.autoPublishOnApproval`, default on) is off, the release is left
+    `READY` instead.
+  - **Rejected** (with an optional note), or **expired:** the release becomes `REJECTED`.
+
+  The run ends cleanly in every case, with the outcome in the DEPLOYMENT row's
+  `output.approval`.
+- **Deciding.** `POST /api/tenant/:orgId/websites/:websiteId/releases/:rid/approve` with
+  `{ decision: 'approve' | 'reject', note? }`.
+  - The caller needs `websites:approve`.
+  - The request is closed with a conditional update, so only one decision lands. Otherwise:
+    409 if it is already decided, 410 if it has expired.
+  - The decision is written to the audit log (`website.release.approve` / `.reject`), then the
+    run is resumed.
+  - If the run has stopped waiting, the decision is still recorded and applied to the release,
+    and the route answers 409 saying so.
+- Cancelling the build (PW-210) cancels its open request.
+- The releases panel shows each request's state. Approvers see Approve and Reject buttons on a
+  pending release, and its Publish button is hidden while it waits.
+- The helpers the workflow imports (`sectionsToWrite`, `auditFailure`, the constants) moved to
+  `workflows/provision-site-shared.ts`, which has no runtime imports. The workflow sandbox no
+  longer loads the steps module's database imports through them.
 
 ### PW-210 · Progress, cancel and notifications — M
 Each step writes its `BuildJob` row (`IN_PROGRESS` → `COMPLETED`/`FAILED`). Cancel stops the run

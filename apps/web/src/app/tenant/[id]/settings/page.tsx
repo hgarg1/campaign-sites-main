@@ -38,6 +38,7 @@ export default function SettingsPage() {
   const [notifyOnBuildComplete, setNotifyOnBuildComplete] = useState(true);
   const [notifyOnBuildFailed, setNotifyOnBuildFailed] = useState(true);
   const [notifyOnTeamChanges, setNotifyOnTeamChanges] = useState(false);
+  const [autoPublishOnApproval, setAutoPublishOnApproval] = useState(true);
   const [webhookUrl, setWebhookUrl] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
 
@@ -53,6 +54,7 @@ export default function SettingsPage() {
       setNotifyOnBuildComplete(data.notifyOnBuildComplete ?? true);
       setNotifyOnBuildFailed(data.notifyOnBuildFailed ?? true);
       setNotifyOnTeamChanges(data.notifyOnTeamChanges ?? false);
+      setAutoPublishOnApproval(data.autoPublishOnApproval ?? true);
       setWebhookUrl(data.webhookUrl || '');
     }
   }, [data]);
@@ -72,6 +74,7 @@ export default function SettingsPage() {
         notifyOnBuildComplete,
         notifyOnBuildFailed,
         notifyOnTeamChanges,
+        autoPublishOnApproval,
         webhookUrl: webhookUrl || null,
       });
       setMsg('Settings saved successfully.');
@@ -196,6 +199,22 @@ export default function SettingsPage() {
                     className={inputClass}
                     placeholder="portal.mycampaign.com"
                   />
+                </div>
+                <div className="flex items-start gap-3 p-3 rounded-lg border border-gray-100">
+                  <input
+                    type="checkbox"
+                    id="autoPublishOnApproval"
+                    checked={autoPublishOnApproval}
+                    onChange={(e) => setAutoPublishOnApproval(e.target.checked)}
+                    className="h-4 w-4 mt-0.5 rounded border-gray-300 text-brand"
+                  />
+                  <label htmlFor="autoPublishOnApproval" className="text-sm text-gray-700">
+                    <span className="font-medium">Publish a site as soon as it is approved</span>
+                    <span className="block text-xs text-gray-500 mt-0.5">
+                      Applies when your organization&apos;s policy asks an approver to sign off a build. Turn it off to publish approved
+                      releases yourself.
+                    </span>
+                  </label>
                 </div>
               </div>
             )}

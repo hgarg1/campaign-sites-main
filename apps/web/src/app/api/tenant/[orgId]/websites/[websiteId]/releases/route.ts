@@ -2,12 +2,17 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { createRelease, releaseSummary } from '@campaignsites/provisioning-core';
+import { canApprove } from '@/lib/release-approvals';
 
 export const dynamic = 'force-dynamic';
 
 type Params = { params: { orgId: string; websiteId: string } };
 
-/** Release history, newest first. Spec bodies are not included. */
+/**
+ * Release history, newest first. Spec bodies are not included. PW-209: each
+ * release carries its approval request, if any, and `canApprove` says whether
+ * the caller may decide on one.
+ */
 export async function GET(_req: NextRequest, { params }: Params) {
   const access = await authorizeWebsiteRequest({
     orgId: params.orgId,
@@ -18,14 +23,21 @@ export async function GET(_req: NextRequest, { params }: Params) {
 
   try {
     const website = access.website!;
-    const releases = await prisma.siteRelease.findMany({
-      where: { websiteId: website.id },
-      orderBy: { createdAt: 'desc' },
-      take: 50,
-    });
+    const [releases, approver] = await Promise.all([
+      prisma.siteRelease.findMany({
+        where: { websiteId: website.id },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+        include: {
+          approval: { select: { status: true, requestedAt: true, remindedAt: true, expiresAt: true, decidedBy: true, decidedAt: true, note: true } },
+        },
+      }),
+      canApprove(params.orgId, access.userId),
+    ]);
     return NextResponse.json({
       liveReleaseId: website.liveReleaseId,
-      releases: releases.map(releaseSummary),
+      canApprove: approver,
+      releases: releases.map((r) => ({ ...releaseSummary(r), approval: r.approval ?? null })),
     });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

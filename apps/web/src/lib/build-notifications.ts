@@ -30,7 +30,7 @@ export type NotifiableOutcome =
   | { ok: false; error: string };
 
 /** Once per run's notice: a cheap no-op once the row exists. */
-async function ensureNotificationTemplate(): Promise<void> {
+export async function ensureNotificationTemplate(): Promise<void> {
   await prisma.emailTemplate.upsert({
     where: { key: notificationTemplate.key },
     update: {},
@@ -47,7 +47,7 @@ async function ensureNotificationTemplate(): Promise<void> {
   });
 }
 
-function platformDomain(): string {
+export function platformDomain(): string {
   return process.env.PLATFORM_DOMAIN || 'campaign-sites.com';
 }
 

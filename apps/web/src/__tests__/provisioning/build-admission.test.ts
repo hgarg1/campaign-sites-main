@@ -66,6 +66,8 @@ const db = {
     updateMany: jest.fn(async ({ where, data }: Row) => updateAll(state.jobs, where, data)),
   },
   systemConfig: { findUnique: jest.fn(async () => null) },
+  siteRelease: { updateMany: jest.fn(async () => ({ count: 1 })) },
+  releaseApproval: { updateMany: jest.fn(async () => ({ count: 0 })) },
   $transaction: jest.fn(async (ops: Promise<unknown>[]) => Promise.all(ops)),
 };
 
@@ -92,6 +94,15 @@ jest.mock('workflow', () => ({
   FatalError: class FatalError extends Error {},
   getStepMetadata: () => ({ attempt: 1 }),
   getWorkflowMetadata: jest.fn(() => ({ workflowRunId: 'wrun_1' })),
+  // PW-209: a hook the test resolves (or never), and sleeps that end at once or never.
+  createHook: jest.fn(),
+  sleep: jest.fn(),
+}));
+jest.mock('@/lib/release-approvals', () => ({
+  requestApproval: jest.fn(),
+  remindApprovers: jest.fn(async () => true),
+  expireApproval: jest.fn(async () => null),
+  publishWhenApproved: jest.fn(async () => true),
 }));
 jest.mock('@campaignsites/provisioning-core', () => ({
   draftSpecHash: jest.fn(async () => 'abc123'),
@@ -102,6 +113,7 @@ jest.mock('@campaignsites/provisioning-core', () => ({
   applyGeneratedDraft: jest.fn(async () => ({ written: ['/'], removed: [] })),
   verifyRelease: jest.fn(),
   loadAuditSource: jest.fn(),
+  publishWebsite: jest.fn(),
 }));
 jest.mock('@campaignsites/ai-pipeline', () => ({
   ingestBrief: jest.fn(),
@@ -128,6 +140,9 @@ import { goLiveAfterJob } from '@/lib/go-live-policy';
 import { applyGeneratedDraft, checkGeneratedDraft, createRelease, loadAuditSource, loadGenerationSource, loadIngestSource, verifyRelease } from '@campaignsites/provisioning-core';
 import { artDirect, assembleGenerated, auditRules, ingestBrief, ingestInputHash, reviewProse, writeSection } from '@campaignsites/ai-pipeline';
 import { admitRun, monthStart, STALE_RESERVATION_MS } from '@/lib/build-admission';
+import { createHook, sleep } from 'workflow';
+import { expireApproval, publishWhenApproved, remindApprovers, requestApproval } from '@/lib/release-approvals';
+import { publishWebsite } from '@campaignsites/provisioning-core';
 import { cancelRun, latestRun } from '@/lib/build-runs';
 import { notifyRunOutcome } from '@/lib/build-notifications';
 import { provisionSite } from '@/workflows/provision-site';
@@ -315,6 +330,79 @@ describe('PW-203 provisioning workflow', () => {
     expect(applyGeneratedDraft).not.toHaveBeenCalled();
     expect(verifyRelease).toHaveBeenCalledWith('rel_1', { fetchStatus: undefined });
     expect(jobs().AUDITOR_2).toMatchObject({ releaseId: 'rel_1', output: { verified: { pages: 3, skipped: ['not fetched'] } } });
+  });
+
+  describe('PW-209 approval gate', () => {
+    const never = () => new Promise<never>(() => {});
+    const hookThat = (value: Promise<unknown>) => ({ token: 't', then: (a: any, b: any) => value.then(a, b), dispose: jest.fn() });
+    beforeEach(() => {
+      (goLiveAfterJob as jest.Mock).mockResolvedValue({ live: false, held: true, reason: 'websites.auto_publish is denied by a parent organization', approvable: true });
+      (requestApproval as jest.Mock).mockResolvedValue({ token: 'release-approval:rel_1:wrun_1', expiresAt: '2026-12-12T00:00:00.000Z', approvers: 2 });
+      (sleep as jest.Mock).mockImplementation(never);
+      (publishWebsite as jest.Mock).mockImplementation(async () => {
+        state.websites.get('w1')!.liveReleaseId = 'rel_1';
+        return { ok: true };
+      });
+    });
+
+    it('asks the approvers and publishes once one approves', async () => {
+      (createHook as jest.Mock).mockImplementation(() => hookThat(Promise.resolve({ decision: 'approve', userId: 'u2', note: null })));
+      const { input } = await admitted();
+      await expect(provisionSite(input)).resolves.toEqual({ ok: true, releaseId: 'rel_1', live: true });
+      expect(requestApproval).toHaveBeenCalledWith({ websiteId: 'w1', organizationId: 'o1', releaseId: 'rel_1', runId: 'wrun_1', requestedBy: 'u1' });
+      expect(createHook).toHaveBeenCalledWith({ token: 'release-approval:rel_1:wrun_1' });
+      expect(db.siteRelease.updateMany).toHaveBeenCalledWith({ where: { id: 'rel_1' }, data: { approvedBy: 'u2', approvedAt: expect.any(Date) } });
+      // The approver is recorded as the publisher.
+      expect(publishWebsite).toHaveBeenCalledWith(expect.objectContaining({ id: 'w1' }), 'u2', { releaseId: 'rel_1', runId: 'wrun_1' });
+      expect(jobs().DEPLOYMENT).toMatchObject({ status: 'COMPLETED', output: { live: true, approval: 'approved' } });
+      expect(remindApprovers).not.toHaveBeenCalled();
+    });
+
+    it('marks an approved release and leaves it READY when the org publishes approved releases by hand', async () => {
+      (publishWhenApproved as jest.Mock).mockResolvedValueOnce(false);
+      (createHook as jest.Mock).mockImplementation(() => hookThat(Promise.resolve({ decision: 'approve', userId: 'u2' })));
+      const { input } = await admitted();
+      await expect(provisionSite(input)).resolves.toMatchObject({ ok: true, live: false, held: expect.stringContaining('Approved') });
+      expect(publishWebsite).not.toHaveBeenCalled();
+    });
+
+    it('rejects the release when an approver rejects it, with their note', async () => {
+      (createHook as jest.Mock).mockImplementation(() => hookThat(Promise.resolve({ decision: 'reject', userId: 'u2', note: 'Wrong photo' })));
+      const { input } = await admitted();
+      await expect(provisionSite(input)).resolves.toMatchObject({ ok: true, live: false, held: 'An approver rejected the release: Wrong photo' });
+      expect(db.siteRelease.updateMany).toHaveBeenCalledWith({ where: { id: 'rel_1', status: 'READY' }, data: { status: 'REJECTED' } });
+      expect(jobs().DEPLOYMENT.output).toMatchObject({ approval: 'rejected' });
+    });
+
+    it('reminds after 48 hours, then expires after 7 days: the release is REJECTED and the run ends cleanly', async () => {
+      (createHook as jest.Mock).mockImplementation(() => hookThat(never()));
+      (sleep as jest.Mock).mockImplementation(async () => undefined);
+      const { input } = await admitted();
+      await expect(provisionSite(input)).resolves.toMatchObject({ ok: true, live: false, held: expect.stringContaining('within 7 days') });
+      expect((sleep as jest.Mock).mock.calls[0][0]).toBe(48 * 60 * 60 * 1000);
+      expect((sleep as jest.Mock).mock.calls[1][0]).toEqual(new Date('2026-12-12T00:00:00.000Z'));
+      expect(remindApprovers).toHaveBeenCalledWith(expect.objectContaining({ releaseId: 'rel_1', runId: 'wrun_1' }));
+      expect(expireApproval).toHaveBeenCalledWith('rel_1', 'wrun_1');
+      expect(db.siteRelease.updateMany).toHaveBeenCalledWith({ where: { id: 'rel_1', status: 'READY' }, data: { status: 'REJECTED' } });
+      expect(jobs().DEPLOYMENT).toMatchObject({ status: 'COMPLETED', output: { live: false, approval: 'expired' } });
+      expect(state.websites.get('w1')).toMatchObject({ activeRunId: null, status: 'DRAFT' });
+    });
+
+    it('holds the release as before when nobody may approve, or when the hold is not one an approver can lift', async () => {
+      (requestApproval as jest.Mock).mockResolvedValueOnce(null);
+      const first = await admitted();
+      await expect(provisionSite(first.input)).resolves.toMatchObject({ live: false, held: expect.stringContaining('Nobody in the organization may approve') });
+      expect(createHook).not.toHaveBeenCalled();
+
+      (goLiveAfterJob as jest.Mock).mockResolvedValue({ live: false, held: true, reason: 'The organization is suspended or deactivated', approvable: false });
+      (requestApproval as jest.Mock).mockClear();
+      startMock.mockImplementation(async () => ({ runId: 'wrun_2' }));
+      jest.requireMock('workflow').getWorkflowMetadata.mockImplementation(() => ({ workflowRunId: 'wrun_2' }));
+      const again = await admitRun({ websiteId: 'w1', organizationId: 'o1', actorUserId: 'u1', mode: 'rebuild', source: 'tenant' });
+      if (!again.ok) throw new Error('not admitted');
+      await expect(provisionSite(startMock.mock.calls.at(-1)[1][0])).resolves.toMatchObject({ held: 'The organization is suspended or deactivated' });
+      expect(requestApproval).not.toHaveBeenCalled();
+    });
   });
 
   it('PW-208: a release that fails verification is not published and the run fails with the reasons', async () => {

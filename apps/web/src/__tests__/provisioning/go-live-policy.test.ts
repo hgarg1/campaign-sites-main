@@ -57,7 +57,12 @@ describe('D1: automatic go-live after a job', () => {
 
   it('passes the policy reason through', async () => {
     org.mockImplementation((_o, _r, a) => ({ allowed: a !== 'auto_publish', reason: 'review first' }));
-    expect(await autoPublishDecision('o1')).toEqual({ allowed: false, reason: 'review first' });
+    expect(await autoPublishDecision('o1')).toEqual({ allowed: false, reason: 'review first', approvable: true });
+  });
+
+  it('PW-209: only a denied auto_publish is a hold an approver can lift', async () => {
+    org.mockImplementation((_o, _r, a) => ({ allowed: a !== 'publish', reason: 'no publishing' }));
+    expect(await autoPublishDecision('o1')).toEqual({ allowed: false, reason: 'no publishing', approvable: false });
   });
 
   it('reports a publish failure as an error, not a hold', async () => {

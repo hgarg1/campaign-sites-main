@@ -150,6 +150,11 @@ export async function cancelRun(input: { websiteId: string; organizationId: stri
     where: { websiteId: input.websiteId, runId, status: { in: UNFINISHED } },
     data: { status: 'CANCELLED', error: 'Cancelled', completedAt: new Date() },
   });
+  // PW-209: a request the cancelled run was waiting on can no longer be decided.
+  await prisma.releaseApproval.updateMany({
+    where: { websiteId: input.websiteId, runId, status: 'PENDING' },
+    data: { status: 'CANCELLED', decidedAt: new Date() },
+  });
 
   try {
     await getRun(runId).cancel({ cancelReason: `Cancelled by user ${input.actorUserId}` });
