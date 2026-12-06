@@ -556,7 +556,7 @@ export default function GetStartedPage() {
                     <div className="space-y-4">
                       <div>
                         <label className="block text-sm font-semibold text-gray-700 mb-1">Brand Logo (optional)</label>
-                        <input type="file" accept=".png,.jpg,.jpeg,.webp,.svg" onChange={(e) => setBrandLogo(e.target.files?.[0] ?? null)} className="w-full rounded-lg border border-gray-300 px-4 py-3" />
+                        <input type="file" accept=".png,.jpg,.jpeg,.webp" onChange={(e) => setBrandLogo(e.target.files?.[0] ?? null)} className="w-full rounded-lg border border-gray-300 px-4 py-3" />
                       </div>
                       <div>
                         <label className="block text-sm font-semibold text-gray-700 mb-1">Campaign Brief (required)</label>

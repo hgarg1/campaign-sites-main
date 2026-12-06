@@ -25,8 +25,9 @@ const UPLOAD_RULES: UploadRules = {
     'image/png',
     'image/jpeg',
     'image/webp',
-    'image/svg+xml',
   ]),
+  // PW-307: SVG can carry script, so logos come as PNG, JPEG or WebP.
+  typeMessage: 'Upload documents as PDF, DOC or DOCX, and images as PNG, JPEG or WebP.',
 };
 
 function toSlug(value: string) {
@@ -169,9 +170,9 @@ export async function POST(request: NextRequest) {
 
     // Reject bad files before touching the database; store them inside the
     // transaction below so a failed submission leaves no orphaned uploads.
-    validateUpload(campaignBrief, UPLOAD_RULES);
-    if (brandLogo instanceof File) validateUpload(brandLogo, UPLOAD_RULES);
-    if (complianceFile instanceof File) validateUpload(complianceFile, UPLOAD_RULES);
+    const checkedBrief = await validateUpload(campaignBrief, UPLOAD_RULES);
+    const checkedLogo = brandLogo instanceof File ? await validateUpload(brandLogo, UPLOAD_RULES) : null;
+    const checkedCompliance = complianceFile instanceof File ? await validateUpload(complianceFile, UPLOAD_RULES) : null;
 
     const baseSlug = toSlug(campaignName) || 'campaign';
     const orgSlug = `${baseSlug}-${randomUUID().slice(0, 6)}`;
@@ -230,13 +231,11 @@ export async function POST(request: NextRequest) {
         throw new Error('Could not initialize account context for intake submission.');
       }
 
-      const savedBrief = await storePrivateFile(tx, campaignBrief, 'intake.brief');
-      const savedLogo =
-        brandLogo instanceof File ? await storePrivateFile(tx, brandLogo, 'intake.logo') : null;
-      const savedCompliance =
-        complianceFile instanceof File
-          ? await storePrivateFile(tx, complianceFile, 'intake.compliance')
-          : null;
+      const savedBrief = await storePrivateFile(tx, checkedBrief, 'intake.brief');
+      const savedLogo = checkedLogo ? await storePrivateFile(tx, checkedLogo, 'intake.logo') : null;
+      const savedCompliance = checkedCompliance
+        ? await storePrivateFile(tx, checkedCompliance, 'intake.compliance')
+        : null;
 
       await tx.getStartedIntake.create({
         data: {

@@ -306,9 +306,22 @@ existing invite flow, notify platform admins, and set the intake to `processed`.
 Uploads currently trust the client's MIME type and accept SVG. Sniff the content's magic bytes;
 reject SVG or sanitize it; scan for malware (choose a provider); add an authorized download
 route for `stored_files` for org owners and for admins with the right permission.
-- [ ] A renamed executable or HTML file is rejected, whatever its declared type.
-- [ ] Downloads are served with `Content-Disposition: attachment` and `nosniff`, and are audited.
-- [ ] No route serves a stored file without an authorization check (a structural test enforces this).
+
+**Status 2026-12-06: built, except the scanner itself.** Migration `20261207000000_stored_file_scan`
+adds `stored_files.scanStatus` and `scannedAt`. `lib/upload-sniff.ts` decides the type from the
+bytes (PDF, DOC, DOCX, PNG, JPEG, WebP only; a zip must carry Word's parts and an OLE2 file a Word
+stream), and the file is stored under that type. SVG is refused, not sanitized: the intake form now
+asks for a PNG, JPEG or WebP logo. `lib/malware-scan.ts` is the seam for the scan provider (an open
+decision): with none configured, files are stored as `unscanned`; once one is, an infected file is
+refused and an unreachable scanner refuses the upload. Downloads: `GET /api/files/{id}`
+(`lib/stored-file-access.ts`). Intake files go to the intake org's direct OWNERs and to admins with
+`organizations:read`; careers CVs go only to admins with `download:export_data`. Anyone else, and
+any file no record references, gets the same 404.
+- [x] A renamed executable or HTML file is rejected, whatever its declared type.
+- [x] Downloads are served with `Content-Disposition: attachment` and `nosniff`, and are audited.
+      (Also `CSP: sandbox`, `no-store`; owners audit to the org log, admins to the admin audit log.)
+- [x] No route serves a stored file without an authorization check (a structural test enforces this).
+- [ ] A malware scan provider is chosen and wired in through `setMalwareScanner`.
 
 ### PW-308 · Website teardown — M
 Deleting a site detaches its domains, purges its cache tags, deletes previews and stored files

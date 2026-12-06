@@ -192,7 +192,8 @@ export async function writeAuditLog(payload: {
     | 'website.ai_edit'
     | 'website.domain.add'
     | 'website.domain.remove'
-    | 'website.domain.connect';
+    | 'website.domain.connect'
+    | 'file.download';
   targetUserId?: string;
   targetEmail?: string;
   fromRole?: string;

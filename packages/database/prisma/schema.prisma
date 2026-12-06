@@ -671,6 +671,9 @@ model StoredFile {
   sizeBytes Int
   sha256    String
   data      Bytes
+  /// PW-307: clean | unscanned (no scanner configured yet). Infected files are never stored.
+  scanStatus String   @default("unscanned")
+  scannedAt  DateTime?
   createdAt DateTime @default(now())
 
   @@index([purpose, createdAt])

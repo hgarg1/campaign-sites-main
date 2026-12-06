@@ -85,15 +85,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'This job opening is no longer available.' }, { status: 404 });
     }
 
-    validateUpload(resume, UPLOAD_RULES);
-    validateUpload(cv, UPLOAD_RULES);
+    const checkedResume = await validateUpload(resume, UPLOAD_RULES);
+    const checkedCv = await validateUpload(cv, UPLOAD_RULES);
 
     const yearsExperience = yearsExperienceValue ? Number(yearsExperienceValue) : null;
 
     // Files and application commit together, so a failed insert leaves no orphans.
     await prisma.$transaction(async (tx) => {
-      const savedResume = await storePrivateFile(tx, resume, 'careers.resume');
-      const savedCv = await storePrivateFile(tx, cv, 'careers.cv');
+      const savedResume = await storePrivateFile(tx, checkedResume, 'careers.resume');
+      const savedCv = await storePrivateFile(tx, checkedCv, 'careers.cv');
 
       await tx.jobApplication.create({
         data: {
