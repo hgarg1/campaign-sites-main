@@ -14,6 +14,8 @@ interface Release {
   specHash: string;
   createdAt: string;
   publishedAt: string | null;
+  /** PW-208: set when the release failed its checks; it cannot go live. */
+  failedChecks?: string[] | null;
 }
 
 interface Issue {
@@ -201,6 +203,16 @@ export function ReleasesPanel({
                   </span>
                   <span className="text-gray-700">{new Date(r.createdAt).toLocaleString()}</span>
                   <code className="ml-2 text-xs text-gray-400">{r.specHash.slice(0, 8)}</code>
+                  {r.failedChecks && (
+                    <details className="mt-1 text-xs text-red-700">
+                      <summary className="cursor-pointer">Failed its checks; it cannot go live</summary>
+                      <ul className="list-disc ml-5 mt-1 space-y-0.5">
+                        {r.failedChecks.map((f, i) => (
+                          <li key={i}>{f}</li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
                 </div>
                 <div className="flex gap-2 shrink-0">
                   <button
@@ -211,7 +223,7 @@ export function ReleasesPanel({
                   >
                     {busy === `preview:${r.id}` ? 'Opening…' : 'Preview'}
                   </button>
-                  {!isLive && r.status !== 'REJECTED' && (
+                  {!isLive && r.status !== 'REJECTED' && !r.failedChecks && (
                     <button
                       type="button"
                       disabled={busy !== null}

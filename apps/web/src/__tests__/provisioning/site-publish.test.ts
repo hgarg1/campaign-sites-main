@@ -51,6 +51,22 @@ describe('publishWebsite (PW-108)', () => {
     expect(revalidateSite).not.toHaveBeenCalled();
   });
 
+  it('refuses a release that failed its verification (PW-208), and allows one that passed or was never verified', async () => {
+    const failed = { ...draft, verification: { ok: false, failures: ['/: the "Paid for by" disclaimer is missing'] } };
+    db.siteRelease.findFirst.mockResolvedValueOnce(failed);
+    const r = await publishWebsite(site, 'u1', { releaseId: 'rel_draft' });
+    expect(r).toMatchObject({
+      ok: false,
+      status: 422,
+      error: 'This release did not pass verification',
+      issues: [{ severity: 'error', path: 'verification', message: '/: the "Paid for by" disclaimer is missing' }],
+    });
+    expect(db.website.updateMany).not.toHaveBeenCalled();
+
+    (createRelease as jest.Mock).mockResolvedValue({ ok: true, release: { ...draft, verification: { ok: true, failures: [] } }, warnings: [] });
+    await expect(publishWebsite(site, 'u1')).resolves.toMatchObject({ ok: true });
+  });
+
   it('builds a release from the draft and moves the pointer conditionally', async () => {
     (createRelease as jest.Mock).mockResolvedValue({ ok: true, release: draft, warnings: [] });
     const r = await publishWebsite(site, 'u1');

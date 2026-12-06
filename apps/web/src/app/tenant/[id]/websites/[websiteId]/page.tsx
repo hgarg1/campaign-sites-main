@@ -9,6 +9,7 @@ import { PageLoading } from '@/components/ui/Skeleton';
 import { ReleasesPanel } from '@/components/tenant/ReleasesPanel';
 import { CompliancePanel } from '@/components/tenant/CompliancePanel';
 import { BuildPanel } from '@/components/tenant/BuildPanel';
+import { HeroOptionsPanel } from '@/components/tenant/HeroOptionsPanel';
 
 function StatusBadge({ status }: { status: string }) {
   const classes: Record<string, string> = {
@@ -159,6 +160,8 @@ export default function WebsiteDetailPage() {
           </div>
 
           <BuildPanel orgId={orgId} websiteId={websiteId} onFinished={handleBuildFinished} />
+
+          <HeroOptionsPanel orgId={orgId} websiteId={websiteId} refreshKey={releasesVersion} />
 
           <div className="bg-white rounded-xl border border-gray-200 p-6">
             <h3 className="text-sm font-semibold text-gray-900 mb-3">Quick Links</h3>

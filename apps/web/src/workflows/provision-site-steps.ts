@@ -9,7 +9,18 @@ import { FatalError, getStepMetadata } from 'workflow';
 import { prisma } from '@/lib/database';
 import { goLiveAfterJob } from '@/lib/go-live-policy';
 import { notifyRunOutcome } from '@/lib/build-notifications';
-import { checkGeneratedDraft, createRelease, loadGenerationSource, loadIngestSource, type GenerationSource } from '@campaignsites/provisioning-core';
+import {
+  applyGeneratedDraft,
+  checkGeneratedDraft,
+  createRelease,
+  loadGenerationSource,
+  loadIngestSource,
+  verifyRelease,
+  type GeneratedDraftIn,
+  type HeroOptionIn,
+  type GenerationSource,
+} from '@campaignsites/provisioning-core';
+import { servedPreviewFetcher } from '@/lib/served-preview';
 import {
   artDirect,
   artDirectionInputHash,
@@ -362,10 +373,20 @@ export async function assembleGenerationStep(
   return generation;
 }
 
-/** CICD_BUILDER: builds and stores the release from the current draft (idempotent by spec hash). */
-export async function buildRelease(input: ProvisionInput, runId: string): Promise<{ releaseId: string; created: boolean }> {
+/**
+ * CICD_BUILDER: writes the generated draft to the site, when this run
+ * generated one (PW-208), then builds and stores the release from the draft
+ * (idempotent by spec hash). Writing the same draft twice leaves the same
+ * site, so a retry is safe.
+ */
+export async function buildRelease(
+  input: ProvisionInput,
+  runId: string,
+): Promise<{ releaseId: string; created: boolean; applied?: { written: string[]; removed: string[] } }> {
   'use step';
   await assertStillActive(input, runId);
+  const generated = obj(obj(await builderOutput(input)).generation).draft as (GeneratedDraftIn & { heroOptions?: HeroOptionIn[] | null }) | undefined;
+  const applied = generated ? await applyGeneratedDraft(input.websiteId, generated, { runId }) : undefined;
   const result = await createRelease(input.websiteId, input.actorUserId, { runId });
   if (!result.ok) {
     if (result.reason === 'not_found') throw new FatalError('The website no longer exists');
@@ -376,7 +397,28 @@ export async function buildRelease(input: ProvisionInput, runId: string): Promis
       .join('; ');
     throw new FatalError(`The site does not build yet. ${issues}`);
   }
-  return { releaseId: result.release.id, created: result.created };
+  return { releaseId: result.release.id, created: result.created, ...(applied ? { applied } : {}) };
+}
+
+/**
+ * AUDITOR_2 (PW-208): verifies the release before it may go live (renders,
+ * disclaimer, accessibility, budgets; the served preview when reachable) and
+ * records the result on it. A release that fails stays READY, cannot be
+ * published, and the run ends with the reasons.
+ */
+export async function verifyReleaseStep(
+  input: ProvisionInput,
+  runId: string,
+  releaseId: string,
+): Promise<{ pages: number; skipped: string[] }> {
+  'use step';
+  await assertStillActive(input, runId);
+  const result = await verifyRelease(releaseId, { fetchStatus: servedPreviewFetcher(releaseId) });
+  if (!result.ok) {
+    const more = result.failures.length > 5 ? ` (and ${result.failures.length - 5} more)` : '';
+    throw new FatalError(`The site did not pass its checks before going live. ${result.failures.slice(0, 5).join('; ')}${more}`);
+  }
+  return { pages: result.pages.length, skipped: result.skipped };
 }
 
 /** DEPLOYMENT: goes live through the go-live policy (D1), or holds the release. */

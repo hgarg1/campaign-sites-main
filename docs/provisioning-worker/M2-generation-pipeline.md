@@ -81,10 +81,11 @@ quota and budget estimates, allow one active run per site (`activeRunId`, key
   - `start_failed` (503; the slot is released and the jobs are cancelled).
 - **The run** is `workflows/provision-site.ts`. One `BuildJob` per stage carries `runId`,
   `attempt` and `releaseId`.
-  - Until generation lands, the run builds from the current draft:
-    - BUILDER and AUDITOR_1 complete as skipped (PW-205/206/207).
-    - CICD_BUILDER builds the release.
-    - AUDITOR_2 is skipped (PW-208).
+  - The stages:
+    - BUILDER reads the brief, plans and writes the site (PW-205/214/206).
+    - AUDITOR_1 completes as skipped until PW-207.
+    - CICD_BUILDER writes the generated draft to the site and builds the release (PW-208).
+    - AUDITOR_2 verifies the release (PW-208).
     - DEPLOYMENT goes live through the go-live policy (D1). If the actor lacks
       `websites:publish`, the release is held instead.
   - A final step closes the stage rows (the running stage fails, later ones are cancelled)
@@ -217,7 +218,7 @@ and builds the release from it.
   one item per stated priority. PW-207's audit checks the prose.
 - **Hero options.** The hero call returns 2 or 3 alternatives that differ in angle; all must fit
   the variant. The first is used; the rest are kept on the draft (`heroOptions`) for the
-  campaign to pick from (the picker comes with PW-208, which writes the draft). The same call
+  campaign to pick from (the picker is part of PW-208). The same call
   writes the home page's description for search and link previews.
 - **In the run**, one workflow step per section, four at a time, so a crash or retry costs one
   section. `assembleGenerated` puts kept and written sections back in plan order, fills site
@@ -608,9 +609,54 @@ Resolve the inherited theme, wire public integration data (donate and embed URLs
 the decrypted config; never secrets), write `Page` rows, and create the `SiteRelease`. Then render the
 preview and verify it: every page returns 200, the disclaimer renders, axe passes, and a
 performance budget is met.
-- [ ] A release never contains credential values. A test asserts this.
-- [ ] A verification failure keeps the release `READY` but not publishable, and lists the failures.
+- [x] A release never contains credential values. A test asserts this.
+- [x] A verification failure keeps the release `READY` but not publishable, and lists the failures.
 - Depends on: PW-107, PW-109, PW-206.
+
+**Status 2026-12-05: built.**
+- **Stage 4, assemble** (CICD_BUILDER). When the run generated a draft, `applyGeneratedDraft`
+  (provisioning-core) writes it in one transaction:
+  - the site facts and theme go into `Website.siteDraft`; chrome, integrations and compliance
+    are kept;
+  - one `Page` row per generated page is upserted by path;
+  - a page the plan left out is deleted only while it holds nothing but template text;
+  - the hero alternatives go into `campaignInfo.heroOptions`.
+  Then `createRelease` builds the release from the draft, as before. The theme still resolves
+  through the parent org's design lock (`buildFromDraft`).
+- **Public integration data.** `loadPublicIntegrationData` opens the site's active fundraising
+  integrations and copies out only the named public fields per provider
+  (`PUBLIC_INTEGRATION_FIELDS`: the donate page URL and the refcode). Each is checked against
+  the spec's own rules (the donate host allow-list, the refcode format). Nothing else in a
+  sealed config is ever read into the release, and the draft's own values win. Without
+  `INTEGRATION_CONFIG_KEY` nothing is read. `test/public-integrations.test.ts` seals a config
+  holding an API key and asserts that the key appears nowhere in the assembled spec.
+- **Stage 5, verification** (AUDITOR_2, `verify-release.tsx`). Every page of the release,
+  plus the privacy and accessibility pages, is rendered with the renderer's own components and
+  checked:
+  - it renders;
+  - the "Paid for by" line is on it;
+  - axe-core in jsdom finds no WCAG 2.2 A/AA violation. Colour contrast is left to the theme
+    engine's AA guarantee, because jsdom has no layout;
+  - it stays within `VERIFY_BUDGET`: at most 250 KB of HTML and 40 images, every image sized,
+    and no script but JSON-LD. Lighthouse budgets per variant stay in CI (PW-117).
+
+  The result is stored on the release (`verification`, `verifiedAt`). A failure ends the run
+  with the reasons and leaves the release `READY`:
+  - `publishWebsite` refuses it with 422 "This release did not pass verification", listing
+    the failures;
+  - the releases panel shows the failures and hides its Publish button.
+
+  Releases made by hand are not verified and publish as before.
+- **Served preview.** Fetching every page of the served preview
+  (`https://<release>.preview.<platform>`, with a 15-minute preview token) is wired, but stays off
+  until the preview DNS record exists. Turn it on with `VERIFY_SERVED_PREVIEW=1`; until then the
+  verification records that it was skipped.
+- **Hero picker.** `GET`/`POST /api/tenant/[orgId]/websites/[websiteId]/hero-options` lists the
+  build's alternative home headlines and puts the chosen one's words on the draft's home hero.
+  The hero's photo, buttons and layout stay. The choice is refused while a build runs, and
+  checked against the variant's limits. The panel sits under the build panel on the website
+  page, and the choice goes live with the next publish.
+- `next.config.js` keeps `jsdom` and `axe-core` out of the server bundle.
 
 ### PW-209 · Approval gate — M
 When the org's policy requires approval, the run waits on a hook keyed to the release. Approvers

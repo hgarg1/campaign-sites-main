@@ -99,6 +99,8 @@ jest.mock('@campaignsites/provisioning-core', () => ({
   loadIngestSource: jest.fn(),
   loadGenerationSource: jest.fn(),
   checkGeneratedDraft: jest.fn(async () => ({ ok: true, warnings: [] })),
+  applyGeneratedDraft: jest.fn(async () => ({ written: ['/'], removed: [] })),
+  verifyRelease: jest.fn(),
 }));
 jest.mock('@campaignsites/ai-pipeline', () => ({
   ingestBrief: jest.fn(),
@@ -116,7 +118,7 @@ import { start } from 'workflow/api';
 import { isOrgAccessible } from '@/app/api/tenant/auth-utils';
 import { checkMemberPermission } from '@/lib/member-policy';
 import { goLiveAfterJob } from '@/lib/go-live-policy';
-import { checkGeneratedDraft, createRelease, loadGenerationSource, loadIngestSource } from '@campaignsites/provisioning-core';
+import { applyGeneratedDraft, checkGeneratedDraft, createRelease, loadGenerationSource, loadIngestSource, verifyRelease } from '@campaignsites/provisioning-core';
 import { artDirect, assembleGenerated, ingestBrief, ingestInputHash, writeSection } from '@campaignsites/ai-pipeline';
 import { admitRun, monthStart, STALE_RESERVATION_MS } from '@/lib/build-admission';
 import { cancelRun, latestRun } from '@/lib/build-runs';
@@ -279,6 +281,7 @@ describe('PW-203 provisioning workflow', () => {
     (loadGenerationSource as jest.Mock).mockResolvedValue(GENERATION_SOURCE(false));
     (artDirect as jest.Mock).mockResolvedValue(ART_RESULT);
     (assembleGenerated as jest.Mock).mockReturnValue({ ok: true, draft: { site: {}, theme: {}, pages: [], heroOptions: null, notes: [] } });
+    (verifyRelease as jest.Mock).mockResolvedValue({ ok: true, checkedAt: 'now', pages: [{}, {}, {}], failures: [], skipped: ['not fetched'] });
   });
 
   it('builds the release, goes live and frees the slot', async () => {
@@ -294,6 +297,28 @@ describe('PW-203 provisioning workflow', () => {
     expect(Object.values(jobs()).every((j) => j.status === 'COMPLETED')).toBe(true);
     expect(jobs().CICD_BUILDER).toMatchObject({ releaseId: 'rel_1' });
     expect(state.websites.get('w1')).toMatchObject({ activeRunId: null, status: 'PUBLISHED' });
+    // PW-208: nothing was generated, so nothing is written to the site; the release is verified before going live.
+    expect(applyGeneratedDraft).not.toHaveBeenCalled();
+    expect(verifyRelease).toHaveBeenCalledWith('rel_1', { fetchStatus: undefined });
+    expect(jobs().AUDITOR_2).toMatchObject({ releaseId: 'rel_1', output: { verified: { pages: 3, skipped: ['not fetched'] } } });
+  });
+
+  it('PW-208: a release that fails verification is not published and the run fails with the reasons', async () => {
+    (verifyRelease as jest.Mock).mockResolvedValue({
+      ok: false,
+      checkedAt: 'now',
+      pages: [],
+      failures: ['/: the "Paid for by" disclaimer is missing', '/about: accessibility: Images must have alternate text (image-alt, 1 place)'],
+      skipped: [],
+    });
+    const { input } = await admitted();
+    await expect(provisionSite(input)).rejects.toThrow('The site did not pass its checks before going live. /: the "Paid for by" disclaimer is missing; /about');
+    expect(goLiveAfterJob).not.toHaveBeenCalled();
+    const j = jobs();
+    expect(j.CICD_BUILDER.status).toBe('COMPLETED');
+    expect(j.AUDITOR_2).toMatchObject({ status: 'FAILED', error: expect.stringContaining('image-alt') });
+    expect(j.DEPLOYMENT.status).toBe('CANCELLED');
+    expect(state.websites.get('w1')).toMatchObject({ activeRunId: null, status: 'FAILED' });
   });
 
   it('holds the release when the actor may not publish', async () => {
@@ -435,6 +460,10 @@ describe('PW-203 provisioning workflow', () => {
       expect(b).toMatchObject({ page: { slug: '' }, original: GENERATION_SOURCE(true).pages[0].sections[0], site: { candidateName: 'Jordan Rivera' }, feedback: [] });
       expect(checkGeneratedDraft).toHaveBeenCalledWith('w1', DRAFT);
       expect(jobs().BUILDER.output.generation).toMatchObject({ draft: DRAFT, sections: { 'home#0': { ok: true }, 'home#2': { ok: true } } });
+      // PW-208: the checked draft is written to the site, then the release is built from it.
+      expect(applyGeneratedDraft).toHaveBeenCalledWith('w1', DRAFT, { runId: 'wrun_1' });
+      expect((applyGeneratedDraft as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan((createRelease as jest.Mock).mock.invocationCallOrder[0]);
+      expect(jobs().CICD_BUILDER.output).toEqual({ created: true, applied: { written: ['/'], removed: [] } });
     });
 
     it('stops the run once it has spent its per-build budget', async () => {

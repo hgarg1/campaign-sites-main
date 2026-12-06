@@ -1,3 +1,4 @@
+import { verificationBlocks } from './verification';
 import type { SiteRelease, Website } from '@campaignsites/database';
 import { prisma } from '@campaignsites/database';
 import { revalidateSite } from './renderer';
@@ -76,6 +77,17 @@ export async function publishWebsite(
     }
     target = built.release;
     warnings = built.warnings;
+  }
+
+  // PW-208: a release whose verification failed stays READY and cannot go live.
+  const failedChecks = verificationBlocks(target.verification);
+  if (failedChecks) {
+    return {
+      ok: false,
+      status: 422,
+      error: 'This release did not pass verification',
+      issues: failedChecks.map((message) => ({ severity: 'error' as const, path: 'verification', message })),
+    };
   }
 
   // Template copy and placeholder art may be previewed but never go live (PW-106).

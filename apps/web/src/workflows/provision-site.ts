@@ -3,14 +3,16 @@
  * reserves the site's run slot, creates one BuildJob per stage and starts
  * this workflow; it orchestrates only, and all I/O happens in steps.
  *
- * Until generation lands, the run builds from the current draft:
+ * The stages:
  *   BUILDER             - reads the brief into campaign facts (PW-205), plans
  *                         the design inside the composition rules (PW-214),
  *                         and writes each planned section (PW-206), a few at
  *                         a time, one step per section
  *   AUDITOR_1           - skipped (PW-207 audits)
- *   CICD_BUILDER        - builds the release (createRelease)
- *   AUDITOR_2           - skipped (PW-208 verifies)
+ *   CICD_BUILDER        - writes the generated draft to the site and builds
+ *                         the release (PW-208)
+ *   AUDITOR_2           - verifies the release: renders, disclaimer,
+ *                         accessibility, budgets (PW-208)
  *   DEPLOYMENT          - goes live through the go-live policy, or holds
  */
 import { getWorkflowMetadata } from 'workflow';
@@ -22,6 +24,7 @@ import {
   artDirectionStage,
   assembleGenerationStep,
   buildRelease,
+  verifyReleaseStep,
   sectionsToWrite,
   writeSectionStep,
   claimRun,
@@ -68,10 +71,14 @@ export async function provisionSite(input: ProvisionInput): Promise<RunOutcome> 
 
     await startStage(jobs.CICD_BUILDER);
     const release = await buildRelease(input, runId);
-    await completeStage(jobs.CICD_BUILDER, { releaseId: release.releaseId, output: { created: release.created } });
+    await completeStage(jobs.CICD_BUILDER, {
+      releaseId: release.releaseId,
+      output: { created: release.created, ...(release.applied ? { applied: release.applied } : {}) },
+    });
 
     await startStage(jobs.AUDITOR_2);
-    await completeStage(jobs.AUDITOR_2, { output: { skipped: 'Release verification lands with PW-208' } });
+    const verified = await verifyReleaseStep(input, runId, release.releaseId);
+    await completeStage(jobs.AUDITOR_2, { releaseId: release.releaseId, output: { verified } });
 
     await startStage(jobs.DEPLOYMENT);
     const deploy = await deployRelease(input, release.releaseId, runId);

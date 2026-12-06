@@ -15,6 +15,8 @@ import {
 import { PARTY_LOOKS } from '@campaignsites/site-components/src/theme/parties';
 import { prisma } from '@campaignsites/database';
 import { applySiteDesignLock, resolveSiteDesignLock, type SiteDesignLock } from './site-design-lock';
+import { loadPublicIntegrationData, type PublicIntegrationData } from './public-integrations';
+import { verificationBlocks } from './verification';
 
 /**
  * PW-107: a release is an immutable, validated SiteSpec snapshot.
@@ -36,6 +38,8 @@ export interface AssemblyInput {
   pages: Array<{ path: string; title: string; content: unknown; seo: unknown }>;
   /** A parent org's design lock (PW-106), applied over whatever the draft holds. */
   lock?: SiteDesignLock | null;
+  /** PW-208: the public donate link and tracking code from the site's integrations. The draft's own values win. */
+  publicIntegrations?: PublicIntegrationData;
 }
 
 type Obj = Record<string, unknown>;
@@ -52,7 +56,7 @@ export function pathToSlug(path: string): string {
 }
 
 /** The unvalidated SiteSpec input. Exported for tests and for the editor preview. */
-export function assembleSpecInput({ website, org, pages, lock }: AssemblyInput): Obj {
+export function assembleSpecInput({ website, org, pages, lock, publicIntegrations }: AssemblyInput): Obj {
   const draft = isObj(website.siteDraft) ? website.siteDraft : {};
   const draftSite = isObj(draft.site) ? draft.site : {};
   const party = asParty(draftSite.party) ?? asParty(org.partyAffiliation);
@@ -87,7 +91,7 @@ export function assembleSpecInput({ website, org, pages, lock }: AssemblyInput):
     // after the draft was written still wins.
     theme: applySiteDesignLock((isObj(draft.theme) ? draft.theme : PARTY_LOOKS[party ?? 'NONPARTISAN'].theme) as Obj, lock ?? null),
     chrome,
-    integrations: draft.integrations ?? {},
+    integrations: { ...(publicIntegrations ?? {}), ...(isObj(draft.integrations) ? draft.integrations : {}) },
     // An invalid block is passed through so validation names its fields.
     ...(draft.compliance !== undefined ? { compliance: draft.compliance } : {}),
     pages: ordered.map((p) => {
@@ -157,8 +161,8 @@ async function buildFromDraft(websiteId: string): Promise<{ found: false } | { f
     },
   });
   if (!website) return { found: false };
-  const lock = await resolveSiteDesignLock(website.organizationId);
-  return { found: true, built: buildSpec({ website, org: website.organization, pages: website.pages, lock }) };
+  const [lock, publicIntegrations] = await Promise.all([resolveSiteDesignLock(website.organizationId), loadPublicIntegrationData(websiteId)]);
+  return { found: true, built: buildSpec({ website, org: website.organization, pages: website.pages, lock, publicIntegrations }) };
 }
 
 /**
@@ -223,6 +227,8 @@ export function releaseSummary(r: SiteRelease) {
     approvedAt: r.approvedAt,
     publishedAt: r.publishedAt,
     verifiedAt: r.verifiedAt,
+    /** PW-208: why the release may not go live, when its verification failed. */
+    failedChecks: verificationBlocks(r.verification),
   };
 }
 

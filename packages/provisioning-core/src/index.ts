@@ -11,3 +11,7 @@ export * from './site-publish';
 export * from './site-release';
 export * from './ingest-source';
 export * from './generation-source';
+export * from './public-integrations';
+export * from './apply-generated';
+export * from './verify-release';
+export * from './hero-options';
