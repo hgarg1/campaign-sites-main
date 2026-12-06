@@ -1,0 +1,43 @@
+/**
+ * PW-203: the provisioning limits, from SystemConfig `provisioning.limits`.
+ * Its own module so the workflow steps can read them without importing
+ * admission (which imports the workflow).
+ */
+import { prisma } from '@/lib/database';
+
+export const LIMITS_CONFIG_KEY = 'provisioning.limits';
+
+export interface ProvisioningLimits {
+  /** Runs one org may start per calendar month (UTC). */
+  buildsPerMonth: number;
+  /** What one run is assumed to spend on models, before it has spent anything. */
+  estimatedBuildUsd: number;
+  /** Model spend one org may reach per calendar month (UTC). */
+  llmBudgetUsdPerMonth: number;
+  /** PW-206: the most one run may spend on models; generation stops there. */
+  buildBudgetUsd: number;
+}
+
+/** Defaults until plans exist (D5); AI_PIPELINE.md sets the $5 build and $500 monthly figures. */
+export const DEFAULT_LIMITS: ProvisioningLimits = {
+  buildsPerMonth: 50,
+  estimatedBuildUsd: 5,
+  llmBudgetUsdPerMonth: 500,
+  buildBudgetUsd: 10,
+};
+
+function num(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : fallback;
+}
+
+export async function getProvisioningLimits(): Promise<ProvisioningLimits> {
+  const row = await prisma.systemConfig.findUnique({ where: { key: LIMITS_CONFIG_KEY } });
+  const v = (row?.value ?? {}) as Record<string, unknown>;
+  return {
+    buildsPerMonth: num(v.buildsPerMonth, DEFAULT_LIMITS.buildsPerMonth),
+    estimatedBuildUsd: num(v.estimatedBuildUsd, DEFAULT_LIMITS.estimatedBuildUsd),
+    llmBudgetUsdPerMonth: num(v.llmBudgetUsdPerMonth, DEFAULT_LIMITS.llmBudgetUsdPerMonth),
+    buildBudgetUsd: num(v.buildBudgetUsd, DEFAULT_LIMITS.buildBudgetUsd),
+  };
+}
+

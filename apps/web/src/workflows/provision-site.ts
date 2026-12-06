@@ -4,18 +4,26 @@
  * this workflow; it orchestrates only, and all I/O happens in steps.
  *
  * Until generation lands, the run builds from the current draft:
- *   BUILDER             - reads the brief into campaign facts (PW-205), then
- *                         plans the design inside the composition rules
- *                         (PW-214); the spec is generated from both with PW-206
+ *   BUILDER             - reads the brief into campaign facts (PW-205), plans
+ *                         the design inside the composition rules (PW-214),
+ *                         and writes each planned section (PW-206), a few at
+ *                         a time, one step per section
  *   AUDITOR_1           - skipped (PW-207 audits)
  *   CICD_BUILDER        - builds the release (createRelease)
  *   AUDITOR_2           - skipped (PW-208 verifies)
  *   DEPLOYMENT          - goes live through the go-live policy, or holds
  */
 import { getWorkflowMetadata } from 'workflow';
+import type { ArtPlan, WriteResult } from '@campaignsites/ai-pipeline';
+
+/** Sections written at once: enough to keep a build quick, few enough to stop near the budget. */
+const WRITE_CONCURRENCY = 4;
 import {
   artDirectionStage,
+  assembleGenerationStep,
   buildRelease,
+  sectionsToWrite,
+  writeSectionStep,
   claimRun,
   completeStage,
   deployRelease,
@@ -39,8 +47,20 @@ export async function provisionSite(input: ProvisionInput): Promise<RunOutcome> 
     await startStage(jobs.BUILDER);
     const ingest = await ingestStage(input, runId);
     const artDirection = await artDirectionStage(input, runId, ingest);
+    let generation: Record<string, unknown> | null = null;
+    const plan = artDirection.plan as ArtPlan | undefined;
+    if (plan) {
+      const keys = sectionsToWrite(plan);
+      const written: Record<string, WriteResult> = {};
+      for (let i = 0; i < keys.length; i += WRITE_CONCURRENCY) {
+        const batch = keys.slice(i, i + WRITE_CONCURRENCY);
+        const results = await Promise.all(batch.map((key) => writeSectionStep(input, runId, key)));
+        batch.forEach((key, n) => (written[key] = results[n]));
+      }
+      generation = await assembleGenerationStep(input, runId, written);
+    }
     await completeStage(jobs.BUILDER, {
-      output: { ingest, artDirection, generation: 'The release is built from the current draft until generation lands (PW-206)' },
+      output: { ingest, artDirection, ...(generation ? { generation } : {}) },
     });
 
     await startStage(jobs.AUDITOR_1);

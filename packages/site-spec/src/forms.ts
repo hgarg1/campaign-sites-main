@@ -56,6 +56,8 @@ export const CONSENT = {
   petition: 'By signing, you agree the campaign may count your signature and email you about this petition and the campaign. Your name is never shown publicly.',
   pledge: 'By pledging, you agree the campaign may send you voting reminders. Your name is never shown publicly.',
   concern: 'The campaign reads every note. Leave an email only if you would like a reply.',
+  /** PW-206: the email consent a generated signup section carries. */
+  signup: 'By signing up, you agree to receive email from the campaign. You can unsubscribe at any time, and your details are never sold.',
 } as const;
 
 /** The kinds a signup section, a signup card or the footer can print; all stored as submissions. */

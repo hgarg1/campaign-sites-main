@@ -9,9 +9,9 @@
  * builds what they wrote and never rewrites it.
  */
 import { prisma } from '@campaignsites/database';
-import { DIRECTIONS, hasPlaceholders, type Direction } from '@campaignsites/site-spec';
+import { DIRECTIONS, hasPlaceholders, parseSiteSpec, type Direction, type SpecIssue } from '@campaignsites/site-spec';
 import { resolveSiteDesignLock } from './site-design-lock';
-import { pathToSlug } from './site-release';
+import { assembleSpecInput, pathToSlug } from './site-release';
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : {});
@@ -79,4 +79,50 @@ export async function loadGenerationSource(websiteId: string): Promise<Generatio
     needsGeneration: pages.some((p) => hasPlaceholders(p.sections) || hasPlaceholders({ title: p.title })) || hasPlaceholders(obj(draft.site)),
     siteDraft: draft,
   };
+}
+
+/** A generated draft (PW-206) in the shape the pages and the site draft are stored in. */
+export interface GeneratedDraftIn {
+  site: Obj;
+  theme: Obj;
+  pages: Array<{ slug: string; title: string; description?: string; navLabel?: string; hideFromNav?: boolean; sections: unknown[] }>;
+}
+
+export function generatedPageRows(g: GeneratedDraftIn): Array<{ path: string; title: string; content: Obj; seo: Obj }> {
+  return g.pages.map((p) => ({
+    path: `/${p.slug}`,
+    title: p.title,
+    content: { sections: p.sections, ...(p.navLabel ? { navLabel: p.navLabel } : {}), ...(p.hideFromNav ? { hideFromNav: true } : {}) },
+    seo: p.description ? { description: p.description } : {},
+  }));
+}
+
+/**
+ * Validates a generated draft exactly as a release would be built from it
+ * (assembleSpecInput, then parseSiteSpec), with the site's own chrome,
+ * integrations and compliance. The "Paid for by" line comes from compliance
+ * settings, not generation, so a stand-in is used while they are missing;
+ * the release step still requires them.
+ */
+export async function checkGeneratedDraft(
+  websiteId: string,
+  g: GeneratedDraftIn,
+): Promise<{ ok: true; warnings: SpecIssue[] } | { ok: false; issues: SpecIssue[] }> {
+  const site = await prisma.website.findUnique({
+    where: { id: websiteId },
+    select: { name: true, electionDate: true, siteDraft: true, organizationId: true, organization: { select: { partyAffiliation: true } } },
+  });
+  if (!site) return { ok: false, issues: [{ severity: 'error', path: '', message: 'The website no longer exists' }] };
+  const lock = await resolveSiteDesignLock(site.organizationId);
+  const spec = assembleSpecInput({
+    website: { name: site.name, electionDate: site.electionDate, siteDraft: { ...obj(site.siteDraft), site: g.site, theme: g.theme } },
+    org: site.organization,
+    pages: generatedPageRows(g),
+    lock,
+  });
+  const chrome = obj(spec.chrome);
+  const footer = obj(chrome.footer);
+  if (!footer.paidForBy) spec.chrome = { ...chrome, footer: { ...footer, paidForBy: 'Paid for by the campaign' } };
+  const parsed = parseSiteSpec(spec);
+  return parsed.ok ? { ok: true, warnings: parsed.warnings } : { ok: false, issues: parsed.issues };
 }

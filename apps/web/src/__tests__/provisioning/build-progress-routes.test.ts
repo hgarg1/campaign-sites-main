@@ -10,6 +10,7 @@ jest.mock('@/lib/website-access', () => ({ authorizeWebsiteRequest: jest.fn() })
 jest.mock('@/lib/build-runs', () => ({ latestRun: jest.fn(), cancelRun: jest.fn() }));
 jest.mock('@/lib/build-admission', () => ({ admitRun: jest.fn(), refusalBody: jest.fn() }));
 jest.mock('@/app/api/tenant/auth-utils', () => ({ writeAuditLog: jest.fn() }));
+jest.mock('@/lib/provisioning-limits', () => ({ getProvisioningLimits: jest.fn(async () => ({ buildBudgetUsd: 10 })) }));
 
 import { GET } from '@/app/api/tenant/[orgId]/websites/[websiteId]/rebuild/route';
 import { POST as CANCEL } from '@/app/api/tenant/[orgId]/websites/[websiteId]/rebuild/cancel/route';
@@ -29,12 +30,12 @@ beforeEach(() => {
 });
 
 describe('PW-210 progress and cancel endpoints', () => {
-  it('returns the latest run for anyone who can read the site, never cached', async () => {
+  it('returns the latest run, with the per-build budget, for anyone who can read the site, never cached', async () => {
     (latestRun as jest.Mock).mockResolvedValue({ runId: 'wrun_1', active: true, stages: [] });
     const res = await GET(req(), params);
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('no-store');
-    expect(await res.json()).toEqual({ run: { runId: 'wrun_1', active: true, stages: [] } });
+    expect(await res.json()).toEqual({ run: { runId: 'wrun_1', active: true, stages: [] }, budgetUsd: 10 });
     expect((authorizeWebsiteRequest as jest.Mock).mock.calls[0][0].permission).toEqual({ resource: 'websites', action: 'read' });
   });
 

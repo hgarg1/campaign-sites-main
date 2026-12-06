@@ -32,24 +32,9 @@ import { draftSpecHash } from '@campaignsites/provisioning-core';
 import { provisionSite } from '@/workflows/provision-site';
 import { STAGES, type ProvisionInput } from '@/workflows/provision-site-steps';
 import { runHasEnded } from '@/lib/build-runs';
+import { getProvisioningLimits } from '@/lib/provisioning-limits';
 
-export const LIMITS_CONFIG_KEY = 'provisioning.limits';
-
-export interface ProvisioningLimits {
-  /** Runs one org may start per calendar month (UTC). */
-  buildsPerMonth: number;
-  /** What one run is assumed to spend on models, before it has spent anything. */
-  estimatedBuildUsd: number;
-  /** Model spend one org may reach per calendar month (UTC). */
-  llmBudgetUsdPerMonth: number;
-}
-
-/** Defaults until plans exist (D5); AI_PIPELINE.md sets the $5 build and $500 monthly figures. */
-export const DEFAULT_LIMITS: ProvisioningLimits = {
-  buildsPerMonth: 50,
-  estimatedBuildUsd: 5,
-  llmBudgetUsdPerMonth: 500,
-};
+export { DEFAULT_LIMITS, getProvisioningLimits, LIMITS_CONFIG_KEY, type ProvisioningLimits } from '@/lib/provisioning-limits';
 
 /** A reservation older than this was left by a request that died before starting its run. */
 export const STALE_RESERVATION_MS = 5 * 60 * 1000;
@@ -77,20 +62,6 @@ export interface AdmitRunInput {
   canPublish?: boolean;
   /** Why a platform admin started the run (PW-212); kept on the run's stage rows. */
   justification?: string;
-}
-
-function num(value: unknown, fallback: number): number {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : fallback;
-}
-
-export async function getProvisioningLimits(): Promise<ProvisioningLimits> {
-  const row = await prisma.systemConfig.findUnique({ where: { key: LIMITS_CONFIG_KEY } });
-  const v = (row?.value ?? {}) as Record<string, unknown>;
-  return {
-    buildsPerMonth: num(v.buildsPerMonth, DEFAULT_LIMITS.buildsPerMonth),
-    estimatedBuildUsd: num(v.estimatedBuildUsd, DEFAULT_LIMITS.estimatedBuildUsd),
-    llmBudgetUsdPerMonth: num(v.llmBudgetUsdPerMonth, DEFAULT_LIMITS.llmBudgetUsdPerMonth),
-  };
 }
 
 export function monthStart(now = new Date()): Date {

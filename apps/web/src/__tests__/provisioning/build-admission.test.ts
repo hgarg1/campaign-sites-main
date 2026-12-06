@@ -98,6 +98,7 @@ jest.mock('@campaignsites/provisioning-core', () => ({
   createRelease: jest.fn(),
   loadIngestSource: jest.fn(),
   loadGenerationSource: jest.fn(),
+  checkGeneratedDraft: jest.fn(async () => ({ ok: true, warnings: [] })),
 }));
 jest.mock('@campaignsites/ai-pipeline', () => ({
   ingestBrief: jest.fn(),
@@ -106,14 +107,17 @@ jest.mock('@campaignsites/ai-pipeline', () => ({
   artDirectionInputHash: jest.fn(async () => 'art_hash_1'),
   planFactsFrom: jest.fn(() => ({ electionDate: false, bio: false, issues: 0 })),
   factsText: jest.fn(() => 'Candidate: Jordan Rivera'),
+  writeSection: jest.fn(),
+  assembleGenerated: jest.fn(),
+  sectionKey: (slug: string, i: number) => `${slug || 'home'}#${i}`,
 }));
 
 import { start } from 'workflow/api';
 import { isOrgAccessible } from '@/app/api/tenant/auth-utils';
 import { checkMemberPermission } from '@/lib/member-policy';
 import { goLiveAfterJob } from '@/lib/go-live-policy';
-import { createRelease, loadGenerationSource, loadIngestSource } from '@campaignsites/provisioning-core';
-import { artDirect, ingestBrief, ingestInputHash } from '@campaignsites/ai-pipeline';
+import { checkGeneratedDraft, createRelease, loadGenerationSource, loadIngestSource } from '@campaignsites/provisioning-core';
+import { artDirect, assembleGenerated, ingestBrief, ingestInputHash, writeSection } from '@campaignsites/ai-pipeline';
 import { admitRun, monthStart, STALE_RESERVATION_MS } from '@/lib/build-admission';
 import { cancelRun, latestRun } from '@/lib/build-runs';
 import { notifyRunOutcome } from '@/lib/build-notifications';
@@ -274,6 +278,7 @@ describe('PW-203 provisioning workflow', () => {
     (ingestBrief as jest.Mock).mockResolvedValue({ ok: true, result: INGEST_RESULT });
     (loadGenerationSource as jest.Mock).mockResolvedValue(GENERATION_SOURCE(false));
     (artDirect as jest.Mock).mockResolvedValue(ART_RESULT);
+    (assembleGenerated as jest.Mock).mockReturnValue({ ok: true, draft: { site: {}, theme: {}, pages: [], heroOptions: null, notes: [] } });
   });
 
   it('builds the release, goes live and frees the slot', async () => {
@@ -396,6 +401,58 @@ describe('PW-203 provisioning workflow', () => {
     });
   });
 
+  describe('PW-206 BUILDER: writing the sections', () => {
+    const PLAN = {
+      ...ART_RESULT.plan,
+      pages: [
+        {
+          slug: '',
+          title: 'Home',
+          sections: [
+            { mode: 'fill', from: 0, type: 'hero', variant: 'statement', background: 'brand', cta: 'donate', media: [] },
+            { mode: 'keep', from: 1, type: 'events', variant: 'list', background: 'surface', media: [] },
+            { mode: 'fill', from: null, type: 'donate', variant: 'band', background: 'alt', media: [] },
+          ],
+        },
+      ],
+    };
+    const DRAFT = { site: { candidateName: 'Jordan Rivera' }, theme: { direction: 'hometown' }, pages: [{ slug: '', title: 'Home', sections: [] }], heroOptions: [], notes: [] };
+    beforeEach(() => {
+      (loadGenerationSource as jest.Mock).mockResolvedValue(GENERATION_SOURCE(true));
+      (artDirect as jest.Mock).mockResolvedValue({ ...ART_RESULT, plan: PLAN });
+      (ingestBrief as jest.Mock).mockResolvedValue({ ok: true, result: { ...INGEST_RESULT, facts: { ...INGEST_RESULT.facts, office: null, district: null, electionDate: null, committeeName: null, bio: null } } });
+      (writeSection as jest.Mock).mockImplementation(async (_ctx, b) => ({ ok: true, section: { type: b.section.type }, attempts: 1, logIds: ['l'], models: ['m'] }));
+      (assembleGenerated as jest.Mock).mockReturnValue({ ok: true, draft: DRAFT });
+      (goLiveAfterJob as jest.Mock).mockResolvedValue({ live: true, result: { ok: true } });
+    });
+
+    it('writes each fill section in its own step, then saves the checked draft on the BUILDER row', async () => {
+      const { input } = await admitted();
+      await provisionSite(input);
+      expect((writeSection as jest.Mock).mock.calls.map(([, b]) => `${b.section.type}`)).toEqual(['hero', 'donate']);
+      const [ctx, b] = (writeSection as jest.Mock).mock.calls[0];
+      expect(ctx).toEqual({ buildJobId: input.jobIds.BUILDER, organizationId: 'o1' });
+      expect(b).toMatchObject({ page: { slug: '' }, original: GENERATION_SOURCE(true).pages[0].sections[0], site: { candidateName: 'Jordan Rivera' }, feedback: [] });
+      expect(checkGeneratedDraft).toHaveBeenCalledWith('w1', DRAFT);
+      expect(jobs().BUILDER.output.generation).toMatchObject({ draft: DRAFT, sections: { 'home#0': { ok: true }, 'home#2': { ok: true } } });
+    });
+
+    it('stops the run once it has spent its per-build budget', async () => {
+      const { input } = await admitted();
+      state.jobs.get(input.jobIds.AUDITOR_1)!.costUsd = 10.5;
+      state.jobs.get(input.jobIds.AUDITOR_1)!.runId = 'wrun_1';
+      await expect(provisionSite(input)).rejects.toThrow('This build reached its $10.00 model budget ($10.50 spent)');
+      expect(writeSection).not.toHaveBeenCalled();
+      expect(jobs().BUILDER.status).toBe('FAILED');
+    });
+
+    it('ends the run when the generated draft does not validate', async () => {
+      (checkGeneratedDraft as jest.Mock).mockResolvedValue({ ok: false, issues: [{ severity: 'error', path: 'site.office', message: 'Required' }] });
+      const { input } = await admitted();
+      await expect(provisionSite(input)).rejects.toThrow('The generated site does not validate. site.office: Required');
+    });
+  });
+
   describe('PW-205 BUILDER: ingest', () => {
     it('reads the brief into facts on the BUILDER row, with the model call charged to that stage', async () => {
       const { input } = await admitted();
@@ -408,7 +465,6 @@ describe('PW-203 provisioning workflow', () => {
         status: 'COMPLETED',
         output: {
           ingest: { ...INGEST_RESULT, inputHash: 'hash_1', briefRef: INGEST_SOURCE.briefRef, reusedFrom: null },
-          generation: expect.stringContaining('PW-206'),
         },
       });
     });

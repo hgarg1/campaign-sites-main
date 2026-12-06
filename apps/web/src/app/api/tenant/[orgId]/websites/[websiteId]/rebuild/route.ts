@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { admitRun, refusalBody } from '@/lib/build-admission';
 import { latestRun } from '@/lib/build-runs';
+import { getProvisioningLimits } from '@/lib/provisioning-limits';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,8 +22,9 @@ export async function GET(
   });
   if (!access.ok) return access.response;
   try {
-    const run = await latestRun(access.website!.id);
-    return NextResponse.json({ run }, { headers: { 'Cache-Control': 'no-store' } });
+    const [run, limits] = await Promise.all([latestRun(access.website!.id), getProvisioningLimits()]);
+    // PW-206: the run's model cost is shown against the per-build budget.
+    return NextResponse.json({ run, budgetUsd: limits.buildBudgetUsd }, { headers: { 'Cache-Control': 'no-store' } });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }

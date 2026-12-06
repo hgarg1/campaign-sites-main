@@ -197,10 +197,49 @@ Fill the plan from PW-214 section by section with structured output, using the f
 `Website.campaignInfo`. Copy is written to the chosen variant's field limits. Produce 2–3
 hero/tagline options for the user to choose from. This replaces the always-first-answer
 "consensus" ring.
-- [ ] The output always passes `parseSiteSpec()`, including the variant length limits. Invalid
+
+**Status 2026-12-05: built.** The draft is generated and checked; PW-208 writes it to the site
+and builds the release from it.
+- **The copywriter** (`ai-pipeline/src/generate/copy.ts`) writes one planned section per call,
+  with the generate model (Opus 5.5 by default). The model writes words only: per section type a
+  small schema (hero, bio, issues, donate, signup, contact, faq, and the template text of a
+  drafted layout). Code builds the section around the words: buttons and their targets, the
+  plan's photos, the countdown date, form kinds, interests, donation amounts and the consent
+  wording (`CONSENT.signup`, new in site-spec) never come from the model.
+- Every length limit is spelled out in the request, and every answer is checked against the
+  section schema, the variant's limits and for template text left behind. An answer that fails
+  goes back with the exact problems ("headline: statement allows 70 characters here (got
+  80)"), up to 3 calls, each logged and charged on its own. A section that still does not fit
+  is left out with the reason; a home hero that does not fit ends the run.
+- **Facts only.** The facts from stage 1 and the wizard description reach the model as quoted
+  data, and the instructions forbid inventing names, numbers, endorsements, quotes, events or
+  dates, and any voting logistics. The bio may not quote the candidate. The issues section has
+  one item per stated priority. PW-207's audit checks the prose.
+- **Hero options.** The hero call returns 2 or 3 alternatives that differ in angle; all must fit
+  the variant. The first is used; the rest are kept on the draft (`heroOptions`) for the
+  campaign to pick from (the picker comes with PW-208, which writes the draft). The same call
+  writes the home page's description for search and link previews.
+- **In the run**, one workflow step per section, four at a time, so a crash or retry costs one
+  section. `assembleGenerated` puts kept and written sections back in plan order, fills site
+  facts the draft still holds as template text, and sets the planned direction.
+  `checkGeneratedDraft` (provisioning-core) validates the result exactly as a release would be
+  built (`assembleSpecInput`, then `parseSiteSpec`), with a stand-in "Paid for by" line until
+  compliance settings exist. A written section the check rejects is left out once and the draft
+  checked again; a draft that still fails ends the run with the reasons. The result is saved on
+  the BUILDER row as `output.generation`.
+- **Budget.** New limit `buildBudgetUsd` in `provisioning.limits` (default $10): each section
+  step checks what the run has spent and stops the run with a clear message once it is reached.
+  The Build panel shows "Model cost: $x of the $y per-build budget". The limits moved to
+  `lib/provisioning-limits.ts` so the steps can read them.
+- `writeSection` takes `feedback`: PW-207 sends its findings back through it.
+- `LLMRing` is no longer used by the pipeline; M4 deletes it with the old `Auditor`.
+- Not yet run against a live model: the tests use a fake copywriter at the gateway wrapper. Each
+  of the four templates, planned and written, passes `parseSiteSpec` with no template text left.
+- [x] The output always passes `parseSiteSpec()`, including the variant length limits. Invalid
       output is retried within the stage.
-- [ ] Audit feedback (from PW-207) is used on the next attempt.
-- [ ] Generation cost is shown against the per-build budget.
+- [ ] Audit feedback (from PW-207) is used on the next attempt. (The copywriter takes it; PW-207
+      sends it.)
+- [x] Generation cost is shown against the per-build budget.
 - Depends on: PW-205, PW-214.
 
 ### PW-214 · Art direction and composition rules — M

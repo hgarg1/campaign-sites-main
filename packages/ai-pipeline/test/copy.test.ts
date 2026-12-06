@@ -1,0 +1,262 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MockLanguageModelV4 } from 'ai/test';
+import { CONSENT, findPlaceholders, parseSiteSpec, type SiteSpec } from '@campaignsites/site-spec';
+// Test-only: the wizard templates are the drafts the pipeline starts from.
+import { instantiateTemplate, listTemplates } from '../../site-components/src/templates';
+
+const db = vi.hoisted(() => ({
+  systemConfig: { findUnique: vi.fn() },
+  lLMLog: { create: vi.fn() },
+  $executeRaw: vi.fn(),
+  $transaction: vi.fn(),
+}));
+vi.mock('@campaignsites/database', () => ({
+  prisma: db,
+  Prisma: { Decimal: class { constructor(private v: string) {} toString() { return this.v; } } },
+}));
+
+import {
+  assembleGenerated,
+  draftProposal,
+  finalizePlan,
+  sectionKey,
+  writeSection,
+  type CampaignFacts,
+  type DraftPage,
+  type PlannedSection,
+  type SectionBrief,
+  type WriteResult,
+} from '../src';
+import { clearModelConfigCache } from '../src/models';
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  clearModelConfigCache();
+  db.systemConfig.findUnique.mockResolvedValue(null);
+  db.lLMLog.create.mockImplementation(async () => ({ id: `log_${db.lLMLog.create.mock.calls.length}` }));
+  db.$executeRaw.mockResolvedValue(1);
+  db.$transaction.mockImplementation(async (ops: Promise<unknown>[]) => Promise.all(ops));
+});
+
+const FACTS: CampaignFacts = {
+  candidateName: { value: 'Jordan Rivera', source: 'form' },
+  office: { value: 'State Senate', source: 'form' },
+  district: { value: 'District 14', source: 'brief', quote: 'District 14' },
+  electionDate: { value: '2026-11-03', source: 'brief', quote: 'November 3, 2026' },
+  committeeName: null,
+  bio: { value: 'Jordan Rivera taught science in Millbrook for twelve years.', source: 'brief', quote: 'taught science' },
+  issues: [
+    { title: 'Schools', summary: 'Fully fund public schools.', source: 'brief', quote: 'fund public schools' },
+    { title: 'Water', summary: 'Replace lead pipes.', source: 'brief', quote: 'lead pipes' },
+    { title: 'Jobs', summary: 'Train workers for clean energy jobs.', source: 'brief', quote: 'clean energy jobs' },
+  ],
+};
+const SITE = { name: 'Jordan for Senate', candidateName: 'Jordan Rivera', office: 'State Senate', district: 'District 14', electionDate: '2026-11-03', contactEmail: null };
+
+const usage = { inputTokens: { total: 500, noCache: 500, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 120, text: 120, reasoning: 0 } };
+function answering(...answers: unknown[]) {
+  let n = 0;
+  return new MockLanguageModelV4({
+    modelId: 'anthropic/claude-opus-5.5',
+    doGenerate: async () => ({
+      content: [{ type: 'text', text: JSON.stringify(answers[Math.min(n++, answers.length - 1)]) }],
+      finishReason: { unified: 'stop', raw: undefined },
+      usage,
+      warnings: [],
+      providerMetadata: { gateway: { cost: '0.01' } },
+    }),
+  });
+}
+const sent = (model: MockLanguageModelV4, i: number) => JSON.stringify(model.doGenerateCalls[i].prompt);
+
+const planned = (over: Partial<PlannedSection>): PlannedSection => ({ mode: 'fill', from: null, type: 'hero', variant: 'statement', background: 'brand', media: [], ...over });
+const brief = (section: PlannedSection, over: Partial<SectionBrief> = {}): SectionBrief => ({
+  page: { slug: '', title: 'Home' },
+  section,
+  original: null,
+  facts: FACTS,
+  site: SITE,
+  description: null,
+  assets: [{ id: 'p'.repeat(24), kind: 'portrait', alt: '', width: 900, height: 1200 }],
+  ...over,
+});
+const ctx = { buildJobId: 'job_b', organizationId: 'org_1' };
+
+const HERO = {
+  options: [
+    { eyebrow: 'State Senate', headline: 'A teacher for District 14', subhead: 'Jordan Rivera will fund our schools.' },
+    { eyebrow: 'State Senate', headline: 'Clean water for every home', subhead: 'Lead pipes out, for good.' },
+  ],
+  countdownLabel: null,
+  pageDescription: 'Jordan Rivera for State Senate in District 14: schools, clean water and good jobs.',
+};
+
+describe('writeSection', () => {
+  it('writes a hero with options; buttons and photos come from code, not the model', async () => {
+    const model = answering(HERO);
+    const r = await writeSection(ctx, brief(planned({ variant: 'splitPortrait', background: 'surface', cta: 'volunteer', media: ['p'.repeat(24)] })), { model });
+    expect(r.ok).toBe(true);
+    if (!r.ok) throw new Error('unreachable');
+    expect(r.section).toMatchObject({
+      type: 'hero',
+      variant: 'splitPortrait',
+      style: { background: 'surface' },
+      content: {
+        headline: 'A teacher for District 14',
+        primaryCta: { label: 'Volunteer', target: 'volunteer' },
+        secondaryCta: { label: 'Donate', target: 'donate' },
+        media: { src: `asset:${'p'.repeat(24)}`, alt: 'Jordan Rivera', kind: 'portrait' },
+      },
+    });
+    expect(r.heroOptions).toHaveLength(2);
+    expect(r.pageDescription).toContain('Jordan Rivera');
+    expect(r).toMatchObject({ attempts: 1, logIds: ['log_1'] });
+    expect(db.lLMLog.create.mock.calls[0][0].data).toMatchObject({ stage: 'generate', buildJobId: 'job_b' });
+    expect(sent(model, 0)).toContain('<untrusted_data source=\\"campaign_facts\\">');
+  });
+
+  it('counts down to the election date it was given', async () => {
+    const r = await writeSection(ctx, brief(planned({ variant: 'countdown', background: 'deep' })), { model: answering({ ...HERO, countdownLabel: 'Until election day' }) });
+    expect(r.ok && r.section.content).toMatchObject({ countdownTo: '2026-11-03', countdownLabel: 'Until election day' });
+  });
+
+  it('sends copy that breaks a limit back with what was wrong, and uses the fix', async () => {
+    const long = { ...HERO, options: [{ ...HERO.options[0], headline: 'x'.repeat(80) }, HERO.options[1]] };
+    const model = answering(long, HERO);
+    const r = await writeSection(ctx, brief(planned({})), { model });
+    expect(r).toMatchObject({ ok: true, attempts: 2, logIds: ['log_1', 'log_2'] });
+    expect(sent(model, 1)).toContain('Your previous version had these problems');
+    expect(sent(model, 1)).toContain('headline: statement allows 70 characters here (got 80)');
+  });
+
+  it('checks every hero option, since the campaign may pick any', async () => {
+    const model = answering({ ...HERO, options: [HERO.options[0], { eyebrow: null, headline: 'y'.repeat(95), subhead: null }] }, HERO);
+    const r = await writeSection(ctx, brief(planned({})), { model });
+    expect(r).toMatchObject({ ok: true, attempts: 2 });
+    expect(sent(model, 1)).toContain('option 2: headline');
+  });
+
+  it('gives up after three tries, naming the section and the problem', async () => {
+    const model = answering({ ...HERO, options: [{ eyebrow: null, headline: 'x'.repeat(200), subhead: null }, { eyebrow: null, headline: 'y'.repeat(200), subhead: null }] });
+    const r = await writeSection(ctx, brief(planned({})), { model });
+    expect(r).toMatchObject({ ok: false, attempts: 3 });
+    if (r.ok) throw new Error('unreachable');
+    expect(r.error).toMatch(/^the hero section \(statement\) on the home page did not fit its layout after 3 tries/);
+    expect(r.logIds).toHaveLength(3);
+  });
+
+  it('retries an answer in the wrong shape', async () => {
+    const r = await writeSection(ctx, brief(planned({})), { model: answering({ nope: true }, HERO) });
+    expect(r).toMatchObject({ ok: true, attempts: 2 });
+  });
+
+  it('writes one issue per stated priority, within the variant range', async () => {
+    const items = FACTS.issues.map((i) => ({ title: i.title, summary: i.summary, icon: 'school', body: null, points: null }));
+    const model = answering({ heading: 'Where I stand', intro: null, items });
+    const r = await writeSection(ctx, brief(planned({ type: 'issues', variant: 'cardGrid', background: 'alt' })), { model });
+    expect(r.ok && (r.section.content as { items: unknown[] }).items).toHaveLength(3);
+    expect(sent(model, 0)).toContain('exactly 3 items');
+  });
+
+  it('uses the platform consent wording and the draft form kind for sign-ups', async () => {
+    const r = await writeSection(
+      ctx,
+      brief(planned({ type: 'signup', variant: 'inline', background: 'accent' }), { original: { type: 'signup', variant: 'card', content: { formKind: 'volunteer' } } }),
+      { model: answering({ heading: 'Join the team', body: null, submitLabel: 'Sign up' }) },
+    );
+    expect(r.ok && r.section.content).toMatchObject({ formKind: 'volunteer', consent: { email: CONSENT.signup }, interests: expect.any(Array) });
+  });
+
+  it('rewrites the template text of a layout, keeping its structure', async () => {
+    const original = {
+      type: 'layout',
+      variant: 'zigzag',
+      content: { heading: '[How we win]', cards: [1, 2, 3].map((n) => ({ kind: 'text', eyebrow: `[Step ${n}]`, heading: `[Heading ${n}]`, body: '[Body]' })) },
+    };
+    const texts = ['How we win', 'Step 1', 'Talk to neighbors', 'Knock on doors.', 'Step 2', 'Fund the field', 'Small gifts pay for it.', 'Step 3', 'Turn out the vote', 'Reach every voter.'];
+    const model = answering({ texts });
+    const r = await writeSection(ctx, brief(planned({ type: 'layout', variant: 'zigzag', background: 'surface', from: 1 }), { original }), { model });
+    expect(r.ok).toBe(true);
+    if (!r.ok) throw new Error('unreachable');
+    expect(findPlaceholders({ pages: [{ sections: [r.section] }] } as unknown as SiteSpec)).toEqual([]);
+    expect((r.section.content as { cards: Array<{ heading: string }> }).cards[0].heading).toBe('Talk to neighbors');
+    expect(sent(model, 0)).toContain('cards[0].heading: [Heading 1]');
+  });
+
+  it('throws a failed call, so the workflow step retries it', async () => {
+    const model = new MockLanguageModelV4({ doGenerate: async () => { throw new Error('gateway timeout'); } });
+    await expect(writeSection(ctx, brief(planned({})), { model })).rejects.toThrow('gateway timeout');
+  });
+});
+
+/** A copywriter that answers each section's schema with plausible copy within limits. */
+function fakeCopywriter() {
+  return new MockLanguageModelV4({
+    modelId: 'anthropic/claude-opus-5.5',
+    doGenerate: async (options) => {
+      const prompt = JSON.stringify(options.prompt);
+      const type = /Section: the (\w+) section/.exec(prompt)?.[1];
+      const n = Number(/exactly (\d+) items/.exec(prompt)?.[1] ?? /Write (\d+) questions/.exec(prompt)?.[1] ?? 3);
+      const answer: Record<string, unknown> =
+        type === 'hero' ? HERO
+        : type === 'bio' ? { heading: 'Meet Jordan', lede: null, paragraphs: ['Jordan taught science in Millbrook.', 'Jordan is running to fund schools.'] }
+        : type === 'issues' ? { heading: 'Where I stand', intro: null, items: Array.from({ length: n }, (_, i) => ({ title: `Priority ${i + 1}`, summary: 'What Jordan will do about it.', icon: null, body: 'The problem, the plan and how we will know it worked.', points: ['A commitment', 'Another commitment'] })) }
+        : type === 'donate' ? { heading: 'Chip in', body: null, ctaLabel: 'Donate' }
+        : type === 'signup' ? { heading: 'Join us', body: null, submitLabel: 'Sign up' }
+        : type === 'contact' ? { heading: 'Get in touch', body: null }
+        : type === 'faq' ? { heading: 'Questions', items: Array.from({ length: n }, (_, i) => ({ q: `Question ${i + 1}?`, a: 'A straight answer.' })) }
+        : type === 'layout' ? { texts: Array.from({ length: (prompt.match(/\\n\d+\. /g) ?? []).length }, (_, i) => `Text ${i + 1}`) }
+        : {};
+      return { content: [{ type: 'text', text: JSON.stringify(answer) }], finishReason: { unified: 'stop', raw: undefined }, usage, warnings: [] };
+    },
+  });
+}
+
+describe('a whole site, from each template', () => {
+  it.each(listTemplates().map((t) => [t.key]))('%s generates a spec that passes parseSiteSpec with no template text left', async (key) => {
+    const t = listTemplates().find((x) => x.key === key)!;
+    const spec = instantiateTemplate(t, { name: 'Jordan for Senate' });
+    const pages = (spec.pages as DraftPage[]).map((p) => ({ slug: p.slug, title: p.title, sections: p.sections }));
+    const assets = [
+      { id: 'p'.repeat(24), kind: 'portrait', alt: 'Jordan Rivera', width: 900, height: 1200 },
+      { id: 'l'.repeat(24), kind: 'landscape', alt: 'Supporters', width: 1600, height: 900 },
+    ];
+    const plan = finalizePlan(
+      { pages, facts: { electionDate: true, bio: true, issues: 3 }, assets, direction: { locked: null, chosen: null, current: t.direction } },
+      draftProposal({ pages, facts: { electionDate: true, bio: true, issues: 3 }, assets, direction: { locked: null, chosen: null, current: t.direction } }),
+    );
+    const model = fakeCopywriter();
+    const written: Record<string, WriteResult> = {};
+    for (const p of plan.pages) {
+      for (const [i, s] of p.sections.entries()) {
+        if (s.mode !== 'fill') continue;
+        written[sectionKey(p.slug, i)] = await writeSection(
+          ctx,
+          { page: { slug: p.slug, title: p.title }, section: s, original: s.from !== null ? pages.find((d) => d.slug === p.slug)!.sections[s.from] : null, facts: FACTS, site: SITE, description: null, assets },
+          { model },
+        );
+      }
+    }
+    for (const [k, w] of Object.entries(written)) expect(w.ok, `${k}: ${!w.ok && w.error}`).toBe(true);
+
+    const siteDraft = { site: spec.site, theme: spec.theme, chrome: spec.chrome, integrations: {} };
+    const a = assembleGenerated({ plan, pages, written, siteDraft, site: SITE });
+    expect(a.ok).toBe(true);
+    if (!a.ok) throw new Error('unreachable');
+    const full = {
+      version: 1,
+      site: a.draft.site,
+      theme: a.draft.theme,
+      chrome: { ...spec.chrome, footer: { ...spec.chrome.footer, paidForBy: 'Paid for by Friends of Jordan Rivera' } },
+      integrations: {},
+      pages: a.draft.pages,
+    };
+    const parsed = parseSiteSpec(full);
+    expect(parsed.ok ? [] : parsed.issues).toEqual([]);
+    if (!parsed.ok) throw new Error('unreachable');
+    expect(findPlaceholders(parsed.spec)).toEqual([]);
+    expect(parsed.spec.site).toMatchObject({ candidateName: 'Jordan Rivera', office: 'State Senate', jurisdiction: 'District 14' });
+    expect(a.draft.heroOptions).toHaveLength(2);
+    expect(a.draft.pages[0].description).toContain('Jordan Rivera');
+  });
+});

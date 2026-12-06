@@ -1,0 +1,419 @@
+/**
+ * PW-206: the copywriter. Writes one planned section at a time with
+ * structured output, to that variant's length limits.
+ *
+ * The model writes words only. Code builds the section around them: buttons
+ * and their targets, photos (from the plan), the election date, form kinds,
+ * consent wording and donation amounts never come from the model. Every
+ * answer is checked against the section schema and the variant's limits; an
+ * answer that does not fit is sent back with what was wrong, up to
+ * MAX_ATTEMPTS calls, each logged and charged on its own.
+ *
+ * Facts come from stage 1 (only what the sources state) and reach the model
+ * as quoted data. The model is told to use nothing else; PW-207's audit
+ * checks the prose for unsupported claims.
+ */
+import { z } from 'zod';
+import {
+  checkVariantLimits,
+  CONSENT,
+  ICONS,
+  pageSection,
+  PLACEHOLDER_IMAGE_PREFIX,
+  PLACEHOLDER_TEXT,
+  VARIANT_LIMITS,
+  type PageSection,
+} from '@campaignsites/site-spec';
+import { callModel, type CallContext, type CallOptions } from '../gateway';
+import type { CampaignFacts } from '../ingest/facts';
+import type { DraftSection, PlanAsset, PlannedSection } from './plan';
+
+export const MAX_ATTEMPTS = 3;
+/** Bump when the prompts or the builders change. */
+export const COPY_VERSION = 1;
+
+export interface SiteFacts {
+  name: string;
+  candidateName: string | null;
+  office: string | null;
+  district: string | null;
+  electionDate: string | null;
+  contactEmail: string | null;
+}
+
+export interface SectionBrief {
+  page: { slug: string; title: string };
+  section: PlannedSection;
+  /** The draft section it comes from: its structure, form kind, amounts. */
+  original: DraftSection | null;
+  facts: CampaignFacts;
+  site: SiteFacts;
+  /** The wizard description: untrusted, like the brief. */
+  description: string | null;
+  assets: PlanAsset[];
+  /** Findings from an audit of an earlier attempt (PW-207), to fix this time. */
+  feedback?: string[];
+}
+
+export interface HeroOption {
+  eyebrow?: string;
+  headline: string;
+  subhead?: string;
+}
+
+export interface WrittenSection {
+  section: PageSection;
+  /** The hero's alternatives, the first of which is used (PW-206: the user may pick another). */
+  heroOptions?: HeroOption[];
+  /** The home page's description for search and link previews, from the hero call. */
+  pageDescription?: string;
+  attempts: number;
+  logIds: string[];
+  models: string[];
+}
+
+export type WriteResult = ({ ok: true } & WrittenSection) | { ok: false; error: string; attempts: number; logIds: string[]; models: string[] };
+
+type Obj = Record<string, unknown>;
+
+/** The tighter of the base limit and the variant's own (VARIANT_LIMITS). */
+function limit(type: string, variant: string, path: string, base: number): number {
+  return Math.min(base, VARIANT_LIMITS[`${type}.${variant}`]?.text?.[path] ?? base);
+}
+function countRange(type: string, variant: string, path: string, fallback: [number, number]): [number, number] {
+  return VARIANT_LIMITS[`${type}.${variant}`]?.count?.[path] ?? fallback;
+}
+
+function mediaFor(id: string | undefined, assets: PlanAsset[], purpose: string): Obj | undefined {
+  const a = id ? assets.find((x) => x.id === id) : undefined;
+  if (!a) return undefined;
+  return {
+    src: `asset:${a.id}`,
+    // The uploader's own words; otherwise a plain description of its role. The audit asks staff to check it.
+    alt: a.alt.trim() || purpose,
+    kind: a.kind,
+    width: a.width,
+    height: a.height,
+  };
+}
+
+const opt = (s: unknown): string | undefined => (typeof s === 'string' && s.trim() ? s.trim() : undefined);
+
+interface CopyJob {
+  /** What to write, with every length limit spelled out. */
+  task: string;
+  schema: z.ZodTypeAny;
+  /** Builds the section content from the model's answer. */
+  build: (answer: Obj) => { content: Obj; heroOptions?: HeroOption[]; pageDescription?: string; extra?: Obj[] };
+}
+
+function candidateLabel(site: SiteFacts): string {
+  return site.candidateName ?? 'the candidate';
+}
+
+function jobFor(b: SectionBrief): CopyJob | null {
+  const { type, variant } = b.section;
+  const L = (path: string, base: number) => limit(type, variant, path, base);
+  const who = candidateLabel(b.site);
+  const media = (i: number, purpose: string) => mediaFor(b.section.media[i], b.assets, purpose);
+  const original = (b.original?.content ?? {}) as Obj;
+
+  switch (type) {
+    case 'hero': {
+      const primary = b.section.cta === 'volunteer' ? 'volunteer' : 'donate';
+      const cta = (t: string) => ({ label: t === 'donate' ? 'Donate' : 'Volunteer', target: t });
+      const shape = z.object({ eyebrow: z.string().nullable(), headline: z.string(), subhead: z.string().nullable() });
+      return {
+        task: [
+          `Write the hero for ${who}'s campaign site: three alternative versions for the campaign to choose from.`,
+          `eyebrow: up to ${L('eyebrow', 40)} characters, for example the office sought. headline: up to ${L('headline', 90)} characters, why ${who} is running, in plain words. subhead: up to ${L('subhead', 220)} characters, one sentence on who the candidate is and what they will do.`,
+          'The three versions must differ in angle, not just wording.',
+          ...(variant === 'countdown' ? [`countdownLabel: up to 40 characters, what the countdown is to (election day).`] : []),
+          'pageDescription: up to 155 characters, a plain description of the site for search results and link previews.',
+        ].join('\n'),
+        schema: z.object({ options: z.array(shape).min(2).max(3), countdownLabel: z.string().nullable(), pageDescription: z.string() }),
+        build: (a) => {
+          const options = (a.options as HeroOption[]).map((o) => ({ eyebrow: opt(o.eyebrow), headline: o.headline.trim(), subhead: opt(o.subhead) }));
+          const fixed: Obj = {
+            primaryCta: cta(primary),
+            secondaryCta: cta(primary === 'donate' ? 'volunteer' : 'donate'),
+            ...(variant === 'splitPortrait' || variant === 'fullBleed' ? { media: media(0, `${who}`) } : {}),
+            ...(variant === 'collage' ? { gallery: b.section.media.map((_, i) => media(i, `${who} on the campaign trail`)).filter(Boolean) } : {}),
+            ...(variant === 'countdown' && b.site.electionDate ? { countdownTo: b.site.electionDate, countdownLabel: opt(a.countdownLabel) ?? 'Until election day' } : {}),
+          };
+          const [first, ...rest] = options.map((o) => ({ ...o, ...fixed }));
+          return { content: first, extra: rest, heroOptions: options, pageDescription: String(a.pageDescription ?? '').trim().slice(0, 160) };
+        },
+      };
+    }
+    case 'bio': {
+      const [min, max] = countRange(type, variant, 'paragraphs', [1, 6]);
+      return {
+        task: [
+          `Write the biography section about ${who}, using only the facts given.`,
+          `heading: up to ${L('heading', 60)} characters. lede: up to ${L('lede', 260)} characters, or null. paragraphs: ${min} to ${Math.min(max, 4)} paragraphs of up to 600 characters each.`,
+          'Do not quote the candidate: write no quotation marks around anything they did not say in the sources.',
+        ].join('\n'),
+        schema: z.object({ heading: z.string(), lede: z.string().nullable(), paragraphs: z.array(z.string()) }),
+        build: (a) => ({
+          content: {
+            heading: a.heading,
+            ...(opt(a.lede) ? { lede: opt(a.lede) } : {}),
+            paragraphs: (a.paragraphs as string[]).map((p) => p.trim()).filter(Boolean),
+            ...(variant === 'photoLed' ? { media: media(0, `${who}`) } : {}),
+          },
+        }),
+      };
+    }
+    case 'issues': {
+      const [min, max] = countRange(type, variant, 'items', [1, 9]);
+      const n = Math.max(min, Math.min(max, b.facts.issues.length));
+      const detail = variant === 'detail';
+      return {
+        task: [
+          `Write the priorities section: exactly ${n} items, the campaign's stated priorities ${detail ? 'in depth' : ''} in the order given.`,
+          `heading: up to ${L('heading', 60)} characters. intro: up to 200 characters, or null.`,
+          `Each item: title up to ${L('items[].title', 48)} characters; summary up to ${L('items[].summary', 240)} characters; icon: one of ${ICONS.slice(0, 17).join(', ')}, or null.`,
+          ...(detail ? ['Each item also has body (up to 900 characters: the problem, what the candidate will do, how people will know it worked) and points: 2 to 4 specific commitments the sources state, up to 150 characters each.'] : ['body and points: null.']),
+          'Every item must say only what the campaign stated about that priority.',
+        ].join('\n'),
+        schema: z.object({
+          heading: z.string(),
+          intro: z.string().nullable(),
+          items: z.array(z.object({ title: z.string(), summary: z.string(), icon: z.string().nullable(), body: z.string().nullable(), points: z.array(z.string()).nullable() })),
+        }),
+        build: (a) => ({
+          content: {
+            heading: a.heading,
+            ...(opt(a.intro) ? { intro: opt(a.intro) } : {}),
+            items: (a.items as Obj[]).map((i) => ({
+              title: i.title,
+              summary: i.summary,
+              ...((ICONS as readonly string[]).includes(String(i.icon)) ? { icon: i.icon } : {}),
+              ...(detail && opt(i.body) ? { body: opt(i.body) } : {}),
+              ...(detail && Array.isArray(i.points) && i.points.length ? { points: i.points } : {}),
+            })),
+          },
+        }),
+      };
+    }
+    case 'donate': {
+      const amounts = Array.isArray(original.amounts) && original.amounts.every((x) => Number.isInteger(x) && Number(x) > 0) ? original.amounts : [25, 50, 100, 250];
+      return {
+        task: [
+          `Write the donation appeal for ${who}'s campaign.`,
+          `heading: up to ${L('heading', 70)} characters. body: up to 200 characters, what a gift pays for in general terms (no figures or totals), or null. ctaLabel: up to 20 characters, the button.`,
+          'Never state amounts raised, goals or deadlines.',
+        ].join('\n'),
+        schema: z.object({ heading: z.string(), body: z.string().nullable(), ctaLabel: z.string() }),
+        build: (a) => ({
+          content: {
+            heading: a.heading,
+            ...(opt(a.body) ? { body: opt(a.body) } : {}),
+            ctaLabel: opt(a.ctaLabel) ?? 'Donate',
+            ...(variant === 'amountLadder' ? { amounts } : {}),
+            ...(variant === 'split' ? { media: media(0, `Supporters of ${who}`) } : {}),
+          },
+        }),
+      };
+    }
+    case 'signup': {
+      const kind = ['volunteer', 'updates', 'contact'].includes(String(original.formKind)) ? String(original.formKind) : 'updates';
+      return {
+        task: [
+          `Write a ${kind === 'volunteer' ? 'volunteer sign-up' : kind === 'contact' ? 'contact form' : 'email sign-up'} section for ${who}'s campaign.`,
+          `heading: up to ${L('heading', 60)} characters. body: up to ${L('body', 200)} characters, or null. submitLabel: up to 20 characters, the button.`,
+        ].join('\n'),
+        schema: z.object({ heading: z.string(), body: z.string().nullable(), submitLabel: z.string() }),
+        build: (a) => ({
+          content: {
+            heading: a.heading,
+            ...(opt(a.body) ? { body: opt(a.body) } : {}),
+            formKind: kind,
+            ...(kind === 'volunteer' ? { interests: ['Knock on doors', 'Make calls', 'Host an event'] } : {}),
+            submitLabel: opt(a.submitLabel) ?? 'Sign up',
+            consent: { email: CONSENT.signup },
+            ...(variant === 'split' ? { media: media(0, `Volunteers for ${who}`) } : {}),
+          },
+        }),
+      };
+    }
+    case 'contact':
+      return {
+        task: [`Write the contact section for ${who}'s campaign.`, `heading: up to ${L('heading', 60)} characters. body: up to 200 characters on how the campaign answers messages, with no phone numbers, emails or addresses, or null.`].join('\n'),
+        schema: z.object({ heading: z.string(), body: z.string().nullable() }),
+        build: (a) => ({
+          content: {
+            heading: a.heading,
+            ...(opt(a.body) ? { body: opt(a.body) } : {}),
+            ...(b.site.contactEmail ? { email: b.site.contactEmail } : {}),
+            ...(variant === 'split' ? { media: media(0, `${who}`) } : {}),
+          },
+        }),
+      };
+    case 'faq': {
+      const [min, max] = countRange(type, variant, 'items', [2, 12]);
+      const n = Math.max(min, Math.min(max, 6, b.facts.issues.length + 1));
+      return {
+        task: [
+          `Write ${n} questions voters ask about ${who}'s priorities, with straight answers drawn only from the stated priorities.`,
+          `heading: up to ${L('heading', 60)} characters. Each q: up to 140 characters. Each a: up to ${L('items[].a', 600)} characters.`,
+          'Never answer about voting logistics, dates or places.',
+        ].join('\n'),
+        schema: z.object({ heading: z.string(), items: z.array(z.object({ q: z.string(), a: z.string() })) }),
+        build: (a) => ({ content: { heading: a.heading, items: a.items } }),
+      };
+    }
+    case 'layout': {
+      const slots = placeholderTexts(original);
+      if (slots.length === 0 && !hasPlaceholderImage(original)) return null;
+      return {
+        task: [
+          `Rewrite each template text below for ${who}'s campaign, keeping its role and staying at or under the length of its hint unless more room is clearly needed (never more than 120 characters for a heading, 300 for a body).`,
+          'texts: one string per numbered line, in order.',
+          ...slots.map((s, i) => `${i + 1}. ${s.path}: ${s.text}`),
+        ].join('\n'),
+        schema: z.object({ texts: z.array(z.string()) }),
+        build: (a) => ({ content: fillLayout(original, a.texts as string[], b) }),
+      };
+    }
+    default:
+      return null;
+  }
+}
+
+function placeholderTexts(v: unknown, path = ''): Array<{ path: string; text: string }> {
+  if (typeof v === 'string') return PLACEHOLDER_TEXT.test(v.trim()) ? [{ path, text: v }] : [];
+  if (Array.isArray(v)) return v.flatMap((x, i) => placeholderTexts(x, `${path}[${i}]`));
+  if (v && typeof v === 'object') return Object.entries(v as Obj).flatMap(([k, x]) => (k === 'src' ? [] : placeholderTexts(x, path ? `${path}.${k}` : k)));
+  return [];
+}
+function hasPlaceholderImage(v: unknown): boolean {
+  return JSON.stringify(v ?? null).includes(`"${PLACEHOLDER_IMAGE_PREFIX}`);
+}
+
+function fillLayout(original: Obj, texts: string[], b: SectionBrief): Obj {
+  let n = 0;
+  let photo = 0;
+  const photos = b.assets.filter((a) => a.kind !== 'logo');
+  const walk = (v: unknown): unknown => {
+    if (typeof v === 'string') return PLACEHOLDER_TEXT.test(v.trim()) ? (texts[n++] ?? v).trim() : v;
+    if (Array.isArray(v)) return v.map(walk);
+    if (v && typeof v === 'object') {
+      const o = v as Obj;
+      if (typeof o.src === 'string' && o.src.startsWith(PLACEHOLDER_IMAGE_PREFIX)) {
+        const a = photos[photo++ % Math.max(photos.length, 1)];
+        return a ? mediaFor(a.id, b.assets, 'Campaign photo') : v;
+      }
+      return Object.fromEntries(Object.entries(o).map(([k, x]) => [k, walk(x)]));
+    }
+    return v;
+  };
+  return walk(original) as Obj;
+}
+
+/** Schema and limit problems of a built section, as feedback the model can act on. */
+export function sectionProblems(section: Obj): string[] {
+  const parsed = pageSection.safeParse(section);
+  if (!parsed.success) {
+    return parsed.error.issues.slice(0, 8).map((i) => {
+      const path = i.path.slice(1).join('.') || 'section';
+      return `${path}: ${i.message}`;
+    });
+  }
+  const limits = checkVariantLimits(parsed.data).map((i) => `${i.path}: ${i.message}`);
+  const leftovers = placeholderTexts(parsed.data.content).map((p) => `${p.path}: still holds template text ${p.text}`);
+  return [...limits, ...leftovers];
+}
+
+export const COPY_INSTRUCTIONS = [
+  'You write copy for one section of a political campaign website, to fit a designed layout.',
+  'Use only the campaign facts and description given. Never invent names, numbers, endorsements, quotes, events, dates, places or achievements. If a fact is not given, write around it.',
+  'Plain, specific, warm and direct. No hashtags, no emoji, no ALL CAPS, no exclamation marks in headings.',
+  'Never mention opponents, other parties or other candidates. Never give voting dates, places or rules.',
+  'Respect every length limit: count characters, and stay well inside the limit.',
+].join('\n');
+
+function factsBlock(b: SectionBrief): string {
+  const lines: string[] = [];
+  const add = (k: string, v: string | null | undefined) => v && lines.push(`${k}: ${v}`);
+  add('Site name', b.site.name);
+  add('Candidate', b.site.candidateName);
+  add('Office', b.site.office);
+  add('District', b.site.district);
+  add('Election date', b.site.electionDate);
+  add('Committee', b.facts.committeeName?.value);
+  add('Biography', b.facts.bio?.value);
+  b.facts.issues.forEach((i, n) => lines.push(`Priority ${n + 1}: ${i.title}. ${i.summary}`));
+  return lines.join('\n');
+}
+
+export async function writeSection(ctx: Omit<CallContext, 'task'>, brief: SectionBrief, opts: CallOptions = {}): Promise<WriteResult> {
+  const job = jobFor(brief);
+  const logIds: string[] = [];
+  const models: string[] = [];
+  if (!job) return { ok: false, error: `The pipeline does not write ${brief.section.type} sections`, attempts: 0, logIds, models };
+
+  const data: Record<string, string> = { campaign_facts: factsBlock(brief) };
+  if (brief.description) data.campaign_description = brief.description;
+  const where = `the ${brief.section.type} section (${brief.section.variant}) on the ${brief.page.slug === '' ? 'home' : brief.page.title} page`;
+  let feedback = [...(brief.feedback ?? [])];
+  let lastError = 'no answer';
+
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    const task = [
+      `Section: ${where}.`,
+      job.task,
+      ...(feedback.length ? ['', 'Your previous version had these problems. Fix every one:', ...feedback.map((f) => `- ${f}`)] : []),
+    ].join('\n');
+    let answer: Obj | undefined;
+    try {
+      const call = await callModel({ ...ctx, task: 'generate' }, { instructions: COPY_INSTRUCTIONS, task, data, schema: job.schema }, opts);
+      logIds.push(call.logId);
+      models.push(call.model);
+      answer = call.output as Obj | undefined;
+    } catch (error) {
+      const name = (error as { name?: string } | null)?.name ?? '';
+      if (!/NoObjectGenerated|TypeValidation|JSONParse/.test(name)) throw error;
+      feedback = ['The answer was not valid JSON in the requested shape.'];
+      lastError = 'the answer did not fit the requested shape';
+      continue;
+    }
+    if (!answer) {
+      feedback = ['There was no answer.'];
+      continue;
+    }
+
+    const built = job.build(answer);
+    const originalId = (brief.original as { id?: unknown } | null)?.id;
+    const make = (content: Obj): Obj => ({
+      ...(typeof originalId === 'string' ? { id: originalId } : {}),
+      type: brief.section.type,
+      variant: brief.section.variant,
+      style: { background: brief.section.background },
+      content,
+    });
+    const section = make(built.content);
+    // Every hero option must fit too: the campaign may switch to any of them.
+    const problems = [section, ...(built.extra ?? []).map(make)].flatMap((s, i) =>
+      sectionProblems(s).map((p) => (i === 0 ? p : `option ${i + 1}: ${p}`)),
+    );
+    if (built.pageDescription !== undefined && (built.pageDescription.length < 20 || built.pageDescription.length > 160)) {
+      problems.push(`pageDescription: write 20 to 155 characters (got ${built.pageDescription.length})`);
+    }
+    if (problems.length === 0) {
+      return {
+        ok: true,
+        section: pageSection.parse(section),
+        ...(built.heroOptions ? { heroOptions: built.heroOptions } : {}),
+        ...(built.pageDescription ? { pageDescription: built.pageDescription } : {}),
+        attempts: attempt,
+        logIds,
+        models,
+      };
+    }
+    feedback = problems;
+    lastError = problems.slice(0, 3).join('; ');
+  }
+  return { ok: false, error: `${where} did not fit its layout after ${MAX_ATTEMPTS} tries: ${lastError}`, attempts: MAX_ATTEMPTS, logIds, models };
+}

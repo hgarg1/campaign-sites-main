@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const db = vi.hoisted(() => ({ website: { findUnique: vi.fn() } }));
 vi.mock('@campaignsites/database', () => ({ prisma: db }));
 const lock = vi.hoisted(() => ({ resolveSiteDesignLock: vi.fn() }));
-vi.mock('../src/site-design-lock', () => lock);
+vi.mock('../src/site-design-lock', async (importOriginal) => ({ ...(await importOriginal<object>()), ...lock }));
 
 import { loadGenerationSource } from '../src/generation-source';
 
@@ -55,5 +55,40 @@ describe('loadGenerationSource (PW-214)', () => {
   it('returns null for a site that is gone', async () => {
     db.website.findUnique.mockResolvedValue(null);
     expect(await loadGenerationSource('w1')).toBeNull();
+  });
+});
+
+describe('checkGeneratedDraft (PW-206)', () => {
+  const site = { name: 'Jordan', candidateName: 'Jordan Rivera', office: 'State Senate' };
+  const hero = { type: 'hero', variant: 'statement', content: { headline: 'A teacher for District 14', primaryCta: { label: 'Donate', target: 'donate' } } };
+  const draft = (sections: unknown[]) => ({ site, theme: { direction: 'hometown', brand: '#1d4ed8', accent: '#f59e0b' }, pages: [{ slug: '', title: 'Home', sections }] });
+
+  beforeEach(() => {
+    db.website.findUnique.mockResolvedValue({
+      name: 'Jordan',
+      electionDate: null,
+      organizationId: 'org_1',
+      organization: { partyAffiliation: null },
+      siteDraft: {
+        chrome: {
+          header: { variant: 'solid', nav: [] },
+          mobileDonateBar: { enabled: true, label: 'Donate' },
+          footer: { variant: 'standard', paidForBy: '', disclaimers: [], links: [], socials: [] },
+        },
+      },
+    });
+  });
+
+  it('validates as a release would, with a stand-in until compliance settings give the "Paid for by" line', async () => {
+    const r = await (await import('../src/generation-source')).checkGeneratedDraft('w1', draft([hero]));
+    expect(r.ok).toBe(true);
+  });
+
+  it('names what does not validate', async () => {
+    const bad = { ...hero, content: { ...hero.content, headline: 'x'.repeat(95) } };
+    const r = await (await import('../src/generation-source')).checkGeneratedDraft('w1', draft([bad]));
+    expect(r.ok).toBe(false);
+    if (r.ok) throw new Error('unreachable');
+    expect(r.issues[0].path).toBe('pages.0.sections.0.content.headline');
   });
 });

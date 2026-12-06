@@ -9,17 +9,24 @@ import { FatalError, getStepMetadata } from 'workflow';
 import { prisma } from '@/lib/database';
 import { goLiveAfterJob } from '@/lib/go-live-policy';
 import { notifyRunOutcome } from '@/lib/build-notifications';
-import { createRelease, loadGenerationSource, loadIngestSource } from '@campaignsites/provisioning-core';
+import { checkGeneratedDraft, createRelease, loadGenerationSource, loadIngestSource, type GenerationSource } from '@campaignsites/provisioning-core';
 import {
   artDirect,
   artDirectionInputHash,
+  assembleGenerated,
   factsText,
   ingestBrief,
   ingestInputHash,
   planFactsFrom,
+  sectionKey,
+  writeSection,
+  type ArtPlan,
   type CampaignFacts,
   type PlanInput,
+  type SiteFacts,
+  type WriteResult,
 } from '@campaignsites/ai-pipeline';
+import { getProvisioningLimits } from '@/lib/provisioning-limits';
 
 export const STAGES: BuildStage[] = ['BUILDER', 'AUDITOR_1', 'CICD_BUILDER', 'AUDITOR_2', 'DEPLOYMENT'];
 
@@ -214,6 +221,145 @@ export async function artDirectionStage(input: ProvisionInput, runId: string, in
   }
   await saveBuilderPart(input, 'artDirection', artDirection);
   return artDirection;
+}
+
+async function builderOutput(input: ProvisionInput): Promise<Record<string, unknown>> {
+  const job = await prisma.buildJob.findUnique({ where: { id: input.jobIds.BUILDER }, select: { output: true } });
+  return obj(job?.output);
+}
+
+const textOrNull = (v: unknown): string | null =>
+  typeof v === 'string' && v.trim() && !/^\[.*\]$/.test(v.trim()) ? v.trim() : null;
+
+/** The site facts the copy uses: what the forms and the brief established, else what the draft holds. */
+function siteFacts(source: GenerationSource, facts: CampaignFacts): SiteFacts {
+  const site = obj(source.siteDraft.site);
+  return {
+    name: textOrNull(site.name) ?? 'The campaign',
+    candidateName: facts.candidateName?.value ?? textOrNull(site.candidateName),
+    office: facts.office?.value ?? textOrNull(site.office),
+    district: facts.district?.value ?? textOrNull(site.jurisdiction),
+    electionDate: facts.electionDate?.value ?? textOrNull(site.electionDate),
+    contactEmail: textOrNull(site.contactEmail),
+  };
+}
+
+/** What a run has spent on models so far, across its stages. */
+async function runSpend(runId: string): Promise<number> {
+  const rows = await prisma.buildJob.findMany({ where: { runId }, select: { costUsd: true } });
+  return rows.reduce((sum, r) => sum + Number(r.costUsd ?? 0), 0);
+}
+
+/** The keys of the plan's sections that the pipeline writes, in page order. */
+export function sectionsToWrite(plan: ArtPlan): string[] {
+  return plan.pages.flatMap((p) => p.sections.map((s, i) => (s.mode === 'fill' ? sectionKey(p.slug, i) : null)).filter((k): k is string => k !== null));
+}
+
+/**
+ * BUILDER, part 3 (PW-206): writes one planned section. One step per section,
+ * so a crash or retry costs one section, not the whole site. Stops the run
+ * once it has spent its per-build model budget. `feedback` carries audit
+ * findings (PW-207) for a section being rewritten.
+ */
+export async function writeSectionStep(
+  input: ProvisionInput,
+  runId: string,
+  key: string,
+  feedback: string[] = [],
+): Promise<WriteResult> {
+  'use step';
+  await assertStillActive(input, runId);
+  const [limits, spent] = await Promise.all([getProvisioningLimits(), runSpend(runId)]);
+  if (spent >= limits.buildBudgetUsd) {
+    throw new FatalError(
+      `This build reached its $${limits.buildBudgetUsd.toFixed(2)} model budget ($${spent.toFixed(2)} spent) before the site was written. Try again, or ask an administrator to raise the per-build budget.`,
+    );
+  }
+
+  const out = await builderOutput(input);
+  const plan = obj(out.artDirection).plan as ArtPlan | undefined;
+  const ingest = obj(out.ingest);
+  const source = await loadGenerationSource(input.websiteId);
+  if (!plan || !source) throw new FatalError('The plan for this build is missing');
+  const [slug, index] = key.split('#');
+  const page = plan.pages.find((p) => (p.slug || 'home') === slug);
+  const planned = page?.sections[Number(index)];
+  if (!page || !planned) throw new FatalError(`The plan has no section ${key}`);
+  const draft = source.pages.find((p) => p.slug === page.slug);
+
+  const site = await prisma.website.findUnique({ where: { id: input.websiteId }, select: { campaignInfo: true } });
+  return writeSection(
+    { buildJobId: input.jobIds.BUILDER, organizationId: input.organizationId },
+    {
+      page: { slug: page.slug, title: page.title },
+      section: planned,
+      original: planned.from !== null ? (draft?.sections[planned.from] ?? null) : null,
+      facts: ingest.facts as CampaignFacts,
+      site: siteFacts(source, ingest.facts as CampaignFacts),
+      description: textOrNull(obj(site?.campaignInfo).description),
+      assets: source.assets,
+      feedback,
+    },
+  );
+}
+
+/**
+ * BUILDER, part 4 (PW-206): puts the written sections together and checks the
+ * result exactly as a release would be built. A written section the check
+ * still rejects is left out once and the draft checked again; a draft that
+ * still fails ends the run with the reasons. Saved on the BUILDER row as
+ * `output.generation`.
+ */
+export async function assembleGenerationStep(
+  input: ProvisionInput,
+  runId: string,
+  written: Record<string, WriteResult>,
+): Promise<Record<string, unknown>> {
+  'use step';
+  await assertStillActive(input, runId);
+  const out = await builderOutput(input);
+  const plan = obj(out.artDirection).plan as ArtPlan;
+  const facts = obj(out.ingest).facts as CampaignFacts;
+  const source = await loadGenerationSource(input.websiteId);
+  if (!source) throw new FatalError('The website no longer exists');
+
+  let current = { ...written };
+  let assembled = assembleGenerated({ plan, pages: source.pages, written: current, siteDraft: source.siteDraft, site: siteFacts(source, facts) });
+  if (!assembled.ok) throw new FatalError(assembled.error);
+  let check = await checkGeneratedDraft(input.websiteId, assembled.draft);
+
+  if (!check.ok) {
+    // Leave out the written sections the check names, then check again.
+    const pages = [...assembled.draft.pages].sort((a, b) => (a.slug === '' ? -1 : b.slug === '' ? 1 : a.slug.localeCompare(b.slug)));
+    for (const issue of check.issues) {
+      const m = /^pages\.(\d+)\.sections\.(\d+)|^pages\[(\d+)\]\.sections\[(\d+)\]/.exec(issue.path);
+      if (!m) continue;
+      const page = pages[Number(m[1] ?? m[3])];
+      const section = page?.sections[Number(m[2] ?? m[4])];
+      const key = Object.keys(current).find((k) => {
+        const w = current[k];
+        return w.ok && w.section === section;
+      });
+      if (key && !key.endsWith('#0')) current = { ...current, [key]: { ok: false, error: `${issue.path}: ${issue.message}`, attempts: 0, logIds: [], models: [] } };
+    }
+    assembled = assembleGenerated({ plan, pages: source.pages, written: current, siteDraft: source.siteDraft, site: siteFacts(source, facts) });
+    if (!assembled.ok) throw new FatalError(assembled.error);
+    check = await checkGeneratedDraft(input.websiteId, assembled.draft);
+    if (!check.ok) {
+      const reasons = check.issues.filter((i) => i.severity === 'error').slice(0, 5).map((i) => `${i.path}: ${i.message}`).join('; ');
+      throw new FatalError(`The generated site does not validate. ${reasons}`);
+    }
+  }
+
+  const generation = {
+    draft: assembled.draft,
+    warnings: check.warnings,
+    sections: Object.fromEntries(
+      Object.entries(current).map(([k, w]) => [k, w.ok ? { ok: true, attempts: w.attempts, logIds: w.logIds } : { ok: false, error: w.error, attempts: w.attempts, logIds: w.logIds }]),
+    ),
+  };
+  await saveBuilderPart(input, 'generation', generation);
+  return generation;
 }
 
 /** CICD_BUILDER: builds and stores the release from the current draft (idempotent by spec hash). */

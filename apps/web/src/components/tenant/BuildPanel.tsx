@@ -58,6 +58,7 @@ function summary(run: RunProgress): { text: string; className: string } {
 export function BuildPanel({ orgId, websiteId, onFinished }: { orgId: string; websiteId: string; onFinished?: () => void }) {
   const base = `/api/tenant/${orgId}/websites/${websiteId}/rebuild`;
   const [run, setRun] = useState<RunProgress | null>(null);
+  const [budgetUsd, setBudgetUsd] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<'start' | 'cancel' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -67,8 +68,9 @@ export function BuildPanel({ orgId, websiteId, onFinished }: { orgId: string; we
     try {
       const res = await fetch(base, { cache: 'no-store' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const body = (await res.json()) as { run: RunProgress | null };
+      const body = (await res.json()) as { run: RunProgress | null; budgetUsd?: number };
       setRun(body.run);
+      if (typeof body.budgetUsd === 'number') setBudgetUsd(body.budgetUsd);
       const active = Boolean(body.run?.active);
       if (wasActive.current && !active) onFinished?.();
       wasActive.current = active;
@@ -156,6 +158,17 @@ export function BuildPanel({ orgId, websiteId, onFinished }: { orgId: string; we
         </ol>
       ) : (
         <p className="text-sm text-gray-500 mb-4">This site has not been built yet.</p>
+      )}
+
+      {run && (run.costUsd > 0 || run.active) && (
+        <p className="text-xs text-gray-600 mb-3" data-testid="build-cost">
+          Model cost: <span className="tabular-nums font-medium">${run.costUsd.toFixed(2)}</span>
+          {budgetUsd !== null && (
+            <>
+              {' '}of the <span className="tabular-nums">${budgetUsd.toFixed(2)}</span> per-build budget
+            </>
+          )}
+        </p>
       )}
 
       {error && (
