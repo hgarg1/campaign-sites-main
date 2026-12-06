@@ -1,0 +1,277 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { TenantLayout } from '@/components/tenant/shared';
+
+/**
+ * PW-303/304/314: custom domains. Connect a domain, then follow the records
+ * for your DNS provider; the page re-checks on its own and shows each record
+ * as found, missing or wrong, until the domain is live.
+ */
+
+type Status = 'PENDING' | 'AWAITING_DNS' | 'VERIFYING' | 'ACTIVE' | 'MISCONFIGURED' | 'CONFLICT' | 'REMOVING';
+interface DnsRecord {
+  type: string;
+  name: string;
+  fqdn: string;
+  value: string;
+  purpose: string;
+}
+interface Domain {
+  id: string;
+  hostname: string;
+  status: Status;
+  isPrimary: boolean;
+  redirectTo: string | null;
+  records: DnsRecord[];
+  guidance: string;
+  problems: string[];
+}
+interface Setup {
+  provider: { key: string; name: string; steps: string[]; dnsUrl: string | null };
+  records: Array<DnsRecord & { state: 'found' | 'missing' | 'wrong' | 'unknown'; current: string[] }>;
+  conflicts: Array<{ type: string; name: string; value: string; why: string }>;
+  warnings: Array<{ code: string; message: string }>;
+  emailNote: string;
+}
+
+const BADGE: Record<Status, [string, string]> = {
+  PENDING: ['Not connected', 'bg-gray-100 text-gray-700'],
+  AWAITING_DNS: ['Waiting for DNS', 'bg-amber-50 text-amber-800'],
+  VERIFYING: ['Checking', 'bg-blue-50 text-blue-800'],
+  ACTIVE: ['Live', 'bg-green-50 text-green-800'],
+  MISCONFIGURED: ['Not working', 'bg-red-50 text-red-800'],
+  CONFLICT: ['In use elsewhere', 'bg-red-50 text-red-800'],
+  REMOVING: ['Removing', 'bg-gray-100 text-gray-700'],
+};
+const STATE: Record<Setup['records'][number]['state'], [string, string]> = {
+  found: ['Found', 'text-green-700'],
+  missing: ['Missing', 'text-amber-700'],
+  wrong: ['Wrong value', 'text-red-700'],
+  unknown: ['Not checked yet', 'text-gray-500'],
+};
+const NEEDS_SETUP: Status[] = ['AWAITING_DNS', 'VERIFYING', 'MISCONFIGURED'];
+const POLL_MS = 15_000;
+
+function CopyButton({ text }: { text: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={() => navigator.clipboard?.writeText(text).then(() => {
+        setDone(true);
+        setTimeout(() => setDone(false), 1500);
+      })}
+      className="ml-2 rounded border border-gray-300 px-1.5 py-0.5 text-xs text-gray-700 hover:bg-gray-50"
+      aria-label={`Copy ${text}`}
+    >
+      {done ? 'Copied' : 'Copy'}
+    </button>
+  );
+}
+
+function SetupPanel({ api, domain }: { api: string; domain: Domain }) {
+  const [setup, setSetup] = useState<Setup | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(() => {
+    fetch(`${api}/${domain.id}/setup`)
+      .then(async (r) => {
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+        setSetup(d);
+        setError(null);
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : 'Could not check DNS'));
+  }, [api, domain.id]);
+  useEffect(() => {
+    load();
+    const t = setInterval(load, POLL_MS);
+    return () => clearInterval(t);
+  }, [load, domain.status]);
+
+  if (error) return <p className="mt-3 text-sm text-red-700" role="alert">{error}</p>;
+  if (!setup) return <p className="mt-3 text-sm text-gray-500">Checking your DNS…</p>;
+  return (
+    <div className="mt-4 space-y-4">
+      {setup.warnings.length > 0 && (
+        <ul className="space-y-2" aria-label="Warnings">
+          {setup.warnings.map((w) => (
+            <li key={w.code + w.message} className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{w.message}</li>
+          ))}
+        </ul>
+      )}
+      <div>
+        <h4 className="text-sm font-semibold text-gray-900">At {setup.provider.name}</h4>
+        <ol className="mt-1 list-decimal pl-5 text-sm text-gray-700">
+          {setup.provider.steps.map((s) => <li key={s}>{s}</li>)}
+        </ol>
+        {setup.provider.dnsUrl && (
+          <a href={setup.provider.dnsUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-sm font-medium text-brand hover:text-brand-700">
+            Open {setup.provider.name} DNS settings ↗
+          </a>
+        )}
+      </div>
+      <div className="overflow-x-auto">
+        <table className="min-w-full text-left text-sm">
+          <thead className="text-xs uppercase text-gray-500">
+            <tr><th className="py-1 pr-4">Type</th><th className="py-1 pr-4">Name</th><th className="py-1 pr-4">Value</th><th className="py-1">Status</th></tr>
+          </thead>
+          <tbody>
+            {setup.records.map((r) => (
+              <tr key={r.type + r.fqdn} className="border-t border-gray-100 align-top">
+                <td className="py-2 pr-4 font-mono">{r.type}</td>
+                <td className="py-2 pr-4 font-mono">{r.name}<CopyButton text={r.name} /></td>
+                <td className="py-2 pr-4 font-mono break-all">{r.value}<CopyButton text={r.value} /></td>
+                <td className={`py-2 ${STATE[r.state][1]}`}>
+                  {STATE[r.state][0]}
+                  {r.state === 'wrong' && r.current.length > 0 && <span className="block text-xs text-gray-500">Now: {r.current.join(', ')}</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {setup.conflicts.length > 0 && (
+        <div>
+          <h4 className="text-sm font-semibold text-gray-900">Delete these records</h4>
+          <ul className="mt-1 space-y-1 text-sm text-gray-700">
+            {setup.conflicts.map((c) => (
+              <li key={c.type + c.name + c.value}><span className="font-mono">{c.type} {c.name} {c.value}</span>: {c.why}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <p className="text-xs text-gray-500">{setup.emailNote} DNS changes can take from a few minutes to a day to reach everyone. This page checks again every 15 seconds.</p>
+    </div>
+  );
+}
+
+export default function DomainsPage() {
+  const params = useParams();
+  const orgId = params.id as string;
+  const websiteId = params.websiteId as string;
+  const api = `/api/tenant/${orgId}/websites/${websiteId}/domains`;
+  const [domains, setDomains] = useState<Domain[] | null>(null);
+  const [hostname, setHostname] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const load = useCallback(
+    () =>
+      fetch(api)
+        .then(async (r) => {
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+          setDomains(d.domains);
+        })
+        .catch((e) => setError(e instanceof Error ? e.message : 'Could not load domains')),
+    [api],
+  );
+  useEffect(() => {
+    load();
+  }, [load]);
+  const settling = domains?.some((d) => d.status !== 'ACTIVE' && d.status !== 'CONFLICT');
+  useEffect(() => {
+    if (!settling) return;
+    const t = setInterval(load, POLL_MS);
+    return () => clearInterval(t);
+  }, [settling, load]);
+
+  async function call(key: string, url: string, init: RequestInit, done?: (d: Record<string, unknown>) => void) {
+    setBusy(key);
+    setError(null);
+    setNotice(null);
+    try {
+      const r = await fetch(url, init);
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+      done?.(d);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Something went wrong');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const add = () =>
+    call('add', api, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ hostname }) }, () => setHostname(''));
+  const check = (d: Domain) => call(d.id, `${api}/${d.id}/check`, { method: 'POST' }, () => setNotice(`Checking ${d.hostname}…`));
+  const remove = (d: Domain) =>
+    call(d.id, `${api}/${d.id}`, { method: 'DELETE' }, (r) => {
+      const recs = (r.recordsToDelete as DnsRecord[] | undefined) ?? [];
+      setNotice(
+        recs.length
+          ? `Removed. At your DNS provider, delete: ${recs.map((x) => `${x.type} ${x.name} ${x.value}`).join('; ')}. Your email records stay as they are.`
+          : 'Removed.',
+      );
+    });
+
+  return (
+    <TenantLayout title="Custom domains" subtitle="Put the site on a domain you own" orgId={orgId}>
+      <Link href={`/tenant/${orgId}/websites/${websiteId}`} className="mb-4 inline-block text-sm font-medium text-brand hover:text-brand-700">
+        ← Back to website
+      </Link>
+      <form
+        className="mb-6 flex flex-wrap items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (hostname.trim()) add();
+        }}
+      >
+        <label className="flex flex-col text-sm text-gray-700">
+          Domain
+          <input
+            value={hostname}
+            onChange={(e) => setHostname(e.target.value)}
+            placeholder="janesmith.com or vote.janesmith.com"
+            className="mt-1 w-80 rounded-lg border border-gray-300 px-3 py-2 text-sm"
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </label>
+        <button type="submit" disabled={busy === 'add' || !hostname.trim()} className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50">
+          {busy === 'add' ? 'Connecting…' : 'Connect domain'}
+        </button>
+      </form>
+      {notice && <p className="mb-3 rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-900" role="status">{notice}</p>}
+      {error && <p className="mb-3 text-sm text-red-700" role="alert">{error}</p>}
+      {!domains && !error && <p className="text-sm text-gray-500">Loading…</p>}
+      {domains && domains.length === 0 && <p className="text-sm text-gray-500">No custom domains yet. The site is always available at its campaign-sites.com address.</p>}
+      <ul className="space-y-4">
+        {domains?.map((d) => (
+          <li key={d.id} className="rounded-xl border border-gray-200 bg-white p-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-medium text-gray-900">{d.hostname}</span>
+              <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${BADGE[d.status][1]}`}>{BADGE[d.status][0]}</span>
+              {d.isPrimary && <span className="text-xs text-gray-500">Main address</span>}
+              {d.redirectTo && <span className="text-xs text-gray-500">Redirects to {d.redirectTo}</span>}
+              <span className="ml-auto flex gap-2">
+                {NEEDS_SETUP.includes(d.status) && (
+                  <button type="button" disabled={busy === d.id} onClick={() => check(d)} className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+                    Check again
+                  </button>
+                )}
+                {d.status !== 'REMOVING' && (
+                  <button type="button" disabled={busy === d.id} onClick={() => remove(d)} className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+                    Remove
+                  </button>
+                )}
+              </span>
+            </div>
+            <p className="mt-2 text-sm text-gray-700">{d.guidance}</p>
+            {d.problems.length > 0 && (
+              <ul className="mt-1 list-disc pl-5 text-sm text-gray-600">
+                {d.problems.map((p) => <li key={p}>{p}</li>)}
+              </ul>
+            )}
+            {NEEDS_SETUP.includes(d.status) && <SetupPanel api={api} domain={d} />}
+          </li>
+        ))}
+      </ul>
+    </TenantLayout>
+  );
+}

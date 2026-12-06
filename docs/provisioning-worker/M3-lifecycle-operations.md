@@ -226,9 +226,42 @@ Porkbun, Squarespace, Wix, Hover, Network Solutions, Gandi). Preflight warnings 
 AAAA (Vercel has no IPv6, so it would split traffic), a restrictive CAA, Cloudflare-proxied
 records, an apex CNAME without flattening, and a parked or expired domain. Status is shown record
 by record.
-- [ ] Each warning has a fixture test from real-world zone examples.
-- [ ] The page re-checks automatically and shows found, missing or wrong for each record.
-- [ ] The guides never tell the user to change MX or email records.
+
+**Status 2026-12-06: built.**
+- `lib/domains/dns-preflight.ts` looks the domain up through public resolvers (1.1.1.1, 8.8.8.8),
+  with a 2.5 second timeout each.
+  - It finds the provider by nameserver: Namecheap, Route 53, Porkbun, Squarespace, Wix, Hover,
+    Network Solutions, Gandi, GoDaddy, Cloudflare and IONOS, with short steps and a link to each
+    one's DNS page. Anything else gets a general guide.
+  - It gives each record a state: found, missing, wrong (showing what is there now), or unknown when
+    DNS could not answer.
+  - It lists the records to delete: other A values, a CNAME pointing elsewhere, an A where a CNAME
+    goes, an AAAA, a CNAME at the apex.
+- Warnings:
+  - an AAAA record (IPv6 visitors would reach the old site);
+  - a CAA record that does not allow Let's Encrypt (checked up the name tree, as CAs check it);
+  - Cloudflare's proxy, found by Cloudflare's own address ranges. The proxy's addresses are then
+    not listed as records to delete, and neither is its IPv6;
+  - a CNAME at the apex;
+  - a parked or expired domain (parking and expired-domain nameservers);
+  - a domain with no DNS at all;
+  - a failed lookup.
+- `GET …/domains/[domainId]/setup` returns the guide and the live check together.
+- The page is `app/tenant/[id]/websites/[websiteId]/domains`, linked from the website page. It
+  connects a domain and shows the records with copy buttons and live per-record state, the records
+  to delete, the warnings, Check again and Remove. It re-checks every 15 seconds until the domain
+  settles.
+- Tried against live DNS (`example.com`, a Cloudflare zone with the proxy on): the provider, wrong
+  records and proxy warnings came out right. That run is why proxied hosts no longer show the
+  proxy's IPv6 as records to delete.
+- Not yet run in a browser against a live app and database.
+- [x] Each warning has a fixture test from real-world zone examples (`dns-preflight.test.ts`):
+      moving off Squarespace and Wix, a CAA record from another CA, a Cloudflare zone with the proxy
+      on, an apex CNAME on Route 53, Sedo parking, a pending-deletion domain, no DNS, a timeout.
+- [x] The page re-checks automatically and shows found, missing or wrong for each record.
+- [x] The guides never tell the user to change MX or email records. A test checks every provider's
+      steps, and records to delete are only ever A, AAAA or CNAME. Every guide shows "Leave your MX
+      and other email records as they are".
 - Depends on: PW-303.
 
 ### PW-315 · Buy a domain through the platform (optional) — M
