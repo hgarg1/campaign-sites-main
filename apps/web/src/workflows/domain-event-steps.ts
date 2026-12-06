@@ -7,7 +7,13 @@ import { getStepMetadata } from 'workflow';
 import { prisma } from '@/lib/database';
 import type { DomainEventInput, DomainJobKind } from '@/lib/domain-events';
 import { applyOrgStatus, cascadeOrgIds, type CascadeBatchResult } from '@/lib/org-cascade';
-import { inheritingSiteIds, refreshInheritedBatch, type FanOutTotals } from '@/lib/inherited-fanout';
+import type { FanOutTotals } from '@/lib/inherited-fanout';
+
+/**
+ * Loaded when a fan-out runs: it reaches the publish path (go-live policy, Next request
+ * helpers), which everything that emits an event (governance, admin routes) should not load.
+ */
+const fanOut = () => import('@/lib/inherited-fanout');
 
 export interface ClaimedEvent {
   kind: DomainJobKind;
@@ -54,11 +60,11 @@ export async function applyCascadeBatch(orgIds: string[]): Promise<CascadeBatchR
 /** PW-305: the sites below an org that inherit its design. */
 export async function listInheritingSites(orgId: string): Promise<string[]> {
   'use step';
-  return inheritingSiteIds(orgId);
+  return (await fanOut()).inheritingSiteIds(orgId);
 }
 
 /** PW-305: a batch of sites re-released with what they inherit now. No model calls. */
 export async function refreshInheritedSites(websiteIds: string[], actorUserId: string | null): Promise<FanOutTotals> {
   'use step';
-  return refreshInheritedBatch(websiteIds, actorUserId);
+  return (await fanOut()).refreshInheritedBatch(websiteIds, actorUserId);
 }
