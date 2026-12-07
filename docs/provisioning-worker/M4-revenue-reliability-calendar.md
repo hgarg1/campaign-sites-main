@@ -186,8 +186,26 @@ chart. Tests: 8 jest, 1 sim scenario (15 checks).
 ### PW-408 · Usage metering — M
 Nightly per-org monthly rollups of builds, LLM cost, storage and bandwidth. Serve
 `/api/tenant/:org/usage`, which currently returns constants, and the admin cost views from them.
-- [ ] The tenant usage page matches the sum of `LLMLog.costUsd` and `BuildJob` counts for the period.
-- [ ] Rollups can be recomputed for any past month.
+
+**Status 2026-12-07: done.** `usage_rollups` holds one row per org per calendar month (UTC):
+provisioning runs (distinct `BuildJob.runId`) and their stages, editor AI requests (EDITOR jobs),
+model calls and cost (from `LLMLog` only, so editor spend is not counted twice through
+`BuildJob.costUsd`), and media stored (`SiteAsset` bytes created before the month ended).
+**Bandwidth is null**: Vercel does not report it per site, so nothing is invented. `lib/usage.ts`
+counts the current month live on every read and reads past months (up to 6, back to the org's
+first month) from rollups, computing and storing a missing one. The hourly hygiene cron runs a
+`usageRollups` sweep at 03:00 UTC: this month, and in a month's first three days the previous
+month too, so late rows land. `/api/tenant/:org/usage` (any member) and the admin per-org usage
+(`/api/admin/organizations/:id/usage`, which returned zeros) serve that report;
+`GET /api/admin/usage?month=` lists every org's rollup for a month (analytics:read) and
+`POST /api/admin/usage {month, organizationId?}` recomputes one (jobs:write, audited). The usage
+page shows this month and a past-months table with no limits; the API-call figure and the invented
+limits are gone until plans (PW-409). The admin cost views already read `LLMLog` directly
+(PW-211). A recompute counts what the raw rows still show: build jobs are deleted with their site,
+so a deleted site's builds drop out of a recomputed month. Tests: 11 jest, 1 sim scenario
+(23 checks).
+- [x] The tenant usage page matches the sum of `LLMLog.costUsd` and `BuildJob` counts for the period.
+- [x] Rollups can be recomputed for any past month.
 - Depends on: PW-204.
 
 ### PW-409 · Plan limits and entitlements — M

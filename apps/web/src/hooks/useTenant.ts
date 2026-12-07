@@ -44,22 +44,24 @@ export interface TenantMember {
   customRole?: { id: string; name: string; color: string } | null;
 }
 
+/** PW-408: one month of an org's usage (lib/usage). */
+export interface MonthUsage {
+  month: string;
+  runs: number;
+  buildStages: number;
+  editorActions: number;
+  llmCalls: number;
+  llmCostUsd: number;
+  storageBytes: number;
+  bandwidthBytes: number | null;
+  computedAt: string;
+}
+
 export interface TenantUsage {
-  monthlyBuilds: number;
-  monthlyBuildsLimit: number;
-  apiCalls: number;
-  apiCallsLimit: number;
-  storageUsedMb: number;
-  storageLimit: number;
-  llmCosts: number;
-  // Extended fields
-  plan?: string;
-  resetDate?: string;
-  websitesCount?: number;
-  websitesLimit?: number;
-  membersCount?: number;
-  membersLimit?: number;
-  llmUsage?: { openai?: number; anthropic?: number; google?: number };
+  month: string;
+  current: MonthUsage;
+  history: MonthUsage[];
+  limits: null;
 }
 
 export interface TenantIntegration {

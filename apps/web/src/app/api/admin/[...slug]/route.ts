@@ -23,6 +23,7 @@ import type { PartyAffiliation } from '@prisma/client';
 import { NotificationType } from '@prisma/client';
 import { notifyAdmins, notifyOrgMembers } from '@/lib/notifications';
 import { monitoringAlerts, monitoringHealth } from '@/lib/site-monitor';
+import { usageReport } from '@/lib/usage';
 
 export const dynamic = 'force-dynamic';
 
@@ -573,12 +574,11 @@ export async function GET(request: NextRequest, { params }: { params: { slug: st
   }
 
   if (first === 'organizations' && second && third === 'usage') {
-    return NextResponse.json({
-      monthlyBuilds: 0,
-      apiCalls: 0,
-      storageUsed: 0,
-      llmCosts: 0,
-    });
+    // PW-408: the same report the org sees (lib/usage).
+    if (!isDatabaseEnabled()) return NextResponse.json({ error: 'Database unavailable' }, { status: 503 });
+    const org = await prisma.organization.findUnique({ where: { id: second }, select: { id: true } });
+    if (!org) return NextResponse.json({ error: 'Organization not found' }, { status: 404 });
+    return NextResponse.json(await usageReport(second));
   }
 
   // PW-211: jobs, queue status, job detail and cancel, LLM providers and costs, a website's

@@ -73,6 +73,7 @@ async function main(): Promise<number> {
   await import('./scenarios-donate-links');
   await import('./scenarios-site-monitor');
   await import('./scenarios-contributions');
+  await import('./scenarios-usage');
   const { resetCounter } = await import('./world');
 
   const all = scenarios().filter((s) => !args.group || s.group === args.group);

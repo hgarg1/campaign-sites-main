@@ -1,117 +1,82 @@
 'use client';
 
+/**
+ * PW-408: what the organization used this month, counted live, and in past
+ * months, from the monthly rollups. No limits are shown: plans and their
+ * limits come with billing.
+ */
 import { useParams } from 'next/navigation';
 import { TenantLayout } from '@/components/tenant/shared';
 import { useTenantUsage } from '@/hooks/useTenant';
 import { PageLoading } from '@/components/ui/Skeleton';
+import { formatBytes, formatUsd, monthLabel } from '@/lib/usage-format';
 
-interface UsageBarProps {
-  label: string;
-  used: number;
-  limit: number | null;
-  formatValue?: (v: number) => string;
-}
-
-function UsageBar({ label, used, limit, formatValue }: UsageBarProps) {
-  const pct = limit && limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
-  const color = pct >= 90 ? 'bg-red-500' : pct >= 75 ? 'bg-yellow-500' : 'bg-green-500';
-  const textColor = pct >= 90 ? 'text-red-700' : pct >= 75 ? 'text-yellow-700' : 'text-green-700';
-  const bgColor = pct >= 90 ? 'bg-red-50 border-red-200' : pct >= 75 ? 'bg-yellow-50 border-yellow-200' : 'bg-green-50 border-green-200';
-  const fmt = formatValue || ((v: number) => v.toLocaleString());
-
+function Stat({ label, value, detail }: { label: string; value: string; detail?: string }) {
   return (
-    <div className={`rounded-xl border p-6 ${bgColor}`}>
-      <div className="flex justify-between items-start mb-3">
-        <p className="font-semibold text-gray-900">{label}</p>
-        {limit != null && <span className={`text-sm font-bold ${textColor}`}>{pct}%</span>}
-      </div>
-      {limit != null && (
-        <div className="w-full bg-white bg-opacity-60 rounded-full h-3 mb-3">
-          <div style={{ width: `${pct}%` }} className={`h-3 rounded-full ${color} transition-[width] duration-500`} />
-        </div>
-      )}
-      <div className="flex justify-between text-sm text-gray-600">
-        <span>{fmt(used)}</span>
-        {limit != null && <span>of {fmt(limit)}</span>}
-      </div>
+    <div className="rounded-xl border border-gray-200 bg-white p-5">
+      <p className="text-sm font-medium text-gray-600">{label}</p>
+      <p className="mt-1 text-2xl font-bold text-gray-900">{value}</p>
+      {detail && <p className="mt-1 text-xs text-gray-500">{detail}</p>}
     </div>
   );
 }
 
 export default function UsagePage() {
-  const params = useParams();
-  const orgId = params.id as string;
-
-  const { data, loading } = useTenantUsage(orgId);
-
-  const fmtStorage = (mb: number) => {
-    if (mb >= 1024) return `${(mb / 1024).toFixed(1)} GB`;
-    return `${mb} MB`;
-  };
-
-  const fmtCost = (usd: number) => `$${usd.toFixed(2)}`;
+  const orgId = useParams().id as string;
+  const { data, loading, error } = useTenantUsage(orgId);
 
   return (
-    <TenantLayout title="Usage" subtitle="Monitor your resource consumption" orgId={orgId}>
+    <TenantLayout title="Usage" subtitle="What your organization has used, by calendar month (UTC)" orgId={orgId}>
       {loading ? (
         <PageLoading />
-      ) : !data ? (
-        <div className="bg-white rounded-xl border border-gray-200 p-12 text-center text-gray-500">
-          Usage data not available.
-        </div>
+      ) : error || !data ? (
+        <div className="rounded-xl border border-gray-200 bg-white p-12 text-center text-gray-500">Usage could not be loaded. Try again in a minute.</div>
       ) : (
         <div className="space-y-6">
-          <div className="grid md:grid-cols-2 gap-6">
-            <UsageBar
-              label="Monthly Builds"
-              used={data.monthlyBuilds}
-              limit={data.monthlyBuildsLimit}
-            />
-            <UsageBar
-              label="API Calls"
-              used={data.apiCalls}
-              limit={data.apiCallsLimit}
-            />
-            <UsageBar
-              label="Storage Used"
-              used={data.storageUsedMb}
-              limit={data.storageLimit}
-              formatValue={fmtStorage}
-            />
-            <UsageBar
-              label="LLM Costs (This Period)"
-              used={data.llmCosts}
-              limit={null}
-              formatValue={fmtCost}
-            />
-          </div>
-
-          <div className="bg-white rounded-xl border border-gray-200 p-6">
-            <h2 className="text-lg font-bold text-gray-900 mb-4">Usage Summary</h2>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-              <div className="text-center">
-                <p className="text-2xl font-bold text-gray-900">{data.monthlyBuilds}</p>
-                <p className="text-sm text-gray-500 mt-1">Builds this month</p>
-              </div>
-              <div className="text-center">
-                <p className="text-2xl font-bold text-gray-900">{data.apiCalls.toLocaleString()}</p>
-                <p className="text-sm text-gray-500 mt-1">API calls</p>
-              </div>
-              <div className="text-center">
-                <p className="text-2xl font-bold text-gray-900">{fmtStorage(data.storageUsedMb)}</p>
-                <p className="text-sm text-gray-500 mt-1">Storage used</p>
-              </div>
-              <div className="text-center">
-                <p className="text-2xl font-bold text-gray-900">{fmtCost(data.llmCosts)}</p>
-                <p className="text-sm text-gray-500 mt-1">LLM spend</p>
-              </div>
+          <section aria-labelledby="usage-current">
+            <h2 id="usage-current" className="mb-3 text-lg font-semibold text-gray-900">
+              {monthLabel(data.current.month)} so far
+            </h2>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <Stat label="Site builds" value={data.current.runs.toLocaleString()} detail={`${data.current.buildStages.toLocaleString()} build steps`} />
+              <Stat label="Editor AI requests" value={data.current.editorActions.toLocaleString()} />
+              <Stat label="AI cost" value={formatUsd(data.current.llmCostUsd)} detail={`${data.current.llmCalls.toLocaleString()} model calls`} />
+              <Stat label="Media stored" value={formatBytes(data.current.storageBytes)} detail="Uploaded images and files" />
             </div>
-          </div>
+            <p className="mt-3 text-xs text-gray-500">Bandwidth is not measured yet.</p>
+          </section>
 
-          <div className="bg-brand-50 border border-brand-200 rounded-xl p-4 text-sm text-brand-700">
-            <p className="font-medium mb-1">Usage resets at the beginning of each billing period.</p>
-            <p>Contact support if you need to increase your limits.</p>
-          </div>
+          <section aria-labelledby="usage-history" className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+            <h2 id="usage-history" className="px-4 pt-4 text-lg font-semibold text-gray-900">
+              Past months
+            </h2>
+            {data.history.length === 0 ? (
+              <p className="p-4 text-sm text-gray-600">Nothing yet: this is your organization&apos;s first month.</p>
+            ) : (
+              <table className="mt-2 min-w-full text-sm">
+                <thead className="bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
+                  <tr>
+                    <th scope="col" className="px-4 py-3">Month</th>
+                    <th scope="col" className="px-4 py-3 text-right">Site builds</th>
+                    <th scope="col" className="px-4 py-3 text-right">Editor AI requests</th>
+                    <th scope="col" className="px-4 py-3 text-right">AI cost</th>
+                    <th scope="col" className="px-4 py-3 text-right">Media stored</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {data.history.map((m) => (
+                    <tr key={m.month}>
+                      <th scope="row" className="px-4 py-3 text-left font-medium text-gray-900">{monthLabel(m.month)}</th>
+                      <td className="px-4 py-3 text-right font-mono text-gray-700">{m.runs.toLocaleString()}</td>
+                      <td className="px-4 py-3 text-right font-mono text-gray-700">{m.editorActions.toLocaleString()}</td>
+                      <td className="px-4 py-3 text-right font-mono text-gray-700">{formatUsd(m.llmCostUsd)}</td>
+                      <td className="px-4 py-3 text-right font-mono text-gray-700">{formatBytes(m.storageBytes)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
         </div>
       )}
     </TenantLayout>

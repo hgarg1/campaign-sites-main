@@ -39,12 +39,9 @@ export interface OrganizationWebsite {
   createdAt: string;
 }
 
-export interface OrganizationUsage {
-  monthlyBuilds: number;
-  apiCalls: number;
-  storageUsed: number; // in MB
-  llmCosts: number;
-}
+/** PW-408: the org's usage report, as the org sees it (lib/usage). */
+import type { TenantUsage } from './useTenant';
+export type OrganizationUsage = TenantUsage;
 
 interface OrganizationsResponse {
   data: Organization[];

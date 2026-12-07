@@ -73,6 +73,7 @@ model Organization {
   websites          Website[]
   integrations      OrganizationIntegration[]
   contributions     ContributionEvent[]
+  usageRollups      UsageRollup[]
   intakes           GetStartedIntake[]
 
   parent            Organization?       @relation("OrgHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
@@ -620,6 +621,35 @@ model ContributionEvent {
   @@index([organizationId, receivedAt])
   @@index([websiteId, occurredAt])
   @@map("contribution_events")
+}
+
+/// PW-408: one org's usage for one calendar month (UTC), recomputed from the
+/// raw rows (build_jobs, llm_logs, site_assets) by the nightly sweep and on
+/// demand. Recomputing a month replaces its row, so it can be redone any time.
+model UsageRollup {
+  id             String   @id @default(cuid())
+  organizationId String
+  /// YYYY-MM
+  month          String
+  /// Provisioning runs started (distinct BuildJob.runId).
+  runs           Int      @default(0)
+  /// Pipeline stages run (BuildJob rows other than EDITOR).
+  buildStages    Int      @default(0)
+  /// Editor AI actions (EDITOR BuildJob rows).
+  editorActions  Int      @default(0)
+  llmCalls       Int      @default(0)
+  llmCostUsd     Decimal  @default(0) @db.Decimal(12, 6)
+  /// Uploaded media at the time of the rollup (SiteAsset.sizeBytes).
+  storageBytes   BigInt   @default(0)
+  /// Not measured yet: Vercel does not report bandwidth per site.
+  bandwidthBytes BigInt?
+  computedAt     DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, month])
+  @@index([month])
+  @@map("usage_rollups")
 }
 
 model SiteMonitor {
