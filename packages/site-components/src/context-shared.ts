@@ -21,6 +21,11 @@ export interface SiteContextValue {
    * live, or when it could not be loaded; sections then show their empty state.
    */
   live: LiveData;
+  /**
+   * The editor's preview (PW-414): a section that hides itself without live
+   * data shows a placeholder instead, so staff can still see and edit it.
+   */
+  preview?: boolean;
 }
 
 export const defaultSiteContext: SiteContextValue = {

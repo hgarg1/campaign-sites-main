@@ -42,7 +42,7 @@ describe('forms from schemas (PW-115)', () => {
     const cards = field(sectionContentForm('layout', 'grid'), 'cards').desc as { kind: string; of: { kind: string; options: Record<string, ObjectDesc> } };
     expect(cards.of.kind).toBe('union');
     expect(Object.keys(cards.of.options)).toContain('stat');
-    expect(field(sectionContentForm('donationGoal', 'bar'), 'raised').staffOnly).toBe(true);
+    expect(field(sectionContentForm('donationGoal', 'bar'), 'goal').staffOnly).toBe(true);
   });
 
   it('starts every variant with content that validates, except facts only staff can supply', () => {

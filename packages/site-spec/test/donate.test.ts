@@ -33,7 +33,7 @@ describe('staff-only fields (PW-112)', () => {
 
   it('voting info is entirely staff-only, other sections only where config owns the value', () => {
     expect(isStaffOnly('votingInfo', 'intro')).toBe(true);
-    expect(isStaffOnly('donationGoal', 'raised')).toBe(true);
+    expect(isStaffOnly('donationGoal', 'goal')).toBe(true);
     expect(isStaffOnly('donationGoal', 'heading')).toBe(false);
     expect(isStaffOnly('hero', 'headline')).toBe(false);
   });

@@ -303,8 +303,8 @@ export function sampleSections(party: Party): Record<string, Section> {
       },
     },
 
-    'donationGoal.bar': { type: 'donationGoal', variant: 'bar', content: { heading: 'September goal: $150,000', body: 'Every dollar raised this month goes to field organizers.', goal: 150000, raised: 112480, asOf: '2028-09-14T09:00:00-05:00', deadline: '2028-09-30', ctaLabel: 'Help us get there', donateUrl } },
-    'donationGoal.thermometer': { type: 'donationGoal', variant: 'thermometer', content: { heading: 'Can we hit 5,000 donors?', body: 'We are close. Be one of the last 600.', goal: 5000, raised: 4412, asOf: '2028-09-14T09:00:00-05:00', deadline: '2028-09-30', ctaLabel: 'Become a donor', donateUrl } },
+    'donationGoal.bar': { type: 'donationGoal', variant: 'bar', content: { heading: 'September goal: $150,000', body: 'Every dollar raised this month goes to field organizers.', goal: 150000, since: '2028-09-01', deadline: '2028-09-30', ctaLabel: 'Help us get there', donateUrl } },
+    'donationGoal.thermometer': { type: 'donationGoal', variant: 'thermometer', content: { heading: 'Can we hit 5,000 donors?', body: 'We are close. Be one of the last 600.', goal: 5000, since: '2028-01-01', deadline: '2028-09-30', ctaLabel: 'Become a donor', donateUrl } },
 
     'merch.tiles': {
       type: 'merch',
@@ -651,6 +651,12 @@ export function sampleLive(): LiveData {
         { id: 'w6', name: 'Ben A.', town: 'Elm Park', message: 'Steady, honest, and listens. Rare these days.', approvedAt: at(9) },
         { id: 'w7', name: 'Grace O.', town: 'Harbor Point', message: 'Nurse, 14 years. Jordan gets it.', approvedAt: at(8) },
       ],
+    },
+    // PW-414: goal totals by start date, as the processors' webhooks report them.
+    donationGoal: {
+      status: 'ok',
+      asOf: '2028-09-14T09:00:00-05:00',
+      totals: { '2028-09-01': { raised: 112480, donors: 1934 }, '2028-01-01': { raised: 4412, donors: 4412 } },
     },
     // PW-220: the engagement pack. Times are written in the district's own offset.
     petition: { counts: { main: 3712 } },

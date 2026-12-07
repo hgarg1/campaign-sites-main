@@ -145,6 +145,13 @@ export const LIVE_FEEDS = {
     summary: 'Claims and the facts, posted by staff.',
     schema: strict({ items: z.array(strict({ id, claim: z.string().max(200), fact: z.string().max(600), source: z.string().max(500).nullable(), postedAt: at })).max(ENTRY_FEED_SIZE) }),
   },
+
+  // ---- Money (PW-414) -------------------------------------------------------
+  donationGoal: {
+    summary: 'Money raised (whole dollars, net of refunds) and donors since each goal’s start date, from the processors’ webhooks. Unavailable when that data is missing or stale.',
+    maxAgeSeconds: 300,
+    schema: strict({ status: z.enum(['ok', 'unavailable']), asOf: at, totals: keyed(strict({ raised: count, donors: count })) }),
+  },
 } as const satisfies Record<string, LiveFeedDef>;
 
 /**
@@ -331,8 +338,9 @@ export const CAPABILITIES: CapabilityRegistry = {
   },
   donationGoal: {
     summary: 'Progress toward a fundraising goal.',
-    // Totals come from the processor integration.
-    origins: { goal: 'staff', raised: 'staff', asOf: 'staff', deadline: 'staff' },
+    // PW-414: the totals come only from the processors' webhooks (the live feed), never typed in.
+    origins: { goal: 'staff', measure: 'staff', since: 'staff', deadline: 'staff' },
+    live: 'donationGoal',
   },
   merch: {
     summary: 'Campaign merchandise linking to the store.',

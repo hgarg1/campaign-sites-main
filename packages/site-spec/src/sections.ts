@@ -292,16 +292,24 @@ export const donationGoal = section(
   z.object({
     heading: text(70),
     body: text(220).optional(),
-    /** Totals come from the processor integration, never typed in. */
     goal: z.number().int().positive(),
-    raised: z.number().int().nonnegative(),
-    asOf: isoDateTime,
+    /** What the goal counts: dollars raised (the default) or donors. */
+    measure: z.enum(['dollars', 'donors']).optional(),
+    /**
+     * PW-414: count contributions from this date (UTC); all of them when absent.
+     * The totals themselves are never in the spec: they come from the
+     * processors' webhooks through the `donationGoal` live feed.
+     */
+    since: isoDate.optional(),
     deadline: isoDate.optional(),
     ctaLabel: text(24),
     donateUrl: donateUrl.optional(),
     refcode: refcode.optional(),
   })
 );
+
+/** PW-414: the key of a goal's totals in the `donationGoal` live feed. */
+export const goalKey = (content: { since?: string }): string => content.since ?? 'all';
 
 export const MERCH_VARIANTS = ['tiles'] as const;
 export const merch = section(

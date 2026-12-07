@@ -30,7 +30,7 @@ const approved = (websiteId: string, feature: string, take = ENTRY_FEED_SIZE) =>
     select: { id: true, data: true, reply: true, createdAt: true, reviewedAt: true, startsAt: true },
   });
 
-export const ENTRY_LOADERS: { [F in Exclude<LiveFeed, 'supporterWall'>]: LiveLoader<F> } = {
+export const ENTRY_LOADERS: { [F in Exclude<LiveFeed, 'supporterWall' | 'donationGoal'>]: LiveLoader<F> } = {
   petition: async (websiteId) => ({ counts: await countBy(websiteId, 'petition', 'ref') }),
   pledge: async (websiteId) => ({ count: await count(websiteId, 'pledge') }),
   yardSign: async (websiteId) => ({ count: await count(websiteId, 'yardSign') }),

@@ -30,7 +30,7 @@ export interface PreviewOptions {
  * allow-scripts; the markup has no scripts anyway.
  */
 export function previewDocument(spec: SiteSpec, page: Page, { stylesheet, context }: PreviewOptions): string {
-  const body = renderToStaticMarkup(<SitePage spec={spec} page={page} context={context} />);
+  const body = renderToStaticMarkup(<SitePage spec={spec} page={page} context={{ ...context, preview: true }} />);
   const lang = spec.site.locale === 'es-US' ? 'es' : 'en';
   return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="${stylesheet.replace(/"/g, '&quot;')}">
@@ -126,7 +126,7 @@ export function markedPage(spec: SiteSpec, page: Page, { context }: Pick<Preview
     for (const [m, path] of local) fields.set(m, { section: i, path });
     return { ...section, content } as PageSection;
   });
-  const html = renderToStaticMarkup(<SitePage spec={spec} page={{ ...page, sections }} context={context} />);
+  const html = renderToStaticMarkup(<SitePage spec={spec} page={{ ...page, sections }} context={{ ...context, preview: true }} />);
   return { html, fields };
 }
 

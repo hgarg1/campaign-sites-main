@@ -147,3 +147,38 @@ scenario(G, 'Contributions reach the CRM once, back off when it is down, dead-le
   await clearSettledPayloads({ now: later });
   ctx.eq('raw bodies are dropped 30 days after settling', await prisma.contributionEvent.count({ where: { organizationId: org, NOT: [{ payload: { equals: Prisma.DbNull } }] } }), 0);
 });
+
+scenario(G, 'A donation goal shows webhook totals, net of refunds, and nothing when the data is stale (PW-414)', async (ctx) => {
+  const { loadDonationGoalFeed } = await import('@/lib/donation-goal-feed');
+  const w = await buildWorld(prisma, { orgs: [{ key: 'campaign' }], users: [{ key: 'owner', memberships: ['campaign:OWNER'] }] });
+  const org = w.org.campaign;
+  const site = await prisma.website.create({ data: { name: 'Jordan', slug: `goal-${Date.now()}`, organizationId: org, userId: w.user.owner }, select: { id: true } });
+  const goal = (since?: string) => ({ type: 'donationGoal', variant: 'bar', content: { heading: 'Goal', goal: 1000, ctaLabel: 'Give', ...(since ? { since } : {}) } });
+  const release = await prisma.siteRelease.create({
+    data: { websiteId: site.id, spec: { pages: [{ sections: [goal('2026-12-01'), goal()] }] }, theme: {}, integrations: {}, specHash: `goal-${site.id}`, createdBy: w.user.owner, status: 'LIVE', publishedAt: new Date() },
+    select: { id: true },
+  });
+  await prisma.website.update({ where: { id: site.id }, data: { liveReleaseId: release.id } });
+  const now = new Date('2026-12-10T12:00:00Z');
+  const hook = await prisma.integration.create({ data: { websiteId: site.id, type: 'FUNDRAISING', provider: 'actblue', config: {}, webhookKeyHash: `h-${site.id}`, webhookLastEventAt: new Date('2026-12-09T00:00:00Z') } });
+  const ev = (key: string, kind: string, cents: number, at: string, email: string | null) =>
+    prisma.contributionEvent.create({ data: { organizationId: org, websiteId: site.id, integrationId: hook.id, provider: 'actblue', eventKey: key, kind, externalId: key, amountCents: cents, donorEmail: email, occurredAt: new Date(at) } });
+  await ev('g1', 'donation', 5000, '2026-12-02T10:00:00Z', 'a@sim.local');
+  await ev('g2', 'donation', 2550, '2026-12-03T10:00:00Z', 'A@sim.local');
+  await ev('g3', 'donation', 1000, '2026-12-04T10:00:00Z', null);
+  await ev('g4', 'refund', 1000, '2026-12-05T10:00:00Z', 'a@sim.local');
+  await ev('g0', 'donation', 9900, '2026-11-20T10:00:00Z', 'b@sim.local');
+
+  const feed = await loadDonationGoalFeed(site.id, now);
+  ctx.eq('available', feed.status, 'ok');
+  ctx.eq('since Dec 1: $75.50 net of the $10 refund, in whole dollars', feed.totals['2026-12-01']?.raised, 75);
+  ctx.eq('two donors: one email in two cases, and one without an email', feed.totals['2026-12-01']?.donors, 2);
+  ctx.eq('all time includes November', feed.totals.all?.raised, 174);
+
+  await prisma.integration.update({ where: { id: hook.id }, data: { webhookLastEventAt: new Date('2026-11-01T00:00:00Z') } });
+  ctx.eq('nothing received for 30 days: unavailable', (await loadDonationGoalFeed(site.id, now)).status, 'unavailable');
+  await prisma.integration.update({ where: { id: hook.id }, data: { webhookLastEventAt: new Date('2026-12-09T00:00:00Z'), healthStatus: 'failing' } });
+  ctx.eq('failing credentials: unavailable', (await loadDonationGoalFeed(site.id, now)).status, 'unavailable');
+  await prisma.integration.update({ where: { id: hook.id }, data: { healthStatus: 'unverified', webhookKeyHash: null } });
+  ctx.eq('no webhook: unavailable', (await loadDonationGoalFeed(site.id, now)).status, 'unavailable');
+});

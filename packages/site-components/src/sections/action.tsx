@@ -1,5 +1,6 @@
-import { consentHash, donateLink, FORM_FIELDS, HONEYPOT_FIELD, type SectionOf } from '@campaignsites/site-spec';
+import { consentHash, donateLink, FORM_FIELDS, goalKey, HONEYPOT_FIELD, type SectionOf } from '@campaignsites/site-spec';
 import { useSite } from '#site-context';
+import { useLiveFeed } from '../live';
 import { Icon } from '../icons';
 import { Button, daysBetween, formatDate, formatMoney, Media, Section, SectionHead } from '../primitives';
 
@@ -191,16 +192,31 @@ export function SignupSection({ section: s }: { section: Signup }) {
   );
 }
 
+/**
+ * PW-414: the totals come only from the processors' webhooks, through the
+ * `donationGoal` live feed. When that data is missing or stale (no webhook,
+ * nothing received for 30 days, failing credentials, or the feed could not be
+ * loaded) the section renders nothing rather than a wrong number. The
+ * editor's preview shows it at zero with a note instead.
+ */
 export function DonationGoalSection({ section: s }: { section: Goal }) {
   const c = s.content;
   const site = useSite();
+  const feed = useLiveFeed('donationGoal');
   const { href } = useDonate(c.donateUrl, c.refcode);
-  const pct = Math.min(100, Math.round((c.raised / c.goal) * 100));
+  const totals = feed?.status === 'ok' ? feed.totals[goalKey(c)] : undefined;
+  if (!totals && !site.preview) return null;
+  const donors = c.measure === 'donors';
+  const raised = totals ? (donors ? totals.donors : totals.raised) : 0;
+  const amount = (n: number) => (donors ? n.toLocaleString('en-US') : formatMoney(n));
+  const asOf = totals ? feed?.asOf : undefined;
+  const pct = Math.min(100, Math.round((raised / c.goal) * 100));
   const left = c.deadline ? Math.max(0, daysBetween(site.today, c.deadline)) : undefined;
   const cta = { label: c.ctaLabel, target: 'donate' as const, href };
   const meta = (
     <p className="cs-goal__meta">
-      <strong>{formatMoney(c.raised)}</strong> of {formatMoney(c.goal)}
+      <strong>{amount(raised)}</strong> of {amount(c.goal)}
+      {donors && ' donors'}
       {left !== undefined && (
         <>
           {' '}
@@ -226,6 +242,7 @@ export function DonationGoalSection({ section: s }: { section: Goal }) {
               <span className="cs-goal__pct">{pct}%</span>
               <Button cta={cta} icon />
             </div>
+            {!totals && <p className="cs-fine">Progress shows here once contributions arrive from your processor.</p>}
           </div>
         </div>
       </Section>
@@ -248,7 +265,7 @@ export function DonationGoalSection({ section: s }: { section: Goal }) {
           {c.body && <p className="cs-lede">{c.body}</p>}
           {meta}
           <Button cta={cta} size="lg" icon />
-          <p className="cs-fine">Updated {formatDate(c.asOf)}</p>
+          {asOf ? <p className="cs-fine">Updated {formatDate(asOf)}</p> : <p className="cs-fine">Progress shows here once contributions arrive from your processor.</p>}
         </div>
       </div>
     </Section>

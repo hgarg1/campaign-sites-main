@@ -68,7 +68,7 @@ describe('capability registry (PW-218)', () => {
       endorsements: ['items'],
       events: ['items'],
       testimonials: ['items'],
-      donationGoal: ['goal', 'raised', 'asOf', 'deadline'],
+      donationGoal: ['goal', 'measure', 'since', 'deadline'],
       supporterWall: ['consent'],
       eventRsvp: ['title', 'start', 'end', 'venue', 'address', 'capacity', 'consent'],
     });
@@ -97,7 +97,7 @@ describe('forms through the registry (PW-218)', () => {
 
   it('knows every kind it prints, and which sections need no endpoint at all', () => {
     const specOnly = TYPES.filter((t) => !capabilityParts(t).publicWrite && !capabilityParts(t).liveRead);
-    expect(specOnly.sort()).toEqual(['bio', 'contact', 'donate', 'donationGoal', 'endorsements', 'events', 'faq', 'hero', 'issues', 'merch', 'news', 'stats', 'testimonials', 'video', 'votingInfo'].sort());
+    expect(specOnly.sort()).toEqual(['bio', 'contact', 'donate', 'endorsements', 'events', 'faq', 'hero', 'issues', 'merch', 'news', 'stats', 'testimonials', 'video', 'votingInfo'].sort());
     expect(FORM_KINDS).toEqual(Object.keys(FORM_DEFS));
     expect(isFormKind('updates')).toBe(true);
     expect(isFormKind('toString')).toBe(false);

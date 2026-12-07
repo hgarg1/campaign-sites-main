@@ -36,7 +36,7 @@ const BASE: Record<SectionType | 'layout', Record<string, unknown>> = {
   video: { items: [{ title: 'Launch', provider: 'youtube', videoId: 'dQw4w9WgXcQ' }] },
   events: { heading: 'Events', items: many(2, (i) => ({ title: `Event ${i}`, kind: 'rally', start: '2028-09-21T18:30:00-05:00', venue: 'Hall', pin: { x: 0.5, y: 0.5 } })), map: img('landscape') },
   testimonials: { heading: 'Voices', items: many(3, (i) => ({ quote: 'She listens', name: `Person ${i}`, verified: true, media: img('portrait') })) },
-  donationGoal: { heading: 'Goal', goal: 10000, raised: 2500, asOf: '2028-01-01T00:00:00Z', ctaLabel: 'Give' },
+  donationGoal: { heading: 'Goal', goal: 10000, since: '2028-01-01', ctaLabel: 'Give' },
   merch: { heading: 'Shop', items: many(2, (i) => ({ name: `Shirt ${i}`, media: img('square'), href: 'https://example.org/shop' })) },
   supporterWall: { heading: 'Why we’re in', intro: 'Neighbors in their own words.', formHeading: 'Add your voice', submitLabel: 'Send', consent: 'Show my message.' },
   petition: { key: 'fund-schools', heading: 'Fund our schools', body: 'Sign to tell the legislature.', goal: 5000, submitLabel: 'Sign' },

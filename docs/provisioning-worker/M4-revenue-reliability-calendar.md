@@ -233,7 +233,23 @@ merch/store tiles that link out.
 **Status 2026-12-03: components built**: donation goal (bar, thermometer) and merch tiles.
 Each shows the amount raised, the goal and the days left, computed from the build date. The goal
 data still has to come from PW-404 webhooks, and the staleness check is not done.
-- [ ] The goal section hides itself when integration data is stale or unavailable.
+
+**Status 2026-12-07: done.** The goal's totals are no longer in the spec: `raised` and `asOf` are
+gone from the section (an old spec that has them still parses; they are dropped), and a goal now
+has `since` (count from this date, midnight UTC; all time when absent) and `measure` (dollars, the
+default, or donors), both staff-only like `goal`. The totals come through a new `donationGoal` live
+feed (`lib/donation-goal-feed.ts`, refetched at most every 5 minutes): for each goal on the live
+release, whole dollars net of refunds, voids and chargebacks, and distinct donors, from the
+contribution events of the fundraising integrations the site uses (its own, else its org's, which
+then means the org's total). **Stale or unavailable** means: no fundraising integration, one
+without a contribution webhook, one whose webhook has delivered nothing in 30 days, or one with
+failing credentials. Then the feed says `unavailable` and the section renders nothing, as it does
+when the feed cannot be loaded. The editor's preview shows it at zero with "Progress shows here
+once contributions arrive from your processor", so staff can still edit it. The gallery's sample
+feed carries the old fixture totals, so its pixels are unchanged. Tests: 5 component, spec tests
+updated, 1 sim scenario (7 checks).
+- [x] The goal section hides itself when integration data is stale or unavailable.
+- A campaign with no donations for 30 days loses its goal section until the next one arrives. That is deliberate: silence is also what a broken webhook looks like.
 - Depends on: PW-404, PW-112.
 
 ### PW-411 · Retire the legacy scaffolding — S
