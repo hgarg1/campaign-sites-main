@@ -1086,7 +1086,7 @@ the renderer answers with 404. The audit knew, but called it a warning, so the b
       which the button then targets. Otherwise the hero has one button.
 - [x] A Volunteer button with nowhere to go is critical, like a donate button: the build and the
       publish audit stop, and the owner is told to add a Volunteer page or a volunteer link.
-- [ ] The two live-run sites are rebuilt without a dead button.
+- [x] The two live-run sites are rebuilt without a dead button.
 
 **Status 2026-12-07: built.** `volunteerDestination` (ai-pipeline) works out where volunteers go;
 the BUILDER passes it to the writer as `SiteFacts.volunteerHref`. `COPY_VERSION` is 2. A site
@@ -1100,6 +1100,12 @@ same path as real ones wherever they safely can.
 Tests: 2 in the copy tests (the button and the destination), 1 in the audit rules; the
 whole-site template tests now derive the destination as the pipeline does.
 
+**Checked on production 2026-12-07.** Rebuilding Vang unchanged stopped at AUDITOR_1 with "The
+"Volunteer" button has nowhere to go: add a Volunteer page, or a volunteer sign-up link in
+Integrations, then build again", and the live site was left as it was. The dead button was then
+removed from both live-run heroes through the owner's page API, and both rebuilt and went live
+with no dead links.
+
 ### PW-222 · The release check follows every link — M
 The release check (PW-208) renders each page in process and, when `VERIFY_SERVED_PREVIEW=1`,
 fetches each page from the renderer. It never looks at the links on those pages, and the served
@@ -1110,8 +1116,9 @@ a template link) goes live untested.
       renderer route (forms, media, the player script), or an anchor whose id is on the target
       page. Any other link fails the check, naming the page and the link.
 - [x] The check knows when a site is a test site, as the renderer does.
-- [ ] `VERIFY_SERVED_PREVIEW=1` is set in production, so each page is also fetched from the real
-      renderer, and a build shows it ran.
+- [x] `VERIFY_SERVED_PREVIEW=1` is set in production, so each page is also fetched from the real
+      renderer, and a build shows it ran. Set 2026-12-07. The Pruett and Vang releases built after
+      it record a 200 from the renderer for each page, and nothing skipped.
 - Depends on: PW-208.
 
 **Status 2026-12-07: built.** `brokenLinks` (provisioning-core `verify-release.tsx`) runs over the
