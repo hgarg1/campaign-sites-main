@@ -303,3 +303,38 @@ left in place and the architecture doc says so.
 - [x] No doc describes per-site Dockerfiles, Terraform or LLM-generated code. The design doc and
       ADR 0002 still discuss them, as the approach that was replaced.
 - [x] `pnpm build` and CI pass without the removed packages.
+
+### PW-415 · Test-site notices — S
+Sites built to test the platform (QA and live runs on production) are public at real subdomains
+under real-sounding campaign names. A visitor who finds one through a link or a search result must
+learn at once that it is not a real campaign, must not be able to send it their details, and
+search engines must drop it.
+
+**Status 2026-12-07: built, not deployed.**
+- `Website.testSite` (default false). Only platform admins set it: `GET` and `PATCH
+  /api/admin/websites/:id/test-site` (websites:read and websites:write), and a Test site panel on
+  the admin website page. Every change is audited (`WEBSITE_MARKED_TEST_SITE` or
+  `WEBSITE_UNMARKED_TEST_SITE`), and a live site's cached pages are purged on every host at once.
+  A failed purge is reported; the change then shows within the hour.
+- The render API passes the flag to the renderer for live sites and previews.
+- On every page of a test site, including previews and form landing pages, the renderer shows:
+  - a sticky banner: "Test site: this is not a real campaign. Nothing you enter here is sent or
+    stored."
+  - a notice over the first page of a visit, which says the site tests the platform, that its
+    content may be made up and is endorsed by no one, and that its forms and donation links must
+    not be used. It is a `<dialog open>` that closes without JavaScript. A small inline script
+    focuses its button, closes it on Escape and keeps it closed for the rest of the visit
+    (sessionStorage), because cached pages cannot carry a per-visitor cookie.
+- Titles and link previews start "Test site:". Pages are `noindex, nofollow` and carry no JSON-LD.
+- `robots.txt` lets crawlers in, so they see the noindex and drop anything already indexed (a
+  `Disallow` would hide it from them), but names no sitemap. `sitemap.xml` is a 404.
+- `POST /api/render/forms` refuses a test site with 403 and stores nothing. The visitor lands on
+  the form-problem page, under the banner.
+
+Tests: 7 vitest (renderer: pages, metadata, robots, sitemap, the notice script) and 8 jest (the
+flag, audit and purge, route permissions, the render API, forms refused). The notice was checked
+at 1280, 390 and 320 px.
+- [x] A visitor to any page of a test site sees that it is a test site before they can use it.
+- [x] Nothing submitted to a test site is stored.
+- [x] Test sites are noindex, carry no structured data and have no sitemap.
+- [x] Only platform admins can mark or unmark a site, and each change is audited.

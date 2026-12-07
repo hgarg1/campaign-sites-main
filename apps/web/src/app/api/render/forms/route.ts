@@ -37,6 +37,8 @@ export async function POST(req: NextRequest) {
   try {
     const site = await findLiveSite(slug ? { slug } : { host });
     if (!site) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    // PW-415: a test site collects nothing. Its banner tells visitors so; this makes sure.
+    if (site.testSite) return NextResponse.json({ error: 'This is a test site. Nothing was sent or stored.' }, { status: 403 });
     const outcome = await FORM_HANDLERS[body.kind]({
       websiteId: site.id,
       releaseId: site.release.id,

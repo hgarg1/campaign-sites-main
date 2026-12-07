@@ -14,7 +14,8 @@ import {
   type SystemPageKind,
 } from '@campaignsites/site-components';
 import type { LiveData, Page, SiteSpec } from '@campaignsites/site-spec';
-import { canonicalOrigin, jsonLdText, ogImagePath, pageUrl, structuredData } from './seo';
+import { canonicalOrigin, isTestSite, jsonLdText, ogImagePath, pageUrl, structuredData } from './seo';
+import { TestSiteBanner, TestSiteDialog } from './test-site-notice';
 import { getPageLive, type LiveSite } from './site-data';
 
 const MODE_NOTICE = {
@@ -71,7 +72,27 @@ export function ResolvedPage({ spec, resolved, today, live = {} }: { spec: SiteS
 /** PW-407: `<meta name="cs-release" content="<releaseId>">` on every live page. */
 export const RELEASE_META = 'cs-release';
 
+/**
+ * PW-415: a test site's pages say so in their title and link previews, and
+ * tell crawlers not to index them or follow their links.
+ */
+export function testSiteMetadata(meta: Metadata): Metadata {
+  const mark = (t: unknown) => (typeof t === 'string' && t ? `Test site: ${t}` : 'Test site');
+  return {
+    ...meta,
+    title: mark(meta.title),
+    robots: { index: false, follow: false },
+    ...(meta.openGraph ? { openGraph: { ...meta.openGraph, title: mark(meta.openGraph.title) } } : {}),
+    ...(meta.twitter ? { twitter: { ...meta.twitter, title: mark(meta.twitter.title) } } : {}),
+  };
+}
+
 export function siteMetadata(site: LiveSite, path: string[] | undefined): Metadata {
+  const meta = baseMetadata(site, path);
+  return isTestSite(site) ? testSiteMetadata(meta) : meta;
+}
+
+function baseMetadata(site: LiveSite, path: string[] | undefined): Metadata {
   if (!site.found) return { robots: { index: false } };
   if (!site.release) return { title: MODE_NOTICE[site.mode as keyof typeof MODE_NOTICE]?.title, robots: { index: false } };
   const spec = site.release.spec;
@@ -129,12 +150,16 @@ export function SiteView({ site, path, live }: { site: LiveSite; path: string[] 
   const spec = site.release.spec;
   const resolved = resolvePage(spec, path);
   if (!resolved) notFound();
-  const ld = structuredData(spec, canonicalOrigin(site), resolved.kind === 'page' ? resolved.page : null);
+  const test = isTestSite(site);
+  // PW-415: a test site describes no campaign to search engines.
+  const ld = test ? null : structuredData(spec, canonicalOrigin(site), resolved.kind === 'page' ? resolved.page : null);
   // `today` drives countdowns; pages re-render hourly (see the route's revalidate).
   return (
     <>
+      {test && <TestSiteBanner />}
+      {test && <TestSiteDialog />}
       {/* PW-217: the campaign, the candidate and this page's events, for search and link previews. */}
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdText(ld) }} />
+      {ld && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdText(ld) }} />}
       <ResolvedPage spec={spec} resolved={resolved} today={new Date().toISOString().slice(0, 10)} live={live} />
     </>
   );

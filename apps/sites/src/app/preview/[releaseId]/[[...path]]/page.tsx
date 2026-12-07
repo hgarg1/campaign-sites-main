@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { pageMeta, resolvePage, ResolvedPage } from '@/lib/render-site';
 import { getPageLive, getReleaseForPreview } from '@/lib/site-data';
+import { TestSiteBanner, TestSiteDialog } from '@/lib/test-site-notice';
 
 /**
  * PW-109: <releaseId>.preview.<platform>. The proxy only rewrites here after a
@@ -20,7 +21,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const data = await getReleaseForPreview(releaseId);
   const resolved = data.found ? resolvePage(data.release.spec, path) : null;
   return {
-    title: resolved && data.found ? `Preview: ${pageMeta(data.release.spec, resolved).title} | ${data.release.spec.site.name}` : 'Preview',
+    title: resolved && data.found ? `Preview${data.testSite ? ' (test site)' : ''}: ${pageMeta(data.release.spec, resolved).title} | ${data.release.spec.site.name}` : 'Preview',
     robots: { index: false, follow: false },
   };
 }
@@ -35,9 +36,14 @@ export default async function ReleasePreview({ params }: Props) {
   const live = resolved.kind === 'page' ? await getPageLive(resolved.page, { release: data.release.id }, data.websiteId) : {};
   return (
     <>
-      <div className="preview-bar" role="status">
-        Preview of release <code>{data.release.id.slice(-8)}</code>. Only people with this link can see this page.
+      <div className="renderer-bars">
+        <div className="preview-bar" role="status">
+          Preview of release <code>{data.release.id.slice(-8)}</code>. Only people with this link can see this page.
+        </div>
+        {/* PW-415 */}
+        {data.testSite && <TestSiteBanner />}
       </div>
+      {data.testSite && <TestSiteDialog />}
       <ResolvedPage spec={data.release.spec} resolved={resolved} today={new Date().toISOString().slice(0, 10)} live={live} />
     </>
   );

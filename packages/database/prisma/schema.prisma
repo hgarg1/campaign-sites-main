@@ -227,6 +227,10 @@ model Website {
   activeRunId   String?
   /// Renderer mode, switched without a rebuild.
   mode          SiteMode  @default(NORMAL)
+  /// PW-415: a site built to test the platform, not a real campaign's. The renderer shows a
+  /// test-site banner and notice on every page, keeps it out of search engines, and the web app
+  /// refuses its form submissions. Set by platform admins only.
+  testSite      Boolean   @default(false)
   /// PW-302: the mode to go back to when the org cascade lifts a suspension it
   /// set. Null when the site was not suspended by the cascade (a site suspended
   /// by hand stays suspended when its org is reactivated).

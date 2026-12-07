@@ -1,4 +1,4 @@
-import { canonicalHost, isIndexableHost, isLive, sitemapXml } from '../../lib/seo';
+import { canonicalHost, isIndexableHost, isLive, isTestSite, sitemapXml } from '../../lib/seo';
 import { requestHost, siteForRequest } from '../../lib/request-site';
 
 /**
@@ -12,7 +12,7 @@ const notFound = () => new Response('Not found', { status: 404, headers: { 'cach
 
 export async function GET(req: Request) {
   const { target, production, site } = await siteForRequest(req);
-  if (!site || !isIndexableHost(target, production) || !isLive(site)) return notFound();
+  if (!site || !isIndexableHost(target, production) || !isLive(site) || isTestSite(site)) return notFound();
   const canonical = canonicalHost(site);
   if (requestHost(req) !== canonical) {
     return Response.redirect(`https://${canonical}/sitemap.xml`, 308);

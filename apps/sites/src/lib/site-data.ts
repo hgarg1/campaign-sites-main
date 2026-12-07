@@ -19,6 +19,8 @@ export type LiveSite =
       mode: SiteMode;
       primaryHost: string | null;
       hostnames: string[];
+      /** PW-415: built to test the platform; every page says so and nothing is indexed. */
+      testSite?: boolean;
       release: { id: string; spec: SiteSpec; createdAt: string } | null;
     };
 
@@ -55,7 +57,7 @@ export function getSiteByHost(host: string): Promise<LiveSite> {
 
 export type ReleasePreview =
   | { found: false }
-  | { found: true; release: { id: string; spec: SiteSpec; createdAt: string }; slug: string; websiteId: string };
+  | { found: true; release: { id: string; spec: SiteSpec; createdAt: string }; slug: string; websiteId: string; testSite?: boolean };
 
 /**
  * A release by id, for previews (PW-109). Releases are immutable, so the answer

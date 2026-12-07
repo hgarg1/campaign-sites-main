@@ -43,6 +43,17 @@ export function isLive(site: LiveSite): site is FoundSite & { release: NonNullab
   return site.found && site.mode === 'NORMAL' && site.release !== null;
 }
 
+/**
+ * PW-415: a test site may be crawled, so that crawlers see its noindex and drop
+ * anything already indexed (a robots.txt block would hide the noindex from
+ * them), but it names no sitemap and has none.
+ */
+export function isTestSite(site: LiveSite | null): boolean {
+  return !!site && site.found && site.testSite === true;
+}
+
+const TEST_SITE_ROBOTS = 'User-agent: *\nAllow: /\n';
+
 /** Only real sites on real hosts, and only in production, may be crawled. */
 export function isIndexableHost(target: HostTarget, production: boolean): boolean {
   if (!production) return false;
@@ -54,6 +65,7 @@ const DISALLOW_ALL = 'User-agent: *\nDisallow: /\n';
 export function robotsTxt(input: { target: HostTarget; production: boolean; site: LiveSite | null }): string {
   const { target, production, site } = input;
   if (!site || !isIndexableHost(target, production) || !isLive(site)) return DISALLOW_ALL;
+  if (isTestSite(site)) return TEST_SITE_ROBOTS;
   // Pages a sent form lands on are noindex already; keeping crawlers off them saves the crawl.
   return [
     'User-agent: *',

@@ -14,6 +14,8 @@ export const RELEASE_ID = /^[a-z0-9]{20,32}$/;
 
 export interface LiveRenderSite {
   id: string;
+  /** PW-415: built to test the platform; collects nothing. */
+  testSite: boolean;
   release: { id: string; spec: SiteSpec };
 }
 
@@ -30,7 +32,7 @@ export async function findLiveSite(target: { slug?: string; host?: string }): Pr
     websiteId = d?.status === 'ACTIVE' ? d.websiteId : null;
   }
   if (!websiteId) return null;
-  const site = await prisma.website.findUnique({ where: { id: websiteId }, select: { id: true, mode: true, liveRelease: { select: { id: true, spec: true } } } });
+  const site = await prisma.website.findUnique({ where: { id: websiteId }, select: { id: true, mode: true, testSite: true, liveRelease: { select: { id: true, spec: true } } } });
   if (!site || site.mode !== 'NORMAL' || !site.liveRelease) return null;
-  return { id: site.id, release: { id: site.liveRelease.id, spec: upgradeStoredSpec(site.liveRelease.spec) as unknown as SiteSpec } };
+  return { id: site.id, testSite: site.testSite, release: { id: site.liveRelease.id, spec: upgradeStoredSpec(site.liveRelease.spec) as unknown as SiteSpec } };
 }

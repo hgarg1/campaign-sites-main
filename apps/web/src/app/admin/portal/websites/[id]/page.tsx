@@ -10,6 +10,7 @@ import {
   WebsitePagesSection,
   WebsiteIntegrationsSection,
   LLMLogsViewer,
+  TestSiteControl,
 } from '@/components/admin/websites';
 import {
   useWebsite,
@@ -119,6 +120,9 @@ export default function WebsiteDetailPage() {
             onDelete={() => setDeleteModal(true)}
             rebuilding={rebuilding}
           />
+
+          {/* PW-415 */}
+          <TestSiteControl websiteId={websiteId} />
 
           {/* Build Jobs Timeline */}
           <BuildJobsTimeline

@@ -42,6 +42,7 @@ export async function GET(req: NextRequest) {
             id: true,
             slug: true,
             mode: true,
+            testSite: true,
             liveRelease: { select: { id: true, spec: true, createdAt: true } },
             domains: { where: { status: 'ACTIVE' }, select: { hostname: true, isPrimary: true } },
           },
@@ -59,6 +60,8 @@ export async function GET(req: NextRequest) {
         websiteId: website.id,
         slug: website.slug,
         mode: website.mode,
+        // PW-415: the renderer marks every page of a test site and keeps it out of search.
+        testSite: website.testSite,
         primaryHost: primary,
         hostnames: website.domains.map((d) => d.hostname),
         release:
