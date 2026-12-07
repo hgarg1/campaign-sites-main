@@ -12,6 +12,7 @@ import type { BuildStage, JobStatus } from '@prisma/client';
 import { getRun } from 'workflow/api';
 import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
+import { auditWarnings, type AuditWarning } from '@/lib/audit-warnings';
 import { STAGES } from '@/workflows/provision-site-steps';
 
 export const STAGE_LABELS: Record<BuildStage, string> = {
@@ -44,6 +45,8 @@ export interface RunProgress {
   createdAt: string;
   costUsd: number;
   stages: RunStage[];
+  /** PW-223: what the audit warned about, for the owner to check; empty when nothing. */
+  warnings: AuditWarning[];
 }
 
 type JobRow = {
@@ -57,6 +60,7 @@ type JobRow = {
   completedAt: Date | null;
   createdAt: Date;
   costUsd: unknown;
+  output: unknown;
 };
 
 function source(input: unknown): string | null {
@@ -91,6 +95,7 @@ export async function latestRun(websiteId: string): Promise<RunProgress | null> 
       completedAt: true,
       createdAt: true,
       costUsd: true,
+      output: true,
     },
   })) as JobRow[];
 
@@ -114,6 +119,11 @@ export async function latestRun(websiteId: string): Promise<RunProgress | null> 
     ? site?.activeRunId === builder.runId
     : Boolean(site?.activeRunId?.startsWith(RESERVATION_PREFIX));
 
+  const audit = byStage.get('AUDITOR_1');
+  const pages = audit?.output
+    ? (await prisma.page.findMany({ where: { websiteId }, select: { path: true, title: true } })).map((p) => ({ slug: p.path.replace(/^\/+|\/+$/g, ''), title: p.title }))
+    : [];
+
   return {
     runId: builder.runId,
     active,
@@ -121,6 +131,7 @@ export async function latestRun(websiteId: string): Promise<RunProgress | null> 
     createdAt: builder.createdAt.toISOString(),
     costUsd: rows.reduce((sum, r) => sum + Number(r.costUsd ?? 0), 0),
     stages,
+    warnings: audit ? auditWarnings(audit.output, pages) : [],
   };
 }
 

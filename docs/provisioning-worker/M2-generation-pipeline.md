@@ -1127,9 +1127,20 @@ pages it does not have; the tests now trim it to the links it serves.
 ### PW-223 · The owner sees the audit's warnings — S
 Audit warnings (a disclaimer rule not yet reviewed by counsel, a field generation set that staff
 should confirm) are saved on the AUDITOR_1 row and shown to no one.
-- [ ] The build panel on the website page lists the last run's warnings in plain words, under
+- [x] The build panel on the website page lists the last run's warnings in plain words, under
       "Check before you share the site", with where each one is.
-- [ ] A run with no warnings shows nothing extra.
+- [x] A run with no warnings shows nothing extra.
+
+**Status 2026-12-07: built.** `auditWarnings` (`apps/web/src/lib/audit-warnings.ts`) reads the last
+audit round on the AUDITOR_1 row. It names where each warning is: a page and section, by the
+page's own title, or Compliance settings, Integrations, Header, Footer, the announcement bar,
+Site details or Design. A field the build filled in from the campaign's details is described as
+such, not by its spec path. Repeats are dropped. `latestRun` returns them as
+`RunProgress.warnings`, so the build panel shows them as soon as the audit has run. Critical
+findings are left out: they stop the build and show as its error.
+
+Tests: 4 (the warnings and where they are, page names, nothing to show, the panel) and one in the
+progress test.
 
 ### PW-224 · The reviewer checks claims against the sources — M
 The reviewer judges the copy against the facts from ingest only. It refused "runs a mental health

@@ -27,6 +27,8 @@ interface RunProgress {
   createdAt: string;
   costUsd: number;
   stages: RunStage[];
+  /** PW-223: the audit's warnings (older responses may leave it out). */
+  warnings?: Array<{ where: string; message: string }>;
 }
 
 const POLL_MS = 3000;
@@ -53,6 +55,24 @@ function summary(run: RunProgress): { text: string; className: string } {
     return { text: 'Last build was cancelled', className: 'text-gray-600' };
   }
   return { text: 'Last build finished', className: 'text-green-700' };
+}
+
+/** PW-223: what the audit let through but wants a person to look at. */
+export function AuditWarnings({ warnings }: { warnings: Array<{ where: string; message: string }> }) {
+  return (
+    <section className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3" aria-labelledby="build-warnings-title" data-testid="build-warnings">
+      <h4 id="build-warnings-title" className="text-sm font-semibold text-amber-900">
+        Check before you share the site
+      </h4>
+      <ul className="mt-2 space-y-2">
+        {warnings.map((w, i) => (
+          <li key={i} className="text-xs text-amber-900">
+            <span className="font-medium">{w.where}:</span> {w.message}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
 export function BuildPanel({ orgId, websiteId, onFinished }: { orgId: string; websiteId: string; onFinished?: () => void }) {
@@ -159,6 +179,8 @@ export function BuildPanel({ orgId, websiteId, onFinished }: { orgId: string; we
       ) : (
         <p className="text-sm text-gray-500 mb-4">This site has not been built yet.</p>
       )}
+
+      {run?.warnings && run.warnings.length > 0 && <AuditWarnings warnings={run.warnings} />}
 
       {run && (run.costUsd > 0 || run.active) && (
         <p className="text-xs text-gray-600 mb-3" data-testid="build-cost">

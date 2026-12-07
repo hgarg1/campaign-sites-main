@@ -66,6 +66,7 @@ const db = {
     updateMany: jest.fn(async ({ where, data }: Row) => updateAll(state.jobs, where, data)),
   },
   systemConfig: { findUnique: jest.fn(async () => null) },
+  page: { findMany: jest.fn(async () => [{ path: '/', title: 'Home' }]) },
   siteRelease: { updateMany: jest.fn(async () => ({ count: 1 })) },
   releaseApproval: { updateMany: jest.fn(async () => ({ count: 0 })) },
   $transaction: jest.fn(async (ops: Promise<unknown>[]) => Promise.all(ops)),
@@ -816,6 +817,12 @@ describe('PW-210 progress, cancel and notices', () => {
     expect(after!.active).toBe(false);
     expect(after!.stages.find((s) => s.stage === 'CICD_BUILDER')).toMatchObject({ status: 'FAILED', error: expect.stringContaining('Bad') });
     expect(after!.stages[0].durationMs).toEqual(expect.any(Number));
+    expect(after!.warnings).toEqual([]);
+    // PW-223: the audit's warnings come with the progress, for the build panel.
+    jobs().AUDITOR_1.output = {
+      rounds: [{ rules: [{ rule: 'disclaimer', severity: 'warning', path: 'compliance', section: null, message: 'Not reviewed by counsel yet.' }], review: [] }],
+    };
+    expect((await latestRun('w1'))!.warnings).toEqual([{ where: 'Compliance settings', message: 'Not reviewed by counsel yet.' }]);
     expect(await latestRun('w_none')).toBeNull();
   });
 
