@@ -167,6 +167,7 @@ export async function writeAuditLog(payload: {
     | 'invite.create'
     | 'invite.revoke'
     | 'invite.resend'
+    | 'invite.accept'
     | 'governance.propose'
     | 'governance.vote'
     | 'governance.cancel'

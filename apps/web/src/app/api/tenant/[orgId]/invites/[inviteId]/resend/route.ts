@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/database';
 import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { getAuthUserId, verifyOrgAdmin, writeAuditLog } from '@/app/api/tenant/auth-utils';
+import { publicInvite, resendOrgInvite } from '@/lib/org-invites';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,11 +20,10 @@ export async function POST(
   if (!access) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
   try {
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-    const updated = await prisma.organizationInvite.update({
-      where: { id: params.inviteId },
-      data: { createdAt: new Date(), expiresAt, status: 'PENDING' },
-    });
+    // Only this org's own pending or expired invites; anything else is the same 404.
+    const resent = await resendOrgInvite(params.orgId, params.inviteId);
+    if (!resent) return NextResponse.json({ error: 'Invite not found' }, { status: 404 });
+    const updated = resent.invite;
 
     await writeAuditLog({
       orgId: params.orgId,
@@ -33,7 +32,7 @@ export async function POST(
       targetEmail: updated.email,
     });
 
-    return NextResponse.json(updated);
+    return NextResponse.json({ ...publicInvite(updated), emailed: resent.emailed });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }

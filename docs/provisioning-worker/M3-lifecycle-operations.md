@@ -333,6 +333,28 @@ addresses.
   join until that exists.
 - Depends on: PW-301 (event pattern); the M2 pipeline if the intake should also build.
 
+### PW-316 · Invite links for people without an account — S
+Added 2026-12-06. Intake processing (PW-306) and Team settings created invites, but nobody was told
+and someone without an account had no way to join: no email, no sign-up, and the "copy link" pointed
+at a `/join` page that did not exist.
+
+**Status 2026-12-06: built.** `lib/org-invites.ts`. An invite for an address with no account is
+emailed a link, `/invite/<token>` (the `notification` template). The token is 32 random bytes and
+only its SHA-256 is stored, so the invite list never holds a usable link; creating, refreshing or
+resending issues a new token and retires the old link. The page shows the org and the invited
+address, then: create an account with that email (same password rules as get-started; signed in
+afterwards), log in and come back (`/login?next=`, same-site paths only), or join if already signed
+in as that address. Accepting is conditional on the invite still being pending, so two clicks make
+one membership. The inviter sees the link once, on the invite page, to share another way if the
+email does not arrive. Also fixed: resend and revoke looked invites up by id alone, so an admin of
+one org could resend or revoke another org's invite; both now act only on the org in the URL.
+Tests: 4 sim scenarios against PostgreSQL, 12 jest tests.
+- [x] The invitee gets an email with a link that works for 7 days.
+- [x] Someone without an account can create one from the link and lands in the org.
+- [x] No stored value or API response lets an admin read a usable link after the fact.
+- [x] Resend and revoke cannot reach another org's invites.
+- Not yet clicked through in a browser against a live app and database.
+
 ### PW-307 · Upload hardening and authorized downloads — M
 Uploads currently trust the client's MIME type and accept SVG. Sniff the content's magic bytes;
 reject SVG or sanitize it; scan for malware (choose a provider); add an authorized download

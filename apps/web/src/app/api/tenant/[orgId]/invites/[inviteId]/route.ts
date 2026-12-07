@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/database';
 import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { getAuthUserId, verifyOrgAdmin, writeAuditLog } from '@/app/api/tenant/auth-utils';
+import { revokeOrgInvite } from '@/lib/org-invites';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,10 +20,9 @@ export async function DELETE(
   if (!access) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
   try {
-    const invite = await prisma.organizationInvite.update({
-      where: { id: params.inviteId },
-      data: { status: 'REVOKED' },
-    });
+    // Only this org's own pending invites; anything else is the same 404.
+    const invite = await revokeOrgInvite(params.orgId, params.inviteId);
+    if (!invite) return NextResponse.json({ error: 'Invite not found' }, { status: 404 });
 
     await writeAuditLog({
       orgId: params.orgId,

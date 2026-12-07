@@ -180,7 +180,7 @@ export async function processIntake(intakeId: string, opts: { now?: Date } = {})
       `Your draft site for ${intake.campaignName} is ready to work on. Add your candidate's photo and details, connect your fundraising page, then build it: we write the first version from the brief you uploaded.`,
     ];
     if (added.length) lines.push(`Added to your team: ${added.join(', ')}.`);
-    if (invited.length) lines.push(`Invited (they need an account with that email to join): ${invited.join(', ')}.`);
+    if (invited.length) lines.push(`Invited by email (the link works for 7 days; resend it from Team settings): ${invited.join(', ')}.`);
     if (invalid.length) lines.push(`We could not invite these, because they are not email addresses: ${invalid.join(', ')}. Invite them from Team settings.`);
     await notifyOrgAdmins({
       type: 'ORG_ONBOARDING',

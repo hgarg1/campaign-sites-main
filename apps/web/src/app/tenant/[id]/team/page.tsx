@@ -26,7 +26,6 @@ interface OrgInvite {
   email: string;
   role: string;
   status: string;
-  token: string;
   createdAt: string;
   expiresAt: string;
 }
@@ -105,7 +104,6 @@ export default function TeamPage() {
   const [invites, setInvites] = useState<OrgInvite[]>([]);
   const [invitesLoading, setInvitesLoading] = useState(false);
   const [inviteAction, setInviteAction] = useState<string | null>(null);
-  const [copiedToken, setCopiedToken] = useState<string | null>(null);
 
   const [auditLogs, setAuditLogs] = useState<AuditEntry[]>([]);
   const [auditLoading, setAuditLoading] = useState(false);
@@ -300,13 +298,6 @@ export default function TeamPage() {
     } finally {
       setInviteAction(null);
     }
-  };
-
-  const copyInviteLink = async (token: string) => {
-    const url = `${window.location.origin}/join/${token}`;
-    await navigator.clipboard.writeText(url).catch(() => {});
-    setCopiedToken(token);
-    setTimeout(() => setCopiedToken(null), 2000);
   };
 
   const daysUntil = (date: string) => {
@@ -605,7 +596,7 @@ export default function TeamPage() {
               <table className="min-w-full divide-y divide-gray-200">
                 <thead className="bg-gray-50">
                   <tr>
-                    {['Email', 'Role', 'Sent', 'Expires', 'Status', 'Invite Link', 'Actions'].map(h => (
+                    {['Email', 'Role', 'Sent', 'Expires', 'Status', 'Actions'].map(h => (
                       <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
                         {h}
                       </th>
@@ -635,17 +626,6 @@ export default function TeamPage() {
                           <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${INVITE_STATUS_BADGE[invite.status] ?? 'bg-gray-100 text-gray-600'}`}>
                             {invite.status}
                           </span>
-                        </td>
-                        <td className="px-4 py-3">
-                          {invite.status === 'PENDING' && (
-                            <button type="button"
-                              onClick={() => copyInviteLink(invite.token)}
-                              className="text-xs text-brand hover:text-brand-700 font-medium flex items-center gap-1"
-                              title={`/join/${invite.token}`}
-                            >
-                              {copiedToken === invite.token ? '✓ Copied' : '📋 Copy'}
-                            </button>
-                          )}
                         </td>
                         <td className="px-4 py-3">
                           {invite.status === 'PENDING' && (

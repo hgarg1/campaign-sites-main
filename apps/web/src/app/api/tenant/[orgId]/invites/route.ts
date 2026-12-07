@@ -3,7 +3,7 @@ import { prisma } from '@/lib/database';
 import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { getAuthUserId, verifyOrgAdmin, verifyOrgMember, writeAuditLog } from '@/app/api/tenant/auth-utils';
 import { MemberRole } from '@prisma/client';
-import { createOrgInvite } from '@/lib/org-invites';
+import { createOrgInvite, publicInvite } from '@/lib/org-invites';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,7 +26,7 @@ export async function GET(
       where: { organizationId: params.orgId },
       orderBy: { createdAt: 'desc' },
     });
-    return NextResponse.json({ data: invites });
+    return NextResponse.json({ data: invites.map(publicInvite) });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
@@ -58,7 +58,7 @@ export async function POST(
       return NextResponse.json({ error: 'Only an OWNER can invite another OWNER.' }, { status: 403 });
     }
 
-    const { invite } = await createOrgInvite({ organizationId: params.orgId, email, role, invitedByUserId: userId });
+    const { invite, added, emailed, link } = await createOrgInvite({ organizationId: params.orgId, email, role, invitedByUserId: userId });
 
     await writeAuditLog({
       orgId: params.orgId,
@@ -68,7 +68,7 @@ export async function POST(
       toRole: role,
     });
 
-    return NextResponse.json(invite, { status: 201 });
+    return NextResponse.json({ ...publicInvite(invite), added, emailed, link }, { status: 201 });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }

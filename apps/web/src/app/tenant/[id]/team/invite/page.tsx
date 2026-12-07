@@ -7,9 +7,12 @@ import { TenantLayout } from '@/components/tenant/shared';
 
 interface InviteResult {
   id: string;
-  token: string;
   email: string;
   status: string;
+  /** Emailed to the invitee; null once they already had an account. */
+  emailed: boolean;
+  /** Shown once, here: only a hash is stored. */
+  link: string | null;
 }
 
 export default function InviteMemberPage() {
@@ -47,7 +50,7 @@ export default function InviteMemberPage() {
     }
   };
 
-  const inviteLink = result ? `${window.location.origin}/join/${result.token}` : '';
+  const inviteLink = result?.link ?? '';
 
   const copyLink = async () => {
     await navigator.clipboard.writeText(inviteLink).catch(() => {});
@@ -83,7 +86,11 @@ export default function InviteMemberPage() {
                     : `✓ Invitation created for ${email}`}
                 </p>
                 {result.status !== 'ACCEPTED' && (
-                  <p className="text-sm text-brand-700 mt-1">Share the invite link below, or they can use it to join.</p>
+                  <p className="text-sm text-brand-700 mt-1">
+                    {result.emailed
+                      ? 'We emailed them a link to join. You can also share the link below.'
+                      : 'We could not email them. Share the link below, or resend from the Team page.'}
+                  </p>
                 )}
               </div>
 
@@ -108,7 +115,7 @@ export default function InviteMemberPage() {
                   </div>
 
                   <div className="bg-gray-50 border border-gray-200 rounded-lg p-3 text-xs text-gray-600">
-                    💡 If the person already has an account, they&apos;ll be added immediately. Otherwise, they can use this link to join.
+                    The link works for 7 days and is shown only now. Resending from the Team page emails a new link and retires this one.
                   </div>
                 </>
               )}

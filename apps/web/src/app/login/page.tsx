@@ -4,6 +4,7 @@ import { FormEvent, KeyboardEvent, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { MarketingLayout } from '../../components/marketing-layout';
+import { safeNext } from '@/lib/safe-next';
 
 function PasskeyLoginButton({ onError }: { onError: (msg: string) => void }) {
   const router = useRouter();
@@ -117,7 +118,7 @@ export default function LoginPage() {
       if (data.requiresPasswordChange) {
         router.push('/change-password');
       } else {
-        router.push('/welcome');
+        router.push(safeNext(window.location.search) ?? '/welcome');
       }
     } catch {
       setError('Unable to log in. Please try again.');
