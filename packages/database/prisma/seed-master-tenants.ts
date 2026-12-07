@@ -2,7 +2,7 @@
  * seed-master-tenants.ts
  *
  * Creates the 7 party master tenant organizations, assigns each a MasterTenantMapping,
- * creates an OWNER user for each, adds the global admin (garg.archie@gmail.com) as OWNER
+ * creates an OWNER user for each, adds the global admin (SEED_ADMIN_EMAIL, default founder@campaign-sites.com) as OWNER
  * of every master tenant org, and writes all credentials to a JSON file.
  *
  * Run from packages/database:
@@ -95,11 +95,12 @@ async function main() {
   console.log('🌱  Seeding master tenant organizations...\n');
 
   // Find the global admin
+  const adminEmail = (process.env.SEED_ADMIN_EMAIL || 'founder@campaign-sites.com').toLowerCase();
   const globalAdmin = await prisma.user.findUnique({
-    where: { email: 'garg.archie@gmail.com' },
+    where: { email: adminEmail },
   });
   if (!globalAdmin) {
-    throw new Error('Global admin user (garg.archie@gmail.com) not found. Run the main seed first.');
+    throw new Error(`Global admin user (${adminEmail}) not found. Run the main seed first.`);
   }
   console.log(`✓ Found global admin: ${globalAdmin.email} (${globalAdmin.id})\n`);
 

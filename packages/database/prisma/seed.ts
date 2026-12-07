@@ -27,18 +27,22 @@ async function main() {
   await prisma.user.deleteMany();
   await prisma.organization.deleteMany();
 
-  // Create Global Admin User
-  const adminPasswordHash = await hashPassword('Deepak@2003_101');
+  // Create the global admin. The password comes from SEED_ADMIN_PASSWORD, or is
+  // generated and printed once; either way it must be changed at first sign-in.
+  const adminEmail = (process.env.SEED_ADMIN_EMAIL || 'founder@campaign-sites.com').toLowerCase();
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD || `Sd-${randomBytes(18).toString('base64url')}7x!`;
   const adminUser = await prisma.user.create({
     data: {
-      email: 'garg.archie@gmail.com',
-      passwordHash: adminPasswordHash,
-      name: 'Archie Garg',
+      email: adminEmail,
+      passwordHash: await hashPassword(adminPassword),
+      name: 'Founder',
       role: 'GLOBAL_ADMIN',
+      passwordChangedAt: null,
     },
   });
 
   console.log(`Created global admin user: ${adminUser.email} (Role: ${adminUser.role})`);
+  if (!process.env.SEED_ADMIN_PASSWORD) console.log(`  First password (change it at sign-in): ${adminPassword}`);
 
   // Seed Blog Posts
   const blogPosts = await Promise.all([
