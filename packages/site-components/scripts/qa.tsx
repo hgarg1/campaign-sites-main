@@ -39,7 +39,7 @@ import { JSDOM } from 'jsdom';
 import { buildTheme, LayoutView, SectionView, SitePage, SiteRoot } from '../src';
 import { markedPage, previewDocument } from '../src/editor';
 import { annotatePreview, EDITOR_PREVIEW_CSS, valueAtPath } from '../src/editor-bridge';
-import { sampleLayouts, sampleSections, sampleSite, SAMPLE, SECTION_KEYS } from '../src/fixtures';
+import { sampleLayouts, sampleSections, sampleSite, SAMPLE, SECTION_KEYS, sampleLive } from '../src/fixtures';
 import { EXTREME_THEMES, extremeSection, TOKEN_SETS, type TokenSet } from './extremes';
 import { buildPreviewAssets, OUT as PREVIEW_DIR } from './preview-assets';
 
@@ -105,7 +105,9 @@ function qaPage(party: Party, set: TokenSet): { html: string; keys: string[] } {
   const pieces = sectionsFor(party, set);
   const spec = siteFor(party, set, [pieces[0].section]);
   const theme = buildTheme(spec.theme);
-  const ctx = { today: SAMPLE.today };
+  // PW-414: a donation goal shows nothing without its feed, so it gets the sample totals (the
+  // figures its baselines were taken with). Other live sections keep their feedless baselines.
+  const ctx = { today: SAMPLE.today, live: { donationGoal: sampleLive().donationGoal } };
   const parts = pieces.map(({ key, section }) => {
     const node = section.type === 'layout' ? <LayoutView section={section as LayoutSection} /> : <SectionView section={section as Section} />;
     return `<div class="shot" data-shot="${key}">${renderToStaticMarkup(
