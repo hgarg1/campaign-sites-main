@@ -14,7 +14,8 @@
     "secrets:encrypt-integrations": "tsx --tsconfig tsconfig.json src/scripts/encrypt-integration-configs.ts",
     "releases:backfill": "tsx --tsconfig tsconfig.json src/scripts/backfill-releases.ts",
     "demo:seed": "tsx --tsconfig tsconfig.json src/scripts/seed-demo-site.ts",
-    "residency:report": "tsx --tsconfig tsconfig.json src/scripts/residency-report.ts"
+    "residency:report": "tsx --tsconfig tsconfig.json src/scripts/residency-report.ts",
+    "test-sites:mark": "tsx --tsconfig tsconfig.json src/scripts/mark-test-sites.ts"
   },
   "dependencies": {
     "@campaignsites/ai-pipeline": "workspace:*",
