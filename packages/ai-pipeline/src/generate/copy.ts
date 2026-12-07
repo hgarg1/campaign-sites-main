@@ -32,7 +32,7 @@ import type { DraftSection, PlanAsset, PlannedSection } from './plan';
 
 export const MAX_ATTEMPTS = 3;
 /** Bump when the prompts or the builders change. */
-export const COPY_VERSION = 1;
+export const COPY_VERSION = 2;
 
 export interface SiteFacts {
   name: string;
@@ -41,6 +41,27 @@ export interface SiteFacts {
   district: string | null;
   electionDate: string | null;
   contactEmail: string | null;
+  /**
+   * PW-221: where a Volunteer button can send people (volunteerDestination),
+   * or null when the site has nowhere: the hero then offers no such button.
+   */
+  volunteerHref?: string | null;
+}
+
+/**
+ * PW-221: where volunteers go on this site: the volunteer link from
+ * Integrations, else a /volunteer page, else the first page with a volunteer
+ * form. Null when there is none, so no button may promise one.
+ */
+export function volunteerDestination(
+  integrations: { volunteerHref?: unknown } | null | undefined,
+  pages: Array<{ slug: string; sections: Array<{ content?: unknown }> }>,
+): string | null {
+  const href = integrations?.volunteerHref;
+  if (typeof href === 'string' && href.trim()) return href.trim();
+  if (pages.some((p) => p.slug === 'volunteer')) return '/volunteer';
+  const withForm = pages.find((p) => p.sections.some((s) => (s.content as { formKind?: unknown } | undefined)?.formKind === 'volunteer'));
+  return withForm ? `/${withForm.slug}` : null;
 }
 
 export interface SectionBrief {
@@ -122,8 +143,13 @@ function jobFor(b: SectionBrief): CopyJob | null {
 
   switch (type) {
     case 'hero': {
-      const primary = b.section.cta === 'volunteer' ? 'volunteer' : 'donate';
-      const cta = (t: string) => ({ label: t === 'donate' ? 'Donate' : 'Volunteer', target: t });
+      // PW-221: a Volunteer button only when the site has somewhere to send volunteers.
+      const volunteer = b.site.volunteerHref ?? null;
+      const primary = b.section.cta === 'volunteer' && volunteer ? 'volunteer' : 'donate';
+      const cta = (t: string) =>
+        t === 'donate'
+          ? { label: 'Donate', target: t }
+          : { label: 'Volunteer', target: t, ...(volunteer?.startsWith('/') && volunteer !== '/volunteer' ? { href: volunteer } : {}) };
       const shape = z.object({ eyebrow: z.string().nullable(), headline: z.string(), subhead: z.string().nullable() });
       return {
         task: [
@@ -138,7 +164,7 @@ function jobFor(b: SectionBrief): CopyJob | null {
           const options = (a.options as HeroOption[]).map((o) => ({ eyebrow: opt(o.eyebrow), headline: o.headline.trim(), subhead: opt(o.subhead) }));
           const fixed: Obj = {
             primaryCta: cta(primary),
-            secondaryCta: cta(primary === 'donate' ? 'volunteer' : 'donate'),
+            ...(primary === 'volunteer' ? { secondaryCta: cta('donate') } : volunteer ? { secondaryCta: cta('volunteer') } : {}),
             ...(variant === 'splitPortrait' || variant === 'fullBleed' ? { media: media(0, `${who}`) } : {}),
             ...(variant === 'collage' ? { gallery: b.section.media.map((_, i) => media(i, `${who} on the campaign trail`)).filter(Boolean) } : {}),
             ...(variant === 'countdown' && b.site.electionDate ? { countdownTo: b.site.electionDate, countdownLabel: opt(a.countdownLabel) ?? 'Until election day' } : {}),

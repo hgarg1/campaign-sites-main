@@ -123,6 +123,7 @@ jest.mock('@campaignsites/ai-pipeline', () => ({
   planFactsFrom: jest.fn(() => ({ electionDate: false, bio: false, issues: 0 })),
   factsText: jest.fn(() => 'Candidate: Jordan Rivera'),
   writeSection: jest.fn(),
+  volunteerDestination: jest.fn(() => null),
   assembleGenerated: jest.fn(),
   sectionKey: (slug: string, i: number) => `${slug || 'home'}#${i}`,
   auditRules: jest.fn(() => []),
@@ -559,7 +560,8 @@ describe('PW-203 provisioning workflow', () => {
       expect((writeSection as jest.Mock).mock.calls.map(([, b]) => `${b.section.type}`)).toEqual(['hero', 'donate']);
       const [ctx, b] = (writeSection as jest.Mock).mock.calls[0];
       expect(ctx).toEqual({ buildJobId: input.jobIds.BUILDER, organizationId: 'o1' });
-      expect(b).toMatchObject({ page: { slug: '' }, original: GENERATION_SOURCE(true).pages[0].sections[0], site: { candidateName: 'Jordan Rivera' }, feedback: [] });
+      expect(b).toMatchObject({ page: { slug: '' }, original: GENERATION_SOURCE(true).pages[0].sections[0], site: { candidateName: 'Jordan Rivera', volunteerHref: null }, feedback: [] });
+      // PW-221: the source has no volunteer page or link, so the hero is told there is nowhere to send volunteers.
       expect(checkGeneratedDraft).toHaveBeenCalledWith('w1', DRAFT);
       expect(jobs().BUILDER.output.generation).toMatchObject({ draft: DRAFT, sections: { 'home#0': { ok: true }, 'home#2': { ok: true } } });
       // PW-208: the checked draft is written to the site, then the release is built from it.

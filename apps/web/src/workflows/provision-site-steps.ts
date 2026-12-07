@@ -31,6 +31,7 @@ import {
   reviewProse,
   sectionProse,
   summarizeAudit,
+  volunteerDestination,
   type AuditFinding,
   factsText,
   ingestBrief,
@@ -263,6 +264,7 @@ function siteFacts(source: GenerationSource, facts: CampaignFacts): SiteFacts {
     district: facts.district?.value ?? textOrNull(site.jurisdiction),
     electionDate: facts.electionDate?.value ?? textOrNull(site.electionDate),
     contactEmail: textOrNull(site.contactEmail),
+    volunteerHref: volunteerDestination(obj(source.siteDraft.integrations), source.pages),
   };
 }
 

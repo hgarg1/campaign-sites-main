@@ -196,6 +196,7 @@ export function auditRules(input: RulesInput): AuditFinding[] {
       add('links', 'critical', path, `${what} goes nowhere: it needs a link.`, { fixable });
       return;
     }
+    // A web address (the schema allows only site paths and http(s) addresses).
     if (!href.startsWith('/')) return;
     const slug = href.replace(/[?#].*$/, '').replace(/^\/+|\/+$/g, '');
     if (slugs.has(slug)) return;
@@ -203,7 +204,8 @@ export function auditRules(input: RulesInput): AuditFinding[] {
     if (target === 'donate' && !fixable) {
       add('links', 'critical', path, `${what} has nowhere to go: connect your fundraising page (ActBlue, WinRed or Anedot) in Integrations, then build again.`, { fixable });
     } else if (target === 'volunteer' && !fixable) {
-      add('links', 'warning', path, `${what} goes to /volunteer, which is not a page of this site yet: add a Volunteer page.`, { fixable });
+      // PW-221: this used to be a warning, and a Volunteer button that answered 404 went live.
+      add('links', 'critical', path, `${what} has nowhere to go: add a Volunteer page, or a volunteer sign-up link in Integrations, then build again.`, { fixable });
     } else {
       add('links', 'critical', path, `${what} links to ${href}, which is not a page of this site.`, { fixable });
     }

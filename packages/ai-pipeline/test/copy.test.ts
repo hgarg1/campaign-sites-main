@@ -21,6 +21,7 @@ import {
   draftProposal,
   finalizePlan,
   sectionKey,
+  volunteerDestination,
   writeSection,
   type CampaignFacts,
   type DraftPage,
@@ -53,7 +54,15 @@ const FACTS: CampaignFacts = {
     { title: 'Jobs', summary: 'Train workers for clean energy jobs.', source: 'brief', quote: 'clean energy jobs' },
   ],
 };
-const SITE = { name: 'Jordan for Senate', candidateName: 'Jordan Rivera', office: 'State Senate', district: 'District 14', electionDate: '2026-11-03', contactEmail: null };
+const SITE = {
+  name: 'Jordan for Senate',
+  candidateName: 'Jordan Rivera',
+  office: 'State Senate',
+  district: 'District 14',
+  electionDate: '2026-11-03',
+  contactEmail: null,
+  volunteerHref: '/volunteer',
+};
 
 const usage = { inputTokens: { total: 500, noCache: 500, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 120, text: 120, reasoning: 0 } };
 function answering(...answers: unknown[]) {
@@ -108,6 +117,34 @@ describe('writeSection', () => {
     expect(r).toMatchObject({ attempts: 1, logIds: ['log_1'] });
     expect(db.lLMLog.create.mock.calls[0][0].data).toMatchObject({ stage: 'generate', buildJobId: 'job_b' });
     expect(sent(model, 0)).toContain('<untrusted_data source=\\"campaign_facts\\">');
+  });
+
+  it('offers a Volunteer button only when the site has somewhere to send volunteers (PW-221)', async () => {
+    const hero = async (volunteerHref: string | null, cta: 'volunteer' | 'donate' = 'volunteer') => {
+      const r = await writeSection(ctx, brief(planned({ cta }), { site: { ...SITE, volunteerHref } }), { model: answering(HERO) });
+      if (!r.ok) throw new Error('unreachable');
+      return r.section.content as Record<string, unknown>;
+    };
+    const nowhere = await hero(null);
+    expect(nowhere.primaryCta).toEqual({ label: 'Donate', target: 'donate' });
+    expect(nowhere).not.toHaveProperty('secondaryCta');
+    // A page with a volunteer form: the button goes there.
+    expect((await hero('/get-involved', 'donate')).secondaryCta).toEqual({ label: 'Volunteer', target: 'volunteer', href: '/get-involved' });
+    // A link in Integrations or a /volunteer page: the renderer resolves it.
+    expect((await hero('https://www.mobilize.us/jordan', 'donate')).secondaryCta).toEqual({ label: 'Volunteer', target: 'volunteer' });
+    expect((await hero('/volunteer')).primaryCta).toEqual({ label: 'Volunteer', target: 'volunteer' });
+  });
+
+  it('finds where volunteers go: the Integrations link, a /volunteer page, or a page with a volunteer form', () => {
+    const form = { content: { formKind: 'volunteer' } };
+    const pages = [
+      { slug: '', sections: [{ content: { headline: 'x' } }] },
+      { slug: 'get-involved', sections: [form] },
+    ];
+    expect(volunteerDestination({ volunteerHref: 'https://www.mobilize.us/jordan' }, pages)).toBe('https://www.mobilize.us/jordan');
+    expect(volunteerDestination({}, [...pages, { slug: 'volunteer', sections: [] }])).toBe('/volunteer');
+    expect(volunteerDestination(undefined, pages)).toBe('/get-involved');
+    expect(volunteerDestination({ volunteerHref: '  ' }, pages.slice(0, 1))).toBeNull();
   });
 
   it('counts down to the election date it was given', async () => {
@@ -202,6 +239,8 @@ describe('a whole site, from each template', () => {
       { pages, facts: { electionDate: true, bio: true, issues: 3 }, assets, direction: { locked: null, chosen: null, current: t.direction } },
       draftProposal({ pages, facts: { electionDate: true, bio: true, issues: 3 }, assets, direction: { locked: null, chosen: null, current: t.direction } }),
     );
+    // As the pipeline does (PW-221): the templates have no volunteer page or link, so no Volunteer button.
+    const site = { ...SITE, volunteerHref: volunteerDestination({}, pages) };
     const model = fakeCopywriter();
     const written: Record<string, WriteResult> = {};
     for (const p of plan.pages) {
@@ -209,7 +248,7 @@ describe('a whole site, from each template', () => {
         if (s.mode !== 'fill') continue;
         written[sectionKey(p.slug, i)] = await writeSection(
           ctx,
-          { page: { slug: p.slug, title: p.title }, section: s, original: s.from !== null ? pages.find((d) => d.slug === p.slug)!.sections[s.from] : null, facts: FACTS, site: SITE, description: null, assets },
+          { page: { slug: p.slug, title: p.title }, section: s, original: s.from !== null ? pages.find((d) => d.slug === p.slug)!.sections[s.from] : null, facts: FACTS, site, description: null, assets },
           { model },
         );
       }
@@ -217,7 +256,7 @@ describe('a whole site, from each template', () => {
     for (const [k, w] of Object.entries(written)) expect(w.ok, `${k}: ${!w.ok && w.error}`).toBe(true);
 
     const siteDraft = { site: spec.site, theme: spec.theme, chrome: spec.chrome, integrations: {} };
-    const a = assembleGenerated({ plan, pages, written, siteDraft, site: SITE });
+    const a = assembleGenerated({ plan, pages, written, siteDraft, site });
     expect(a.ok).toBe(true);
     if (!a.ok) throw new Error('unreachable');
     const full = {

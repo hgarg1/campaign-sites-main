@@ -1046,3 +1046,88 @@ an approval timeout, and a crash and resume mid-stage. Add pipeline scenarios to
 - **`src/sim`.** `scenarios-pipeline.ts` covers what the in-memory database can only imitate,
   against PostgreSQL: concurrent calls' costs, ingest reuse through the JSON-path filter, and
   racing release builds. The sim needs a local database, so it is not run in CI.
+
+---
+
+## Epic: release gates that are right (PW-221 to PW-224)
+
+**Why.** The first live runs (Pruett, Vang, 2026-12-07) showed the gates in front of going live
+are wrong in both directions:
+- **Too loose.** Both sites went live with a Volunteer button on the home page that answered 404.
+  The audit saw it but only warned, warnings reach no one, and the release check renders each
+  page without following its links.
+- **Too strict.** The prose reviewer refused two of Pruett's claims that the brief states in so
+  many words. That cost a build.
+
+**Outcome.** A release goes live only if every link and button on it leads somewhere real, the
+owner sees what the audit warned about, and the reviewer refuses only claims the sources do not
+make.
+
+**Exit criteria**
+- No generated button points at a page or link the site does not have.
+- The release check fails on any same-site link that would not be served, on every page.
+- Every audit warning from a run is shown to the owner on the website page.
+- Re-running the reviewer on the Pruett copy that was refused passes it, and it still catches the
+  planted claims in the test briefs.
+
+| Story | What | Size |
+|---|---|---|
+| PW-221 | Buttons only go where the site can take them | S |
+| PW-222 | The release check follows every link | M |
+| PW-223 | The owner sees the audit's warnings | S |
+| PW-224 | The reviewer checks claims against the sources | M |
+
+### PW-221 · Buttons only go where the site can take them — S
+Every hero got a Volunteer button, whether or not the site had a Volunteer page or a volunteer
+link (`copy.ts`, the hero builder). With neither, the button falls back to `/volunteer`, which
+the renderer answers with 404. The audit knew, but called it a warning, so the build published.
+- [x] The hero offers a Volunteer button only when the site has somewhere to send volunteers:
+      the volunteer link in Integrations, a `/volunteer` page, or a page with a volunteer form,
+      which the button then targets. Otherwise the hero has one button.
+- [x] A Volunteer button with nowhere to go is critical, like a donate button: the build and the
+      publish audit stop, and the owner is told to add a Volunteer page or a volunteer link.
+- [ ] The two live-run sites are rebuilt without a dead button.
+
+**Status 2026-12-07: built.** `volunteerDestination` (ai-pipeline) works out where volunteers go;
+the BUILDER passes it to the writer as `SiteFacts.volunteerHref`. `COPY_VERSION` is 2. A site
+generated before this keeps its button: a rebuild that writes nothing new now stops with the
+message above until the owner adds a page, a link, or removes the button.
+
+Test sites get no `/volunteer` page of their own, unlike `/donate` (PW-416). A volunteer form on a
+test site already stores nothing, so there is nothing to protect, and test sites should take the
+same path as real ones wherever they safely can.
+
+Tests: 2 in the copy tests (the button and the destination), 1 in the audit rules; the
+whole-site template tests now derive the destination as the pipeline does.
+
+### PW-222 · The release check follows every link — M
+The release check (PW-208) renders each page in process and, when `VERIFY_SERVED_PREVIEW=1`,
+fetches each page from the renderer. It never looks at the links on those pages, and the served
+fetch is off in production, so a link the spec rules do not model (a renderer fallback, a card,
+a template link) goes live untested.
+- [ ] Every same-site link and form action in every rendered page is checked: it must be a page
+      of the release, a built-in page (privacy, accessibility, and donate on a test site), a
+      renderer route (forms, media, the player script), or an anchor whose id is on the target
+      page. Any other link fails the check, naming the page and the link.
+- [ ] The check knows when a site is a test site, as the renderer does.
+- [ ] `VERIFY_SERVED_PREVIEW=1` is set in production, so each page is also fetched from the real
+      renderer, and a build shows it ran.
+- Depends on: PW-208.
+
+### PW-223 · The owner sees the audit's warnings — S
+Audit warnings (a disclaimer rule not yet reviewed by counsel, a field generation set that staff
+should confirm) are saved on the AUDITOR_1 row and shown to no one.
+- [ ] The build panel on the website page lists the last run's warnings in plain words, under
+      "Check before you share the site", with where each one is.
+- [ ] A run with no warnings shows nothing extra.
+
+### PW-224 · The reviewer checks claims against the sources — M
+The reviewer judges the copy against the facts from ingest only. It refused "runs a mental health
+deputy program with Hill Country MHDD" and "All 61 kits were tested" for Pruett, though the
+brief's record table says "Mental health deputy program with Hill Country MHDD" (2021) and
+"Cleared the backlog of untested rape kits (all 61)" (2023).
+- [ ] Find where the detail was lost: in ingest (the facts leave it out) or in review (the facts
+      have it and the reviewer misreads them).
+- [ ] Fix that stage, so a claim the sources state is not refused.
+- [ ] Check the fix on the stored Pruett round, and that the reviewer still refuses the claims
+      planted in the live-run briefs.

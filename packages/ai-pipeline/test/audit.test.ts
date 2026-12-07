@@ -123,6 +123,33 @@ describe('audit rules (PW-207)', () => {
     expect(rules(site((s) => s.chrome.header.nav.push({ label: 'Access', href: '/accessibility' }))).filter((x) => x.rule === 'links')).toEqual([]);
   });
 
+  it('links (PW-221): a volunteer button with nowhere to go blocks, and only a person can fix it', () => {
+    const volunteerButton = (s: Record<string, any>) => {
+      s.pages[0].sections[0].content.secondaryCta = { label: 'Volunteer', target: 'volunteer' };
+    };
+    const f = rules(site(volunteerButton)).filter((x) => x.rule === 'links');
+    expect(f).toEqual([
+      expect.objectContaining({
+        severity: 'critical',
+        section: null,
+        path: 'pages[0].sections[0].content.secondaryCta.href',
+        message: expect.stringContaining('add a Volunteer page'),
+      }),
+    ]);
+    expect(summarizeAudit(f).blocking).toHaveLength(1);
+    // Somewhere to go: a volunteer link in Integrations, or a Volunteer page.
+    const withLink = site((s) => {
+      volunteerButton(s);
+      s.integrations.volunteerHref = 'https://www.mobilize.us/jordan';
+    });
+    const withPage = site((s) => {
+      volunteerButton(s);
+      s.pages.push({ slug: 'volunteer', title: 'Volunteer', sections: [structuredClone(BIO)] });
+    });
+    expect(rules(withLink).filter((x) => x.rule === 'links')).toEqual([]);
+    expect(rules(withPage, { ...GENERATED, volunteer: [null] }).filter((x) => x.rule === 'links')).toEqual([]);
+  });
+
   it('links (PW-416): a test site needs no fundraising page, because its renderer serves /donate', () => {
     const noDonateLink = site((s) => {
       s.pages[1].sections.push({ type: 'donate', variant: 'band', content: { heading: 'Chip in', ctaLabel: 'Donate' } });
