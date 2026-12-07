@@ -23,7 +23,7 @@ vi.mock('@campaignsites/database', () => ({
 
 import { extractBriefText, MAX_BRIEF_CHARS, sniffBriefFormat } from '../src/ingest/brief-text';
 import { findQuote, mergeFacts, type ExtractedFacts, type FormFacts } from '../src/ingest/facts';
-import { ingestBrief, ingestInputHash, INGEST_INSTRUCTIONS } from '../src/ingest/ingest';
+import { ingestBrief, ingestInputHash, INGEST_INSTRUCTIONS, INGEST_VERSION } from '../src/ingest/ingest';
 import { clearModelConfigCache } from '../src/models';
 
 const fixture = (name: string) => new Uint8Array(readFileSync(join(__dirname, 'fixtures', 'briefs', name)));
@@ -275,7 +275,7 @@ describe('ingestBrief', () => {
     expect(out.ok).toBe(true);
     if (!out.ok) throw new Error('unreachable');
     expect(out.result).toMatchObject({
-      version: 1,
+      version: INGEST_VERSION,
       model: 'anthropic/claude-sonnet-5.5',
       logId: 'log_1',
       brief: { fileName: 'brief.pdf', format: 'pdf', pages: 1, truncated: false },

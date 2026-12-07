@@ -30,7 +30,7 @@ export interface ReviewSection {
 
 export interface ReviewInput {
   sections: ReviewSection[];
-  /** The campaign's facts from stage 1, as text. */
+  /** The campaign's facts from stage 1, as text, with the words each came from (factsText with sources, PW-224). */
   factsText: string;
   /** The campaign's own description from the wizard, if any. */
   description: string | null;
@@ -54,6 +54,9 @@ Report, per section:
 
 Rules:
 - Judge only against the facts and description given. Ordinary campaign language ("I will fight for working families") is not a claim. Restating a stated priority in other words is fine.
+- The facts are the campaign's own account, and each comes with the campaign's own words it was taken from. The site speaks for the campaign, so the copy may state plainly anything the facts or those words say, including what the candidate did.
+- Judge meaning, not wording. Copy that says no more than the facts or the campaign's words is supported: "cleared the backlog of untested kits" and "the kits were tested" say the same thing. Report an unsupported_claim only when the copy adds something specific that neither gives: a number, a name, a date, a place, an outcome, an endorsement, a quote, or a title or office.
+- Tense and phrasing that follow from the facts are supported too: a program an office-holder started may be called one they run while they hold that office.
 - "quote" must be the exact words at fault, copied from the section text.
 - "fix" says what the writer should do instead, in one sentence.
 - Report nothing that is fine. An empty list is the right answer for good copy.`;

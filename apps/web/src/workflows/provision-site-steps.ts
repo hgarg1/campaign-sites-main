@@ -420,7 +420,8 @@ export async function auditStep(input: ProvisionInput, runId: string, round: num
       const site = await prisma.website.findUnique({ where: { id: input.websiteId }, select: { campaignInfo: true } });
       const r = await reviewProse(
         { buildJobId: jobId, organizationId: input.organizationId },
-        { sections: generated, factsText: factsText(ingest.facts as CampaignFacts), description: textOrNull(obj(site?.campaignInfo).description) },
+        // PW-224: with the campaign's own words, so a plain restatement of them is not refused.
+        { sections: generated, factsText: factsText(ingest.facts as CampaignFacts, { sources: true }), description: textOrNull(obj(site?.campaignInfo).description) },
       );
       review = r.findings;
       reviewNote = { model: r.model, logId: r.logId, dropped: r.dropped, sections: generated.length };

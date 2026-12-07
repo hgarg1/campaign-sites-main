@@ -15,7 +15,8 @@ vi.mock('@campaignsites/database', () => ({
   Prisma: { Decimal: class { constructor(private v: string) {} toString() { return this.v; } } },
 }));
 
-import { AUDIT_RULES, auditRules, describeFinding, reviewProse, sectionProse, summarizeAudit, type AuditFinding, type ReviewSection } from '../src';
+import { AUDIT_RULES, auditRules, describeFinding, factsText, REVIEW_INSTRUCTIONS, reviewProse, sectionProse, summarizeAudit, type AuditFinding, type CampaignFacts, type ReviewSection } from '../src';
+import { INGEST_INSTRUCTIONS } from '../src/ingest/ingest';
 import { clearModelConfigCache } from '../src/models';
 
 beforeEach(() => {
@@ -257,6 +258,35 @@ const SECTIONS: ReviewSection[] = [
   { key: 'home#1', page: '', type: 'bio', text: sectionProse({ content: { heading: 'Meet Jordan', paragraphs: ['Jordan won the 2019 Teacher of the Year award.'] } }) },
 ];
 const ctx = { buildJobId: 'job_a1', organizationId: 'org_1' };
+
+describe("the reviewer judges against the campaign's own words (PW-224)", () => {
+  const facts: CampaignFacts = {
+    candidateName: { value: 'Pat Moreno', source: 'form' },
+    office: { value: 'Sheriff', source: 'brief', quote: 'Sheriff of Calloway County' },
+    district: null,
+    electionDate: null,
+    committeeName: null,
+    bio: null,
+    issues: [
+      { title: 'Kit backlog', summary: 'In 2023, Sheriff Pat Moreno cleared the backlog of untested kits, all 61.', source: 'brief', quote: 'Cleared the backlog of untested rape kits (all 61)' },
+    ],
+  };
+
+  it('gives the reviewer each fact with the words it came from; the writer still gets values only', () => {
+    expect(factsText(facts, { sources: true }).split('\n')).toEqual([
+      'Candidate: Pat Moreno',
+      `Office: Sheriff (the campaign's words: "Sheriff of Calloway County")`,
+      `Priority 1: Kit backlog. In 2023, Sheriff Pat Moreno cleared the backlog of untested kits, all 61. (the campaign's words: "Cleared the backlog of untested rape kits (all 61)")`,
+    ]);
+    expect(factsText(facts)).not.toContain("the campaign's words");
+  });
+
+  it('tells the reviewer to judge meaning, and ingest to keep whose record an item is', () => {
+    expect(REVIEW_INSTRUCTIONS).toContain('Judge meaning, not wording.');
+    expect(REVIEW_INSTRUCTIONS).toContain('a number, a name, a date, a place, an outcome, an endorsement, a quote, or a title or office');
+    expect(INGEST_INSTRUCTIONS).toContain('the summary says so and names the candidate');
+  });
+});
 
 describe('prose review (PW-207)', () => {
   it('reads only the words, against the facts, on the audit model', async () => {

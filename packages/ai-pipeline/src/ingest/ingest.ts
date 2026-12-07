@@ -11,7 +11,7 @@ import { extractBriefText, type BriefFile, type BriefFormat, type BriefProblem }
 import { extractedFactsSchema, mergeFacts, type Conflict, type Dropped, type FactKey, type FormFacts, type CampaignFacts } from './facts';
 
 /** Bump when the prompt or the merge rules change: cached results with another version are not reused. */
-export const INGEST_VERSION = 1;
+export const INGEST_VERSION = 2;
 
 export interface IngestSource {
   brief: BriefFile | null;
@@ -43,6 +43,8 @@ export const INGEST_INSTRUCTIONS = [
   'committeeName: the name of the campaign committee or the organization paying for the campaign, as written.',
   'bio: two to four sentences about the candidate in neutral words, using only facts the documents give; quote the passage most of it comes from.',
   'issues: up to 8 policy priorities the campaign states, in its order. title: up to 60 characters. summary: one or two neutral sentences. quote: the words that state it.',
+  // PW-224: "the campaign cites a program" lost whose record it was, and the reviewer then refused the copy that said so.
+  'When the documents present an item as something the candidate did, led or delivered (a record, a list of what they have done), the summary says so and names the candidate, with the year when the documents give one: "As sheriff, Pat Moreno started a drug court in 2018", not "the campaign cites a drug court". Never credit the candidate with anything the documents do not.',
 ].join('\n');
 
 const INGEST_TASK = 'Extract the campaign facts from the documents below.';

@@ -185,16 +185,22 @@ export function planFactsFrom(facts: CampaignFacts): PlanInput['facts'] {
   return { electionDate: facts.electionDate !== null, bio: facts.bio !== null, issues: facts.issues.length };
 }
 
-/** The facts as the art director and the copywriter read them: values only, no quotes. */
-export function factsText(facts: CampaignFacts): string {
+/**
+ * The facts as the art director and the copywriter read them: values only, no quotes.
+ * PW-224: the reviewer also gets each fact's source words (`sources`), so it judges
+ * the copy against what the campaign wrote, not only against ingest's summary of it.
+ */
+export function factsText(facts: CampaignFacts, opts: { sources?: boolean } = {}): string {
   const lines: string[] = [];
-  const one = (label: string, f: { value: string } | null) => f && lines.push(`${label}: ${f.value}`);
+  const said = (f: { quote?: string; source?: string }) =>
+    opts.sources && f.quote?.trim() ? ` (${f.source === 'form' ? 'the campaign\'s form' : 'the campaign\'s words'}: "${f.quote.trim()}")` : '';
+  const one = (label: string, f: { value: string; quote?: string; source?: string } | null) => f && lines.push(`${label}: ${f.value}${said(f)}`);
   one('Candidate', facts.candidateName);
   one('Office', facts.office);
   one('District', facts.district);
   one('Election date', facts.electionDate);
   one('Committee', facts.committeeName);
   one('Biography', facts.bio);
-  facts.issues.forEach((i, n) => lines.push(`Priority ${n + 1}: ${i.title}. ${i.summary}`));
+  facts.issues.forEach((i, n) => lines.push(`Priority ${n + 1}: ${i.title}. ${i.summary}${said(i)}`));
   return lines.join('\n');
 }

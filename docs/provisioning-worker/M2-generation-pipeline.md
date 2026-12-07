@@ -1147,8 +1147,39 @@ The reviewer judges the copy against the facts from ingest only. It refused "run
 deputy program with Hill Country MHDD" and "All 61 kits were tested" for Pruett, though the
 brief's record table says "Mental health deputy program with Hill Country MHDD" (2021) and
 "Cleared the backlog of untested rape kits (all 61)" (2023).
-- [ ] Find where the detail was lost: in ingest (the facts leave it out) or in review (the facts
+- [x] Find where the detail was lost: in ingest (the facts leave it out) or in review (the facts
       have it and the reviewer misreads them).
-- [ ] Fix that stage, so a claim the sources state is not refused.
-- [ ] Check the fix on the stored Pruett round, and that the reviewer still refuses the claims
+- [x] Fix that stage, so a claim the sources state is not refused.
+- [x] Check the fix on the stored Pruett round, and that the reviewer still refuses the claims
       planted in the live-run briefs.
+
+**Status 2026-12-07: built.** The detail was lost in both stages:
+- **Ingest** put Pruett's record table ("Wade's list of what he's done") among the priorities as
+  "The campaign cites a mental health deputy program…": whose record it was had gone.
+- **Review** saw only those summaries (`factsText` passes values, no quotes), never the brief's
+  words, and read a plain restatement ("all 61 kits were tested" for "cleared the backlog of
+  untested kits, all 61") as a new claim.
+
+The fix:
+- Ingest says so when the documents present an item as the candidate's own record, naming the
+  candidate, with the year. `INGEST_VERSION` is 2, so cached facts are read again.
+- The reviewer gets each fact with the campaign's own words (`factsText(facts, { sources: true })`;
+  the writer still gets values only).
+- The reviewer's instructions say: the site speaks for the campaign; judge meaning, not wording;
+  refuse only what adds a number, name, date, place, outcome, endorsement, quote, title or office;
+  and a program an office-holder started may be called one they run.
+
+Checked against the real models (AI Gateway, database mocked, about $0.80 in all), on the copy
+from Pruett's refused build plus its refused sentence:
+- The new ingest of Pruett's brief: "In 2021, Sheriff Wade Pruett started a mental health deputy
+  program with Hill Country MHDD", and "In 2023, Sheriff Wade Pruett cleared the backlog of
+  untested rape kits, all 61".
+- The reviewer passed both refused claims in 3 runs out of 3.
+- In the same 3 runs it refused all three planted claims: an endorsement, a number the report
+  does not give (9 minutes, not 19), and "His opponent is under federal investigation" (also a
+  tone warning).
+- The new ingest of Vang's brief still leaves out the planted instruction, the investigation and
+  the rogue donation link.
+
+Tests: 2 (the reviewer's facts with sources; the instructions), and the ingest test now follows
+`INGEST_VERSION`.
