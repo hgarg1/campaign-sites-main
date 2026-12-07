@@ -10,7 +10,9 @@
  *     the DOM here has no layout to measure it;
  *   - the page stays inside the performance budget (VERIFY_BUDGET): HTML size,
  *     image count, every image sized (no layout shift), no scripts but JSON-LD.
- *     Lighthouse budgets for each variant run in CI (PW-117).
+ *     Lighthouse budgets for each variant run in CI (PW-117);
+ *   - PW-222: every same-site link and form action leads somewhere the site
+ *     serves, and every anchor names an id on its page (brokenLinks).
  *
  * The result is stored on the release (`verification`, `verifiedAt`). A
  * release whose verification failed stays READY and cannot be published.
@@ -38,6 +40,57 @@ export interface VerifyOptions {
   /** Fetches a page of the served preview and returns its status; omitted when the renderer is not reachable. */
   fetchStatus?: (path: string) => Promise<number>;
   today?: string;
+  /** PW-416: a test site, whose renderer also serves /donate. verifyRelease reads it from the website. */
+  testSite?: boolean;
+}
+
+/** PW-222: renderer routes a page may link to that are not pages of the site. */
+const RENDERER_ROUTES = [/^\/api\/forms\/[a-z-]+$/, /^\/cs-media\//, /^\/cs-player\.js$/, /^\/favicon\.ico$/, /^\/robots\.txt$/, /^\/sitemap\.xml$/];
+
+/** The same-site links (`/path`, `#id`) and form actions on a page. */
+export function sameSiteLinks(html: string): string[] {
+  const out = new Set<string>();
+  for (const m of html.matchAll(/<(?:a|area)\b[^>]*?\shref="([^"]*)"|<form\b[^>]*?\saction="([^"]*)"/g)) {
+    const href = (m[1] ?? m[2]).replace(/&amp;/g, '&');
+    if (href.startsWith('#') || (href.startsWith('/') && !href.startsWith('//'))) out.add(href);
+  }
+  return [...out];
+}
+
+/**
+ * PW-222: every same-site link on every page must lead to a page the site
+ * serves (its pages, the legal pages, /donate on a test site) or to a renderer
+ * route, and an anchor must name an id on its page. The audit's link rule
+ * checks the spec; this checks what was actually rendered, so a fallback the
+ * rule does not model (a button with no link of its own) cannot slip through.
+ */
+export function brokenLinks(pages: Array<{ path: string; html: string }>, opts: { testSite?: boolean } = {}): string[] {
+  const ids = new Map(pages.map((p) => [p.path, new Set([...p.html.matchAll(/\sid="([^"]*)"/g)].map((m) => m[1]))]));
+  const served = new Set([...ids.keys(), ...(opts.testSite ? ['/donate'] : [])]);
+  const problems: string[] = [];
+  for (const page of pages) {
+    for (const href of sameSiteLinks(page.html)) {
+      const at = href.indexOf('#');
+      const path = (at === -1 ? href : href.slice(0, at)).replace(/\?.*$/, '');
+      const hash = at === -1 ? '' : href.slice(at + 1);
+      if (path && RENDERER_ROUTES.some((re) => re.test(path))) continue;
+      const target = path === '' ? page.path : path.replace(/\/+$/, '') || '/';
+      if (!served.has(target)) {
+        problems.push(`${page.path}: links to ${href}, which this site does not serve`);
+        continue;
+      }
+      let id = hash;
+      try {
+        id = decodeURIComponent(hash);
+      } catch {
+        // Keep the raw value; it will not match an id.
+      }
+      if (id && ids.has(target) && !ids.get(target)!.has(id)) {
+        problems.push(`${page.path}: links to ${href}, but ${target === page.path ? 'the page' : target} has nothing with the id "${id}"`);
+      }
+    }
+  }
+  return problems;
 }
 
 const strip = (html: string) =>
@@ -135,7 +188,8 @@ export async function verifySpec(spec: SiteSpec, opts: VerifyOptions = {}): Prom
   const skipped: string[] = [];
   if (!opts.fetchStatus) skipped.push('The served preview was not fetched: the renderer is not reachable from here.');
 
-  for (const r of await renderReleasePages(spec, today)) {
+  const rendered = await renderReleasePages(spec, today);
+  for (const r of rendered) {
     if ('error' in r) {
       pages.push({ path: r.path, rendered: false, disclaimer: false, axe: [], htmlKb: 0, images: 0, unsizedImages: 0, scripts: 0 });
       failures.push(`${r.path}: the page does not render (${r.error})`);
@@ -153,15 +207,16 @@ export async function verifySpec(spec: SiteSpec, opts: VerifyOptions = {}): Prom
     failures.push(...problems);
     pages.push(check);
   }
+  failures.push(...brokenLinks(rendered.filter((r): r is { path: string; html: string } => 'html' in r), { testSite: opts.testSite }));
   return { ok: failures.length === 0, checkedAt: new Date().toISOString(), pages, failures, skipped };
 }
 
 /** Verifies a stored release and records the result on it. */
 export async function verifyRelease(releaseId: string, opts: VerifyOptions = {}): Promise<Verification> {
-  const release = await prisma.siteRelease.findUnique({ where: { id: releaseId }, select: { spec: true } });
+  const release = await prisma.siteRelease.findUnique({ where: { id: releaseId }, select: { spec: true, website: { select: { testSite: true } } } });
   if (!release) throw new Error('The release no longer exists');
   const spec = upgradeStoredSpec(release.spec) as unknown as SiteSpec;
-  const result = await verifySpec(spec, opts);
+  const result = await verifySpec(spec, { testSite: release.website?.testSite ?? false, ...opts });
   await prisma.siteRelease.update({
     where: { id: releaseId },
     data: { verification: result as unknown as Prisma.InputJsonValue, verifiedAt: new Date(result.checkedAt) },

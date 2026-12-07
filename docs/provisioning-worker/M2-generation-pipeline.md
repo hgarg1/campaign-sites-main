@@ -1105,14 +1105,24 @@ The release check (PW-208) renders each page in process and, when `VERIFY_SERVED
 fetches each page from the renderer. It never looks at the links on those pages, and the served
 fetch is off in production, so a link the spec rules do not model (a renderer fallback, a card,
 a template link) goes live untested.
-- [ ] Every same-site link and form action in every rendered page is checked: it must be a page
+- [x] Every same-site link and form action in every rendered page is checked: it must be a page
       of the release, a built-in page (privacy, accessibility, and donate on a test site), a
       renderer route (forms, media, the player script), or an anchor whose id is on the target
       page. Any other link fails the check, naming the page and the link.
-- [ ] The check knows when a site is a test site, as the renderer does.
+- [x] The check knows when a site is a test site, as the renderer does.
 - [ ] `VERIFY_SERVED_PREVIEW=1` is set in production, so each page is also fetched from the real
       renderer, and a build shows it ran.
 - Depends on: PW-208.
+
+**Status 2026-12-07: built.** `brokenLinks` (provisioning-core `verify-release.tsx`) runs over the
+pages the check has already rendered, so it costs no extra rendering. A failure keeps the release
+`READY` and unpublishable, as every verification failure does. `verifyRelease` reads
+`Website.testSite`. The parent-rebrand re-verification (`inherited-fanout`) uses the same check,
+so a site with a dead link fails it there too and keeps its current release.
+
+Tests: 3 new (finding links; pages, routes and anchors, test sites; a Volunteer button with
+nowhere to go fails the whole check). The sample site used by the existing tests linked to five
+pages it does not have; the tests now trim it to the links it serves.
 
 ### PW-223 · The owner sees the audit's warnings — S
 Audit warnings (a disclaimer rule not yet reviewed by counsel, a field generation set that staff
