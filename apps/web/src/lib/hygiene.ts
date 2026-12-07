@@ -20,6 +20,7 @@ import { notifyOrgAdmins } from '@/lib/org-notices';
 import { runHasEnded } from '@/lib/build-runs';
 import { STORED_FILE_PREFIX } from '@/lib/private-file-store';
 import { retryIntakes } from '@/lib/intake-processing';
+import { checkUnchecked } from '@/lib/integration-health';
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -321,7 +322,7 @@ export async function remindDomainCleanups(
 
 // ─── The sweep ───────────────────────────────────────────────────────────────
 
-export type SweepName = 'intakes' | 'domainEvents' | 'domainRechecks' | 'domainRemovals' | 'domainCleanups' | 'stuckRuns' | 'llmLogs' | 'orphanedFiles' | 'stalePreviews';
+export type SweepName = 'intakes' | 'domainEvents' | 'domainRechecks' | 'domainRemovals' | 'domainCleanups' | 'stuckRuns' | 'llmLogs' | 'orphanedFiles' | 'stalePreviews' | 'integrationHealth';
 
 export const SWEEPS: Record<SweepName, (now: Date) => Promise<Record<string, number>>> = {
   intakes: (now) => retryIntakes({ now }),
@@ -333,6 +334,7 @@ export const SWEEPS: Record<SweepName, (now: Date) => Promise<Record<string, num
   llmLogs: (now) => redactLlmLogs({ now }),
   orphanedFiles: (now) => deleteOrphanedFiles({ now }),
   stalePreviews: (now) => deleteStalePreviews({ now }),
+  integrationHealth: (now) => checkUnchecked({ now }),
 };
 
 export type HygieneReport = Record<SweepName, Record<string, number> | { error: string }> & { ms: number };

@@ -10,6 +10,8 @@ import {
   serializeIntegration,
 } from '@campaignsites/provisioning-core';
 
+import { startHealthCheck } from '@/lib/integration-health';
+
 export const dynamic = 'force-dynamic';
 
 type Params = { params: { orgId: string; websiteId: string } };
@@ -58,6 +60,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     const integration = await prisma.integration.create({
       data: { type: type as IntegrationType, provider, config, websiteId, isActive: true },
     });
+    await startHealthCheck({ kind: 'website', id: integration.id }); // PW-402
 
     return NextResponse.json(serializeIntegration(integration), { status: 201 });
   } catch (error) {

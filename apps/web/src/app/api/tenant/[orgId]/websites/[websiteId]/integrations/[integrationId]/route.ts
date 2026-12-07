@@ -13,6 +13,8 @@ import {
   serializeIntegration,
 } from '@campaignsites/provisioning-core';
 
+import { HEALTH_RESET, startHealthCheck } from '@/lib/integration-health';
+
 export const dynamic = 'force-dynamic';
 
 type Params = { params: { orgId: string; websiteId: string; integrationId: string } };
@@ -50,6 +52,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 
     if (config !== undefined) {
       data.config = encryptConfig(mergeConfigUpdate(readStoredOrEmpty(integration.config, aad), config), aad);
+      Object.assign(data, HEALTH_RESET);
     } else if (needsEncryption(integration.config) && process.env.INTEGRATION_CONFIG_KEY) {
       // Opportunistically encrypt a legacy plaintext row whenever it is touched.
       data.config = encryptConfig(decryptConfig(integration.config, aad), aad);
@@ -59,6 +62,10 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       where: { id: integration.id },
       data,
     });
+    // PW-402: new credentials, or switched back on: check them.
+    if (updated.isActive && (config !== undefined || (isActive === true && !integration.isActive))) {
+      await startHealthCheck({ kind: 'website', id: updated.id });
+    }
 
     return NextResponse.json(serializeIntegration(updated));
   } catch (error) {

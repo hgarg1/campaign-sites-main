@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { TenantLayout } from '@/components/tenant/shared';
 import { useTenantWebsiteIntegrations, TenantWebsiteIntegration } from '@/hooks/useTenantWebsites';
 import { PageLoading } from '@/components/ui/Skeleton';
+import { IntegrationHealth } from '@/components/tenant/IntegrationHealth';
 
 interface ProviderDef {
   id: string;
@@ -88,6 +89,7 @@ export default function WebsiteIntegrationsPage() {
                       <p className="font-semibold text-gray-900">{provider.name}</p>
                       <p className="text-sm text-gray-500">{provider.description}</p>
                       <span className="text-xs text-gray-400">{provider.type}</span>
+                      {existing?.isActive && <IntegrationHealth status={existing.healthStatus} message={existing.healthMessage} checkedAt={existing.lastHealthAt} />}
                     </div>
                   </div>
                   <div className="flex items-center gap-3">

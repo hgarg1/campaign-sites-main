@@ -40,8 +40,21 @@ Tests: 13 jest, 3 vitest, 1 sim scenario.
 ### PW-402 · Credential validation and health status — M
 Validate credentials when they are saved (provider-specific checks, run as a step). Store
 `healthStatus` and `lastHealthAt`, and show them on the integrations page.
-- [ ] Invalid credentials are flagged within a minute of saving, with the provider's reason.
-- [ ] Validation calls never log credential values.
+
+**Status 2026-12-06: built.** Migration `20261207030000_integration_health` adds `healthStatus`
+(`unchecked`, `ok`, `failing`, `unverified`), `healthMessage` and `lastHealthAt` to website and org
+integrations. Saving new credentials (or switching an integration back on) resets the status and
+starts `workflows/integration-health.ts`, a single step; the hourly hygiene sweep checks anything
+still unchecked five minutes after its save. Checks (`lib/integration-checks.ts`): Salesforce runs the
+client credentials flow against the instance (https on salesforce.com only); HubSpot makes an
+authenticated read; Google Analytics checks the ID format. ActBlue, WinRed and Anedot publish no way to
+test API keys, so their donate page (https on the processor's own host) and refcode are checked and
+the result is `unverified`. Messages are scrubbed of every config value before they are stored or
+shown. Both integrations pages show the status, the reason and when it was checked.
+Tests: 8 jest, 1 sim scenario.
+- [x] Invalid credentials are flagged within a minute of saving, with the provider's reason.
+- [x] Validation calls never log credential values. (A test feeds a provider error that echoes the secret.)
+- Not yet clicked through in a browser.
 - Depends on: PW-202.
 
 ### PW-403 · Donation link health checks — M

@@ -40,6 +40,10 @@ export interface TenantWebsiteIntegration {
   provider: string;
   isActive: boolean;
   config?: Record<string, string>;
+  /** PW-402 */
+  healthStatus?: string;
+  healthMessage?: string | null;
+  lastHealthAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }

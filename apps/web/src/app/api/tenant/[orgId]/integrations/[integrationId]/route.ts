@@ -4,6 +4,7 @@ import { serializeOrgIntegration } from '@campaignsites/provisioning-core';
 import { prisma } from '@/lib/database';
 import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { enforceSystemPolicy } from '@/app/api/tenant/auth-utils';
+import { HEALTH_RESET, startHealthCheck } from '@/lib/integration-health';
 import { findOrgIntegration, orgAccess, secretsUnavailable, updatedOrgConfig } from '@/lib/org-integrations';
 
 export const dynamic = 'force-dynamic';
@@ -33,8 +34,12 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     const body = (await req.json().catch(() => ({}))) as { isActive?: unknown; config?: unknown };
     const data: Prisma.OrganizationIntegrationUpdateInput = {};
     if (typeof body.isActive === 'boolean') data.isActive = body.isActive;
-    if (body.config !== undefined) data.config = updatedOrgConfig(row, body.config);
+    if (body.config !== undefined) Object.assign(data, { config: updatedOrgConfig(row, body.config) }, HEALTH_RESET);
     const updated = await prisma.organizationIntegration.update({ where: { id: row.id }, data });
+    // PW-402: new credentials, or switched back on: check them.
+    if (updated.isActive && (body.config !== undefined || (body.isActive === true && !row.isActive))) {
+      await startHealthCheck({ kind: 'organization', id: updated.id });
+    }
     return NextResponse.json(serializeOrgIntegration(updated));
   } catch (error) {
     return secretsUnavailable(error) ?? NextResponse.json({ error: 'Internal server error' }, { status: 500 });

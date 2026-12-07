@@ -557,6 +557,11 @@ model OrganizationIntegration {
   provider       String
   config         Json
   isActive       Boolean         @default(true)
+  /// PW-402: unchecked | ok | failing | unverified (format fine, provider has no way to test credentials).
+  healthStatus   String          @default("unchecked")
+  /// The provider's reason, never a credential value.
+  healthMessage  String?
+  lastHealthAt   DateTime?
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
 
@@ -573,6 +578,10 @@ model Integration {
   provider    String           // actblue, anedot, salesforce, hubspot
   config      Json             // API keys, endpoint configs
   isActive    Boolean          @default(true)
+  /// PW-402: see OrganizationIntegration.healthStatus.
+  healthStatus  String         @default("unchecked")
+  healthMessage String?
+  lastHealthAt  DateTime?
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
   

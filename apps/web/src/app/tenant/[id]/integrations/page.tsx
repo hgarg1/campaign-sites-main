@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { TenantLayout } from '@/components/tenant/shared';
 import { useTenantIntegrations, TenantIntegration } from '@/hooks/useTenant';
 import { PageLoading } from '@/components/ui/Skeleton';
+import { IntegrationHealth } from '@/components/tenant/IntegrationHealth';
 
 interface ProviderDef {
   id: string;
@@ -213,6 +214,7 @@ export default function OrgIntegrationsPage() {
                         </span>
                       </div>
                       <p className="text-sm text-gray-500">{provider.description}</p>
+                      {existing?.isActive && <IntegrationHealth status={existing.healthStatus} message={existing.healthMessage} checkedAt={existing.lastHealthAt} />}
                       {existing?.updatedAt && (
                         <p className="text-xs text-gray-400 mt-0.5">
                           Last updated {new Date(existing.updatedAt).toLocaleDateString()}
