@@ -51,6 +51,12 @@ describe('siteMetadata', () => {
     expect(siteMetadata(live, ['privacy']).title).toBe('Privacy notice | ' + spec.site.name);
     expect(siteMetadata(live, ['thanks']).robots).toEqual({ index: false });
   });
+
+  it('PW-407: every live page names its release, for the monitor', () => {
+    expect(siteMetadata(live, ['about']).other).toEqual({ 'cs-release': 'r' });
+    expect(siteMetadata(live, ['privacy']).other).toEqual({ 'cs-release': 'r' });
+    expect(siteMetadata({ found: false }, undefined).other).toBeUndefined();
+  });
 });
 
 describe('the video player (PW-216)', () => {

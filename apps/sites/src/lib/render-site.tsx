@@ -68,6 +68,9 @@ export function ResolvedPage({ spec, resolved, today, live = {} }: { spec: SiteS
   return <SiteSystemPage spec={spec} kind={resolved.system} context={context} />;
 }
 
+/** PW-407: `<meta name="cs-release" content="<releaseId>">` on every live page. */
+export const RELEASE_META = 'cs-release';
+
 export function siteMetadata(site: LiveSite, path: string[] | undefined): Metadata {
   if (!site.found) return { robots: { index: false } };
   if (!site.release) return { title: MODE_NOTICE[site.mode as keyof typeof MODE_NOTICE]?.title, robots: { index: false } };
@@ -78,7 +81,7 @@ export function siteMetadata(site: LiveSite, path: string[] | undefined): Metada
   const origin = canonicalOrigin(site);
   const url = pageUrl(origin, page.slug);
   if (resolved.kind === 'system') {
-    return { title: `${page.title} | ${spec.site.name}`, alternates: { canonical: url }, robots: { index: false } };
+    return { title: `${page.title} | ${spec.site.name}`, alternates: { canonical: url }, robots: { index: false }, other: { [RELEASE_META]: site.release.id } };
   }
   // PW-217: a branded image per page, on the canonical origin, keyed by release.
   const image = { url: `${origin}${ogImagePath(site.release.id, page.slug)}`, width: 1200, height: 630, alt: `${page.title} | ${spec.site.name}` };
@@ -96,6 +99,8 @@ export function siteMetadata(site: LiveSite, path: string[] | undefined): Metada
       images: [image],
     },
     twitter: { card: 'summary_large_image', title: page.title, description: page.description, images: [image.url] },
+    // PW-407: lets the monitor check that the live site serves the release the web app says is live.
+    other: { [RELEASE_META]: site.release.id },
   };
 }
 

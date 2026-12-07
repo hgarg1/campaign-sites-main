@@ -101,8 +101,27 @@ platform's neutrality claim and with the intake, which already offers WinRed.
 Run synthetic checks on every live site every 5–15 minutes: HTTP status, TLS expiry, disclaimer
 present, and served release hash matching `liveReleaseId`. Feed `/admin/portal/monitoring` and
 alerts, and replace the sample data in `api/admin/[...slug]`.
-- [ ] Defacement (a hash mismatch) and outages alert within one check interval.
-- [ ] The monitoring page shows no figure flagged `sample: true`.
+
+**Status 2026-12-06: built.** `lib/site-monitor.ts`, every 15 minutes (the Hobby minimum) by the
+`site-monitor` schedule (`/api/cron/site-monitor`, CRON_SECRET, one ServerLog row per run).
+Migration `20261207050000_site_monitoring` adds `site_monitors` (current state per live site),
+`site_checks` (one row per check, kept 30 days) and the `SITE_PROBLEM` / `SITE_RECOVERED`
+notification types. **The release check:** the renderer now writes `<meta name="cs-release"
+content="<release id>">` on every page, and the check compares it with `liveReleaseId`. A different
+id, or a marker that disappears after it has been seen, is a problem. Until the renderer with the
+marker is deployed, no marker is not a problem. A check fetches the home page on the site's primary
+active domain (else `<slug>.<platform>`) and also needs HTTP 200 within 15 s, the release's "Paid
+for by" line on the page, and a TLS certificate good for 14 more days. A failed check is retried
+once 3 s later; the first confirmed failure opens an incident, and the org's owners and admins and
+the platform admins hear once per incident and once on recovery (conditional state change).
+The admin monitoring page's health and alerts now come from these rows and the donate-link rows,
+with a timed database round trip; the sample figures and `sample: true` are gone, and a figure we
+do not measure shows N/A. Metrics (the time series) return an empty list until there is history to
+chart. Tests: 8 jest, 1 sim scenario (15 checks).
+- [x] Defacement (a release mismatch) and outages alert within one check interval.
+- [x] The monitoring page shows no figure flagged `sample: true`.
+- A publish whose renderer cache lags past the 3 s retry would read as a mismatch for one check. Watch the first runs after a publish.
+- Deploy the renderer with or before the web app, so the marker exists.
 - Depends on: PW-105.
 
 ### PW-408 · Usage metering — M

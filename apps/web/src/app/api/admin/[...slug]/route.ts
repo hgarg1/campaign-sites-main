@@ -22,6 +22,7 @@ import {
 import type { PartyAffiliation } from '@prisma/client';
 import { NotificationType } from '@prisma/client';
 import { notifyAdmins, notifyOrgMembers } from '@/lib/notifications';
+import { monitoringAlerts, monitoringHealth } from '@/lib/site-monitor';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,67 +31,6 @@ function parsePagination(searchParams: URLSearchParams) {
     page: Math.max(parseInt(searchParams.get('page') || '1', 10), 1),
     pageSize: Math.max(parseInt(searchParams.get('pageSize') || '20', 10), 1),
   };
-}
-
-/**
- * Placeholder monitoring data.
- *
- * These uptime and latency figures are constants, not measurements. They are
- * flagged with `sample: true` so the UI can label them rather than presenting
- * an invented 99.9% as something that was observed — an operator has no way to
- * tell a real number from a hard-coded one, which invites a decision based on
- * a figure nobody measured.
- */
-function getMonitoringHealth(snapshot: AdminSnapshot) {
-  const now = new Date().toISOString();
-  return {
-    sample: true,
-    data: [
-      {
-        name: 'API Gateway',
-        status: 'UP' as const,
-        uptime: 99.9,
-        latency: 32,
-        load: 41,
-        lastChecked: now,
-      },
-      {
-        name: 'Database',
-        status: 'UP' as const,
-        uptime: 99.8,
-        latency: 28,
-        load: 37,
-        lastChecked: now,
-        message: `${snapshot.users.length} users, ${snapshot.websites.length} websites`,
-      },
-      {
-        name: 'Redis Cache',
-        status: 'UP' as const,
-        uptime: 99.7,
-        latency: 7,
-        load: 24,
-        lastChecked: now,
-      },
-    ],
-  };
-}
-
-/** Placeholder series — see getMonitoringHealth. */
-function getMonitoringMetrics() {
-  const now = Date.now();
-  const points = Array.from({ length: 12 }).map((_, index) => {
-    const timestamp = new Date(now - (11 - index) * 5 * 60 * 1000).toISOString();
-    return {
-      timestamp,
-      cpu: 30 + (index % 4) * 3,
-      memory: 45 + (index % 5) * 2,
-      diskIO: 4 + (index % 3),
-      networkIO: 7 + (index % 4),
-      databaseConnections: 8 + (index % 3),
-      redisMemory: 48 + index,
-    };
-  });
-  return { sample: true, data: points };
 }
 
 /**
@@ -646,12 +586,14 @@ export async function GET(request: NextRequest, { params }: { params: { slug: st
   // websites/[id]/llm-logs, analytics/costs), backed by lib/admin-jobs.
 
   if (first === 'monitoring') {
+    // PW-407: measured figures only (lib/site-monitor). System metrics (CPU, memory) are not
+    // collected on serverless functions, so the series is empty rather than invented.
     if (second === 'health') {
-      return NextResponse.json(getMonitoringHealth(snapshot));
+      return NextResponse.json({ data: await monitoringHealth() });
     }
 
     if (second === 'metrics') {
-      return NextResponse.json(getMonitoringMetrics());
+      return NextResponse.json({ data: [], note: 'System metrics are not collected on serverless functions.' });
     }
 
     if (second === 'performance') {
@@ -659,23 +601,7 @@ export async function GET(request: NextRequest, { params }: { params: { slug: st
     }
 
     if (second === 'alerts') {
-      return NextResponse.json({
-        data: [
-          {
-            id: 'alert_redis_latency',
-            level: 'INFO',
-            type: 'CACHE',
-            message: 'Redis latency normal',
-            status: 'ACKNOWLEDGED',
-            triggeredAt: snapshot.generatedAt,
-            acknowledgedAt: snapshot.generatedAt,
-            resolvedAt: null,
-            acknowledgedBy: 'system',
-            resolvedBy: null,
-            metadata: { source: 'cache' },
-          },
-        ],
-      });
+      return NextResponse.json({ data: await monitoringAlerts() });
     }
 
     if (second === 'alert-rules') {

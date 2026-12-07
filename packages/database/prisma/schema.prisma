@@ -251,6 +251,8 @@ model Website {
   supporterMessages SupporterMessage[]
   capabilityEntries CapabilityEntry[]
   donateLinks  DonateLinkHealth[]
+  monitor      SiteMonitor?
+  checks       SiteCheck[]
 
   @@unique([liveReleaseId, id])
   @@index([mode])
@@ -556,6 +558,47 @@ model LLMLog {
 /// failure (404, 410, a redirect off the processor) or on two transient ones
 /// in a row (5xx, 429, timeout), and closes on the next success; the org and
 /// platform admins hear once per incident, and once on recovery.
+/// PW-407: the live-site monitor's current view of one live site. A problem
+/// (not reachable, an error status, the wrong release served, the disclaimer
+/// missing, a certificate about to expire) opens an incident on the first
+/// failed check, confirmed by an immediate retry; the org's admins and the
+/// platform admins hear once per incident and once on recovery.
+model SiteMonitor {
+  websiteId           String    @id
+  /// up | down
+  status              String    @default("up")
+  problems            Json      @default("[]")
+  lastCheckedAt       DateTime?
+  lastStatusCode      Int?
+  lastLatencyMs       Int?
+  servedReleaseId     String?
+  tlsExpiresAt        DateTime?
+  incidentStartedAt   DateTime?
+  updatedAt           DateTime  @updatedAt
+
+  website Website @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@index([lastCheckedAt])
+  @@map("site_monitors")
+}
+
+/// PW-407: one check of one live site, for uptime and latency. Kept 30 days.
+model SiteCheck {
+  id         String   @id @default(cuid())
+  websiteId  String
+  checkedAt  DateTime @default(now())
+  ok         Boolean
+  statusCode Int?
+  latencyMs  Int?
+  problems   Json     @default("[]")
+
+  website Website @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@index([checkedAt])
+  @@index([websiteId, checkedAt])
+  @@map("site_checks")
+}
+
 model DonateLinkHealth {
   id                  String    @id @default(cuid())
   websiteId           String
@@ -1232,6 +1275,9 @@ enum NotificationEventType {
   // Donation links (PW-403): to the org's owners and admins, and to platform admins
   DONATE_LINK_BROKEN
   DONATE_LINK_RECOVERED
+  // Live-site monitoring (PW-407): outage or wrong release served, and recovery
+  SITE_PROBLEM
+  SITE_RECOVERED
 }
 
 model Notification {

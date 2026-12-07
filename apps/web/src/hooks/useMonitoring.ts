@@ -5,9 +5,11 @@ import { useEffect, useState, useCallback } from 'react';
 export interface ServiceStatus {
   name: string;
   status: 'UP' | 'DOWN' | 'DEGRADED';
-  uptime: number; // percentage
+  /** PW-407: share of checks that passed over 24 hours; null where nothing is measured. */
+  uptime: number | null; // percentage
   latency: number | null; // milliseconds
-  load: number; // percentage
+  /** Share of the service's items with a problem right now; null where it does not apply. */
+  load: number | null; // percentage
   lastChecked: string;
   message?: string;
 }

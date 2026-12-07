@@ -1,0 +1,340 @@
+/**
+ * PW-407: synthetic checks of every live site, every 15 minutes (the
+ * `site-monitor` schedule). Each check fetches the site's home page on its
+ * canonical host (the primary custom domain, else <slug>.<platform>) and
+ * looks for:
+ *
+ * - HTTP 200 within 15 seconds;
+ * - the release it serves (`<meta name="cs-release">`, set by the renderer)
+ *   being the one the web app has live. A different id, or a marker that
+ *   disappears after it has been seen, means the site is not serving what we
+ *   published (defacement, or a cache that did not purge);
+ * - the "Paid for by" line from the live release in the page;
+ * - a TLS certificate valid for at least 14 more days.
+ *
+ * A failed check is retried once a few seconds later before it counts. An
+ * incident opens on the first confirmed failure, so an outage alerts within
+ * one check interval; the org's owners and admins and the platform admins
+ * hear once per incident and once on recovery (conditional state change, so
+ * overlapping runs cannot double-notify). Each check is recorded in
+ * `site_checks` (kept 30 days) for the admin monitoring page.
+ */
+import { connect } from 'node:tls';
+import type { Prisma } from '@prisma/client';
+import { prisma } from '@/lib/database';
+import { logger } from '@/lib/logger';
+import { createNotification } from '@/lib/notifications';
+import { notifyOrgAdmins } from '@/lib/org-notices';
+import { platformDomain } from '@/lib/build-notifications';
+
+export const CHECK_INTERVAL_MS = 15 * 60_000;
+export const TLS_WARN_DAYS = 14;
+const TIMEOUT_MS = 15_000;
+const RETRY_DELAY_MS = 3_000;
+const CONCURRENCY = 5;
+const KEEP_CHECKS_MS = 30 * 86_400_000;
+const USER_AGENT = 'CampaignSitesMonitor/1.0 (+https://campaign-sites.com)';
+
+export interface Expectation {
+  releaseId: string;
+  /** The live release's "Paid for by" line, if it has one. */
+  paidForBy: string | null;
+  /** The marker was present last time, so its absence now is a problem. */
+  markerSeen: boolean;
+}
+
+export interface Probe {
+  ok: boolean;
+  statusCode: number | null;
+  latencyMs: number | null;
+  servedReleaseId: string | null;
+  tlsExpiresAt: Date | null;
+  problems: string[];
+}
+
+export interface MonitorDeps {
+  fetchFn?: typeof fetch;
+  tlsExpiry?: (host: string) => Promise<Date | null>;
+  sleep?: (ms: number) => Promise<void>;
+  clock?: () => number;
+}
+
+const decode = (html: string) =>
+  html
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#x27;|&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&nbsp;|&#160;/g, ' ')
+    .replace(/\s+/g, ' ');
+
+export function releaseMarker(html: string): string | null {
+  for (const tag of html.match(/<meta\b[^>]*>/gi) ?? []) {
+    if (!/\bname=["']cs-release["']/i.test(tag)) continue;
+    return /\bcontent=["']([^"']+)["']/i.exec(tag)?.[1] ?? null;
+  }
+  return null;
+}
+
+/** The certificate's expiry for a host on 443, or null when it cannot be read. */
+export function tlsExpiry(host: string): Promise<Date | null> {
+  return new Promise((resolve) => {
+    const socket = connect({ host, port: 443, servername: host, timeout: 5_000 }, () => {
+      const cert = socket.getPeerCertificate();
+      socket.end();
+      const at = cert?.valid_to ? new Date(cert.valid_to) : null;
+      resolve(at && !Number.isNaN(at.getTime()) ? at : null);
+    });
+    socket.on('error', () => resolve(null));
+    socket.on('timeout', () => {
+      socket.destroy();
+      resolve(null);
+    });
+  });
+}
+
+export async function probeSite(host: string, expect: Expectation, deps: MonitorDeps = {}): Promise<Probe> {
+  const fetchFn = deps.fetchFn ?? fetch;
+  const clock = deps.clock ?? Date.now;
+  const problems: string[] = [];
+  const started = clock();
+  let statusCode: number | null = null;
+  let html = '';
+  try {
+    const res = await fetchFn(`https://${host}/`, { headers: { 'User-Agent': USER_AGENT, Accept: 'text/html' }, signal: AbortSignal.timeout(TIMEOUT_MS), cache: 'no-store' });
+    statusCode = res.status;
+    html = await res.text();
+    if (res.status !== 200) problems.push(`the home page answered HTTP ${res.status}`);
+  } catch {
+    problems.push('the site did not respond within 15 seconds');
+  }
+  const latencyMs = statusCode === null ? null : clock() - started;
+
+  const served = html ? releaseMarker(html) : null;
+  if (statusCode === 200) {
+    if (served && served !== expect.releaseId) problems.push(`the site is serving release ${served}, not the live release ${expect.releaseId}`);
+    else if (!served && expect.markerSeen) problems.push('the page no longer carries the release marker: it may not be the page we published');
+    if (expect.paidForBy && !decode(html).includes(decode(expect.paidForBy).trim())) problems.push('the "Paid for by" disclaimer is missing from the home page');
+  }
+
+  const tlsExpiresAt = await (deps.tlsExpiry ?? tlsExpiry)(host);
+  if (tlsExpiresAt) {
+    const days = Math.floor((tlsExpiresAt.getTime() - clock()) / 86_400_000);
+    if (days < TLS_WARN_DAYS) problems.push(days < 0 ? 'the TLS certificate has expired' : `the TLS certificate expires in ${days} day${days === 1 ? '' : 's'}`);
+  }
+  return { ok: problems.length === 0, statusCode, latencyMs, servedReleaseId: served, tlsExpiresAt, problems };
+}
+
+type LiveSite = { id: string; name: string; organizationId: string; host: string; expect: Expectation; monitor: { status: string; incidentStartedAt: Date | null } | null };
+
+async function liveSites(now: Date, limit: number): Promise<{ due: LiveSite[]; liveIds: string[] }> {
+  const sites = await prisma.website.findMany({
+    where: { liveReleaseId: { not: null }, mode: 'NORMAL' },
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      organizationId: true,
+      liveReleaseId: true,
+      liveRelease: { select: { spec: true } },
+      domains: { where: { status: 'ACTIVE', isPrimary: true }, select: { hostname: true } },
+      monitor: { select: { status: true, incidentStartedAt: true, lastCheckedAt: true, servedReleaseId: true } },
+    },
+  });
+  const cutoff = now.getTime() - CHECK_INTERVAL_MS + 60_000;
+  const due = sites
+    .filter((s) => !s.monitor?.lastCheckedAt || s.monitor.lastCheckedAt.getTime() <= cutoff)
+    .sort((a, b) => (a.monitor?.lastCheckedAt?.getTime() ?? 0) - (b.monitor?.lastCheckedAt?.getTime() ?? 0))
+    .slice(0, limit)
+    .map((s) => {
+      const spec = s.liveRelease?.spec as { chrome?: { footer?: { paidForBy?: string } } } | null;
+      return {
+        id: s.id,
+        name: s.name,
+        organizationId: s.organizationId,
+        host: s.domains[0]?.hostname ?? `${s.slug}.${platformDomain()}`,
+        expect: { releaseId: s.liveReleaseId as string, paidForBy: spec?.chrome?.footer?.paidForBy?.trim() || null, markerSeen: Boolean(s.monitor?.servedReleaseId) },
+        monitor: s.monitor ? { status: s.monitor.status, incidentStartedAt: s.monitor.incidentStartedAt } : null,
+      };
+    });
+  return { due, liveIds: sites.map((s) => s.id) };
+}
+
+async function platformAdmins(): Promise<string[]> {
+  const admins = await prisma.user.findMany({ where: { role: { in: ['ADMIN', 'GLOBAL_ADMIN'] }, deletedAt: null }, select: { id: true } });
+  return admins.map((a) => a.id);
+}
+
+async function announce(kind: 'problem' | 'recovered', site: LiveSite, incidentStartedAt: Date, problems: string[]): Promise<void> {
+  const problem = kind === 'problem';
+  const type = problem ? 'SITE_PROBLEM' : 'SITE_RECOVERED';
+  const title = problem ? `${site.name} has a problem` : `${site.name} is back to normal`;
+  const body = problem ? `Our check of https://${site.host}/ found that ${problems.join('; ')}. We are looking into it.` : `https://${site.host}/ passes its checks again.`;
+  const incident = `${site.id}:${incidentStartedAt.getTime()}`;
+  const data = { websiteId: site.id, host: site.host, problems, incident };
+  await notifyOrgAdmins({
+    type,
+    organizationId: site.organizationId,
+    key: `${problem ? 'site-problem' : 'site-recovered'}:${incident}`,
+    title,
+    body,
+    actionPath: `/tenant/${site.organizationId}/websites/${site.id}`,
+    actionText: 'Open the site',
+    data,
+  });
+  await createNotification({ type, title, body, data, recipientIds: await platformAdmins() });
+}
+
+async function checkOne(site: LiveSite, now: Date, deps: MonitorDeps): Promise<'up' | 'down'> {
+  let probe = await probeSite(site.host, site.expect, deps);
+  if (!probe.ok) {
+    await (deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms))))(RETRY_DELAY_MS);
+    probe = await probeSite(site.host, site.expect, deps);
+  }
+  const problems = probe.problems as unknown as Prisma.InputJsonValue;
+  await prisma.siteCheck.create({ data: { websiteId: site.id, checkedAt: now, ok: probe.ok, statusCode: probe.statusCode, latencyMs: probe.latencyMs, problems } });
+  const fields = { problems, lastCheckedAt: now, lastStatusCode: probe.statusCode, lastLatencyMs: probe.latencyMs, tlsExpiresAt: probe.tlsExpiresAt, ...(probe.servedReleaseId ? { servedReleaseId: probe.servedReleaseId } : {}) };
+  await prisma.siteMonitor.upsert({ where: { websiteId: site.id }, create: { websiteId: site.id }, update: {} });
+
+  if (probe.ok) {
+    const closed = await prisma.siteMonitor.updateMany({ where: { websiteId: site.id, status: 'down' }, data: { ...fields, status: 'up', incidentStartedAt: null } });
+    if (closed.count === 1 && site.monitor?.incidentStartedAt) await announce('recovered', site, site.monitor.incidentStartedAt, []);
+    else if (closed.count === 0) await prisma.siteMonitor.update({ where: { websiteId: site.id }, data: fields });
+    return 'up';
+  }
+  const opened = await prisma.siteMonitor.updateMany({ where: { websiteId: site.id, status: 'up' }, data: { ...fields, status: 'down', incidentStartedAt: now } });
+  if (opened.count === 1) await announce('problem', site, now, probe.problems);
+  else await prisma.siteMonitor.update({ where: { websiteId: site.id }, data: fields });
+  return 'down';
+}
+
+export async function runSiteMonitor(opts: { now?: Date; limit?: number } & MonitorDeps = {}): Promise<{ live: number; checked: number; up: number; down: number; failed: number }> {
+  const now = opts.now ?? new Date();
+  const { due, liveIds } = await liveSites(now, opts.limit ?? 200);
+  // Sites no longer live stop being monitored; history goes after 30 days.
+  await prisma.siteMonitor.deleteMany({ where: { websiteId: { notIn: liveIds } } });
+  await prisma.siteCheck.deleteMany({ where: { checkedAt: { lt: new Date(now.getTime() - KEEP_CHECKS_MS) } } });
+
+  const out = { live: liveIds.length, checked: 0, up: 0, down: 0, failed: 0 };
+  for (let i = 0; i < due.length; i += CONCURRENCY) {
+    await Promise.all(
+      due.slice(i, i + CONCURRENCY).map(async (site) => {
+        try {
+          out[await checkOne(site, now, opts)] += 1;
+          out.checked += 1;
+        } catch (error) {
+          out.failed += 1;
+          logger.warn('Site check could not be recorded', 'site-monitor', { websiteId: site.id, error: error instanceof Error ? error.message : String(error) });
+        }
+      }),
+    );
+  }
+  return out;
+}
+
+// ─── The admin monitoring page ──────────────────────────────────────────────
+
+export interface ServiceRow {
+  name: string;
+  status: 'UP' | 'DOWN' | 'DEGRADED';
+  uptime: number | null;
+  latency: number | null;
+  load: number | null;
+  lastChecked: string;
+  message?: string;
+}
+
+const pct = (n: number, d: number) => (d === 0 ? null : Math.round((n / d) * 10_000) / 100);
+
+/** Real figures only: what the monitors recorded, and a database round trip timed now. */
+export async function monitoringHealth(now = new Date()): Promise<ServiceRow[]> {
+  const since = new Date(now.getTime() - 86_400_000);
+  const [monitors, checks, okChecks, latency, links, failingLinks, lastLinkCheck] = await Promise.all([
+    prisma.siteMonitor.findMany({ select: { status: true, lastCheckedAt: true } }),
+    prisma.siteCheck.count({ where: { checkedAt: { gte: since } } }),
+    prisma.siteCheck.count({ where: { checkedAt: { gte: since }, ok: true } }),
+    prisma.siteCheck.aggregate({ where: { checkedAt: { gte: since }, latencyMs: { not: null } }, _avg: { latencyMs: true } }),
+    prisma.donateLinkHealth.count(),
+    prisma.donateLinkHealth.count({ where: { status: 'failing' } }),
+    prisma.donateLinkHealth.aggregate({ _max: { lastCheckedAt: true } }),
+  ]);
+  const down = monitors.filter((m) => m.status === 'down').length;
+  const lastSiteCheck = monitors.reduce<Date | null>((a, m) => (m.lastCheckedAt && (!a || m.lastCheckedAt > a) ? m.lastCheckedAt : a), null);
+
+  const dbStart = Date.now();
+  let dbOk = true;
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+  } catch {
+    dbOk = false;
+  }
+  const dbMs = Date.now() - dbStart;
+
+  return [
+    {
+      name: 'Live sites',
+      status: down === 0 ? 'UP' : down === monitors.length ? 'DOWN' : 'DEGRADED',
+      uptime: pct(okChecks, checks),
+      latency: latency._avg.latencyMs === null ? null : Math.round(latency._avg.latencyMs),
+      load: pct(down, monitors.length),
+      lastChecked: (lastSiteCheck ?? now).toISOString(),
+      message: `${monitors.length} monitored, ${down} with a problem; ${checks} checks in 24 hours`,
+    },
+    {
+      name: 'Donate links',
+      status: failingLinks === 0 ? 'UP' : failingLinks === links ? 'DOWN' : 'DEGRADED',
+      uptime: null,
+      latency: null,
+      load: pct(failingLinks, links),
+      lastChecked: (lastLinkCheck._max.lastCheckedAt ?? now).toISOString(),
+      message: `${links} links tracked, ${failingLinks} broken`,
+    },
+    {
+      name: 'Database',
+      status: dbOk ? 'UP' : 'DOWN',
+      uptime: null,
+      latency: dbOk ? dbMs : null,
+      load: null,
+      lastChecked: now.toISOString(),
+      message: 'A round trip timed just now',
+    },
+  ];
+}
+
+/** Open incidents (sites with a problem, broken donate links), as the alerts list shows them. */
+export async function monitoringAlerts() {
+  const [sites, links] = await Promise.all([
+    prisma.siteMonitor.findMany({ where: { status: 'down' }, select: { websiteId: true, problems: true, incidentStartedAt: true, website: { select: { name: true } } } }),
+    prisma.donateLinkHealth.findMany({ where: { status: 'failing' }, select: { id: true, url: true, lastReason: true, incidentStartedAt: true, website: { select: { name: true } } } }),
+  ]);
+  return [
+    ...sites.map((s) => ({
+      id: `site:${s.websiteId}`,
+      level: 'CRITICAL' as const,
+      type: 'SITE',
+      message: `${s.website.name}: ${(s.problems as string[]).join('; ')}`,
+      status: 'NEW' as const,
+      triggeredAt: (s.incidentStartedAt ?? new Date()).toISOString(),
+      acknowledgedAt: null,
+      resolvedAt: null,
+      acknowledgedBy: null,
+      resolvedBy: null,
+      metadata: { websiteId: s.websiteId },
+    })),
+    ...links.map((l) => ({
+      id: `donate:${l.id}`,
+      level: 'WARNING' as const,
+      type: 'DONATE_LINK',
+      message: `${l.website.name}: ${l.url} ${l.lastReason ?? 'is failing'}`,
+      status: 'NEW' as const,
+      triggeredAt: (l.incidentStartedAt ?? new Date()).toISOString(),
+      acknowledgedAt: null,
+      resolvedAt: null,
+      acknowledgedBy: null,
+      resolvedBy: null,
+      metadata: { url: l.url },
+    })),
+  ];
+}

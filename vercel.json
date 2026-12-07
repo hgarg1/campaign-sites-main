@@ -18,6 +18,11 @@
       "schedule": "15 * * * *",
       "path": "/api/cron/donate-links",
       "requestMethod": "GET"
+    },
+    "site-monitor": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/cron/site-monitor",
+      "requestMethod": "GET"
     }
   }
 }

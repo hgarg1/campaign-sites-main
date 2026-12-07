@@ -89,6 +89,9 @@ export function ServiceStatusDashboard({ services, loading }: ServiceStatusDashb
 
                   {/* Uptime */}
                   <td className="px-6 py-4 whitespace-nowrap">
+                    {service.uptime === null ? (
+                      <span className="text-sm text-gray-400">N/A</span>
+                    ) : (
                     <div className="flex items-center gap-2">
                       <div className="flex-1 bg-gray-200 rounded-full h-2 max-w-[100px]">
                         <div
@@ -106,6 +109,7 @@ export function ServiceStatusDashboard({ services, loading }: ServiceStatusDashb
                         {service.uptime.toFixed(2)}%
                       </span>
                     </div>
+                    )}
                   </td>
 
                   {/* Latency */}
@@ -129,6 +133,9 @@ export function ServiceStatusDashboard({ services, loading }: ServiceStatusDashb
 
                   {/* Load */}
                   <td className="px-6 py-4 whitespace-nowrap">
+                    {service.load === null ? (
+                      <span className="text-sm text-gray-400">N/A</span>
+                    ) : (
                     <div className="flex items-center gap-2">
                       <div className="flex-1 bg-gray-200 rounded-full h-2 max-w-[80px]">
                         <div
@@ -144,6 +151,7 @@ export function ServiceStatusDashboard({ services, loading }: ServiceStatusDashb
                       </div>
                       <span className="text-sm text-gray-700 font-medium">{service.load}%</span>
                     </div>
+                    )}
                   </td>
 
                   {/* Last Checked */}
