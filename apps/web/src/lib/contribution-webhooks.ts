@@ -30,6 +30,7 @@ import { aadFor, decryptConfig, orgAadFor } from '@campaignsites/provisioning-co
 import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
 import { platformDomain } from '@/lib/build-notifications';
+import { startContributionSync } from '@/lib/contribution-sync';
 
 export const WEBHOOK_PROVIDERS = ['actblue', 'anedot', 'winred'] as const;
 export type WebhookProvider = (typeof WEBHOOK_PROVIDERS)[number];
@@ -369,6 +370,8 @@ export async function receiveWebhook(input: { provider: string; key: string; hea
   const seen = { webhookLastEventAt: new Date() };
   if (hook.target.kind === 'website') await prisma.integration.update({ where: { id: hook.target.id }, data: seen });
   else await prisma.organizationIntegration.update({ where: { id: hook.target.id }, data: seen });
+  // PW-405: send them to the CRM now; the schedule catches a start that fails.
+  if (created.count > 0) await startContributionSync(hook.organizationId);
 
   return { status: 200, body: { received: events.length, stored: created.count } };
 }

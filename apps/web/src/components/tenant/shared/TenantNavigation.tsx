@@ -45,6 +45,7 @@ export function TenantNavigation({ orgId, onNavigate }: TenantNavigationProps) {
     { label: 'Governance', href: `/tenant/${orgId}/governance`, icon: '⚖️' },
     { label: 'Team', href: `/tenant/${orgId}/team`, icon: '👥' },
     { label: 'Integrations', href: `/tenant/${orgId}/integrations`, icon: '🔌' },
+    { label: 'Contributions', href: `/tenant/${orgId}/contributions`, icon: '💵' },
     { label: 'Analytics', href: `/tenant/${orgId}/analytics`, icon: '📈' },
     { label: 'Usage', href: `/tenant/${orgId}/usage`, icon: '💾' },
     { label: 'Settings', href: `/tenant/${orgId}/settings`, icon: '⚙️' },

@@ -104,15 +104,39 @@ the first; the website page can now edit its fundraising settings (donation page
 secret token). Tests: 11 jest, 1 core vitest, 1 sim scenario (15 checks).
 - [x] An unsigned or badly signed request is rejected and logged.
 - [x] A replayed event is accepted, but only processed once.
-- The sync workflow starts in PW-405, which processes `syncStatus = pending` rows. Until then events are stored and wait.
-- The raw body (with the donor's address, for the CRM) is kept in `payload`; PW-405 clears it 30 days after the event is synced or dead-lettered.
+- New events start the PW-405 sync at once.
+- The raw body is kept in `payload` for 30 days after the event is settled (PW-405 hygiene sweep).
 - Not yet tried against real ActBlue or Anedot deliveries. The field names follow their published webhook docs; the first real deliveries should be checked.
 
 ### PW-405 · CRM sync — L
 Push contributions and contacts to Salesforce or HubSpot according to the site's integrations, with
 retries and backoff, a dead-letter state after N attempts, and a UI to retry dead-lettered events.
-- [ ] Re-running a sync creates no duplicate CRM records (idempotent upserts).
-- [ ] Dead-lettered events are visible to the org and to admins with the failure reason.
+
+**Status 2026-12-07: built.** `lib/contribution-sync.ts` and `lib/crm-clients.ts`. **Where an event
+goes:** the CRM the site uses (its own CRM integration, else its org's); an event that came
+through the org's own fundraising integration uses the org's CRM. **What is written:** the donor
+as a contact (found by email, else created; Salesforce's required LastName falls back to the
+email) and the contribution as a closed-won HubSpot deal or Salesforce opportunity linked to it,
+named "<Processor> <event key>" (e.g. "ActBlue donation:9001"). Refunds, voids and chargebacks are
+records with a negative amount; a cancelled recurring gift carries no money and is not sent.
+WinRed records say they are unverified (PW-406). **No duplicates:** each event is claimed with a
+conditional update (a 5-minute lock), so the webhook-started workflow and the 15-minute
+`contribution-sync` schedule never send it twice; and the CRM writes look up by email and by
+record name before creating, so a run interrupted between the CRM and our database is finished
+by the next, not duplicated. **Retries:** 1 min, 15 min, 1 h, 4 h, 12 h; after six attempts, or at
+once when the CRM rejects the request itself (HTTP 400/404/422), the event is dead-lettered.
+Migration `20261207070000_contribution_sync` adds the backoff, lock and CRM id columns and the
+`CONTRIBUTION_SYNC_FAILED` notice. **Seeing and retrying:** a new Contributions page
+(`/tenant/[id]/contributions`, owners and admins) lists events with their CRM status and the
+reason, with Retry and Retry all; the org's owners and admins get one notice a day while events
+are dead; the admin monitoring alerts list one alert per org with its count and latest reason.
+Sync errors are scrubbed of credentials and the donor's email. The hygiene sweep drops the raw
+body 30 days after an event is settled. Tests: 14 jest, 1 sim scenario (13 checks).
+- [x] Re-running a sync creates no duplicate CRM records (idempotent upserts).
+- [x] Dead-lettered events are visible to the org and to admins with the failure reason.
+- HubSpot's deal search is eventually consistent (a few seconds). A run that crashes after creating a deal and is re-run within seconds could create a second one; the claim lock (5 minutes) makes that window practically closed.
+- Not yet run against a real HubSpot portal or Salesforce org. Salesforce orgs that make extra Opportunity fields required (common with NPSP customizations) will dead-letter with Salesforce's reason on the page.
+- Contacts carry name and email only; mailing addresses stay in the stored body until it is dropped.
 - Depends on: PW-404, PW-402.
 
 ### PW-406 · WinRed integration — M

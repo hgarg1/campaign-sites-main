@@ -23,6 +23,11 @@
       "schedule": "*/15 * * * *",
       "path": "/api/cron/site-monitor",
       "requestMethod": "GET"
+    },
+    "contribution-sync": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/cron/contribution-sync",
+      "requestMethod": "GET"
     }
   }
 }

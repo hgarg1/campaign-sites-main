@@ -138,7 +138,7 @@ describe('config', () => {
     const root = join(__dirname, '..', '..', '..', '..', '..');
     const config = JSON.parse(readFileSync(join(root, 'vercel.json'), 'utf8'));
     expect(config.crons).toBeUndefined();
-    expect(Object.keys(config.schedules).sort()).toEqual(['donate-links', 'governance-sweep', 'hygiene', 'site-monitor']);
+    expect(Object.keys(config.schedules).sort()).toEqual(['contribution-sync', 'donate-links', 'governance-sweep', 'hygiene', 'site-monitor']);
     for (const s of Object.values(config.schedules) as Array<{ path: string; requestMethod: string; schedule: string }>) {
       expect(s.requestMethod).toBe('GET');
       expect(s.schedule).toMatch(/^(\d+|\*\/15) \* \* \* \*$/); // hourly, or every 15 minutes (the Hobby minimum)

@@ -21,6 +21,7 @@ import { runHasEnded } from '@/lib/build-runs';
 import { STORED_FILE_PREFIX } from '@/lib/private-file-store';
 import { retryIntakes } from '@/lib/intake-processing';
 import { checkUnchecked } from '@/lib/integration-health';
+import { clearSettledPayloads } from '@/lib/contribution-sync';
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -322,7 +323,7 @@ export async function remindDomainCleanups(
 
 // ─── The sweep ───────────────────────────────────────────────────────────────
 
-export type SweepName = 'intakes' | 'domainEvents' | 'domainRechecks' | 'domainRemovals' | 'domainCleanups' | 'stuckRuns' | 'llmLogs' | 'orphanedFiles' | 'stalePreviews' | 'integrationHealth';
+export type SweepName = 'intakes' | 'domainEvents' | 'domainRechecks' | 'domainRemovals' | 'domainCleanups' | 'stuckRuns' | 'llmLogs' | 'orphanedFiles' | 'stalePreviews' | 'integrationHealth' | 'contributionPayloads';
 
 export const SWEEPS: Record<SweepName, (now: Date) => Promise<Record<string, number>>> = {
   intakes: (now) => retryIntakes({ now }),
@@ -335,6 +336,7 @@ export const SWEEPS: Record<SweepName, (now: Date) => Promise<Record<string, num
   orphanedFiles: (now) => deleteOrphanedFiles({ now }),
   stalePreviews: (now) => deleteStalePreviews({ now }),
   integrationHealth: (now) => checkUnchecked({ now }),
+  contributionPayloads: (now) => clearSettledPayloads({ now }),
 };
 
 export type HygieneReport = Record<SweepName, Record<string, number> | { error: string }> & { ms: number };

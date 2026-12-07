@@ -53,6 +53,9 @@ const NOTIFICATION_CATEGORIES = [
       { key: 'ORG_ONBOARDING', label: 'Onboarding' },
       { key: 'DONATE_LINK_BROKEN', label: 'Donate Link Broken' },
       { key: 'DONATE_LINK_RECOVERED', label: 'Donate Link Recovered' },
+      { key: 'SITE_PROBLEM', label: 'Site Problem' },
+      { key: 'SITE_RECOVERED', label: 'Site Recovered' },
+      { key: 'CONTRIBUTION_SYNC_FAILED', label: 'Contributions Not Sent to CRM' },
     ],
   },
   {

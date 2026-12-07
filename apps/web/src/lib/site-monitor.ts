@@ -303,12 +303,21 @@ export async function monitoringHealth(now = new Date()): Promise<ServiceRow[]> 
   ];
 }
 
-/** Open incidents (sites with a problem, broken donate links), as the alerts list shows them. */
+/** Open incidents (sites with a problem, broken donate links, contributions the CRM sync gave up on), as the alerts list shows them. */
 export async function monitoringAlerts() {
-  const [sites, links] = await Promise.all([
+  const [sites, links, deadLatest, deadCounts] = await Promise.all([
     prisma.siteMonitor.findMany({ where: { status: 'down' }, select: { websiteId: true, problems: true, incidentStartedAt: true, website: { select: { name: true } } } }),
     prisma.donateLinkHealth.findMany({ where: { status: 'failing' }, select: { id: true, url: true, lastReason: true, incidentStartedAt: true, website: { select: { name: true } } } }),
+    // PW-405: one alert per org, with its latest reason.
+    prisma.contributionEvent.findMany({
+      where: { syncStatus: 'dead' },
+      orderBy: { receivedAt: 'desc' },
+      distinct: ['organizationId'],
+      select: { organizationId: true, syncError: true, receivedAt: true, organization: { select: { name: true } } },
+    }),
+    prisma.contributionEvent.groupBy({ by: ['organizationId'], where: { syncStatus: 'dead' }, _count: { _all: true } }),
   ]);
+  const deadCount = new Map(deadCounts.map((c) => [c.organizationId, c._count._all]));
   return [
     ...sites.map((s) => ({
       id: `site:${s.websiteId}`,
@@ -336,5 +345,21 @@ export async function monitoringAlerts() {
       resolvedBy: null,
       metadata: { url: l.url },
     })),
+    ...deadLatest.map((d) => {
+      const n = deadCount.get(d.organizationId) ?? 1;
+      return {
+        id: `contributions:${d.organizationId}`,
+        level: 'WARNING' as const,
+        type: 'CONTRIBUTION_SYNC',
+        message: `${d.organization.name}: ${n} contribution${n === 1 ? '' : 's'} not sent to the CRM. ${d.syncError ?? ''}`.trim(),
+        status: 'NEW' as const,
+        triggeredAt: d.receivedAt.toISOString(),
+        acknowledgedAt: null,
+        resolvedAt: null,
+        acknowledgedBy: null,
+        resolvedBy: null,
+        metadata: { organizationId: d.organizationId, count: n },
+      };
+    }),
   ];
 }

@@ -9,6 +9,7 @@ const db = {
   siteMonitor: { findMany: jest.fn() },
   siteCheck: { count: jest.fn(), aggregate: jest.fn() },
   donateLinkHealth: { count: jest.fn(), aggregate: jest.fn(), findMany: jest.fn() },
+  contributionEvent: { findMany: jest.fn().mockResolvedValue([]), groupBy: jest.fn().mockResolvedValue([]) },
   $queryRaw: jest.fn(),
 };
 jest.mock('@/lib/database', () => ({ prisma: db }));

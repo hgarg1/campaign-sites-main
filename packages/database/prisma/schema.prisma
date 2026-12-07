@@ -595,11 +595,20 @@ model ContributionEvent {
   occurredAt       DateTime?
   /// The body as received, for the CRM sync (PW-405), which needs the donor's address.
   payload          Json?
-  /// PW-405: pending | synced | skipped | failed | dead
+  /// PW-405: pending | synced | skipped | failed (will retry) | dead (gave up; retried by hand)
   syncStatus       String    @default("pending")
   syncAttempts     Int       @default(0)
+  /// Why the last attempt failed or was skipped, scrubbed of credentials and donor details.
   syncError        String?
   syncedAt         DateTime?
+  /// When a failed event is next tried (backoff).
+  nextAttemptAt    DateTime?
+  /// Set while one run is sending it, so overlapping runs do not send it twice.
+  lockedUntil      DateTime?
+  /// salesforce | hubspot, and the records written there.
+  crmProvider      String?
+  crmContactId     String?
+  crmRecordId      String?
   receivedAt       DateTime  @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -607,6 +616,8 @@ model ContributionEvent {
 
   @@unique([organizationId, provider, eventKey])
   @@index([syncStatus, receivedAt])
+  @@index([syncStatus, nextAttemptAt])
+  @@index([organizationId, receivedAt])
   @@index([websiteId, occurredAt])
   @@map("contribution_events")
 }
@@ -1338,6 +1349,8 @@ enum NotificationEventType {
   // Live-site monitoring (PW-407): outage or wrong release served, and recovery
   SITE_PROBLEM
   SITE_RECOVERED
+  // Contribution CRM sync (PW-405): events that could not be sent after every retry
+  CONTRIBUTION_SYNC_FAILED
 }
 
 model Notification {
