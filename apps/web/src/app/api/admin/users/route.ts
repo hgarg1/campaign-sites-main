@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { randomBytes } from 'node:crypto';
+import { hashPassword } from '@/lib/password-hash';
 import { getAdminSnapshot, getPaginatedUsers } from '@/lib/admin-live';
 import { requireAdmin } from '@/lib/require-admin';
 
@@ -117,10 +119,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'User with this email already exists' }, { status: 409 });
     }
 
-    // Create user with temporary password
-    const tempPassword = Math.random().toString(36).slice(-12);
-    const { hash } = await import('bcrypt');
-    const passwordHash = await hash(tempPassword, 10);
+    // A temporary password, returned once to the admin who creates the user. Hashed like every
+    // other password (scrypt, lib/password-hash): it was hashed with bcrypt, which login never
+    // verified, so the temporary password could not be used.
+    const tempPassword = randomBytes(12).toString('base64url');
+    const passwordHash = await hashPassword(tempPassword);
 
     const newUser = await prisma.user.create({
       data: {

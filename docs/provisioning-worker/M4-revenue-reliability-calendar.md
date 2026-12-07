@@ -274,5 +274,32 @@ updated, 1 sim scenario (7 checks).
 Remove the `apps/worker` stub (unless PW-201 chose BullMQ), the `LLMRing` and `Auditor` classes in
 `packages/ai-pipeline`, and the worker service in `docker-compose.yml`. Update `README.md`,
 `docs/ARCHITECTURE.md` and `docs/AI_PIPELINE.md` to describe what actually runs.
-- [ ] No doc describes per-site Dockerfiles, Terraform or LLM-generated code.
-- [ ] `pnpm build` and CI pass without the removed packages.
+
+**Status 2026-12-07: done.** Removed:
+- `apps/worker`: PW-201 chose Vercel Workflow, not BullMQ.
+- `apps/api`: an Express stub with a health route, which nothing called.
+- `LLMRing` and the `LLMProvider` interface in `packages/ai-pipeline`. The `Auditor` class was
+  already gone; only a stale `dist/` copy was left.
+- The `api`, `worker` and `web` services in `docker-compose.yml`. Their Dockerfiles never
+  existed. It now starts Postgres and Redis for development.
+
+Docs:
+- `README.md`, `docs/ARCHITECTURE.md`, `docs/AI_PIPELINE.md` and `docs/DEVELOPMENT.md` are
+  rewritten to describe what runs.
+- `GETTING_STARTED.md`, `PROJECT_STRUCTURE.md` and `TECH_STACK.md`, which described the old
+  design throughout, are folded into them.
+- The design doc marks its "what exists" sections as of 2026-12-02.
+- `.env.example` now lists the variables the code reads. Sessions are signed with
+  `AUTH_SESSION_SECRET`, not `JWT_SECRET`/`SESSION_SECRET`, and model calls use AI Gateway, not
+  per-provider keys.
+
+Removing `apps/api` exposed that `POST /api/admin/users` imported `bcrypt` without declaring it.
+It hashed the temporary password with bcrypt, which login (scrypt) never verifies, so a created
+admin could not sign in with it. It now uses `hashPassword` and a cryptographically random
+temporary password, with a test.
+
+`packages/integrations`, `logging`, `types` and `ui` are no longer imported by any app. They are
+left in place and the architecture doc says so.
+- [x] No doc describes per-site Dockerfiles, Terraform or LLM-generated code. The design doc and
+      ADR 0002 still discuss them, as the approach that was replaced.
+- [x] `pnpm build` and CI pass without the removed packages.

@@ -1,6 +1,8 @@
 # Website Provisioning Worker — Design
 
-Status: proposal · 2026-12-02
+Status: proposal · 2026-12-02. Adopted and built (M1–M4). §1 and §2 describe the code as it was
+then: the BullMQ worker stub, the LLM ring and the generated-code pipeline. Those were removed in
+PW-411. For what runs now, see [ARCHITECTURE.md](./ARCHITECTURE.md).
 
 ## 1. Summary
 
@@ -32,7 +34,7 @@ main recommendations:
    suspension cascades, intake, integration health, the election-date lifecycle, usage metering
    and teardown (§7).
 
-## 2. What exists today
+## 2. What existed on 2026-12-02
 
 | Area | Finding | Where |
 |---|---|---|

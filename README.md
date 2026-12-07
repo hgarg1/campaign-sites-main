@@ -1,306 +1,66 @@
 # CampaignSites
 
-> AI-powered campaign website builder with multi-LLM pipeline architecture
+Campaign websites for political organizations, built from a brief and hosted on the platform.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.3-blue)](https://www.typescriptlang.org/)
-[![Next.js](https://img.shields.io/badge/Next.js-14-black)](https://nextjs.org/)
+A campaign gives us its brief and photos. A durable pipeline reads the facts and picks a design
+direction and the sections that fit them. It writes the copy to each section's limits, audits
+every claim against the facts, and publishes. Every site is rendered from data (a SiteSpec) by
+the same designed, accessible components. No code is generated per site, and nothing is deployed
+per site.
 
-CampaignSites is a party-neutral, AI-powered platform for rapidly creating professional campaign websites. It uses a sophisticated 4-stage multi-LLM pipeline to generate, audit, and deploy high-quality campaign sites with deep integrations to fundraising and CRM tools.
+- **Editing:** campaigns edit their sites section by section, with AI actions that are audited
+  like a build.
+- **Domains and integrations:** they connect their own domains and their fundraising processor
+  (ActBlue, Anedot, WinRed) and CRM (HubSpot, Salesforce).
+- **Organizations:** parent organizations can lock designs, set publishing policy and manage the
+  campaigns under them.
 
-## 🌟 Key Features
+## What runs
 
-- **AI-Powered Generation**: Multi-LLM architecture (OpenAI, Anthropic, Google) for high-quality code generation
-- **4-Stage Pipeline**: Builder → Auditor 1 → CI/CD Builder → Auditor 2
-- **White-Label Ready**: Multi-tenancy support for political organizations
-- **Deep Integrations**: ActBlue, Anedot, Salesforce, HubSpot
-- **Template System**: Start from scratch or use pre-built templates
-- **Accessibility First**: WCAG 2.1 AA compliant
-- **Political Neutrality**: Bias-free, party-neutral platform
-- **Production-Ready**: Automated CI/CD, monitoring, and deployment
+| Part | Where |
+|---|---|
+| `apps/web` | Next 14 on Vercel. It holds the product, its API, the provisioning workflows (Vercel Workflow) and the schedules. |
+| `apps/sites` | Next 16 on Vercel: the renderer. It serves every campaign site by host name, from releases the web app stores. |
+| Postgres | All data (Prisma). |
+| AI Gateway | Every model call. Which model runs each task is configuration. |
 
-## 🏗️ Architecture
+The rest of the repository:
+- `packages/site-spec` and `packages/site-components`: the site format and its components.
+- `packages/ai-pipeline`: the pipeline's stages.
+- `packages/provisioning-core`: shared release and integration code.
+- `packages/database`: the schema and migrations.
+- `apps/desktop-*`: Electron shells for the two portals.
 
-```
-┌─────────────┐
-│   User      │
-│   Input     │
-└──────┬──────┘
-       │
-       ▼
-┌─────────────────┐
-│  Builder Ring   │  ←─ OpenAI + Anthropic + Google
-│  (3+ LLMs)      │
-└──────┬──────────┘
-       │
-       ▼
-┌─────────────────┐
-│  Auditor 1      │  ←─ Single LLM (Security & Quality)
-│  (1 LLM)        │
-└──────┬──────────┘
-       │
-       ▼
-┌─────────────────┐
-│  CI/CD Builder  │  ←─ OpenAI + Anthropic + Google
-│  (3+ LLMs)      │
-└──────┬──────────┘
-       │
-       ▼
-┌─────────────────┐
-│  Auditor 2      │  ←─ Single LLM (Deployment Check)
-│  (1 LLM)        │
-└──────┬──────────┘
-       │
-       ▼
-┌─────────────────┐
-│   Deployment    │
-└─────────────────┘
-```
-
-## 📁 Project Structure
-
-```
-campaign-sites-website/
-├── apps/
-│   ├── web/              # Next.js builder application
-│   ├── api/              # Express.js API server
-│   └── worker/           # BullMQ worker processes
-├── packages/
-│   ├── ai-pipeline/      # LLM orchestration logic
-│   ├── database/         # Prisma schema & utilities
-│   ├── integrations/     # ActBlue, Anedot, Salesforce, HubSpot
-│   ├── types/            # Shared TypeScript types
-│   └── ui/               # Shared React components
-├── docs/                 # Documentation
-└── package.json          # Monorepo root
-```
-
-## 🚀 Quick Start
-
-### Prerequisites
-
-- Node.js 18+ ([Download](https://nodejs.org/))
-- pnpm 8+ (`npm install -g pnpm`)
-- PostgreSQL 15+ ([Download](https://www.postgresql.org/download/))
-- Redis 7+ ([Download](https://redis.io/download))
-- Docker (optional, for containerized setup)
-
-### Installation
-
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/your-org/campaign-sites-website.git
-   cd campaign-sites-website
-   ```
-
-2. **Install dependencies**
-   ```bash
-   pnpm install
-   ```
-
-3. **Set up environment variables**
-   ```bash
-   cp .env.example .env
-   # Edit .env with your API keys and database credentials
-   ```
-
-4. **Set up the database**
-   ```bash
-   cd packages/database
-   pnpm db:push
-   ```
-
-5. **Start development servers**
-   ```bash
-   # From root directory
-   pnpm dev
-   ```
-
-   This starts:
-   - Web app: http://localhost:3000
-   - API server: http://localhost:3001
-   - Workers: Background processes
-
-### Using Docker (Alternative)
+## Quick start
 
 ```bash
-docker-compose up -d
+pnpm install
+cp .env.example .env          # set AUTH_SESSION_SECRET and INTEGRATION_CONFIG_KEY
+docker compose up -d          # Postgres and Redis for development
+pnpm --filter @campaignsites/database db:generate
+pnpm --filter @campaignsites/database db:migrate:deploy
+pnpm --filter @campaignsites/web dev      # http://localhost:3000
+pnpm --filter @campaignsites/sites dev    # the renderer, http://localhost:3100
 ```
 
-## 🔑 Environment Variables
+Node 24 and pnpm 8.15. See [docs/DEVELOPMENT.md](./docs/DEVELOPMENT.md) for tests, the simulation,
+design QA and database changes.
 
-Create a `.env` file with the following variables:
+## Documentation
 
-```env
-# Database
-DATABASE_URL=postgresql://user:password@localhost:5432/campaignsites
-REDIS_URL=redis://localhost:6379
+- [Architecture](./docs/ARCHITECTURE.md): the apps, packages and how a site comes to exist.
+- [AI pipeline](./docs/AI_PIPELINE.md): stages, model calls, audits and cost.
+- [Development](./docs/DEVELOPMENT.md): running, testing and changing the code.
+- Designs:
+  - [Provisioning worker](./docs/PROVISIONING_WORKER_DESIGN.md)
+  - [Site experience](./docs/SITE_EXPERIENCE_DESIGN.md)
+  - [Custom domains](./docs/CUSTOM_DOMAINS_DESIGN.md)
+- Decisions: [ADRs](./docs/adr/).
+- Delivery plan and story status: [docs/provisioning-worker](./docs/provisioning-worker/README.md).
 
-# AI/LLM API Keys
-OPENAI_API_KEY=your_openai_api_key
-ANTHROPIC_API_KEY=your_anthropic_api_key
-GOOGLE_AI_API_KEY=your_google_ai_api_key
+## Deployment
 
-# Application
-NODE_ENV=development
-APP_URL=http://localhost:3000
-API_URL=http://localhost:3001
-
-# Authentication
-JWT_SECRET=your_jwt_secret_here
-SESSION_SECRET=your_session_secret_here
-
-# Integrations (Optional)
-ACTBLUE_API_KEY=your_actblue_api_key
-ANEDOT_API_KEY=your_anedot_api_key
-SALESFORCE_CLIENT_ID=your_salesforce_client_id
-SALESFORCE_CLIENT_SECRET=your_salesforce_client_secret
-HUBSPOT_API_KEY=your_hubspot_api_key
-
-# Storage (Optional)
-AWS_ACCESS_KEY_ID=your_aws_access_key
-AWS_SECRET_ACCESS_KEY=your_aws_secret_key
-S3_BUCKET=campaignsites-assets
-```
-
-## 📖 Documentation
-
-- [Architecture Overview](./docs/ARCHITECTURE.md)
-- [AI Pipeline Details](./docs/AI_PIPELINE.md)
-- [Technology Stack](./docs/TECH_STACK.md)
-- [Development Guide](./docs/DEVELOPMENT.md)
-- [Deployment Guide](./docs/DEPLOYMENT.md)
-- [API Documentation](./docs/API.md)
-
-## 🛠️ Development
-
-### Available Scripts
-
-```bash
-# Development
-pnpm dev              # Start all apps in dev mode
-pnpm dev:web          # Start web app only
-pnpm dev:api          # Start API server only
-pnpm dev:worker       # Start worker only
-
-# Building
-pnpm build            # Build all apps
-pnpm build:web        # Build web app only
-
-# Testing
-pnpm test             # Run all tests
-pnpm test:watch       # Run tests in watch mode
-pnpm test:coverage    # Generate coverage report
-
-# Code Quality
-pnpm lint             # Lint all code
-pnpm format           # Format all code with Prettier
-pnpm typecheck        # TypeScript type checking
-
-# Database
-pnpm db:generate      # Generate Prisma client
-pnpm db:push          # Push schema to database
-pnpm db:migrate       # Create migration
-pnpm db:studio        # Open Prisma Studio
-
-# Cleanup
-pnpm clean            # Clean all build artifacts
-```
-
-### Development Workflow
-
-1. Create a feature branch: `git checkout -b feature/your-feature`
-2. Make your changes
-3. Run tests: `pnpm test`
-4. Lint and format: `pnpm lint && pnpm format`
-5. Commit: `git commit -m "feat: your feature"`
-6. Push: `git push origin feature/your-feature`
-7. Create a Pull Request
-
-## 🧪 Testing
-
-```bash
-# Unit tests
-pnpm test
-
-# E2E tests
-pnpm test:e2e
-
-# Specific package
-pnpm --filter @campaignsites/ai-pipeline test
-```
-
-## 📦 Deployment
-
-### Vercel (Recommended for Web + API)
-
-1. **Connect GitHub repository to Vercel**
-2. **Set environment variables in Vercel dashboard**
-3. **Deploy**: Automatic on push to main
-
-### AWS (For Workers)
-
-1. **Build Docker image**
-   ```bash
-   docker build -t campaignsites-worker -f apps/worker/Dockerfile .
-   ```
-
-2. **Push to ECR**
-   ```bash
-   aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin <account>.dkr.ecr.us-east-1.amazonaws.com
-   docker tag campaignsites-worker:latest <account>.dkr.ecr.us-east-1.amazonaws.com/campaignsites-worker:latest
-   docker push <account>.dkr.ecr.us-east-1.amazonaws.com/campaignsites-worker:latest
-   ```
-
-3. **Deploy to ECS/Fargate**
-   - See [Deployment Guide](./docs/DEPLOYMENT.md) for details
-
-## 🤝 Contributing
-
-We welcome contributions! Please see our [Contributing Guide](./CONTRIBUTING.md) for details.
-
-### Code of Conduct
-
-This project adheres to a Code of Conduct. By participating, you are expected to uphold this code.
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](./LICENSE) file for details.
-
-## 🔗 Links
-
-- **Documentation**: [docs/](./docs/)
-- **Issue Tracker**: [GitHub Issues](https://github.com/your-org/campaign-sites-website/issues)
-- **Discussions**: [GitHub Discussions](https://github.com/your-org/campaign-sites-website/discussions)
-
-## 💡 Support
-
-- **Email**: support@campaign-sites.com
-- **Discord**: [Join our community](https://discord.gg/campaignsites)
-- **Twitter**: [@CampaignSites](https://twitter.com/campaignsites)
-
-## 🙏 Acknowledgments
-
-- OpenAI for GPT-4 Turbo
-- Anthropic for Claude 3 Opus
-- Google for Gemini Pro
-- The open-source community
-
-## 🗺️ Roadmap
-
-- [x] Core AI pipeline architecture
-- [x] Multi-LLM integration
-- [x] Template system
-- [x] Fundraising integrations (ActBlue, Anedot)
-- [x] CRM integrations (Salesforce, HubSpot)
-- [ ] Advanced analytics dashboard
-- [ ] A/B testing framework
-- [ ] Mobile app
-- [ ] Multi-language support
-- [ ] Template marketplace
-- [ ] Real-time collaboration
-- [ ] Advanced customization tools
-
----
-
-Built with ❤️ for democracy
+Both apps deploy on Vercel from `main`. The web project's build applies database migrations, so a
+migration ships with the deploy that needs it. The renderer is its own project, at the platform
+domain's wildcard. Environment variables are listed, with what each does, in
+[.env.example](./.env.example).
