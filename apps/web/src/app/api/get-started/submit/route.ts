@@ -1,4 +1,5 @@
 import { startIntakeProcessing } from '@/lib/intake-processing';
+import { DATA_RESIDENCY } from '@/lib/intake-policy';
 import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
@@ -102,7 +103,7 @@ export async function POST(request: NextRequest) {
 
     const privacyContact = toOptionalString(formData.get('privacyContact'));
     const incidentContact = toOptionalString(formData.get('incidentContact'));
-    const dataResidency = toOptionalString(formData.get('dataResidency'));
+    const dataResidency = DATA_RESIDENCY; // PW-310: the only region we store in; a posted value is ignored
     const teamInvites = toStringArray(formData.get('teamInvites'));
     const notes = toOptionalString(formData.get('notes'));
 

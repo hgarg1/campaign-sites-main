@@ -105,7 +105,6 @@ export default function GetStartedPage() {
 
   const [privacyContact, setPrivacyContact] = useState('');
   const [incidentContact, setIncidentContact] = useState('');
-  const [dataResidency, setDataResidency] = useState('');
 
   const [teamInvites, setTeamInvites] = useState('');
   const [notes, setNotes] = useState('');
@@ -267,7 +266,6 @@ export default function GetStartedPage() {
       formData.append('goals', goals.join(', '));
       formData.append('privacyContact', privacyContact);
       formData.append('incidentContact', incidentContact);
-      formData.append('dataResidency', dataResidency);
       formData.append('teamInvites', teamInvites);
       formData.append('notes', notes);
       formData.append('agreeToTerms', agreeToTerms ? 'yes' : '');
@@ -573,16 +571,7 @@ export default function GetStartedPage() {
                     <div className="grid md:grid-cols-2 gap-4">
                       <input value={privacyContact} onChange={(e) => setPrivacyContact(e.target.value)} placeholder="Privacy Contact" className="w-full rounded-lg border border-gray-300 px-4 py-3 focus:border-blue-500 focus:outline-none" />
                       <input value={incidentContact} onChange={(e) => setIncidentContact(e.target.value)} placeholder="Incident Contact" className="w-full rounded-lg border border-gray-300 px-4 py-3 focus:border-blue-500 focus:outline-none" />
-                      <div className="md:col-span-2">
-                        <CustomDropdown
-                          label="Preferred Data Residency"
-                          placeholder="Select Preferred Data Residency"
-                          value={dataResidency}
-                          options={intakeStep4Policy.dataResidencyOptions}
-                          onChange={setDataResidency}
-                        />
-                        <p className="mt-1 text-xs text-gray-500">Options are configurable via INTAKE_STEP4_POLICY_JSON.</p>
-                      </div>
+                      <p className="md:col-span-2 text-sm text-gray-600">Your campaign&apos;s data is stored and served in the United States.</p>
                     </div>
                   )}
 

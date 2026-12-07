@@ -282,6 +282,7 @@ by record.
 For campaigns without a domain: search, price and register through the Vercel Domains registrar
 API. The domain uses Vercel DNS and attaches with no records to set. Cover renewal, ownership
 after the campaign, and transfer-out.
+**Shelved 2026-12-06 (D8: not now).** Campaigns connect a domain they already own.
 - [ ] Ownership and transfer-out terms are shown before purchase.
 - [ ] Renewal reminders are wired into the election lifecycle (PW-410).
 - Depends on: **D8**, PW-303.
@@ -390,5 +391,13 @@ Both schedules are `path` targets with `"requestMethod": "GET"` and check `CRON_
 The intake offers EU, Canada, UK and Australia residency, but storage and serving are single-region.
 Either implement region-pinned resources for the regions offered, or remove the option and contact
 anyone who already chose it.
-- [ ] The intake offers only options the platform actually honors.
-- Depends on: **D4**.
+
+**Status 2026-12-06: built (D4: remove).** The intake no longer offers a region: it says the data is
+stored and served in the United States, and the submit route records `US` whatever is posted
+(`DATA_RESIDENCY` in `lib/intake-policy.ts`; `INTAKE_STEP4_POLICY_JSON` can no longer add regions).
+`pnpm --filter @campaignsites/web residency:report` lists, read-only, every intake that chose another
+region, with the owner's email, for someone to contact. Locally it finds none; run it against
+production before launch.
+- [x] The intake offers only options the platform actually honors.
+- [ ] Anyone who chose a non-US region has been told (run the report against production).
+- Depends on: **D4** (decided).

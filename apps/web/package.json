@@ -13,7 +13,8 @@
     "sim": "tsx --tsconfig tsconfig.json src/sim/main.ts",
     "secrets:encrypt-integrations": "tsx --tsconfig tsconfig.json src/scripts/encrypt-integration-configs.ts",
     "releases:backfill": "tsx --tsconfig tsconfig.json src/scripts/backfill-releases.ts",
-    "demo:seed": "tsx --tsconfig tsconfig.json src/scripts/seed-demo-site.ts"
+    "demo:seed": "tsx --tsconfig tsconfig.json src/scripts/seed-demo-site.ts",
+    "residency:report": "tsx --tsconfig tsconfig.json src/scripts/residency-report.ts"
   },
   "dependencies": {
     "@campaignsites/ai-pipeline": "workspace:*",

@@ -2,14 +2,19 @@ export type IntakeStep4Policy = {
   donationPlatforms: string[];
   crmPlatforms: string[];
   emailPlatforms: string[];
-  dataResidencyOptions: string[];
 };
+
+/**
+ * PW-310 (D4, decided 2026-12-06): everything is stored and served in the
+ * United States, so that is the only residency the intake records. The form
+ * no longer offers a choice, and INTAKE_STEP4_POLICY_JSON cannot add one.
+ */
+export const DATA_RESIDENCY = 'US';
 
 export const DEFAULT_INTAKE_STEP4_POLICY: IntakeStep4Policy = {
   donationPlatforms: ['ActBlue', 'Anedot', 'WinRed', 'Stripe', 'Other'],
   crmPlatforms: ['NGP VAN', 'Salesforce', 'HubSpot', 'NationBuilder', 'Other'],
   emailPlatforms: ['Mailchimp', 'Constant Contact', 'HubSpot', 'Campaign Monitor', 'Other'],
-  dataResidencyOptions: ['US', 'EU', 'Canada', 'UK', 'Australia'],
 };
 
 function sanitizeOptions(values: unknown, fallback: string[]): string[] {
@@ -33,7 +38,6 @@ export function mergeIntakeStep4Policy(candidate?: Partial<IntakeStep4Policy>): 
     donationPlatforms: sanitizeOptions(candidate.donationPlatforms, DEFAULT_INTAKE_STEP4_POLICY.donationPlatforms),
     crmPlatforms: sanitizeOptions(candidate.crmPlatforms, DEFAULT_INTAKE_STEP4_POLICY.crmPlatforms),
     emailPlatforms: sanitizeOptions(candidate.emailPlatforms, DEFAULT_INTAKE_STEP4_POLICY.emailPlatforms),
-    dataResidencyOptions: sanitizeOptions(candidate.dataResidencyOptions, DEFAULT_INTAKE_STEP4_POLICY.dataResidencyOptions),
   };
 }
 

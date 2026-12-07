@@ -385,8 +385,10 @@ audit loop, budget stop, cancellation). Extend the existing `src/sim` harness wi
 2. **Disclaimer and compliance rule set.** Which jurisdictions at launch, and who maintains the
    rules? This needs sign-off from counsel.
 3. **WinRed and neutrality.** Add a WinRed integration, or stop offering it in the intake?
+   **Decided 2026-12-06:** build it, at the same level as ActBlue (PW-406).
 4. **Data residency.** The intake offers EU, Canada, UK and Australia. Postgres, Blob and the
    renderer are single-region today. Either honor the choice with region-pinned resources or remove it.
+   **Decided 2026-12-06:** removed. Everything is stored and served in the US (PW-310).
 5. **Plan limits.** Builds per month, LLM budget, number of sites and custom domains for
    Starter/Growth/Enterprise.
 6. **Post-election default.** Archive, thank-you page or debt-retirement mode, and how long the

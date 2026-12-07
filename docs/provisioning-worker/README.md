@@ -35,13 +35,13 @@ These come from design §10. A story that depends on one cannot finish until the
 | Decision | Blocks |
 |---|---|
 | ~~D1 Who approves going live~~: **decided** 2026-12-04. A release goes live as soon as its job succeeds, unless the policy engine says otherwise: a system or parent-org policy that denies `websites:publish` or `websites:auto_publish` holds it as `READY` for someone to publish by hand. A suspended org, or a policy engine that cannot be read, also holds it. Built in `apps/web/src/lib/go-live-policy.ts`. | — |
-| D2 Which disclaimer and compliance jurisdictions at launch, and who maintains the rules | PW-110, PW-207 |
-| D3 WinRed: add it or stop offering it | PW-406 |
-| D4 Data residency: honor non-US choices or remove them | PW-310 |
-| D5 Plan limits and premium entitlements per tier (proposal in SITE_EXPERIENCE_DESIGN §5) | PW-409, PW-412, PW-413 |
-| D6 Post-election default and retention | PW-410, PW-308 |
+| D2 Which disclaimer and compliance jurisdictions at launch, and who maintains the rules. **Decided 2026-12-06:** federal rules plus only the states where the first customers run; an election lawyer reviews the rule set once before launch and re-checks it yearly, adding each new state before a campaign there publishes. Counsel's sign-off is still outstanding, so PW-110's last box stays open. | PW-110, PW-207 |
+| ~~D3 WinRed~~: **decided** 2026-12-06, build it (PW-406), at the same level as ActBlue. | — |
+| ~~D4 Data residency~~: **decided** 2026-12-06, remove the non-US options. Everything is stored and served in the US; campaigns that chose another region are told so (PW-310). | — |
+| D5 Plan limits and premium entitlements per tier (proposal in SITE_EXPERIENCE_DESIGN §5). **Deferred 2026-12-06.** | PW-409, PW-412, PW-413 |
+| D6 Post-election default and retention. **Deferred 2026-12-06.** | PW-410, PW-308 |
 | ~~D7 Orchestrator~~: **decided** 2026-12-03, Vercel Workflow + Queues ([ADR 0002](../adr/0002-pipeline-on-vercel-workflow.md)). PW-201 confirmed it runs in `apps/web` on Next 14 (2026-12-04). | — |
-| D8 Sell domains through the platform (pricing, ownership after the campaign, transfer-out) | PW-315 |
+| ~~D8 Sell domains~~: **decided** 2026-12-06, not now. Campaigns connect a domain they already own; PW-315 is shelved until after launch. | — |
 | D9 Budget for DNS-provider onboarding if a provider requires a contract or fee | PW-312 |
 
 ## Publishing and previews (done 2026-12-04)
