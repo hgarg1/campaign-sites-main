@@ -250,6 +250,7 @@ model Website {
   formSubmissions FormSubmission[]
   supporterMessages SupporterMessage[]
   capabilityEntries CapabilityEntry[]
+  donateLinks  DonateLinkHealth[]
 
   @@unique([liveReleaseId, id])
   @@index([mode])
@@ -550,6 +551,31 @@ model LLMLog {
 /// integration of the same type replaces the org's (see effectiveIntegrations in
 /// provisioning-core). Only the org's own websites use it, not descendant orgs'.
 /// `config` is sealed like Integration.config, with AAD `org-integration:<orgId>:<provider>`.
+/// PW-403: the hourly check of each donate link on a live site. One row per
+/// (site, link without its query string). An incident opens on a definite
+/// failure (404, 410, a redirect off the processor) or on two transient ones
+/// in a row (5xx, 429, timeout), and closes on the next success; the org and
+/// platform admins hear once per incident, and once on recovery.
+model DonateLinkHealth {
+  id                  String    @id @default(cuid())
+  websiteId           String
+  url                 String
+  /// ok | failing
+  status              String    @default("ok")
+  consecutiveFailures Int       @default(0)
+  lastStatusCode      Int?
+  lastReason          String?
+  lastCheckedAt       DateTime?
+  incidentStartedAt   DateTime?
+  createdAt           DateTime  @default(now())
+
+  website Website @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@unique([websiteId, url])
+  @@index([lastCheckedAt])
+  @@map("donate_link_health")
+}
+
 model OrganizationIntegration {
   id             String          @id @default(cuid())
   organizationId String
@@ -1203,6 +1229,9 @@ enum NotificationEventType {
   // Intake (PW-306): a new get-started intake, for platform admins; the campaign's onboarding notice
   INTAKE_SUBMITTED
   ORG_ONBOARDING
+  // Donation links (PW-403): to the org's owners and admins, and to platform admins
+  DONATE_LINK_BROKEN
+  DONATE_LINK_RECOVERED
 }
 
 model Notification {

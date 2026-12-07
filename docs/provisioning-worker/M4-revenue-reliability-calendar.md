@@ -60,8 +60,21 @@ Tests: 8 jest, 1 sim scenario.
 ### PW-403 · Donation link health checks — M
 Every hour, check that each live site's donate URLs resolve to the expected processor page.
 Mark failures and alert the org and platform admins.
-- [ ] An alert fires once per incident, and a recovery notice follows.
-- [ ] Checks are rate-limited per processor host.
+
+**Status 2026-12-06: built.** `lib/donate-link-health.ts`, run hourly at :15 by the `donate-links`
+schedule (`/api/cron/donate-links`, CRON_SECRET, one ServerLog row per run). Migration
+`20261207040000_donate_link_health` adds `donate_link_health` and the `DONATE_LINK_BROKEN` /
+`DONATE_LINK_RECOVERED` notification types. The links are every https URL on ActBlue, WinRed or
+Anedot anywhere in a live site's release (compared without the query string, ten per site at most);
+rows follow the live release, so a link taken off the site stops being checked. A check follows at
+most three redirects, each on a donation host. 404, 410 or a redirect elsewhere opens an incident
+at once (so a dead page alerts within the hour); a 5xx, 429 or timeout only on the second in a row.
+The org's owners and admins (in the app and by email) and the platform admins hear once per incident
+and once on recovery; the state change is conditional, so overlapping runs cannot double-notify.
+Tests: 5 jest, 1 sim scenario (13 checks).
+- [x] An alert fires once per incident, and a recovery notice follows.
+- [x] Checks are rate-limited per processor host. (One request a second per host; at most 120 links a run, oldest check first.)
+- Not yet run against the real processors: a processor that answers bots with 403 would read as broken. Watch the first runs' ServerLog rows.
 - Depends on: PW-108.
 
 ### PW-404 · Contribution webhooks — M

@@ -51,6 +51,8 @@ const NOTIFICATION_CATEGORIES = [
       { key: 'ORG_ROLE_CHANGED', label: 'Role Changed' },
       { key: 'ORG_POLICY_ASSIGNED', label: 'Policy Assigned' },
       { key: 'ORG_ONBOARDING', label: 'Onboarding' },
+      { key: 'DONATE_LINK_BROKEN', label: 'Donate Link Broken' },
+      { key: 'DONATE_LINK_RECOVERED', label: 'Donate Link Recovered' },
     ],
   },
   {

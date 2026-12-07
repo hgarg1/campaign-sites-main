@@ -13,6 +13,11 @@
       "schedule": "30 * * * *",
       "path": "/api/cron/hygiene",
       "requestMethod": "GET"
+    },
+    "donate-links": {
+      "schedule": "15 * * * *",
+      "path": "/api/cron/donate-links",
+      "requestMethod": "GET"
     }
   }
 }
