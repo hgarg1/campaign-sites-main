@@ -81,8 +81,32 @@ Tests: 5 jest, 1 sim scenario (13 checks).
 Add `/api/webhooks/{actblue,anedot}`. Verify signatures (`ActBlueIntegration.verifyWebhook`
 currently returns `true`), store each event idempotently by provider event id, and start the sync
 workflow.
-- [ ] An unsigned or badly signed request is rejected and logged.
-- [ ] A replayed event is accepted, but only processed once.
+
+**Status 2026-12-06: built.** `lib/contribution-webhooks.ts`, served at
+`/api/webhooks/{provider}/{key}`. **Each fundraising integration** (a website's or the org's) gets
+its own webhook from "Contribution webhook → Set up" on the integrations pages: a 32-byte key in the
+URL, and for ActBlue a Basic Auth password. Only their SHA-256 is stored (migration
+`20261207060000_contribution_webhooks`), so they are shown once, and "Replace credentials" stops
+the old URL at once. API responses carry `webhookConfigured`, never the hashes. **What each
+provider must pass:** ActBlue, HTTP Basic Auth (its documented method; ActBlue does not sign
+bodies); Anedot, an HMAC-SHA256 of the raw body in `X-Request-Signature`, keyed with the webhook
+secret token the campaign saves in the integration as "Webhook secret token". Anything else gets
+401, and a WARN ServerLog row (source `webhooks`, the reason only, at most one a minute per provider
+and reason). **Storage:** `contribution_events`, one row per ActBlue line item or Anedot event,
+unique per (org, provider, event key), so a redelivery or replay returns 200 and is stored once.
+ActBlue sends donations, refunds and cancellations to separate webhooks; their URLs carry
+`?event=refund` / `?event=cancellation`. Amounts are stored in cents, parsed without floating point.
+An authenticated body we cannot read is kept as kind `other` rather than lost. A website's own
+integration stores events for that site; the org's stores them for the org with no site.
+The legacy `ActBlueIntegration.verifyWebhook` now returns false.
+Also fixed: "Edit" on the org integrations page created a second integration instead of saving to
+the first; the website page can now edit its fundraising settings (donation page, refcode, Anedot
+secret token). Tests: 11 jest, 1 core vitest, 1 sim scenario (15 checks).
+- [x] An unsigned or badly signed request is rejected and logged.
+- [x] A replayed event is accepted, but only processed once.
+- The sync workflow starts in PW-405, which processes `syncStatus = pending` rows. Until then events are stored and wait.
+- The raw body (with the donor's address, for the CRM) is kept in `payload`; PW-405 clears it 30 days after the event is synced or dead-lettered.
+- Not yet tried against real ActBlue or Anedot deliveries. The field names follow their published webhook docs; the first real deliveries should be checked.
 
 ### PW-405 · CRM sync — L
 Push contributions and contacts to Salesforce or HubSpot according to the site's integrations, with

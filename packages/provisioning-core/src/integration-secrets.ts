@@ -171,18 +171,27 @@ export function redactFields(stored: unknown, aad: string): IntegrationConfig {
   }
 }
 
-/** An Integration row as API responses expose it: config redacted. */
-export function serializeIntegration<
-  T extends { websiteId: string; provider: string; config: unknown },
->(row: T): Omit<T, 'config'> & { config: IntegrationConfig } {
-  return { ...row, config: redactFields(row.config, aadFor(row.websiteId, row.provider)) };
+type WebhookHashes = 'webhookKeyHash' | 'webhookPasswordHash';
+type Serialized<T> = Omit<T, 'config' | WebhookHashes> & { config: IntegrationConfig; webhookConfigured?: boolean };
+
+/** PW-404: the webhook key and password hashes never leave the server; whether a webhook is set up does. */
+function withoutWebhookHashes<T extends object>(row: T): Omit<T, WebhookHashes> & { webhookConfigured?: boolean } {
+  const { webhookKeyHash, webhookPasswordHash: _password, ...rest } = row as T & { webhookKeyHash?: string | null; webhookPasswordHash?: string | null };
+  return webhookKeyHash === undefined ? rest : { ...rest, webhookConfigured: Boolean(webhookKeyHash) };
 }
 
-/** An OrganizationIntegration row as API responses expose it: config redacted. */
+/** An Integration row as API responses expose it: config redacted, no webhook hashes. */
+export function serializeIntegration<
+  T extends { websiteId: string; provider: string; config: unknown },
+>(row: T): Serialized<T> {
+  return { ...withoutWebhookHashes(row), config: redactFields(row.config, aadFor(row.websiteId, row.provider)) } as Serialized<T>;
+}
+
+/** An OrganizationIntegration row as API responses expose it: config redacted, no webhook hashes. */
 export function serializeOrgIntegration<
   T extends { organizationId: string; provider: string; config: unknown },
->(row: T): Omit<T, 'config'> & { config: IntegrationConfig } {
-  return { ...row, config: redactFields(row.config, orgAadFor(row.organizationId, row.provider)) };
+>(row: T): Serialized<T> {
+  return { ...withoutWebhookHashes(row), config: redactFields(row.config, orgAadFor(row.organizationId, row.provider)) } as Serialized<T>;
 }
 
 /**

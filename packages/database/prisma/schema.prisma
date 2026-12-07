@@ -72,6 +72,7 @@ model Organization {
   invites           OrganizationInvite[]
   websites          Website[]
   integrations      OrganizationIntegration[]
+  contributions     ContributionEvent[]
   intakes           GetStartedIntake[]
 
   parent            Organization?       @relation("OrgHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
@@ -253,6 +254,7 @@ model Website {
   donateLinks  DonateLinkHealth[]
   monitor      SiteMonitor?
   checks       SiteCheck[]
+  contributions ContributionEvent[]
 
   @@unique([liveReleaseId, id])
   @@index([mode])
@@ -563,6 +565,52 @@ model LLMLog {
 /// missing, a certificate about to expire) opens an incident on the first
 /// failed check, confirmed by an immediate retry; the org's admins and the
 /// platform admins hear once per incident and once on recovery.
+/// PW-404: one contribution event from a processor's webhook (a donation, a
+/// refund, a cancellation), stored once however often it is delivered.
+model ContributionEvent {
+  id               String    @id @default(cuid())
+  organizationId   String
+  /// Set when a website's own integration received it; null for the org's.
+  websiteId        String?
+  /// The integration that received it: a website's (integrationId) or the org's.
+  integrationId    String?
+  orgIntegrationId String?
+  /// actblue | anedot | winred
+  provider         String
+  /// Unique per org and provider: the kind and the provider's id for it.
+  eventKey         String
+  /// donation | refund | cancellation | void | chargeback | other
+  kind             String
+  /// The provider's raw event name, when it sends one.
+  providerEvent    String?
+  /// The provider's id for the contribution (ActBlue line item, Anedot donation, WinRed charge).
+  externalId       String
+  amountCents      Int?
+  donorEmail       String?
+  donorFirstName   String?
+  donorLastName    String?
+  refcode          String?
+  formName         String?
+  recurring        Boolean   @default(false)
+  occurredAt       DateTime?
+  /// The body as received, for the CRM sync (PW-405), which needs the donor's address.
+  payload          Json?
+  /// PW-405: pending | synced | skipped | failed | dead
+  syncStatus       String    @default("pending")
+  syncAttempts     Int       @default(0)
+  syncError        String?
+  syncedAt         DateTime?
+  receivedAt       DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  website      Website?     @relation(fields: [websiteId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, provider, eventKey])
+  @@index([syncStatus, receivedAt])
+  @@index([websiteId, occurredAt])
+  @@map("contribution_events")
+}
+
 model SiteMonitor {
   websiteId           String    @id
   /// up | down
@@ -631,6 +679,12 @@ model OrganizationIntegration {
   /// The provider's reason, never a credential value.
   healthMessage  String?
   lastHealthAt   DateTime?
+  /// PW-404: the contribution webhook. Only hashes are kept: the URL key and
+  /// (ActBlue) the Basic Auth password are shown once when issued.
+  webhookKeyHash      String?  @unique
+  webhookPasswordHash String?
+  webhookIssuedAt     DateTime?
+  webhookLastEventAt  DateTime?
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
 
@@ -651,6 +705,12 @@ model Integration {
   healthStatus  String         @default("unchecked")
   healthMessage String?
   lastHealthAt  DateTime?
+  /// PW-404: the contribution webhook. Only hashes are kept: the URL key and
+  /// (ActBlue) the Basic Auth password are shown once when issued.
+  webhookKeyHash      String?  @unique
+  webhookPasswordHash String?
+  webhookIssuedAt     DateTime?
+  webhookLastEventAt  DateTime?
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
   

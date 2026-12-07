@@ -51,8 +51,12 @@ export class ActBlueIntegration {
     return response.data.contributions;
   }
 
-  async verifyWebhook(payload: any, signature: string): Promise<boolean> {
-    // Implement webhook verification logic
-    return true;
+  /**
+   * Fails closed. ActBlue webhooks authenticate with HTTP Basic Auth, not a
+   * signature; the web app verifies them (apps/web/src/lib/contribution-webhooks.ts,
+   * PW-404). This legacy class must never accept a webhook.
+   */
+  async verifyWebhook(_payload: unknown, _signature: string): Promise<boolean> {
+    return false;
   }
 }

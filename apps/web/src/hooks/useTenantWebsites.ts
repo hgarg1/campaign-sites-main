@@ -44,6 +44,10 @@ export interface TenantWebsiteIntegration {
   healthStatus?: string;
   healthMessage?: string | null;
   lastHealthAt?: string | null;
+  /** PW-404 */
+  webhookConfigured?: boolean;
+  webhookIssuedAt?: string | null;
+  webhookLastEventAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }

@@ -6,6 +6,7 @@ import { TenantLayout } from '@/components/tenant/shared';
 import { useTenantIntegrations, TenantIntegration } from '@/hooks/useTenant';
 import { PageLoading } from '@/components/ui/Skeleton';
 import { IntegrationHealth } from '@/components/tenant/IntegrationHealth';
+import { ContributionWebhook } from '@/components/tenant/ContributionWebhook';
 
 interface ProviderDef {
   id: string;
@@ -24,6 +25,8 @@ const PROVIDERS: ProviderDef[] = [
     icon: '💙',
     type: 'FUNDRAISING',
     fields: [
+      { key: 'donateUrl', label: 'Donation page', placeholder: 'https://secure.actblue.com/donate/...' },
+      { key: 'refcode', label: 'Refcode', placeholder: 'website' },
       { key: 'entityId', label: 'Entity ID', placeholder: 'ActBlue entity ID' },
       { key: 'apiKey', label: 'API Key', secret: true, placeholder: 'API key' },
     ],
@@ -35,8 +38,11 @@ const PROVIDERS: ProviderDef[] = [
     icon: '🔴',
     type: 'FUNDRAISING',
     fields: [
+      { key: 'donateUrl', label: 'Donation page', placeholder: 'https://secure.anedot.com/...' },
+      { key: 'refcode', label: 'Source code', placeholder: 'website' },
       { key: 'accountId', label: 'Account ID', placeholder: 'Anedot account ID' },
       { key: 'apiKey', label: 'API Key', secret: true, placeholder: 'API key' },
+      { key: 'webhookSecret', label: 'Webhook secret token', secret: true, placeholder: 'From the webhook in Anedot' },
     ],
   },
   {
@@ -126,12 +132,24 @@ export default function OrgIntegrationsPage() {
     if (!modalProvider) return;
     setSaving(true);
     try {
-      await createIntegration({
-        type: modalProvider.type,
-        provider: modalProvider.id,
-        isActive: true,
-        config: modalConfig,
-      });
+      const existing = getExisting(modalProvider.id);
+      if (existing) {
+        // Only the fields typed in are sent; the rest keep their stored values.
+        const res = await fetch(`/api/tenant/${orgId}/integrations/${existing.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ config: modalConfig }),
+        });
+        if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? 'Failed to save');
+        await refetch();
+      } else {
+        await createIntegration({
+          type: modalProvider.type,
+          provider: modalProvider.id,
+          isActive: true,
+          config: modalConfig,
+        });
+      }
       showMsg(`${modalProvider.name} integration saved.`);
       setModalProvider(null);
     } catch (e) {
@@ -296,6 +314,16 @@ export default function OrgIntegrationsPage() {
                   </div>
                 )}
 
+                {existing && (
+                  <ContributionWebhook
+                    provider={provider.id}
+                    endpoint={`/api/tenant/${orgId}/integrations/${existing.id}/webhook`}
+                    configured={existing.webhookConfigured}
+                    lastEventAt={existing.webhookLastEventAt}
+                    onChanged={refetch}
+                  />
+                )}
+
                 {/* Test result inline */}
                 {testResult && (
                   <div className={`px-6 pb-4 ${existing && Object.keys(existing.config).length > 0 ? '' : 'border-t border-gray-100 pt-3'}`}>
@@ -318,7 +346,10 @@ export default function OrgIntegrationsPage() {
             <h3 className="text-lg font-bold text-gray-900 mb-1">
               Configure {modalProvider.name}
             </h3>
-            <p className="text-sm text-gray-500 mb-5">{modalProvider.description}</p>
+            <p className="text-sm text-gray-500 mb-5">
+              {modalProvider.description}
+              {getExisting(modalProvider.id) ? '. Leave a field blank to keep what is saved.' : ''}
+            </p>
 
             <div className="space-y-4 mb-6">
               {modalProvider.fields.map(field => (

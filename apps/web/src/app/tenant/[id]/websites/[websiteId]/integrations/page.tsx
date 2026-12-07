@@ -7,6 +7,7 @@ import { TenantLayout } from '@/components/tenant/shared';
 import { useTenantWebsiteIntegrations, TenantWebsiteIntegration } from '@/hooks/useTenantWebsites';
 import { PageLoading } from '@/components/ui/Skeleton';
 import { IntegrationHealth } from '@/components/tenant/IntegrationHealth';
+import { ContributionWebhook } from '@/components/tenant/ContributionWebhook';
 
 interface ProviderDef {
   id: string;
@@ -14,11 +15,34 @@ interface ProviderDef {
   description: string;
   icon: string;
   type: 'FUNDRAISING' | 'CRM' | 'EMAIL' | 'ANALYTICS';
+  /** Settings this site can override; the org's integration of the same kind applies otherwise. */
+  fields?: { key: string; label: string; secret?: boolean; placeholder?: string }[];
 }
 
 const PROVIDERS: ProviderDef[] = [
-  { id: 'actblue', name: 'ActBlue', description: 'Online fundraising for Democratic campaigns', icon: '💙', type: 'FUNDRAISING' },
-  { id: 'anedot', name: 'Anedot', description: 'Conservative fundraising platform', icon: '🔴', type: 'FUNDRAISING' },
+  {
+    id: 'actblue',
+    name: 'ActBlue',
+    description: 'Online fundraising for Democratic campaigns',
+    icon: '💙',
+    type: 'FUNDRAISING',
+    fields: [
+      { key: 'donateUrl', label: 'Donation page', placeholder: 'https://secure.actblue.com/donate/...' },
+      { key: 'refcode', label: 'Refcode', placeholder: 'website' },
+    ],
+  },
+  {
+    id: 'anedot',
+    name: 'Anedot',
+    description: 'Conservative fundraising platform',
+    icon: '🔴',
+    type: 'FUNDRAISING',
+    fields: [
+      { key: 'donateUrl', label: 'Donation page', placeholder: 'https://secure.anedot.com/...' },
+      { key: 'refcode', label: 'Source code', placeholder: 'website' },
+      { key: 'webhookSecret', label: 'Webhook secret token', secret: true, placeholder: 'From the webhook in Anedot' },
+    ],
+  },
   { id: 'google_analytics', name: 'Google Analytics', description: 'Track website visitors and conversions', icon: '📊', type: 'ANALYTICS' },
   { id: 'facebook_pixel', name: 'Facebook Pixel', description: 'Track conversions from Facebook ads', icon: '📘', type: 'ANALYTICS' },
   { id: 'mailchimp', name: 'Mailchimp', description: 'Email marketing and list management', icon: '✉️', type: 'EMAIL' },
@@ -29,10 +53,28 @@ export default function WebsiteIntegrationsPage() {
   const orgId = params.id as string;
   const websiteId = params.websiteId as string;
 
-  const { data, loading, createIntegration, updateIntegration, deleteIntegration } = useTenantWebsiteIntegrations(orgId, websiteId);
+  const { data, loading, refetch, createIntegration, updateIntegration, deleteIntegration } = useTenantWebsiteIntegrations(orgId, websiteId);
 
   const [msg, setMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ provider: ProviderDef; integration: TenantWebsiteIntegration } | null>(null);
+  const [editConfig, setEditConfig] = useState<Record<string, string>>({});
+
+  const saveEdit = async () => {
+    if (!editing) return;
+    setSaving(editing.provider.id);
+    try {
+      // Only the fields typed in are sent; the rest keep their saved values.
+      await updateIntegration(editing.integration.id, { config: editConfig });
+      setMsg(`${editing.provider.name} saved.`);
+      setTimeout(() => setMsg(null), 3000);
+      setEditing(null);
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Failed to save');
+    } finally {
+      setSaving(null);
+    }
+  };
 
   const getExisting = (providerId: string): TenantWebsiteIntegration | undefined => data.find(d => d.provider === providerId);
 
@@ -98,6 +140,17 @@ export default function WebsiteIntegrationsPage() {
                         <span className={`px-2 py-1 rounded-full text-xs font-medium ${existing.isActive ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-700'}`}>
                           {existing.isActive ? 'Active' : 'Disabled'}
                         </span>
+                        {provider.fields && (
+                          <button type="button"
+                            onClick={() => {
+                              setEditing({ provider, integration: existing });
+                              setEditConfig({});
+                            }}
+                            className="text-xs font-medium px-2 py-1 rounded border border-gray-200 text-gray-600 hover:bg-gray-50"
+                          >
+                            Edit
+                          </button>
+                        )}
                         <button type="button"
                           onClick={() => handleToggle(existing)}
                           className="text-xs font-medium px-2 py-1 rounded border border-gray-200 text-gray-600 hover:bg-gray-50"
@@ -122,9 +175,53 @@ export default function WebsiteIntegrationsPage() {
                     )}
                   </div>
                 </div>
+                {existing && (
+                  <div className="-mx-6 -mb-6 mt-4">
+                    <ContributionWebhook
+                      provider={provider.id}
+                      endpoint={`/api/tenant/${orgId}/websites/${websiteId}/integrations/${existing.id}/webhook`}
+                      configured={existing.webhookConfigured}
+                      lastEventAt={existing.webhookLastEventAt}
+                      onChanged={refetch}
+                    />
+                  </div>
+                )}
               </div>
             );
           })}
+        </div>
+      )}
+
+      {editing && editing.provider.fields && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" role="dialog" aria-modal="true" aria-labelledby="edit-integration-title">
+          <div className="bg-white rounded-xl border border-gray-200 p-6 w-full max-w-md shadow-overlay">
+            <h3 id="edit-integration-title" className="text-lg font-bold text-gray-900 mb-1">{editing.provider.name} for this website</h3>
+            <p className="text-sm text-gray-500 mb-5">Leave a field blank to keep what is saved.</p>
+            <div className="space-y-4 mb-6">
+              {editing.provider.fields.map((field) => (
+                <div key={field.key}>
+                  <label htmlFor={`edit-${field.key}`} className="block text-sm font-medium text-gray-700 mb-1">{field.label}</label>
+                  <input
+                    id={`edit-${field.key}`}
+                    type={field.secret ? 'password' : 'text'}
+                    placeholder={editing.integration.config?.[field.key] ? 'Saved' : field.placeholder}
+                    value={editConfig[field.key] ?? ''}
+                    onChange={(e) => setEditConfig((prev) => ({ ...prev, [field.key]: e.target.value }))}
+                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
+                    autoComplete="off"
+                  />
+                </div>
+              ))}
+            </div>
+            <div className="flex gap-3">
+              <button type="button" onClick={saveEdit} disabled={saving === editing.provider.id} className="bg-brand text-white hover:bg-brand-700 rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50">
+                {saving === editing.provider.id ? 'Saving…' : 'Save'}
+              </button>
+              <button type="button" onClick={() => setEditing(null)} className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
+                Cancel
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </TenantLayout>

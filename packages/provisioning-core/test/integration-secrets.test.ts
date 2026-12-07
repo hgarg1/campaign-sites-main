@@ -86,6 +86,15 @@ describe('integration secrets', () => {
     expect(redactFields(SECRET, AAD)).toEqual({ apiKey: REDACTED, entityId: REDACTED });
   });
 
+  it('never returns the webhook key or password hashes, only whether a webhook is set up (PW-404)', () => {
+    const row = { id: 'i1', websiteId: 'site_1', provider: 'actblue', config: encryptConfig(SECRET, AAD), webhookKeyHash: 'a'.repeat(64), webhookPasswordHash: 'b'.repeat(64) };
+    const out = serializeIntegration(row);
+    expect(out).toMatchObject({ id: 'i1', webhookConfigured: true });
+    expect(JSON.stringify(out)).not.toMatch(/aaaa|bbbb|webhookKeyHash|webhookPasswordHash/);
+    expect(serializeIntegration({ ...row, webhookKeyHash: null, webhookPasswordHash: null })).toMatchObject({ webhookConfigured: false });
+    expect(serializeIntegration({ id: 'i2', websiteId: 'site_1', provider: 'actblue', config: {} })).not.toHaveProperty('webhookConfigured');
+  });
+
   it('redacts to a marker when the envelope cannot be opened', () => {
     const sealed = encryptConfig(SECRET, AAD);
     delete process.env.INTEGRATION_CONFIG_KEY;
