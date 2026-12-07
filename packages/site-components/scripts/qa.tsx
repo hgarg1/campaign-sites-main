@@ -32,6 +32,7 @@ import { createGzip } from 'node:zlib';
 import { renderToStaticMarkup } from 'react-dom/server';
 import puppeteer, { type Browser, type Page } from 'puppeteer-core';
 import { PNG } from 'pngjs';
+import { countDiffs } from './pixel-diff';
 import type Pixelmatch from 'pixelmatch';
 import { LAYOUT_FORMATS, siteSpec, type LayoutSection, type Party, type Section, type SiteSpec } from '@campaignsites/site-spec';
 import { JSDOM } from 'jsdom';
@@ -230,20 +231,6 @@ async function overflow(page: Page): Promise<string[]> {
     }
     return out;
   });
-}
-
-/**
- * Differing pixels in a pixelmatch diff mask, leaving out isolated seam rows: a row that differs
- * across (nearly) its full width with no difference just above or below. Chrome sometimes draws
- * one at a tile edge in half-resolution shots; a real change never looks like that.
- */
-export function countDiffs(mask: PNG, w: number, h: number): number {
-  const rows = Array.from({ length: h }, (_, y) => {
-    let n = 0;
-    for (let x = 0; x < w; x++) if (mask.data[(y * w + x) * 4 + 3]) n++;
-    return n;
-  });
-  return rows.reduce((sum, n, y) => (n >= w * 0.9 && !rows[y - 1] && !rows[y + 1] ? sum : sum + n), 0);
 }
 
 /** PW-215: null when two pages render pixel for pixel the same, else what differs. */
