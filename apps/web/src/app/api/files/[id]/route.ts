@@ -12,7 +12,10 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
   const access = await authorizeFileDownload(params.id);
   if (!access.ok) {
     return NextResponse.json(
-      { error: access.status === 401 ? 'Not authenticated' : 'Not found' },
+      {
+        error:
+          access.status === 401 ? 'Not authenticated' : access.status === 403 ? 'This file was flagged by the malware scan and cannot be downloaded.' : 'Not found',
+      },
       { status: access.status, headers: { 'Cache-Control': 'private, no-store' } },
     );
   }

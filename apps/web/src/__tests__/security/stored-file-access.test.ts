@@ -106,6 +106,14 @@ describe('GET /api/files/{id}', () => {
     expect(writeAuditLog).not.toHaveBeenCalled();
   });
 
+  it('refuses a file the later scan flagged, even to its owner, and audits nothing', async () => {
+    db.storedFile.findUnique.mockResolvedValueOnce({ id: 'brief1', ...FILES.brief1, sizeBytes: 5, sha256: 'x', scanStatus: 'infected', data: Buffer.from('%PDF-') });
+    const res = await get('brief1', 'owner-1');
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toMatch(/malware scan/);
+    expect(writeAuditLog).not.toHaveBeenCalled();
+  });
+
   it('needs a live session', async () => {
     expect((await get('brief1', null)).status).toBe(401);
     expect((await get('brief1', 'gone')).status).toBe(401);
@@ -129,6 +137,7 @@ function sourceFiles(dir: string): string[] {
 const READERS: Record<string, string> = {
   'lib/stored-file-access.ts': 'the authorized download path',
   'packages/provisioning-core/src/ingest-source.ts': "the pipeline reading the site's own org's brief (never served)",
+  'scripts/scan-stored-files.ts': 'the one-off scan of files stored before scanning (an operator script; serves nothing)',
 };
 /** The shared packages, which run inside the web app too. */
 const REPO = join(SRC, '..', '..', '..');

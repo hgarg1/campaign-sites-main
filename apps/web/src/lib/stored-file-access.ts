@@ -42,7 +42,7 @@ export interface DownloadableFile {
 
 export type FileAccess =
   | { ok: true; file: DownloadableFile; via: 'owner' | 'admin'; userId: string; owner: FileOwner }
-  | { ok: false; status: 401 | 404 };
+  | { ok: false; status: 401 | 403 | 404 };
 
 export async function fileOwner(fileId: string): Promise<FileOwner | null> {
   const ref = `${STORED_FILE_PREFIX}${fileId}`;
@@ -88,6 +88,8 @@ export async function authorizeFileDownload(fileId: string): Promise<FileAccess>
     select: { id: true, purpose: true, fileName: true, mimeType: true, sizeBytes: true, sha256: true, scanStatus: true, data: true },
   });
   if (!file) return { ok: false, status: 404 };
+  // PW-307: a file stored before scanning, and flagged by the later scan (scripts/scan-stored-files.ts).
+  if (file.scanStatus === 'infected') return { ok: false, status: 403 };
 
   if (via === 'owner' && owner.kind === 'intake') {
     await writeAuditLog({ orgId: owner.organizationId, actorUserId: userId, action: 'file.download', extra: { fileId, purpose: file.purpose, intakeId: owner.intakeId } });

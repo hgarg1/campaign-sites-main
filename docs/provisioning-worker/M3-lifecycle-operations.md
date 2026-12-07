@@ -360,7 +360,7 @@ Uploads currently trust the client's MIME type and accept SVG. Sniff the content
 reject SVG or sanitize it; scan for malware (choose a provider); add an authorized download
 route for `stored_files` for org owners and for admins with the right permission.
 
-**Status 2026-12-06: built, except the scanner itself.** Migration `20261207000000_stored_file_scan`
+**Status 2026-12-07: done.** (2026-12-06: built, except the scanner itself.) Migration `20261207000000_stored_file_scan`
 adds `stored_files.scanStatus` and `scannedAt`. `lib/upload-sniff.ts` decides the type from the
 bytes (PDF, DOC, DOCX, PNG, JPEG, WebP only; a zip must carry Word's parts and an OLE2 file a Word
 stream), and the file is stored under that type. SVG is refused, not sanitized: the intake form now
@@ -374,7 +374,27 @@ any file no record references, gets the same 404.
 - [x] Downloads are served with `Content-Disposition: attachment` and `nosniff`, and are audited.
       (Also `CSP: sandbox`, `no-store`; owners audit to the org log, admins to the admin audit log.)
 - [x] No route serves a stored file without an authorization check (a structural test enforces this).
-- [ ] A malware scan provider is chosen and wired in through `setMalwareScanner`.
+- [x] A malware scan provider is chosen and wired in through `setMalwareScanner`.
+
+**Scanner (2026-12-07): Cloudmersive.** `lib/cloudmersive-scanner.ts` calls the advanced scan
+(`POST https://api.cloudmersive.com/virus/scan/file/advanced`). It is used whenever
+`CLOUDMERSIVE_API_KEY` is set (web, production). The scan refuses virus signatures, and also
+content no signature names: executables, scripts (including JavaScript in a PDF), macros,
+password-protected files, XML external entities, insecure deserialization, HTML, unsafe archives
+and files that are not the format they claim. Embedded OLE objects, such as a chart in a Word
+file, are allowed. A refusal for that kind of content tells the uploader to save a plain PDF or
+Word document.
+- **Fail closed.** A bad key (401), a spent quota or an outage refuses the upload. The free tier
+  allows 600 scans a month and files up to 10 MB (uploads are capped at 8 MB).
+- **Files stored before the scanner.** `files:scan` scans the files stored as `unscanned` and
+  marks each `clean` or `infected`. The download route refuses an `infected` file with 403.
+- **Operator scripts.** They now load `server-only` through a stub (`scripts/no-server-only.cjs`),
+  as jest does. `test-sites:mark` could not start without it.
+
+Checked live against the API: the 7 live-run briefs (PDF and DOCX) and a PNG were clean in
+0.4–1.2 s each. A DOCX carrying a VBA project was refused with that message, EICAR was caught as
+`Eicar-Test-Signature`, and a bad key failed closed. Tests: 13 jest for the scanner, 1 for the
+refused download.
 
 ### PW-308 · Website teardown — M
 Deleting a site detaches its domains, purges its cache tags, deletes previews and stored files

@@ -875,7 +875,8 @@ model StoredFile {
   sizeBytes Int
   sha256    String
   data      Bytes
-  /// PW-307: clean | unscanned (no scanner configured yet). Infected files are never stored.
+  /// PW-307: clean | unscanned (stored with no scanner configured) | infected (an unscanned file
+  /// the later scan flagged; never served). An upload the scan flags is never stored.
   scanStatus String   @default("unscanned")
   scannedAt  DateTime?
   createdAt DateTime @default(now())

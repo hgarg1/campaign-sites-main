@@ -15,7 +15,8 @@
     "releases:backfill": "tsx --tsconfig tsconfig.json src/scripts/backfill-releases.ts",
     "demo:seed": "tsx --tsconfig tsconfig.json src/scripts/seed-demo-site.ts",
     "residency:report": "tsx --tsconfig tsconfig.json src/scripts/residency-report.ts",
-    "test-sites:mark": "tsx --tsconfig tsconfig.json src/scripts/mark-test-sites.ts"
+    "test-sites:mark": "tsx --tsconfig tsconfig.json --require ./src/scripts/no-server-only.cjs src/scripts/mark-test-sites.ts",
+    "files:scan": "tsx --tsconfig tsconfig.json --require ./src/scripts/no-server-only.cjs src/scripts/scan-stored-files.ts"
   },
   "dependencies": {
     "@campaignsites/ai-pipeline": "workspace:*",

@@ -86,7 +86,12 @@ export async function validateUpload(file: File, rules: UploadRules, scanner?: M
   const scan = await scanBytes(data, fileName, scanner === undefined ? malwareScanner() : scanner);
   if (scan.status === 'infected') {
     logger.warn('Upload refused: malware scan matched', 'uploads', { engine: scan.engine, signature: scan.signature, sizeBytes: data.length });
-    throw new UploadRejectedError('This file was flagged by our malware scan and cannot be accepted.');
+    // Cloudmersive also refuses content no signature names (macros, scripts, passwords): say what to fix.
+    throw new UploadRejectedError(
+      scan.signature.startsWith('policy:')
+        ? 'This file was flagged by our malware scan and cannot be accepted. Files with macros, scripts, passwords or embedded programs are not accepted; save it as a plain PDF or Word document and try again.'
+        : 'This file was flagged by our malware scan and cannot be accepted.',
+    );
   }
   if (scan.status === 'failed') {
     logger.error('Upload refused: malware scan unavailable', 'uploads', { engine: scan.engine, error: scan.error });
