@@ -5,7 +5,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const db = vi.hoisted(() => ({ buildJob: { findMany: vi.fn() } }));
+const db = vi.hoisted(() => ({ buildJob: { findMany: vi.fn() }, website: { findUnique: vi.fn() } }));
 vi.mock('@campaignsites/database', () => ({ prisma: db, Prisma: {} }));
 
 import { siteSpec, type SiteSpec } from '@campaignsites/site-spec';
@@ -30,6 +30,7 @@ function spec(mutate: (s: Record<string, any>) => void = () => {}): SiteSpec {
 beforeEach(() => {
   vi.clearAllMocks();
   db.buildJob.findMany.mockResolvedValue([]);
+  db.website.findUnique.mockResolvedValue({ testSite: false });
 });
 
 describe('auditForPublish', () => {
@@ -66,6 +67,17 @@ describe('auditForPublish', () => {
     expect(audit.blocking.map((i) => i.message)).toEqual(
       expect.arrayContaining([expect.stringContaining('may not contain web addresses'), expect.stringContaining('email address the campaign did not provide')]),
     );
+  });
+
+  it('PW-416: lets a test site publish with no fundraising page; a real site still needs one', async () => {
+    const noDonate = spec((s) => {
+      s.integrations = {};
+      s.pages = s.pages.filter((p: { slug: string }) => p.slug !== 'donate');
+    });
+    expect((await auditForPublish('w1', noDonate)).blocking.some((i) => /fundraising page/.test(i.message))).toBe(true);
+    db.website.findUnique.mockResolvedValue({ testSite: true });
+    expect((await auditForPublish('w1', noDonate)).blocking).toEqual([]);
+    expect(db.website.findUnique).toHaveBeenCalledWith({ where: { id: 'w1' }, select: { testSite: true } });
   });
 
   it('hashes content the same whatever its key order', () => {

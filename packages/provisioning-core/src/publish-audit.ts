@@ -48,7 +48,9 @@ export async function auditForPublish(websiteId: string, spec: SiteSpec): Promis
   const origins = Object.fromEntries(
     spec.pages.map((p) => [p.slug, p.sections.map((s, i) => (written.has(contentHash(s.content)) ? `${p.slug}#${i}` : null))]),
   );
-  const summary = summarizeAudit(auditRules({ spec, schemaIssues: [], origins }));
+  // PW-416: a test site's donate buttons lead to the renderer's "donations are off" page.
+  const site = await prisma.website.findUnique({ where: { id: websiteId }, select: { testSite: true } });
+  const summary = summarizeAudit(auditRules({ spec, schemaIssues: [], origins, testSite: site?.testSite === true }));
   // The path says where; the message says what (describeFinding's section key means nothing to staff).
   const issue = (severity: 'error' | 'warning') => (f: (typeof summary.critical)[number]): SpecIssue => ({
     severity,

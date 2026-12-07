@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { pageMeta, resolvePage, ResolvedPage } from '@/lib/render-site';
+import { inertDonations, pageMeta, resolvePage, ResolvedPage } from '@/lib/render-site';
 import { getPageLive, getReleaseForPreview } from '@/lib/site-data';
 import { TestSiteBanner, TestSiteDialog } from '@/lib/test-site-notice';
 
@@ -19,7 +19,7 @@ type Props = { params: Promise<{ releaseId: string; path?: string[] }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { releaseId, path } = await params;
   const data = await getReleaseForPreview(releaseId);
-  const resolved = data.found ? resolvePage(data.release.spec, path) : null;
+  const resolved = data.found ? resolvePage(data.release.spec, path, { testSite: data.testSite }) : null;
   return {
     title: resolved && data.found ? `Preview${data.testSite ? ' (test site)' : ''}: ${pageMeta(data.release.spec, resolved).title} | ${data.release.spec.site.name}` : 'Preview',
     robots: { index: false, follow: false },
@@ -30,7 +30,8 @@ export default async function ReleasePreview({ params }: Props) {
   const { releaseId, path } = await params;
   const data = await getReleaseForPreview(releaseId);
   if (!data.found) notFound();
-  const resolved = resolvePage(data.release.spec, path);
+  const spec = data.testSite ? inertDonations(data.release.spec) : data.release.spec;
+  const resolved = resolvePage(spec, path, { testSite: data.testSite });
   if (!resolved) notFound();
   // PW-218: live sections show the site's real data, asked for by release id.
   const live = resolved.kind === 'page' ? await getPageLive(resolved.page, { release: data.release.id }, data.websiteId) : {};
@@ -44,7 +45,7 @@ export default async function ReleasePreview({ params }: Props) {
         {data.testSite && <TestSiteBanner />}
       </div>
       {data.testSite && <TestSiteDialog />}
-      <ResolvedPage spec={data.release.spec} resolved={resolved} today={new Date().toISOString().slice(0, 10)} live={live} />
+      <ResolvedPage spec={spec} resolved={resolved} today={new Date().toISOString().slice(0, 10)} live={live} />
     </>
   );
 }

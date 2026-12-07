@@ -123,6 +123,22 @@ describe('audit rules (PW-207)', () => {
     expect(rules(site((s) => s.chrome.header.nav.push({ label: 'Access', href: '/accessibility' }))).filter((x) => x.rule === 'links')).toEqual([]);
   });
 
+  it('links (PW-416): a test site needs no fundraising page, because its renderer serves /donate', () => {
+    const noDonateLink = site((s) => {
+      s.pages[1].sections.push({ type: 'donate', variant: 'band', content: { heading: 'Chip in', ctaLabel: 'Donate' } });
+      delete s.integrations.donateUrl;
+    });
+    const donateFindings = (testSite: boolean) =>
+      auditRules({ spec: noDonateLink, schemaIssues: [], origins: GENERATED, testSite }).filter((x) => x.rule === 'links' && x.severity === 'critical');
+    expect(donateFindings(false).length).toBeGreaterThan(0);
+    expect(donateFindings(true)).toEqual([]);
+    // Only /donate: any other missing page still fails on a test site.
+    const missing = site((s) => s.chrome.header.nav.push({ label: 'Events', href: '/events' }));
+    expect(auditRules({ spec: missing, schemaIssues: [], origins: GENERATED, testSite: true }).filter((x) => x.rule === 'links')).toEqual([
+      expect.objectContaining({ severity: 'critical', message: expect.stringContaining('/events') }),
+    ]);
+  });
+
   it('donate-hosts: an off-list payment link always fails, wherever it is', () => {
     const f = critical(
       rules(

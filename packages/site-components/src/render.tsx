@@ -13,7 +13,7 @@ import { SupporterWallSection } from './sections/community';
 import { ENGAGE_VIEWS } from './sections/engage';
 import { buildTheme, type Theme } from './theme';
 import { LegalContent, type LegalPageKind } from './legal';
-import { SystemContent, type SystemPageKind } from './system-pages';
+import { rendererPage, SystemContent, type RendererPageKind } from './system-pages';
 
 /**
  * PW-218: one view per section type. The mapped type makes a section type
@@ -109,10 +109,10 @@ export function SitePage({ page, ...frame }: FrameProps & { page: Page }) {
   );
 }
 
-/** Where a sent form lands (PW-116), for sites that do not define their own page. */
-export function SiteSystemPage({ kind, ...frame }: FrameProps & { kind: SystemPageKind }) {
+/** Where a sent form lands (PW-116), for sites that do not define their own page; on a test site, also /donate (PW-416). */
+export function SiteSystemPage({ kind, ...frame }: FrameProps & { kind: RendererPageKind }) {
   return (
-    <SiteFrame {...frame} current={`/${kind}`}>
+    <SiteFrame {...frame} current={`/${rendererPage(kind).slug}`}>
       <SystemContent kind={kind} />
     </SiteFrame>
   );

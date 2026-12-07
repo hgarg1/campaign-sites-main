@@ -6,12 +6,13 @@ import {
   LEGAL_PAGES,
   pageHasVideo,
   PLAYER_SRC,
+  rendererPage,
   SiteLegalPage,
   SitePage,
   SiteSystemPage,
-  SYSTEM_PAGES,
+  TEST_SITE_PAGES,
   type LegalPageKind,
-  type SystemPageKind,
+  type RendererPageKind,
 } from '@campaignsites/site-components';
 import type { LiveData, Page, SiteSpec } from '@campaignsites/site-spec';
 import { canonicalOrigin, isTestSite, jsonLdText, ogImagePath, pageUrl, structuredData } from './seo';
@@ -32,25 +33,42 @@ export function findPage(spec: SiteSpec, path: string[] | undefined): Page | nul
   return spec.pages.find((p) => p.slug === slug) ?? null;
 }
 
-export type Resolved = { kind: 'page'; page: Page } | { kind: 'legal'; legal: LegalPageKind } | { kind: 'system'; system: SystemPageKind };
+export type Resolved = { kind: 'page'; page: Page } | { kind: 'legal'; legal: LegalPageKind } | { kind: 'system'; system: RendererPageKind };
 
 /**
  * A spec page; else the standard privacy/accessibility page, or where a sent
- * form lands (PW-116), when the site has no page at that path.
+ * form lands (PW-116), when the site has no page at that path. On a test
+ * site, /donate says donations are off (PW-416).
  */
-export function resolvePage(spec: SiteSpec, path: string[] | undefined): Resolved | null {
+export function resolvePage(spec: SiteSpec, path: string[] | undefined, opts: { testSite?: boolean } = {}): Resolved | null {
   const page = findPage(spec, path);
   if (page) return { kind: 'page', page };
   const slug = (path ?? []).length === 1 ? path![0].toLowerCase() : '';
   if (isLegalPageKind(slug)) return { kind: 'legal', legal: slug };
+  if (opts.testSite && slug === TEST_SITE_PAGES['donations-off'].slug) return { kind: 'system', system: 'donations-off' };
   return isSystemPageKind(slug) ? { kind: 'system', system: slug } : null;
+}
+
+/**
+ * PW-416: a test site links to no donation page. Every donate button falls
+ * back to /donate (site-components useCtaHref and useDonate), which on a test
+ * site says donations are off, so the site-wide and section-level links go.
+ */
+export function inertDonations(spec: SiteSpec): SiteSpec {
+  const strip = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(strip);
+    if (!v || typeof v !== 'object') return v;
+    return Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([k]) => k !== 'donateUrl').map(([k, x]) => [k, strip(x)]));
+  };
+  return { ...spec, integrations: { ...spec.integrations, donateUrl: undefined }, pages: strip(spec.pages) as SiteSpec['pages'] };
 }
 
 /** Title, description and slug for metadata, whichever kind of page it is. */
 export function pageMeta(spec: SiteSpec, r: Resolved): { slug: string; title: string; description?: string } {
   if (r.kind === 'page') return { slug: r.page.slug, title: r.page.title, description: r.page.description };
   if (r.kind === 'legal') return { slug: r.legal, title: LEGAL_PAGES[r.legal].title };
-  return { slug: r.system, title: SYSTEM_PAGES[r.system].title };
+  const p = rendererPage(r.system);
+  return { slug: p.slug, title: p.title };
 }
 
 /** Render a resolved page, with the live feeds its sections read (PW-218). */
@@ -96,7 +114,7 @@ function baseMetadata(site: LiveSite, path: string[] | undefined): Metadata {
   if (!site.found) return { robots: { index: false } };
   if (!site.release) return { title: MODE_NOTICE[site.mode as keyof typeof MODE_NOTICE]?.title, robots: { index: false } };
   const spec = site.release.spec;
-  const resolved = resolvePage(spec, path);
+  const resolved = resolvePage(spec, path, { testSite: isTestSite(site) });
   if (!resolved) return { robots: { index: false } };
   const page = pageMeta(spec, resolved);
   const origin = canonicalOrigin(site);
@@ -147,10 +165,10 @@ export function SiteView({ site, path, live }: { site: LiveSite; path: string[] 
       </main>
     );
   }
-  const spec = site.release.spec;
-  const resolved = resolvePage(spec, path);
-  if (!resolved) notFound();
   const test = isTestSite(site);
+  const spec = test ? inertDonations(site.release.spec) : site.release.spec;
+  const resolved = resolvePage(spec, path, { testSite: test });
+  if (!resolved) notFound();
   // PW-415: a test site describes no campaign to search engines.
   const ld = test ? null : structuredData(spec, canonicalOrigin(site), resolved.kind === 'page' ? resolved.page : null);
   // `today` drives countdowns; pages re-render hourly (see the route's revalidate).

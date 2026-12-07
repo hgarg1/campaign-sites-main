@@ -30,8 +30,28 @@ export function isSystemPageKind(slug: string): slug is SystemPageKind {
   return Object.prototype.hasOwnProperty.call(SYSTEM_PAGES, slug);
 }
 
-export function SystemContent({ kind }: { kind: SystemPageKind }) {
-  const p = SYSTEM_PAGES[kind];
+/**
+ * PW-416: pages only a test site serves; the renderer decides when. A test
+ * site's donate buttons all lead to /donate, which says donations are off.
+ */
+export const TEST_SITE_PAGES = {
+  'donations-off': {
+    slug: 'donate',
+    title: 'Donations are off',
+    heading: 'Donations are off on this test site',
+    body: 'This site was made to test Campaign Sites and is not a real campaign, so it takes no donations and links to no donation page.',
+  },
+} as const;
+export type TestSitePageKind = keyof typeof TEST_SITE_PAGES;
+/** Every page the renderer serves without a page row in the site. */
+export type RendererPageKind = SystemPageKind | TestSitePageKind;
+
+export function rendererPage(kind: RendererPageKind): { slug: string; title: string; heading: string; body: string } {
+  return kind in TEST_SITE_PAGES ? TEST_SITE_PAGES[kind as TestSitePageKind] : { slug: kind, ...SYSTEM_PAGES[kind as SystemPageKind] };
+}
+
+export function SystemContent({ kind }: { kind: RendererPageKind }) {
+  const p = rendererPage(kind);
   return (
     <Section type="system" variant={kind}>
       <SectionHead as="h1" heading={p.heading} />

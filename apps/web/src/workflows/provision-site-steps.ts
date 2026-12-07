@@ -399,7 +399,9 @@ export async function auditStep(input: ProvisionInput, runId: string, round: num
     const draft = obj(out.generation).draft as GeneratedDraftIn | undefined;
     const source = await loadAuditSource(input.websiteId, draft ?? null);
     if (!source) throw new FatalError('The website no longer exists');
-    const rules = auditRules({ spec: source.spec, schemaIssues: source.issues, before: source.before, origins: source.origins });
+    // PW-416: a test site needs no fundraising page; its renderer serves /donate (donations are off).
+    const flags = await prisma.website.findUnique({ where: { id: input.websiteId }, select: { testSite: true } });
+    const rules = auditRules({ spec: source.spec, schemaIssues: source.issues, before: source.before, origins: source.origins, testSite: flags?.testSite === true });
 
     // The review reads only generated words, and only when the rules leave something a rewrite could fix.
     let review: AuditFinding[] = [];

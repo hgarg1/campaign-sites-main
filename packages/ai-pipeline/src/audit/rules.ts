@@ -32,6 +32,8 @@ export interface RulesInput {
   before?: SiteSpec | null;
   /** Per page slug, the generated section key of each section in order (null for a kept section). */
   origins: Record<string, Array<string | null>>;
+  /** PW-416: a test site, whose renderer serves /donate itself (donations are off), so it needs no fundraising page. */
+  testSite?: boolean;
 }
 
 export const AUDIT_RULES = [
@@ -50,6 +52,8 @@ export type AuditRule = (typeof AUDIT_RULES)[number];
 
 /** Pages every site serves without a page row (site-components LEGAL_PAGES). */
 export const BUILT_IN_PAGES = ['privacy', 'accessibility'];
+/** PW-416: pages a test site's renderer also serves (site-components TEST_SITE_PAGES). */
+export const TEST_SITE_BUILT_IN_PAGES = ['donate'];
 
 /** Hosts that take payments. A link to one that is not on the allow-list is a donate link the site may not carry. */
 const PAYMENT_HOST = /(^|\.)(actblue|winred|anedot|paypal|stripe|gofundme|donorbox|venmo|givesendgo|givebutter|ngpvan|classy|cash)\.(com|org|app|me)$/i;
@@ -186,7 +190,7 @@ export function auditRules(input: RulesInput): AuditFinding[] {
   }
 
   // links: every site path a button, card or menu item points to must exist.
-  const slugs = new Set([...spec.pages.map((p) => p.slug), ...BUILT_IN_PAGES]);
+  const slugs = new Set([...spec.pages.map((p) => p.slug), ...BUILT_IN_PAGES, ...(input.testSite ? TEST_SITE_BUILT_IN_PAGES : [])]);
   const checkPath = (href: string, path: string, fixable: boolean, what: string, target?: unknown) => {
     if (href === '#' || href === '') {
       add('links', 'critical', path, `${what} goes nowhere: it needs a link.`, { fixable });

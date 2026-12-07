@@ -338,3 +338,24 @@ at 1280, 390 and 320 px.
 - [x] Nothing submitted to a test site is stored.
 - [x] Test sites are noindex, carry no structured data and have no sitemap.
 - [x] Only platform admins can mark or unmark a site, and each change is audited.
+
+### PW-416 · Test sites take no donations — S
+A test site's donate buttons must never lead to a real donation page: a made-up page on a real
+processor's domain could be, or later become, a real campaign's. Yet the build refuses to publish
+a site whose donate buttons have nowhere to go, so test sites could not be published without one.
+
+**Status 2026-12-07: built.** On a test site (PW-415):
+- The renderer serves its own page at `/donate`: "Donations are off on this test site". It is a
+  system page, so it is noindex and has no link-preview image. A real site with no donate page
+  still has no `/donate`.
+- The renderer drops every donation link before it renders: the site-wide one from Integrations
+  and any a donate section carries. Every donate button and amount button then falls back to
+  `/donate`. The stored release is not changed, and previews do the same.
+- The build's audit and the publish audit accept `/donate` as a page of a test site, so a test
+  site needs no fundraising page. Every other missing page still blocks.
+
+Found by the first live-run builds (Pruett, Vang): both stopped at AUDITOR_1, as designed, for
+committee details and a fundraising page. Tests: 3 vitest in the renderer, 1 in the audit rules,
+1 in the publish audit.
+- [x] No page of a test site links to a donation processor.
+- [x] A test site can be built and published without a fundraising page; a real site cannot.

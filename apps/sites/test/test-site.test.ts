@@ -5,7 +5,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { siteSpec } from '@campaignsites/site-spec';
 import { sampleSections, sampleSite } from '@campaignsites/site-components/src/fixtures';
-import { SiteView, siteMetadata } from '../src/lib/render-site';
+import type { SiteSpec } from '@campaignsites/site-spec';
+import { inertDonations, ResolvedPage, resolvePage, SiteView, siteMetadata } from '../src/lib/render-site';
 import { isTestSite, robotsTxt } from '../src/lib/seo';
 import { TEST_NOTICE_SCRIPT, TestSiteBanner, TestSiteDialog } from '../src/lib/test-site-notice';
 import type { HostTarget } from '../src/lib/host';
@@ -51,6 +52,39 @@ describe('test-site pages', () => {
     expect(isTestSite({ found: false })).toBe(false);
     expect(robotsTxt({ target: sub, production: true, site: test })).toBe('User-agent: *\nAllow: /\n');
     expect(robotsTxt({ target: sub, production: false, site: test })).toBe('User-agent: *\nDisallow: /\n');
+  });
+});
+
+describe('donations on a test site (PW-416)', () => {
+  const withLinks = {
+    ...spec,
+    integrations: { ...spec.integrations, donateUrl: 'https://secure.anedot.com/real-campaign/donate' },
+    pages: [
+      {
+        ...spec.pages[0],
+        sections: [...spec.pages[0].sections, { type: 'donate', variant: 'band', content: { heading: 'Give', ctaLabel: 'Donate', donateUrl: 'https://secure.winred.com/someone/donate' } }],
+      },
+    ],
+  } as unknown as SiteSpec;
+
+  it('/donate says donations are off, and only on a test site', () => {
+    expect(resolvePage(spec, ['donate'], { testSite: true })).toEqual({ kind: 'system', system: 'donations-off' });
+    expect(resolvePage(spec, ['donate'])).toBeNull();
+    expect(siteMetadata(test, ['donate'])).toMatchObject({ title: `Test site: Donations are off | ${spec.site.name}`, robots: { index: false, follow: false } });
+    expect(siteMetadata(live, ['donate']).robots).toEqual({ index: false });
+  });
+
+  it('drops every donation link, site-wide and in sections, without touching the release', () => {
+    const inert = inertDonations(withLinks);
+    expect(JSON.stringify(inert)).not.toMatch(/anedot|winred/);
+    expect(inert.integrations.donateUrl).toBeUndefined();
+    expect(JSON.stringify(withLinks)).toMatch(/anedot/);
+  });
+
+  it('a test site renders from the inert copy; a real site keeps its links', () => {
+    const rendered = (s: typeof live) => kids(SiteView({ site: { ...s, release: { ...s.release, spec: withLinks } }, path: undefined })).find((k) => k.type === ResolvedPage) as El & { props: { spec: SiteSpec } };
+    expect(rendered(test).props.spec.integrations.donateUrl).toBeUndefined();
+    expect(rendered(live).props.spec.integrations.donateUrl).toBe('https://secure.anedot.com/real-campaign/donate');
   });
 });
 
