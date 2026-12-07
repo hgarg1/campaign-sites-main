@@ -71,6 +71,7 @@ model Organization {
   members           OrganizationMember[]
   invites           OrganizationInvite[]
   websites          Website[]
+  integrations      OrganizationIntegration[]
   intakes           GetStartedIntake[]
 
   parent            Organization?       @relation("OrgHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
@@ -545,6 +546,26 @@ model LLMLog {
 }
 
 // Third-party Integrations
+/// PW-401: an integration set once for every website of the org. A website's own
+/// integration of the same type replaces the org's (see effectiveIntegrations in
+/// provisioning-core). Only the org's own websites use it, not descendant orgs'.
+/// `config` is sealed like Integration.config, with AAD `org-integration:<orgId>:<provider>`.
+model OrganizationIntegration {
+  id             String          @id @default(cuid())
+  organizationId String
+  type           IntegrationType
+  provider       String
+  config         Json
+  isActive       Boolean         @default(true)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@map("organization_integrations")
+}
+
 model Integration {
   id          String           @id @default(cuid())
   websiteId   String

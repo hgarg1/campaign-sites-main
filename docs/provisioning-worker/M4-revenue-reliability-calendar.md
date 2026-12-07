@@ -19,9 +19,23 @@ worker scaffolding is retired.
 does not exist. The list always comes back empty, and create and test return 500. Add the model
 (with encrypted config, reusing `integration-secrets`) and define how org-level integrations are
 inherited by websites. If that is not wanted, remove the org-level surface.
-- [ ] No route uses `prisma as any`.
-- [ ] Org-level credentials are encrypted and redacted the same way website-level ones are.
-- [ ] The rule for an org-level integration versus a website-level one is documented and tested.
+
+**Status 2026-12-06: built.** Migration `20261207020000_organization_integrations` adds
+`organization_integrations`. **The rule:** a website uses its own active integrations, and for each
+type it has none of, its org's (`effectiveIntegrations` in provisioning-core). A website integration
+of a type replaces all of the org's of that type. Only the website's own org counts, never a parent
+org's: a state party's credentials belong to a different committee. The release builder's donate
+link and refcode now come through this rule, so an org-level ActBlue page reaches every site of the
+org that has none of its own. Configs are sealed with `orgAadFor(orgId, provider)` (a config cannot
+be moved between orgs or onto a website) and redacted like website ones; governance's
+`UPDATE_INTEGRATIONS` seals too. Every route finds the integration within the URL's org, so another
+org's id is a 404 (the old routes, and governance before its own check, looked rows up by id).
+The connection test moved to `lib/integration-checks.ts` and only calls provider hosts: a Salesforce
+instance URL must be https on salesforce.com (it used to fetch any URL saved in the config).
+Tests: 13 jest, 3 vitest, 1 sim scenario.
+- [x] No route uses `prisma as any`. (A structural test covers `app/api` and governance.)
+- [x] Org-level credentials are encrypted and redacted the same way website-level ones are.
+- [x] The rule for an org-level integration versus a website-level one is documented and tested.
 
 ### PW-402 · Credential validation and health status — M
 Validate credentials when they are saved (provider-specific checks, run as a step). Store
@@ -55,7 +69,7 @@ retries and backoff, a dead-letter state after N attempts, and a UI to retry dea
 Add a WinRed provider (donate URL validation, webhooks, health check), consistent with the
 platform's neutrality claim and with the intake, which already offers WinRed.
 - [ ] WinRed is supported at the same level as ActBlue across PW-402–405.
-- Depends on: **D3**, PW-404.
+- Depends on: **D3** (decided 2026-12-06: build it), PW-404.
 
 ### PW-407 · Live-site monitoring — M
 Run synthetic checks on every live site every 5–15 minutes: HTTP status, TLS expiry, disclaimer

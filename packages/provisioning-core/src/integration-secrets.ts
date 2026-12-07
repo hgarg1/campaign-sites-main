@@ -76,6 +76,11 @@ export function aadFor(websiteId: string, provider: string): string {
   return `integration:${websiteId}:${provider}`;
 }
 
+/** PW-401: the AAD for an org-level integration, so a sealed config cannot be moved between orgs, or onto a website. */
+export function orgAadFor(organizationId: string, provider: string): string {
+  return `org-integration:${organizationId}:${provider}`;
+}
+
 export function isEncryptedEnvelope(value: unknown): value is EncryptedEnvelope {
   return (
     typeof value === 'object' &&
@@ -171,6 +176,13 @@ export function serializeIntegration<
   T extends { websiteId: string; provider: string; config: unknown },
 >(row: T): Omit<T, 'config'> & { config: IntegrationConfig } {
   return { ...row, config: redactFields(row.config, aadFor(row.websiteId, row.provider)) };
+}
+
+/** An OrganizationIntegration row as API responses expose it: config redacted. */
+export function serializeOrgIntegration<
+  T extends { organizationId: string; provider: string; config: unknown },
+>(row: T): Omit<T, 'config'> & { config: IntegrationConfig } {
+  return { ...row, config: redactFields(row.config, orgAadFor(row.organizationId, row.provider)) };
 }
 
 /**

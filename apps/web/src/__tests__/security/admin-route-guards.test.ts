@@ -91,6 +91,11 @@ describe('tenant API route guards', () => {
 
       // authorizeWebsiteRequest performs both the session and the membership check.
       if (WEBSITE_GUARD.test(source)) return;
+      // orgAccess (lib/org-integrations) does the session and membership checks; every handler must call it.
+      if (/await orgAccess\(/.test(source)) {
+        expect((source.match(/await orgAccess\(/g) ?? []).length).toBeGreaterThanOrEqual(handlers.length);
+        return;
+      }
 
       expect(source).toMatch(/getAuthUserId|parseAndVerifySessionToken/);
       expect(source).toMatch(

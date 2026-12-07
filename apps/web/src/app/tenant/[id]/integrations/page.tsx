@@ -45,7 +45,7 @@ const PROVIDERS: ProviderDef[] = [
     icon: '☁️',
     type: 'CRM',
     fields: [
-      { key: 'instanceUrl', label: 'Instance URL', placeholder: 'https://yourorg.salesforce.com' },
+      { key: 'instanceUrl', label: 'Instance URL', placeholder: 'https://yourorg.my.salesforce.com' },
       { key: 'clientId', label: 'Client ID', placeholder: 'Connected app client ID' },
       { key: 'clientSecret', label: 'Client Secret', secret: true, placeholder: 'Client secret' },
     ],
@@ -187,7 +187,7 @@ export default function OrgIntegrationsPage() {
       </div>
 
       <div className="mb-4 flex items-center justify-between">
-        <p className="text-sm text-gray-500">Configure integrations that apply to all websites in your organization.</p>
+        <p className="text-sm text-gray-500">These apply to every website in this organization, unless a website sets up its own integration of the same kind.</p>
         {msg && <p className={`text-sm ${msgError ? 'text-red-700' : 'text-green-700'}`}>{msg}</p>}
       </div>
 

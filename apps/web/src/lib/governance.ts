@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/database';
+import { decryptConfig, encryptConfig, IntegrationSecretsDecryptError, mergeConfigUpdate, orgAadFor } from '@campaignsites/provisioning-core';
 import {
   insertAncestry,
   removeAncestry,
@@ -944,16 +945,23 @@ async function performAction(proposal: GovernanceProposal): Promise<void> {
       }
       // The integration must belong to the org this proposal governs — otherwise
       // an owner of one org could rewrite integration config in an unrelated one.
-      const integration = await (prisma as any).organizationIntegration.findUnique({
-        where: { id: payload.integrationId },
-        select: { organizationId: true },
+      const integration = await prisma.organizationIntegration.findFirst({
+        where: { id: payload.integrationId, organizationId: childOrgId },
       });
-      if (!integration || integration.organizationId !== childOrgId) {
+      if (!integration) {
         throw new Error('integrationId does not belong to the governed organization');
       }
-      await (prisma as any).organizationIntegration.update({
-        where: { id: payload.integrationId },
-        data: { config: payload.integrationConfig },
+      // Sealed like any other save (PW-401); REDACTED values keep what is stored.
+      const aad = orgAadFor(integration.organizationId, integration.provider);
+      let stored = {};
+      try {
+        stored = decryptConfig(integration.config, aad);
+      } catch (error) {
+        if (!(error instanceof IntegrationSecretsDecryptError)) throw error;
+      }
+      await prisma.organizationIntegration.update({
+        where: { id: integration.id },
+        data: { config: encryptConfig(mergeConfigUpdate(stored, payload.integrationConfig ?? {}), aad) as Prisma.InputJsonValue },
       });
       break;
     }
