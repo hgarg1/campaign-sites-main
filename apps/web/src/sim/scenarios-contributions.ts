@@ -55,3 +55,22 @@ scenario(G, 'An ActBlue donation is stored once however often it arrives, and on
   ctx.eq('with no site, as it came through the org’s integration', (await rows(w.org.party))[0]?.websiteId, null);
   ctx.eq('the first org still has its two', (await rows(w.org.campaign)).length, 2);
 });
+
+scenario(G, 'A WinRed charge and its refunds are each stored once, by URL key alone (PW-406)', async (ctx) => {
+  const { issueWebhook, receiveWebhook } = await import('@/lib/contribution-webhooks');
+  const w = await buildWorld(prisma, { orgs: [{ key: 'campaign' }], users: [{ key: 'owner', memberships: ['campaign:OWNER'] }] });
+  const hook = await prisma.organizationIntegration.create({ data: { organizationId: w.org.campaign, type: 'FUNDRAISING', provider: 'winred', config: {} } });
+  const issued = await issueWebhook({ kind: 'organization', id: hook.id }, 'winred');
+  const uid = `rv_ch_${Date.now()}`;
+  const send = (extra: Record<string, unknown> = {}, key = new URL(issued.url).pathname.split('/').pop()!) =>
+    receiveWebhook({ provider: 'winred', key, rawBody: JSON.stringify({ revv_uid: uid, amount: '40.00', email: 'cy@sim.local', created_at: new Date().toISOString(), ...extra }), headers: new Headers(), search: new URLSearchParams() });
+
+  ctx.eq('the charge is accepted with no other credential', (await send()).status, 200);
+  ctx.eq('a redelivery too', (await send()).status, 200);
+  await send({ amount_refunded: '15.00' });
+  await send({ amount_refunded: '15.00' });
+  await send({ amount_refunded: '40.00' });
+  const rows = await prisma.contributionEvent.findMany({ where: { organizationId: w.org.campaign, externalId: uid }, orderBy: [{ kind: 'asc' }, { amountCents: 'asc' }] });
+  ctx.eq('one donation and two refunds', rows.map((r) => `${r.kind}:${r.amountCents}`).join(','), 'donation:4000,refund:1500,refund:4000');
+  ctx.eq('a made-up key is refused', (await send({}, 'x'.repeat(43))).status, 401);
+});

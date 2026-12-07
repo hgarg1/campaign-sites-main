@@ -13,6 +13,9 @@
  * - Anedot: an HMAC-SHA256 of the raw body in `X-Request-Signature`, keyed
  *   with the account's secret token, which the campaign saves in the
  *   integration's config as `webhookSecret` (sealed like every credential).
+ * - WinRed (PW-406): WinRed documents no way to authenticate its webhooks, so
+ *   the 256-bit key in the URL is the only secret. The setup screen says so;
+ *   a leaked URL is replaced with "Replace credentials".
  *
  * A request that fails is answered 401 and logged (at most once a minute per
  * provider and reason, so a flood cannot fill the log), without the body.
@@ -28,7 +31,7 @@ import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
 import { platformDomain } from '@/lib/build-notifications';
 
-export const WEBHOOK_PROVIDERS = ['actblue', 'anedot'] as const;
+export const WEBHOOK_PROVIDERS = ['actblue', 'anedot', 'winred'] as const;
 export type WebhookProvider = (typeof WEBHOOK_PROVIDERS)[number];
 export const isWebhookProvider = (p: string): p is WebhookProvider => (WEBHOOK_PROVIDERS as readonly string[]).includes(p);
 
@@ -196,6 +199,45 @@ export function parseAnedot(body: unknown, raw: string): ContributionInput[] {
   ];
 }
 
+/**
+ * WinRed (PW-406): one charge per delivery, identified by `revv_uid`, with the
+ * default keys of WinRed's webhook (campaigns are told to keep them). A refund
+ * arrives as the charge with `amount_refunded` set, which only grows, so each
+ * refunded total is its own event.
+ */
+export function parseWinRed(body: unknown, raw: string): ContributionInput[] {
+  const outer = obj(body);
+  const root = outer.revv_uid === undefined && outer.data && typeof outer.data === 'object' ? obj(outer.data) : outer;
+  const uid = str(root.revv_uid, 64) ?? str(root.charge_uid, 64);
+  const type = str(root.type, 64) ?? str(root.event, 64) ?? str(root.event_type, 64);
+  const refunded = toCents(root.amount_refunded);
+  const kind: ContributionInput['kind'] = !uid
+    ? 'other'
+    : (type && /refund/i.test(type)) || (refunded !== null && refunded > 0)
+      ? 'refund'
+      : type && /cancel/i.test(type)
+        ? 'cancellation'
+        : 'donation';
+  const externalId = uid ?? bodyHash(raw);
+  const frequency = str(root.recurring_frequency) ?? str(root.frequency) ?? str(root.recurring_interval);
+  return [
+    {
+      eventKey: kind === 'refund' ? `refund:${externalId}:${refunded ?? bodyHash(raw)}` : uid ? `${kind}:${externalId}` : `other:${externalId}`,
+      kind,
+      providerEvent: type,
+      externalId,
+      amountCents: kind === 'refund' && refunded !== null ? refunded : toCents(root.amount),
+      donorEmail: str(root.email, 320),
+      donorFirstName: str(root.first_name),
+      donorLastName: str(root.last_name),
+      refcode: str(root.source_code) ?? str(root.sc),
+      formName: str(root.page_name),
+      recurring: root.recurring === true || root.is_recurring === true || (frequency !== null && !/^(once|one[-_ ]?time|none)$/i.test(frequency)),
+      occurredAt: date(root.created_at),
+    },
+  ];
+}
+
 // ─── Receiving ──────────────────────────────────────────────────────────────
 
 export interface Received {
@@ -283,7 +325,7 @@ export async function receiveWebhook(input: { provider: string; key: string; hea
     const auth = basicAuth(headers.get('authorization'));
     if (!auth) return reject(provider, 'no Basic Auth credentials');
     if (!hook.passwordHash || auth.user !== BASIC_AUTH_USERNAME || !sameHex(hashSecret(auth.pass), hook.passwordHash)) return reject(provider, 'wrong Basic Auth credentials');
-  } else {
+  } else if (provider === 'anedot') {
     const secret = anedotSecret(hook);
     if (!secret) return reject(provider, 'no webhook signing secret saved for this integration');
     const given = (headers.get('x-request-signature') ?? '').trim().toLowerCase();
@@ -291,6 +333,7 @@ export async function receiveWebhook(input: { provider: string; key: string; hea
     const expected = createHmac('sha256', secret).update(rawBody, 'utf8').digest('hex');
     if (!sameHex(given, expected)) return reject(provider, 'bad signature');
   }
+  // WinRed: the key in the URL, checked above, is the only credential it supports.
 
   let body: unknown;
   try {
@@ -304,8 +347,10 @@ export async function receiveWebhook(input: { provider: string; key: string; hea
     const event = search.get('event') ?? 'donation';
     if (!(ACTBLUE_EVENTS as readonly string[]).includes(event)) return reject(provider, 'unknown event in the URL', 400);
     events = parseActBlue(body, event as (typeof ACTBLUE_EVENTS)[number], rawBody);
-  } else {
+  } else if (provider === 'anedot') {
     events = parseAnedot(body, rawBody);
+  } else {
+    events = parseWinRed(body, rawBody);
   }
 
   const payload = body as Prisma.InputJsonValue;

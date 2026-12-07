@@ -43,6 +43,17 @@ const PROVIDERS: ProviderDef[] = [
       { key: 'webhookSecret', label: 'Webhook secret token', secret: true, placeholder: 'From the webhook in Anedot' },
     ],
   },
+  {
+    id: 'winred',
+    name: 'WinRed',
+    description: 'Online fundraising for Republican campaigns',
+    icon: '❤️',
+    type: 'FUNDRAISING',
+    fields: [
+      { key: 'donateUrl', label: 'Donation page', placeholder: 'https://secure.winred.com/...' },
+      { key: 'refcode', label: 'Source code (sc)', placeholder: 'website' },
+    ],
+  },
   { id: 'google_analytics', name: 'Google Analytics', description: 'Track website visitors and conversions', icon: '📊', type: 'ANALYTICS' },
   { id: 'facebook_pixel', name: 'Facebook Pixel', description: 'Track conversions from Facebook ads', icon: '📘', type: 'ANALYTICS' },
   { id: 'mailchimp', name: 'Mailchimp', description: 'Email marketing and list management', icon: '✉️', type: 'EMAIL' },

@@ -46,6 +46,17 @@ const PROVIDERS: ProviderDef[] = [
     ],
   },
   {
+    id: 'winred',
+    name: 'WinRed',
+    description: 'Online fundraising for Republican campaigns',
+    icon: '❤️',
+    type: 'FUNDRAISING',
+    fields: [
+      { key: 'donateUrl', label: 'Donation page', placeholder: 'https://secure.winred.com/...' },
+      { key: 'refcode', label: 'Source code (sc)', placeholder: 'website' },
+    ],
+  },
+  {
     id: 'salesforce',
     name: 'Salesforce',
     description: 'CRM for managing donor relationships',

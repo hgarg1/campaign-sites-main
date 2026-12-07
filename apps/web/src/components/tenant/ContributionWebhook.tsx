@@ -9,14 +9,14 @@
 import { useState } from 'react';
 
 interface Issued {
-  provider: 'actblue' | 'anedot';
+  provider: 'actblue' | 'anedot' | 'winred';
   url: string;
   urls?: { donation: string; refund: string; cancellation: string };
   username?: string;
   password?: string;
 }
 
-export const WEBHOOK_PROVIDERS = new Set(['actblue', 'anedot']);
+export const WEBHOOK_PROVIDERS = new Set(['actblue', 'anedot', 'winred']);
 
 function Copyable({ label, value }: { label: string; value: string }) {
   const [copied, setCopied] = useState(false);
@@ -115,6 +115,14 @@ export function ContributionWebhook({
               <Copyable label="Cancellations URL" value={issued.urls.cancellation} />
               {issued.username && <Copyable label="Username" value={issued.username} />}
               {issued.password && <Copyable label="Password" value={issued.password} />}
+            </>
+          ) : issued.provider === 'winred' ? (
+            <>
+              <ol className="list-decimal space-y-1 pl-5 text-sm text-gray-800">
+                <li>In WinRed, open Utilities → Integrations → Add Integration → Webhook, and paste the URL below. Keep WinRed&apos;s default field names.</li>
+                <li>WinRed does not sign its webhooks, so this URL is the only secret. Do not share it; if it leaks, replace the credentials here and update WinRed.</li>
+              </ol>
+              <Copyable label="Webhook URL" value={issued.url} />
             </>
           ) : (
             <>

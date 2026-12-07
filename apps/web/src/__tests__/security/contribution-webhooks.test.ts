@@ -145,6 +145,37 @@ describe('Anedot', () => {
   });
 });
 
+describe('WinRed (PW-406)', () => {
+  const winredHook = (over: Record<string, unknown> = {}) => ({ id: 'int_3', provider: 'winred', isActive: true, config: {}, webhookPasswordHash: null, websiteId: 'site_1', website: { organizationId: 'org_1' }, ...over });
+  const charge = (over: Record<string, unknown> = {}) => JSON.stringify({ revv_uid: 'rv_ch_abc', amount: 35, email: 'cy@example.com', first_name: 'Cy', last_name: 'Lee', source_code: 'email1', page_name: 'jordan-main', created_at: '2026-12-06T18:00:00Z', ...over });
+
+  it('the key in the URL is the credential: a known key is stored, an unknown one refused', async () => {
+    db.integration.findUnique.mockResolvedValue(winredHook());
+    expect((await receive('winred', { body: charge() })).status).toBe(200);
+    expect(db.contributionEvent.createMany.mock.calls[0][0].data[0]).toMatchObject({ provider: 'winred', kind: 'donation', eventKey: 'donation:rv_ch_abc', amountCents: 3500, refcode: 'email1', formName: 'jordan-main', donorEmail: 'cy@example.com' });
+    db.integration.findUnique.mockResolvedValue(null);
+    expect((await receive('winred', { body: charge() })).status).toBe(401);
+    db.integration.findUnique.mockResolvedValue(winredHook({ isActive: false }));
+    expect((await receive('winred', { body: charge() })).status).toBe(401);
+  });
+
+  it('a refund is the charge with amount_refunded; each refunded total is its own event', async () => {
+    db.integration.findUnique.mockResolvedValue(winredHook());
+    await receive('winred', { body: charge({ amount_refunded: '10.00' }) });
+    await receive('winred', { body: charge({ amount_refunded: '35.00' }) });
+    const [a, b] = db.contributionEvent.createMany.mock.calls.map((c) => c[0].data[0]);
+    expect(a).toMatchObject({ kind: 'refund', eventKey: 'refund:rv_ch_abc:1000', amountCents: 1000 });
+    expect(b).toMatchObject({ kind: 'refund', eventKey: 'refund:rv_ch_abc:3500', amountCents: 3500 });
+  });
+
+  it('issuing gives a URL and no password', async () => {
+    db.integration.update.mockResolvedValue({});
+    const issued = await issueWebhook({ kind: 'website', id: 'int_3' }, 'winred');
+    expect(issued.url).toMatch(/^https:\/\/campaign-sites\.com\/api\/webhooks\/winred\/[A-Za-z0-9_-]{43}$/);
+    expect(issued.password).toBeUndefined();
+  });
+});
+
 describe('issuing', () => {
   it('stores only hashes of the key and password; the response holds them once', async () => {
     db.integration.update.mockResolvedValue({});

@@ -51,6 +51,26 @@ const integrations: Integration[] = [
     setupTime: '5-10 minutes',
   },
   {
+    id: 'winred',
+    name: 'WinRed',
+    icon: '❤️',
+    category: 'fundraising',
+    description: 'Online fundraising for Republican campaigns',
+    features: [
+      'Donate buttons link to your WinRed page, with amounts and source codes',
+      'Hourly checks that your donation page still works',
+      'Contributions recorded as they happen, by webhook',
+      'Recurring donation support',
+    ],
+    useCases: [
+      'Federal campaigns',
+      'State campaigns',
+      'Local races',
+      'Party committees',
+    ],
+    setupTime: '5-10 minutes',
+  },
+  {
     id: 'salesforce',
     name: 'Salesforce (NPSP)',
     icon: '☁️',

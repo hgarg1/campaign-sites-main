@@ -118,7 +118,18 @@ retries and backoff, a dead-letter state after N attempts, and a UI to retry dea
 ### PW-406 · WinRed integration — M
 Add a WinRed provider (donate URL validation, webhooks, health check), consistent with the
 platform's neutrality claim and with the intake, which already offers WinRed.
-- [ ] WinRed is supported at the same level as ActBlue across PW-402–405.
+
+**Status 2026-12-06: built.** WinRed was already a donation host for the release builder (donate
+links with `amount` and `sc`), the PW-402 check (the donation page must be on secure.winred.com)
+and the PW-403 link checks. Added: WinRed on both integrations pages (donation page and source
+code), on the features page, and as a contribution webhook (`/api/webhooks/winred/{key}`).
+**WinRed documents no way to authenticate webhooks**, so the 256-bit key in the URL is the only
+credential; the setup screen says so and tells the campaign to replace it if it leaks. One event
+per charge (`revv_uid`); a refund arrives as the charge with `amount_refunded`, which only grows,
+so each refunded total is its own event. Campaigns are told to keep WinRed's default field names.
+Tests: 3 jest, 1 sim scenario (4 checks).
+- [x] WinRed is supported at the same level as ActBlue across PW-402–405. (PW-405 will treat all three alike.)
+- Weaker than ActBlue and Anedot on one point: anyone who learns a WinRed webhook URL can post fake contributions to it. The CRM sync (PW-405) should mark WinRed events as unverified in what it writes.
 - Depends on: **D3** (decided 2026-12-06: build it), PW-404.
 
 ### PW-407 · Live-site monitoring — M
