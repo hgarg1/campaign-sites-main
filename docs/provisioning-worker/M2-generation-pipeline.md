@@ -1329,10 +1329,67 @@ decide. A parent org's lock always wins, then the campaign's own colors, then th
 - [x] Design measures per site and for the set: directions, palettes and heroes in use,
       home-page similarity, look-alike pairs, color bands, showpieces, photo use.
 
-**Status 2026-12-08: built.** `pnpm --filter @campaignsites/ai-pipeline eval:showcase`
+**Status 2026-12-07: built.** `pnpm --filter @campaignsites/ai-pipeline eval:showcase`
 (`eval/showcase.eval.ts`, cases in `eval/showcase/`), then
 `pnpm --filter @campaignsites/site-components showcase <label> [--compare <label>]`. Output in
 `packages/site-components/.gallery/showcase/<label>/index.html`.
 
 Before this epic (offline, the draft's own layout): 4 directions, 5 palettes and 3 heroes across 7
 sites, one look-alike pair, 0.71 color bands and 0.86 showpieces per home page, 63% of photos used.
+
+### PW-231 · The art director plans layouts and a signature section — M
+- [x] The menu offers the layout formats a campaign can fill (`plannable.layout` and
+      `eligibility` in `composition-rules.json`), each marked when it is a showpiece.
+- [x] A layout the plan adds is written as cards: the model writes the words, code places the
+      photos, the countdown, the issue cards and the button (`newLayoutJob` in `copy.ts`).
+- [x] Every home page has a showpiece after the hero (rule `signature`). When the proposal has
+      none, the campaign's seed picks one it can fill; a layout that restates the priorities or the
+      story takes the place of the section or layout that already does.
+
+**Status 2026-12-07: built.** A thin campaign (too few issues, no bio) gets its donate section
+split around a photo; one with no photo either keeps the warning.
+
+### PW-232 · Color rhythm: strong bands on every home page — S
+- [x] Rule `color-bands`: one to three home sections after the hero on brand, deep or accent.
+- [x] When there are none, bandable sections (`backgrounds.bandable`) take one, the signature first,
+      never touching another band unless their colors differ; deep and brand alternate from the
+      hero's color. A full-bleed photo hero does not count as a band.
+
+**Status 2026-12-07: built.**
+
+### PW-233 · Looks within the party: palettes, photo treatment, header — M
+- [x] Each party has a family of four to six palettes (`site-spec/src/looks.ts`), the first its
+      starting look; every one passes every contrast check in every direction.
+- [x] The plan's look: a lock's colors, then the campaign's own (colors not in the family), then
+      colors it states (PW-234), then the art director's palette from the family, then the seed's.
+      A palette of another party is never used.
+- [x] The photo treatment and the header variant are chosen too; a transparent header only over a
+      full-bleed photo hero. A draft without an announcement gets "Election day is …" when the date
+      is known.
+- [x] The look reaches the theme and the chrome through assembly, the check, the audit and apply.
+
+**Status 2026-12-07: built.** `PLAN_VERSION` 2 and `ART_DIRECTION_VERSION` 2: earlier plans are
+not reused.
+
+### PW-234 · The campaign's own colors, from the brief or the logo — M
+- [x] Colors the brief or description names as the campaign's ("our colors are navy and gold",
+      hex codes) are read by code at ingest (`statedColors`), never by a model; color words
+      elsewhere ("green energy") are ignored.
+- [x] Without them, the logo's two strongest hues (`dominantColors`, pixels read with sharp in
+      `apps/web/src/lib/logo-colors.ts`); a black, white or grey logo gives none.
+
+**Status 2026-12-07: built.** `INGEST_VERSION` 3.
+
+### PW-235 · The art director gets a design brief — S
+- [x] The instructions ask for a site that looks like this campaign and no other, read from the
+      race: quiet for judicial and nonpartisan races, confident for statewide and federal, loud for
+      grassroots challengers, warm for local races.
+- [x] The menu gives the race, the palettes (or that they are fixed and why), the treatments and
+      the headers.
+
+**Status 2026-12-07: built.**
+
+Phase 1 (offline, the draft's own layout as before): 6 palettes and 3 treatments across 7 sites,
+no look-alike pair, 1.0 color bands and 1.29 showpieces per home page, every home page with a
+showpiece, 74% of photos used. Directions and heroes are left to the art director, which an offline
+run does not exercise.

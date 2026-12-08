@@ -22,6 +22,7 @@ import {
   type GenerationSource,
 } from '@campaignsites/provisioning-core';
 import { servedPreviewFetcher } from '@/lib/served-preview';
+import { logoColors } from '@/lib/logo-colors';
 import {
   artDirect,
   artDirectionInputHash,
@@ -42,6 +43,7 @@ import {
   type CampaignFacts,
   type PlanInput,
   type SiteFacts,
+  type StatedColors,
   type WriteResult,
 } from '@campaignsites/ai-pipeline';
 import { getProvisioningLimits } from '@/lib/provisioning-limits';
@@ -227,7 +229,25 @@ export async function artDirectionStage(input: ProvisionInput, runId: string, in
     artDirection = { skipped: 'Every section is written, so the site is built as it stands.' };
   } else {
     const facts = ingest.facts as CampaignFacts;
+    // PW-234: colors the brief names, else the logo's, when the campaign has not picked its own and no lock holds them.
+    const look = source.look;
+    let stated: (StatedColors & { source: 'brief' | 'logo' }) | null = null;
+    if (!look.colorsLocked && !look.ownColors) {
+      const fromBrief = ingest.colors as StatedColors | null | undefined;
+      if (fromBrief) stated = { ...fromBrief, source: 'brief' };
+      else {
+        const logo = await prisma.siteAsset.findFirst({
+          where: { websiteId: input.websiteId, kind: 'logo' },
+          orderBy: { createdAt: 'desc' },
+          select: { data: true },
+        });
+        const fromLogo = logo ? await logoColors(logo.data) : null;
+        if (fromLogo) stated = { ...fromLogo, source: 'logo' };
+      }
+    }
     const planInput: PlanInput & { factsText: string } = {
+      seed: input.websiteId,
+      look: { ...look, stated },
       pages: source.pages.map((p) => ({ slug: p.slug, title: p.title, sections: p.sections as PlanInput['pages'][number]['sections'] })),
       facts: planFactsFrom(facts),
       assets: source.assets,

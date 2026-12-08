@@ -18,6 +18,7 @@ import {
   checkVariantLimits,
   CONSENT,
   ICONS,
+  layoutRole,
   pageSection,
   hasPlaceholders,
   isStaffCard,
@@ -32,7 +33,7 @@ import type { DraftSection, PlanAsset, PlannedSection } from './plan';
 
 export const MAX_ATTEMPTS = 3;
 /** Bump when the prompts or the builders change. */
-export const COPY_VERSION = 2;
+export const COPY_VERSION = 3;
 
 export interface SiteFacts {
   name: string;
@@ -293,6 +294,8 @@ function jobFor(b: SectionBrief): CopyJob | null {
       };
     }
     case 'layout': {
+      // PW-231: a layout the art director added has no draft: code lays out its cards, the model writes their words.
+      if (!b.original) return newLayoutJob(b);
       // PW-216: a layout whose quote, endorsement, stat, event or news cards hold template text
       // waits for staff. The plan keeps it; refuse it here too, before any call.
       const cards = Array.isArray(original.cards) ? original.cards : [];
@@ -312,6 +315,147 @@ function jobFor(b: SectionBrief): CopyJob | null {
     default:
       return null;
   }
+}
+
+type Slot =
+  | { kind: 'issue'; issue: number }
+  | { kind: 'step'; issue: number }
+  | { kind: 'story'; part: number; of: number }
+  | { kind: 'people' }
+  | { kind: 'cta'; target: 'donate' | 'volunteer' }
+  | { kind: 'media'; media: Obj }
+  | { kind: 'countdown' };
+
+/** The cards of a generated layout, by format: what code puts where. */
+function layoutSlots(variant: string, b: SectionBrief, photos: Obj[]): Slot[] {
+  const n = b.facts.issues.length;
+  const issues = (k: number, kind: 'issue' | 'step' = 'issue') => Array.from({ length: Math.min(k, n) }, (_, i) => ({ kind, issue: i }) as Slot);
+  const volunteer = b.site.volunteerHref ? 'volunteer' : 'donate';
+  switch (variant) {
+    case 'bento': {
+      const out: Slot[] = [...(photos[0] ? [{ kind: 'media', media: photos[0] } as Slot] : []), ...issues(4)];
+      if (b.site.electionDate && out.length < 6) out.push({ kind: 'countdown' });
+      out.push({ kind: 'cta', target: 'donate' });
+      return out.slice(0, 7);
+    }
+    case 'overlap':
+    case 'diagonal':
+      return issues(3);
+    case 'scrolly':
+    case 'zigzag':
+      return issues(variant === 'scrolly' ? 5 : 4, 'step');
+    case 'editorial':
+      return [...(photos[0] ? [{ kind: 'media', media: photos[0] } as Slot] : []), { kind: 'story', part: 1, of: 3 }, { kind: 'story', part: 2, of: 3 }, { kind: 'story', part: 3, of: 3 }];
+    case 'mosaic': {
+      const [a, c, d, e] = photos;
+      return [
+        ...(a ? [{ kind: 'media', media: a } as Slot] : []),
+        { kind: 'people' },
+        ...(c ? [{ kind: 'media', media: c } as Slot] : []),
+        ...(d ? [{ kind: 'media', media: d } as Slot] : []),
+        { kind: 'cta', target: volunteer },
+        ...(e ? [{ kind: 'media', media: e } as Slot] : []),
+      ];
+    }
+    default:
+      return [];
+  }
+}
+
+const WRITTEN = new Set(['issue', 'step', 'story', 'people', 'cta']);
+
+/**
+ * PW-231: a layout the art director added (bento, overlap, scrolly,
+ * editorial, diagonal, mosaic, zigzag). Its role says what it is about: the
+ * stated priorities, the candidate's story, or the campaign's people. Photos,
+ * buttons, the countdown's date and the card kinds are code's; the model
+ * writes the heading and each card's words, from the facts only.
+ */
+function newLayoutJob(b: SectionBrief): CopyJob | null {
+  const { variant } = b.section;
+  const role = b.section.role ?? layoutRole(variant);
+  if (!role) return null;
+  const who = candidateLabel(b.site);
+  const photos = b.section.media.map((id) => mediaFor(id, b.assets, `${who}'s campaign`)).filter((m): m is Obj => !!m);
+  const needsMedia = variant === 'overlap' || variant === 'scrolly';
+  const sectionMedia = needsMedia ? photos[0] : undefined;
+  if (needsMedia && !sectionMedia) return null;
+  const slots = layoutSlots(variant, b, needsMedia ? [] : photos);
+  const writable = slots.filter((s) => WRITTEN.has(s.kind));
+  if (!writable.length) return null;
+  const small = variant === 'bento' || variant === 'diagonal' || variant === 'overlap';
+  const issueTitle = (i: number) => b.facts.issues[i]?.title ?? `priority ${i + 1}`;
+  const describe = (s: Slot, n: number): string => {
+    switch (s.kind) {
+      case 'issue':
+        return `card ${n}: the campaign's priority "${issueTitle(s.issue)}", as stated. heading: up to 48 characters. body: up to ${small ? 140 : 200} characters. icon: one of ${ICONS.slice(0, 17).join(', ')}, or null. eyebrow: null.`;
+      case 'step':
+        return `card ${n}: step ${n}, the campaign's priority "${issueTitle(s.issue)}", as stated. heading: up to 60 characters, what will be done. body: up to 220 characters. eyebrow and icon: null.`;
+      case 'story':
+        return `card ${n}: part ${s.part} of ${s.of} of ${who}'s story, from the biography only, in order. eyebrow: up to 30 characters (a place, a role or a year the biography gives), or null. heading: up to 60 characters. body: up to 280 characters. icon: null.`;
+      case 'people':
+        return `card ${n}: who this campaign is for and who is in it, from the facts only. heading: up to 60 characters. body: up to 200 characters, or null. eyebrow and icon: null.`;
+      case 'cta':
+        return `card ${n}: a call to ${s.target === 'donate' ? 'give' : 'volunteer'} (the button is added for you). heading: up to 50 characters. body: up to 140 characters, or null. eyebrow and icon: null.`;
+      default:
+        return '';
+    }
+  };
+  const roleLine: Record<string, string> = {
+    priorities: "The section presents the campaign's stated priorities, one card each.",
+    plan: "The section presents the campaign's stated priorities as numbered steps of a plan.",
+    story: `The section tells ${who}'s story in three parts, from the biography.`,
+    people: "The section is a wall of the campaign's photos with one line about its people and a call to action.",
+  };
+  return {
+    task: [
+      `Write the words for a ${variant} layout on ${who}'s campaign site. ${roleLine[role]}`,
+      `eyebrow: up to 30 characters, or null. heading: up to 60 characters. intro: up to 200 characters, or null.`,
+      `cards: exactly ${writable.length}, in this order:`,
+      ...writable.map((s, i) => describe(s, i + 1)),
+    ].join('\n'),
+    schema: z.object({
+      eyebrow: z.string().nullable(),
+      heading: z.string(),
+      intro: z.string().nullable(),
+      cards: z.array(z.object({ eyebrow: z.string().nullable(), heading: z.string(), body: z.string().nullable(), icon: z.string().nullable() })),
+    }),
+    build: (a) => {
+      const words = (a.cards as Obj[]) ?? [];
+      let w = 0;
+      const cards = slots.map((s) => {
+        if (s.kind === 'media') return { kind: 'media', media: s.media, ...(opt((s.media as { alt?: string }).alt) ? { caption: String((s.media as { alt?: string }).alt).slice(0, 140) } : {}) };
+        if (s.kind === 'countdown') return { kind: 'countdown', label: 'Until election day', date: b.site.electionDate };
+        const c = words[w++] ?? {};
+        if (s.kind === 'issue') {
+          return { kind: 'issue', title: c.heading, summary: opt(c.body) ?? '', ...((ICONS as readonly string[]).includes(String(c.icon)) ? { icon: c.icon } : {}) };
+        }
+        if (s.kind === 'cta') {
+          const volunteer = b.site.volunteerHref;
+          const cta =
+            s.target === 'volunteer' && volunteer
+              ? { label: 'Volunteer', target: 'volunteer', ...(volunteer.startsWith('/') && volunteer !== '/volunteer' ? { href: volunteer } : {}) }
+              : { label: 'Donate', target: 'donate' };
+          return { kind: 'cta', heading: c.heading, ...(opt(c.body) ? { body: opt(c.body) } : {}), cta };
+        }
+        const eyebrow = s.kind === 'step' && variant === 'scrolly' ? String(s.issue + 1).padStart(2, '0') : s.kind === 'story' ? opt(c.eyebrow) : undefined;
+        return { kind: 'text', ...(eyebrow ? { eyebrow } : {}), heading: c.heading, ...(opt(c.body) ? { body: opt(c.body) } : {}) };
+      });
+      if (words.length !== writable.length) {
+        // Wrong count: an empty heading makes the schema check send it back with the reason.
+        cards.push({ kind: 'text', heading: '' });
+      }
+      return {
+        content: {
+          ...(opt(a.eyebrow) ? { eyebrow: opt(a.eyebrow) } : {}),
+          heading: a.heading,
+          ...(opt(a.intro) ? { intro: opt(a.intro) } : {}),
+          ...(sectionMedia ? { media: sectionMedia } : {}),
+          cards,
+        },
+      };
+    },
+  };
 }
 
 // PW-216: the text and photos of staff cards (quotes, endorsements, stats, events, news) are

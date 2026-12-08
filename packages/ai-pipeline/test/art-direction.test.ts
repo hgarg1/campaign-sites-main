@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MockLanguageModelV4 } from 'ai/test';
 import {
   checkComposition,
+  COMPOSITION_RULES,
+  isBandable,
   isImageHeavy,
   SECTION_VARIANTS,
   variantEligibility,
@@ -23,7 +25,7 @@ vi.mock('@campaignsites/database', () => ({
   Prisma: { Decimal: class { constructor(private v: string) {} toString() { return this.v; } } },
 }));
 
-import { artDirect, draftProposal, finalizePlan, planComposition, type DraftPage, type PlanAsset, type PlanInput, type Proposal } from '../src';
+import { artDirect, draftProposal, finalizePlan, planComposition, type LookInput, type DraftPage, type PlanAsset, type PlanInput, type Proposal } from '../src';
 import { clearModelConfigCache } from '../src/models';
 
 beforeEach(() => {
@@ -114,8 +116,16 @@ describe('finalizePlan: generated plans always pass the composition rules', () =
       const plan = finalizePlan(input, proposal);
       const ctx = `run ${run} (${template.key})`;
 
-      expect(plan.issues, ctx).toEqual([]);
-      expect(checkComposition(planComposition(plan.pages)), ctx).toEqual([]);
+      // PW-231: a campaign with too little for any showpiece gets the signature warning, and only it.
+      const canSign = COMPOSITION_RULES.signatures.home.some((key) => {
+        const [type, variant] = key.split('.');
+        return variantEligibility(type, variant, mediaInventory(input.assets), input.facts).ok;
+      });
+      // PW-232: likewise a home page with no section that may take a color band.
+      const canBand = plan.pages[0].sections.slice(1).some((s) => s.mode === 'fill' && isBandable(s.type, s.variant));
+      const unexpected = (issues: Array<{ rule: string }>) => issues.filter((i) => (canSign || i.rule !== 'signature') && (canBand || i.rule !== 'color-bands'));
+      expect(unexpected(plan.issues), ctx).toEqual([]);
+      expect(unexpected(checkComposition(planComposition(plan.pages))), ctx).toEqual([]);
       expect(plan.pages[0]?.slug, ctx).toBe('');
       expect(plan.pages[0].sections[0].type, ctx).toBe('hero');
 
@@ -211,12 +221,27 @@ describe('artDirect', () => {
   it('asks the art-direction model with a menu of what the campaign can support, and logs the call', async () => {
     const answer = {
       direction: 'hometown',
+      palette: 'dem-harbor',
+      imageTreatment: 'warm',
+      header: null,
       rationale: 'Warm and local.',
       pages: [{ slug: '', sections: [{ from: 0, type: 'hero', variant: 'countdown', cta: 'donate' }, { from: 3, type: 'donate', variant: 'band', cta: null }, { from: 2, type: 'signup', variant: 'inline', cta: null }, { from: 1, type: 'layout', variant: 'zigzag', cta: null }] }],
     };
     const model = modelAnswering(JSON.stringify(answer));
-    const r = await artDirect(ctx, input(), { model });
+    const look: LookInput = {
+      party: 'DEMOCRAT',
+      current: { brand: '#1d4fd8', accent: '#ffc53d', imageTreatment: 'natural' },
+      colorsLocked: false,
+      ownColors: false,
+      stated: null,
+      header: 'solid',
+      hasAnnouncement: false,
+      electionDate: '2028-11-07',
+    };
+    const r = await artDirect(ctx, { ...input(), look, seed: 'site_1' }, { model });
     expect(r).toMatchObject({ fallback: false, logId: 'log_1', model: 'anthropic/claude-opus-5.5' });
+    expect(r.plan.look).toMatchObject({ palette: 'dem-harbor', brand: '#123b8c', accent: '#ff6f59', colorSource: 'model', imageTreatment: 'warm', header: 'solid' });
+    expect(r.plan.look?.announcement?.text).toBe('Election day is Tuesday, November 7, 2028.');
     expect(r.plan).toMatchObject({ direction: 'hometown', directionSource: 'model', rationale: 'Warm and local.' });
     expect(r.plan.pages[0].sections.map((s) => `${s.type}.${s.variant}`).slice(0, 2)).toEqual(['hero.countdown', 'donate.band']);
     expect(db.lLMLog.create.mock.calls[0][0].data).toMatchObject({ stage: 'art_direction', buildJobId: 'job_1' });
@@ -226,6 +251,32 @@ describe('artDirect', () => {
     expect(sent).not.toContain('hero.splitPortrait:'); // no portrait uploaded
     expect(sent).not.toContain('hero.collage:');
     expect(sent).toContain('<untrusted_data source=\\"campaign_facts\\">');
+    expect(sent).toContain('dem-midnight');
+    expect(sent).not.toContain('rep-classic');
+  });
+
+  it('keeps colors a parent org locks and the campaign picked, and uses those its brief states', async () => {
+    const base: LookInput = {
+      party: 'REPUBLICAN',
+      current: { brand: '#224466', accent: '#ddaa33', imageTreatment: 'natural' },
+      colorsLocked: true,
+      ownColors: true,
+      stated: { brand: '#7a1f2b', accent: '#e0a800', source: 'brief', words: 'colors are maroon and gold' },
+      header: 'centered',
+      hasAnnouncement: true,
+      electionDate: null,
+    };
+    const answer = JSON.stringify({ direction: null, palette: 'rep-flag', imageTreatment: null, header: 'transparent', pages: [], rationale: 'x' });
+    const plan = async (look: LookInput) => (await artDirect(ctx, { ...input(), look, seed: 's' }, { model: modelAnswering(answer) })).plan.look!;
+    expect(await plan(base)).toMatchObject({ brand: '#224466', accent: '#ddaa33', colorSource: 'lock', header: 'centered', announcement: null });
+    expect(await plan({ ...base, colorsLocked: false })).toMatchObject({ brand: '#224466', colorSource: 'campaign' });
+    expect(await plan({ ...base, colorsLocked: false, ownColors: false })).toMatchObject({ brand: '#7a1f2b', accent: '#e0a800', colorSource: 'brief' });
+    const fromFamily = await plan({ ...base, colorsLocked: false, ownColors: false, stated: null });
+    expect(fromFamily).toMatchObject({ palette: 'rep-flag', colorSource: 'model' });
+    // A palette from another party is never used: the seed picks one of the party's own.
+    const otherParty = await plan({ ...base, party: 'GREEN', colorsLocked: false, ownColors: false, stated: null });
+    expect(otherParty.colorSource).toBe('seed');
+    expect(otherParty.palette).toMatch(/^green-/);
   });
 
   it('falls back to the draft when the answer does not fit the schema', async () => {

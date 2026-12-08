@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DIRECTIONS, PARTIES } from '@campaignsites/site-spec';
+import { DIRECTIONS, IMAGE_TREATMENTS, PALETTE_FAMILIES, PARTIES } from '@campaignsites/site-spec';
 import { buildTheme, contrast, ensureContrast, hexToOklch, oklchToHex, PARTY_LOOKS } from '../src/theme';
 
 /** Small deterministic PRNG so the property test is repeatable. */
@@ -38,6 +38,28 @@ describe('buildTheme', () => {
         expect(failing, `${party}/${direction}`).toEqual([]);
       }
     }
+  });
+
+  it('every palette in every party family passes every contrast check, in every direction and treatment (PW-233)', () => {
+    for (const party of PARTIES) {
+      for (const p of PALETTE_FAMILIES[party]) {
+        for (const [i, direction] of DIRECTIONS.entries()) {
+          const t = buildTheme({ direction, brand: p.brand, accent: p.accent, ...(p.ink ? { ink: p.ink } : {}), imageTreatment: IMAGE_TREATMENTS[i % IMAGE_TREATMENTS.length], allowDark: true });
+          expect(t.checks.filter((c) => c.ratio < c.min), `${p.id}/${direction}`).toEqual([]);
+        }
+      }
+    }
+  });
+
+  it("starts each party at its family's first palette, and names every palette once", () => {
+    for (const party of PARTIES) {
+      const [first] = PALETTE_FAMILIES[party];
+      const look = PARTY_LOOKS[party].theme as { brand: string; accent: string; ink?: string };
+      expect({ brand: look.brand.toLowerCase(), accent: look.accent.toLowerCase(), ink: look.ink?.toLowerCase() }, party).toEqual({ brand: first.brand, accent: first.accent, ink: first.ink });
+      expect(PALETTE_FAMILIES[party].length, party).toBeGreaterThanOrEqual(4);
+    }
+    const ids = PARTIES.flatMap((party) => PALETTE_FAMILIES[party].map((p) => p.id));
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
   it('any brand and accent a campaign picks still produces an accessible theme', () => {

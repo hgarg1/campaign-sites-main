@@ -9,12 +9,27 @@
  * builds what they wrote and never rewrites it.
  */
 import { prisma } from '@campaignsites/database';
-import { DIRECTIONS, hasPlaceholders, parseSiteSpec, type Direction, type SpecIssue } from '@campaignsites/site-spec';
-import { resolveSiteDesignLock } from './site-design-lock';
+import {
+  DIRECTIONS,
+  HEADER_VARIANTS,
+  IMAGE_TREATMENTS,
+  PARTIES,
+  hasPlaceholders,
+  paletteOf,
+  parseSiteSpec,
+  type Direction,
+  type ImageTreatment,
+  type Party,
+  type SpecIssue,
+} from '@campaignsites/site-spec';
+import { PARTY_LOOKS } from '@campaignsites/site-components/src/theme/parties';
+import { applySiteDesignLock, resolveSiteDesignLock, type SiteDesignLock } from './site-design-lock';
 import { assembleSpecInput, pathToSlug } from './site-release';
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : {});
+const asParty = (v: unknown): Party | null => (typeof v === 'string' && (PARTIES as readonly string[]).includes(v) ? (v as Party) : null);
+const hex = (v: unknown): string | undefined => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : undefined);
 const asDirection = (v: unknown): Direction | null =>
   typeof v === 'string' && (DIRECTIONS as readonly string[]).includes(v) ? (v as Direction) : null;
 
@@ -35,6 +50,53 @@ export interface GenerationSource {
   /** The draft still holds template text or placeholder images somewhere. */
   needsGeneration: boolean;
   siteDraft: Obj;
+  /** PW-233: what decides the site's look beyond its direction (the brief's own colors come from the ingest). */
+  look: {
+    party: Party | null;
+    current: { brand: string; accent: string; ink?: string; imageTreatment: ImageTreatment };
+    colorsLocked: boolean;
+    ownColors: boolean;
+    header: (typeof HEADER_VARIANTS)[number];
+    hasAnnouncement: boolean;
+    electionDate: string | null;
+  };
+}
+
+/**
+ * PW-233: the look as the draft holds it. Colors that are not one of the
+ * party's palettes were picked by the campaign and are kept, as are a lock's.
+ */
+export function draftLook(
+  draft: Obj,
+  partyAffiliation: string | null,
+  lock: SiteDesignLock | null,
+  electionDate: Date | null,
+): GenerationSource['look'] {
+  const party = asParty(obj(draft.site).party) ?? asParty(partyAffiliation);
+  const fallback = PARTY_LOOKS[party ?? 'NONPARTISAN'].theme as Obj;
+  const stored = obj(draft.theme);
+  const theme = applySiteDesignLock({ ...fallback, ...stored } as Obj, lock ?? null) as Obj;
+  const brand = hex(theme.brand) ?? (hex(fallback.brand) as string);
+  const accent = hex(theme.accent) ?? (hex(fallback.accent) as string);
+  const ink = hex(theme.ink);
+  const treatment = theme.imageTreatment;
+  const chrome = obj(draft.chrome);
+  const variant = obj(chrome.header).variant;
+  const siteDate = obj(draft.site).electionDate;
+  return {
+    party,
+    current: {
+      brand,
+      accent,
+      ...(ink ? { ink } : {}),
+      imageTreatment: typeof treatment === 'string' && (IMAGE_TREATMENTS as readonly string[]).includes(treatment) ? (treatment as ImageTreatment) : 'natural',
+    },
+    colorsLocked: !!(lock?.brand || lock?.accent),
+    ownColors: !paletteOf(party, { brand, accent }),
+    header: typeof variant === 'string' && (HEADER_VARIANTS as readonly string[]).includes(variant) ? (variant as GenerationSource['look']['header']) : 'solid',
+    hasAnnouncement: !!chrome.announcement,
+    electionDate: typeof siteDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(siteDate) ? siteDate : electionDate ? electionDate.toISOString().slice(0, 10) : null,
+  };
 }
 
 export async function loadGenerationSource(websiteId: string): Promise<GenerationSource | null> {
@@ -44,6 +106,8 @@ export async function loadGenerationSource(websiteId: string): Promise<Generatio
       organizationId: true,
       campaignInfo: true,
       siteDraft: true,
+      electionDate: true,
+      organization: { select: { partyAffiliation: true } },
       pages: { select: { id: true, path: true, title: true, content: true, seo: true } },
       assets: { select: { id: true, kind: true, alt: true, width: true, height: true }, orderBy: { createdAt: 'asc' } },
     },
@@ -78,6 +142,7 @@ export async function loadGenerationSource(websiteId: string): Promise<Generatio
     },
     needsGeneration: pages.some((p) => hasPlaceholders(p.sections) || hasPlaceholders({ title: p.title })) || hasPlaceholders(obj(draft.site)),
     siteDraft: draft,
+    look: draftLook(draft, site.organization?.partyAffiliation ?? null, lock, site.electionDate),
   };
 }
 
@@ -85,7 +150,21 @@ export async function loadGenerationSource(websiteId: string): Promise<Generatio
 export interface GeneratedDraftIn {
   site: Obj;
   theme: Obj;
+  /** PW-233: the header variant the plan chose, and an announcement for a draft without one. */
+  chrome?: { headerVariant?: string; announcement?: { text: string; tone: string } | null };
   pages: Array<{ slug: string; title: string; description?: string; navLabel?: string; hideFromNav?: boolean; sections: unknown[]; origins?: Array<string | null> }>;
+}
+
+/** PW-233: the draft's chrome with what the plan changed: the header's variant, and an announcement bar if it had none. */
+export function withGeneratedChrome(chrome: unknown, patch: GeneratedDraftIn['chrome']): unknown {
+  if (!patch || !chrome || typeof chrome !== 'object') return chrome;
+  const c = chrome as Obj;
+  const header = obj(c.header);
+  return {
+    ...c,
+    ...(patch.headerVariant ? { header: { ...header, variant: patch.headerVariant } } : {}),
+    ...(patch.announcement && !c.announcement ? { announcement: patch.announcement } : {}),
+  };
 }
 
 export function generatedPageRows(g: GeneratedDraftIn): Array<{ path: string; title: string; content: Obj; seo: Obj }> {
@@ -115,7 +194,11 @@ export async function checkGeneratedDraft(
   if (!site) return { ok: false, issues: [{ severity: 'error', path: '', message: 'The website no longer exists' }] };
   const lock = await resolveSiteDesignLock(site.organizationId);
   const spec = assembleSpecInput({
-    website: { name: site.name, electionDate: site.electionDate, siteDraft: { ...obj(site.siteDraft), site: g.site, theme: g.theme } },
+    website: {
+      name: site.name,
+      electionDate: site.electionDate,
+      siteDraft: { ...obj(site.siteDraft), site: g.site, theme: g.theme, chrome: withGeneratedChrome(obj(site.siteDraft).chrome, g.chrome) },
+    },
     org: site.organization,
     pages: generatedPageRows(g),
     lock,

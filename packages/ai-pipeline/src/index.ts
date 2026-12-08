@@ -2,6 +2,7 @@ export * from './models';
 export * from './untrusted';
 export * from './gateway';
 export * from './ingest/brief-text';
+export * from './ingest/colors';
 export * from './ingest/facts';
 export * from './ingest/ingest';
 export * from './generate/plan';

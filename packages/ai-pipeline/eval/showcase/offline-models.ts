@@ -49,7 +49,7 @@ function limitIn(prompt: string, field: string, fallback: number): number {
 
 /** The art director that keeps the draft's own layout and direction: what an unadventurous model does. */
 export function offlineArtDirector(): MockLanguageModelV4 {
-  return model(() => ({ direction: null, pages: [], rationale: 'Offline run: the draft layout stands.' }));
+  return model(() => ({ direction: null, palette: null, imageTreatment: null, header: null, pages: [], rationale: 'Offline run: the draft layout stands.' }));
 }
 
 /** The copywriter: plain copy from the facts, inside every limit the task gives. */
@@ -109,7 +109,7 @@ export function offlineWriter(facts: CampaignFacts): MockLanguageModelV4 {
         }),
       };
     }
-    if (type === 'layout') return layoutAnswer(prompt, facts);
+    if (type === 'layout') return /cards: exactly \d+/.test(prompt) ? newLayoutAnswer(prompt, facts) : layoutAnswer(prompt, facts);
     return {};
   });
 }
@@ -125,6 +125,33 @@ function layoutAnswer(prompt: string, facts: CampaignFacts): Obj {
       if (/heading|title/.test(path)) return fit(it?.title ?? 'Get involved', 60);
       if (/eyebrow/.test(path)) return `Step ${i + 1}`;
       return fit(it?.summary ?? 'How the campaign will do it.', 200);
+    }),
+  };
+}
+
+/** PW-231: a layout the plan chose: "card n: ..." lines, one per card, each saying what it holds and its limits. */
+function newLayoutAnswer(prompt: string, facts: CampaignFacts): Obj {
+  const who = facts.candidateName?.value ?? 'The candidate';
+  const bio = facts.bio ? sentences(facts.bio.value) : [];
+  const cardLines = [...prompt.matchAll(/^card (\d+): (.*)$/gm)].map((m) => m[2]);
+  const cap = (line: string, field: string, fallback: number) => Number(new RegExp(`${field}: up to (\\d+) characters`).exec(line)?.[1] ?? fallback);
+  const story = cardLines.some((l) => /story/.test(l));
+  return {
+    eyebrow: story ? 'The story' : /plan/.test(prompt) ? 'The plan' : null,
+    heading: story ? fit(`Meet ${who.split(' ')[0]}`, 60) : /photos/.test(prompt) ? 'The people behind it' : 'What we will do',
+    intro: null,
+    cards: cardLines.map((line, i) => {
+      const H = cap(line, 'heading', 48);
+      const B = cap(line, 'body', 140);
+      const issue = facts.issues.find((it) => line.includes(`"${it.title}"`)) ?? facts.issues[i % Math.max(1, facts.issues.length)];
+      if (/story/.test(line)) {
+        const part = Number(/part (\d+)/.exec(line)?.[1] ?? i + 1);
+        const text = bio[part - 1] ?? bio[bio.length - 1] ?? `${who} is running.`;
+        return { eyebrow: null, heading: fit(text.split(/[,;]/)[0], H), body: fit(text, B), icon: null };
+      }
+      if (/a call to/.test(line)) return { eyebrow: null, heading: /give/.test(line) ? fit(`Stand with ${who.split(' ')[0]}`, H) : 'Join the team', body: null, icon: null };
+      if (/who this campaign is for/.test(line)) return { eyebrow: null, heading: fit(`Neighbors for ${who.split(' ')[0]}`, H), body: null, icon: null };
+      return { eyebrow: null, heading: fit(issue?.title ?? `Priority ${i + 1}`, H), body: fit(issue?.summary ?? 'What the campaign will do.', B), icon: null };
     }),
   };
 }

@@ -1,7 +1,6 @@
 {
   "$comment": "PW-214: the composition rules. Designers maintain this file; composition.ts only knows how each rule kind is checked. Every rule id needs a test in test/composition.test.ts. The art-direction step generates plans that pass every rule, and the editor shows a broken rule as a warning, never a block. Keys are `type.variant`.",
   "reviewed": null,
-
   "imageHeavy": [
     "hero.splitPortrait",
     "hero.fullBleed",
@@ -21,7 +20,6 @@
     "layout.masonry",
     "layout.mosaic"
   ],
-
   "mobileViewports": {
     "$comment": "Roughly how many 390x844 viewports a section fills on a phone. Used by the donate-early rule.",
     "default": 1.2,
@@ -46,9 +44,15 @@
     "faq.accordion": 1,
     "faq.twoColumn": 1.6,
     "contact.simple": 0.7,
-    "contact.split": 1.2
+    "contact.split": 1.2,
+    "layout.bento": 2.6,
+    "layout.overlap": 2,
+    "layout.scrolly": 2.4,
+    "layout.editorial": 2,
+    "layout.diagonal": 1.8,
+    "layout.mosaic": 2.2,
+    "layout.zigzag": 2.2
   },
-
   "rules": [
     {
       "id": "alternate-backgrounds",
@@ -83,47 +87,280 @@
       "min": 1,
       "max": 6,
       "message": "A page works best with {min} to {max} sections (this one has {count})."
+    },
+    {
+      "id": "signature",
+      "kind": "showpiece",
+      "pages": "home",
+      "message": "The home page has no showpiece after the hero: nothing a visitor will remember. Add one (a bento, overlap, scrolly, editorial, diagonal or mosaic layout, stats counters or a split donate)."
+    },
+    {
+      "id": "color-bands",
+      "kind": "colorBands",
+      "pages": "home",
+      "min": 1,
+      "max": 3,
+      "message": "The home page has {count} sections on a strong color (brand, deep or accent) after the hero. {min} to {max} give it rhythm; all pale reads as one long page, more than {max} as no page at all."
     }
   ],
-
   "eligibility": {
     "$comment": "What a variant needs before the art-direction step may choose it. `media` lists alternatives: the site's photos must meet at least one (counts by kind, or `photos` for any photo). `fact` names a campaign fact that must be known; `minIssues` is how many issues the campaign must have stated.",
-    "hero.splitPortrait": { "media": [{ "cutout": 1 }, { "portrait": 1 }] },
-    "hero.fullBleed": { "media": [{ "landscape": 1 }] },
-    "hero.collage": { "media": [{ "photos": 3 }] },
-    "hero.countdown": { "fact": "electionDate" },
-    "bio.photoLed": { "fact": "bio", "media": [{ "portrait": 1 }, { "cutout": 1 }, { "landscape": 1 }] },
-    "bio.longform": { "fact": "bio" },
-    "issues.detail": { "minIssues": 2 },
-    "issues.cardGrid": { "minIssues": 3 },
-    "issues.iconList": { "minIssues": 3 },
-    "issues.accordion": { "minIssues": 3 },
-    "donate.split": { "media": [{ "photos": 1 }] },
-    "signup.split": { "media": [{ "photos": 1 }] },
-    "contact.split": { "media": [{ "photos": 1 }] },
-    "faq.accordion": { "minIssues": 2 },
-    "faq.twoColumn": { "minIssues": 4 }
+    "hero.splitPortrait": {
+      "media": [
+        {
+          "cutout": 1
+        },
+        {
+          "portrait": 1
+        }
+      ]
+    },
+    "hero.fullBleed": {
+      "media": [
+        {
+          "landscape": 1
+        }
+      ]
+    },
+    "hero.collage": {
+      "media": [
+        {
+          "photos": 3
+        }
+      ]
+    },
+    "hero.countdown": {
+      "fact": "electionDate"
+    },
+    "bio.photoLed": {
+      "fact": "bio",
+      "media": [
+        {
+          "portrait": 1
+        },
+        {
+          "cutout": 1
+        },
+        {
+          "landscape": 1
+        }
+      ]
+    },
+    "bio.longform": {
+      "fact": "bio"
+    },
+    "issues.detail": {
+      "minIssues": 2
+    },
+    "issues.cardGrid": {
+      "minIssues": 3
+    },
+    "issues.iconList": {
+      "minIssues": 3
+    },
+    "issues.accordion": {
+      "minIssues": 3
+    },
+    "donate.split": {
+      "media": [
+        {
+          "photos": 1
+        }
+      ]
+    },
+    "signup.split": {
+      "media": [
+        {
+          "photos": 1
+        }
+      ]
+    },
+    "contact.split": {
+      "media": [
+        {
+          "photos": 1
+        }
+      ]
+    },
+    "faq.accordion": {
+      "minIssues": 2
+    },
+    "faq.twoColumn": {
+      "minIssues": 4
+    },
+    "layout.bento": {
+      "minIssues": 3
+    },
+    "layout.overlap": {
+      "minIssues": 2,
+      "media": [
+        {
+          "landscape": 1
+        }
+      ]
+    },
+    "layout.scrolly": {
+      "minIssues": 3,
+      "media": [
+        {
+          "photos": 1
+        }
+      ]
+    },
+    "layout.editorial": {
+      "fact": "bio",
+      "media": [
+        {
+          "photos": 1
+        }
+      ]
+    },
+    "layout.diagonal": {
+      "minIssues": 2
+    },
+    "layout.mosaic": {
+      "fact": "bio",
+      "media": [
+        {
+          "photos": 3
+        }
+      ]
+    },
+    "layout.zigzag": {
+      "minIssues": 3
+    }
   },
-
   "plannable": {
     "$comment": "The sections the art-direction step may add or re-vary, in the order it prefers each type's variants. Sections that state facts about the world (events, endorsements, stats, voting info, testimonials, news) come only from staff and are never planned.",
-    "hero": ["splitPortrait", "fullBleed", "statement", "countdown", "collage"],
-    "bio": ["photoLed", "longform"],
-    "issues": ["cardGrid", "iconList", "accordion", "detail"],
-    "donate": ["amountLadder", "band", "split"],
-    "signup": ["inline", "card", "split"],
-    "contact": ["simple", "split"],
-    "faq": ["accordion", "twoColumn"]
+    "hero": [
+      "splitPortrait",
+      "fullBleed",
+      "statement",
+      "countdown",
+      "collage"
+    ],
+    "bio": [
+      "photoLed",
+      "longform"
+    ],
+    "issues": [
+      "cardGrid",
+      "iconList",
+      "accordion",
+      "detail"
+    ],
+    "donate": [
+      "amountLadder",
+      "band",
+      "split"
+    ],
+    "signup": [
+      "inline",
+      "card",
+      "split"
+    ],
+    "contact": [
+      "simple",
+      "split"
+    ],
+    "faq": [
+      "accordion",
+      "twoColumn"
+    ],
+    "layout": [
+      "bento",
+      "overlap",
+      "scrolly",
+      "editorial",
+      "diagonal",
+      "mosaic",
+      "zigzag"
+    ]
   },
-
   "fillers": {
     "$comment": "What the art-direction step adds, in this order, when the home page has too few sections.",
-    "home": ["donate.band", "issues.cardGrid", "signup.inline", "bio.longform", "signup.card"]
+    "home": [
+      "donate.band",
+      "issues.cardGrid",
+      "signup.inline",
+      "bio.longform",
+      "signup.card"
+    ]
   },
-
   "backgrounds": {
-    "$comment": "Backgrounds the art-direction step uses for sections that do not insist on their own, in order of preference. Hero and donate sections keep their variant's default.",
-    "rotation": ["surface", "alt"],
-    "keepDefault": ["hero", "donate"]
+    "$comment": "Backgrounds the art-direction step uses for sections that do not insist on their own, in order of preference. Hero and donate sections keep their variant's default. PW-232: `bandable` sections may take a strong background (`strong`), which the color-bands rule asks of one to three home sections; two strong sections never touch.",
+    "rotation": [
+      "surface",
+      "alt"
+    ],
+    "keepDefault": [
+      "hero",
+      "donate"
+    ],
+    "strong": [
+      "brand",
+      "deep",
+      "accent"
+    ],
+    "bandable": [
+      "layout.bento",
+      "layout.overlap",
+      "layout.diagonal",
+      "layout.zigzag",
+      "layout.editorial",
+      "issues.cardGrid",
+      "issues.iconList",
+      "stats.counters",
+      "stats.cards",
+      "donate.band",
+      "donate.amountLadder",
+      "donate.split",
+      "signup.inline",
+      "signup.card",
+      "signup.split",
+      "faq.twoColumn",
+      "faq.accordion",
+      "bio.longform"
+    ]
+  },
+  "showpieces": {
+    "$comment": "PW-231: sections designed to be a page's memorable moment. The signature rule wants one after the hero on the home page.",
+    "keys": [
+      "layout.bento",
+      "layout.overlap",
+      "layout.scrolly",
+      "layout.editorial",
+      "layout.diagonal",
+      "layout.mosaic",
+      "layout.masonry",
+      "layout.ticker",
+      "stats.counters",
+      "donate.split",
+      "bio.photoLed",
+      "hero.fullBleed",
+      "hero.collage"
+    ]
+  },
+  "signatures": {
+    "$comment": "PW-231: what the art-direction step adds when a home page has no showpiece after the hero, in order of preference; a campaign's seed picks among the first three it can support.",
+    "home": [
+      "layout.bento",
+      "layout.overlap",
+      "layout.scrolly",
+      "layout.editorial",
+      "layout.diagonal",
+      "layout.mosaic",
+      "donate.split"
+    ]
+  },
+  "layoutRoles": {
+    "$comment": "PW-231: what a generated layout says. priorities: the stated priorities as cards; plan: the priorities as numbered steps; story: the candidate's story; people: the campaign's photos with one line and a call to action. A layout with role priorities or plan replaces the home page's own issues section; story replaces its bio.",
+    "bento": "priorities",
+    "overlap": "priorities",
+    "diagonal": "priorities",
+    "scrolly": "plan",
+    "zigzag": "plan",
+    "editorial": "story",
+    "mosaic": "people"
   }
 }

@@ -36,7 +36,7 @@ export const JORDAN_INGEST = {
 };
 
 /** Art direction: keep the draft's own layout (an empty proposal plans each page from the draft). */
-export const KEEP_LAYOUT = { direction: null, pages: [], rationale: 'The draft layout already fits the campaign.' };
+export const KEEP_LAYOUT = { direction: null, palette: null, imageTreatment: null, header: null, pages: [], rationale: 'The draft layout already fits the campaign.' };
 
 export const HERO_ANSWER = {
   options: [
@@ -73,6 +73,16 @@ export function copyAnswer(prompt: string): Record<string, unknown> {
   if (type === 'signup') return { heading: 'Join us', body: null, submitLabel: 'Sign up' };
   if (type === 'contact') return { heading: 'Get in touch', body: null };
   if (type === 'faq') return { heading: 'Questions', items: Array.from({ length: n }, (_, i) => ({ q: `Question ${i + 1}?`, a: 'A straight answer.' })) };
+  // PW-231: a layout the plan chose is written as cards, as many as the prompt asks for.
+  const cards = /cards: exactly (\d+)/.exec(prompt);
+  if (type === 'layout' && cards) {
+    return {
+      eyebrow: null,
+      heading: 'What Jordan will do',
+      intro: null,
+      cards: Array.from({ length: Number(cards[1]) }, (_, i) => ({ eyebrow: null, heading: `Card ${i + 1}`, body: 'Jordan will fund the schools.', icon: null })),
+    };
+  }
   if (type === 'layout') return { texts: Array.from({ length: (prompt.match(/\\n\d+\. /g) ?? []).length }, (_, i) => `Text ${i + 1}`) };
   return {};
 }

@@ -215,6 +215,42 @@ describe('writeSection', () => {
     expect(sent(model, 0)).toContain('cards[0].heading: [Heading 1]');
   });
 
+  it('writes a layout the plan chose: the model writes the words, code places photos, the countdown and the button', async () => {
+    const photo = 'p'.repeat(24);
+    const words = {
+      eyebrow: null,
+      heading: 'What Jordan will do',
+      intro: null,
+      cards: [
+        { eyebrow: null, heading: 'Fund schools', body: 'Fully fund public schools.', icon: 'school' },
+        { eyebrow: null, heading: 'Replace lead pipes', body: 'Clean water in every home.', icon: 'not-an-icon' },
+        { eyebrow: null, heading: 'Clean energy jobs', body: 'Train workers for them.', icon: null },
+        { eyebrow: null, heading: 'Stand with Jordan', body: null, icon: null },
+      ],
+    };
+    const model = answering(words);
+    const r = await writeSection(ctx, brief(planned({ type: 'layout', variant: 'bento', background: 'deep', media: [photo], role: 'priorities' })), { model });
+    expect(r.ok, !r.ok ? r.error : '').toBe(true);
+    if (!r.ok) throw new Error('unreachable');
+    const cards = (r.section.content as { cards: Array<Record<string, unknown>> }).cards;
+    expect(cards.map((c) => c.kind)).toEqual(['media', 'issue', 'issue', 'issue', 'countdown', 'cta']);
+    expect(cards[0]).toMatchObject({ media: { src: `asset:${photo}` } });
+    expect(cards[1]).toMatchObject({ title: 'Fund schools', icon: 'school' });
+    expect(cards[2].icon).toBeUndefined();
+    expect(cards[4]).toMatchObject({ date: '2026-11-03' });
+    expect(cards[5]).toMatchObject({ heading: 'Stand with Jordan', cta: { label: 'Donate', target: 'donate' } });
+    expect(r.section.style).toMatchObject({ background: 'deep' });
+    expect(sent(model, 0)).toContain('cards: exactly 4');
+    expect(sent(model, 0)).toContain('priority \\"Water\\"');
+  });
+
+  it('sends back a layout answer with the wrong number of cards', async () => {
+    const short = { eyebrow: null, heading: 'Plan', intro: null, cards: [{ eyebrow: null, heading: 'One', body: 'x', icon: null }] };
+    const r = await writeSection(ctx, brief(planned({ type: 'layout', variant: 'diagonal', background: 'surface', role: 'priorities' })), { model: answering(short) });
+    expect(r.ok).toBe(false);
+    expect(r.attempts).toBe(3);
+  });
+
   it('throws a failed call, so the workflow step retries it', async () => {
     const model = new MockLanguageModelV4({ doGenerate: async () => { throw new Error('gateway timeout'); } });
     await expect(writeSection(ctx, brief(planned({})), { model })).rejects.toThrow('gateway timeout');

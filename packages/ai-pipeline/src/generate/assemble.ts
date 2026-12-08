@@ -35,6 +35,11 @@ export interface GeneratedDraft {
   site: Obj;
   theme: Obj;
   pages: GeneratedPage[];
+  /**
+   * PW-233: what the plan changes in the chrome: the header's variant, and an
+   * announcement bar for a draft without one. Absent, the chrome stays as it is.
+   */
+  chrome?: { headerVariant: string; announcement: { text: string; tone: string } | null };
   /** The alternatives for the home hero (the first is in place); null without a written hero. */
   heroOptions: HeroOption[] | null;
   /** Sections left out because they never fitted, and other changes, for the build timeline. */
@@ -115,6 +120,15 @@ export function assembleGenerated(input: {
   fill('jurisdiction', input.site.district);
   if (input.site.electionDate && !site.electionDate) site.electionDate = input.site.electionDate;
 
-  const theme = { ...((input.siteDraft.theme ?? {}) as Obj), direction: plan.direction };
-  return { ok: true, draft: { site, theme, pages, heroOptions, notes } };
+  const theme: Obj = { ...((input.siteDraft.theme ?? {}) as Obj), direction: plan.direction };
+  const look = plan.look;
+  if (look) {
+    // PW-233: the planned colors replace the draft's whole palette, its deep ink too.
+    delete theme.ink;
+    Object.assign(theme, { brand: look.brand, accent: look.accent, ...(look.ink ? { ink: look.ink } : {}), imageTreatment: look.imageTreatment });
+  }
+  return {
+    ok: true,
+    draft: { site, theme, pages, ...(look ? { chrome: { headerVariant: look.header, announcement: look.announcement } } : {}), heroOptions, notes },
+  };
 }

@@ -8,7 +8,7 @@
  */
 import { Prisma, prisma } from '@campaignsites/database';
 import { hasPlaceholders } from '@campaignsites/site-spec';
-import { generatedPageRows, type GeneratedDraftIn } from './generation-source';
+import { generatedPageRows, withGeneratedChrome, type GeneratedDraftIn } from './generation-source';
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : {});
@@ -42,7 +42,7 @@ export async function applyGeneratedDraft(
     await tx.website.update({
       where: { id: websiteId },
       data: {
-        siteDraft: json({ ...draft, site: generated.site, theme: generated.theme }),
+        siteDraft: json({ ...draft, site: generated.site, theme: generated.theme, chrome: withGeneratedChrome(draft.chrome, generated.chrome) }),
         campaignInfo: json({
           ...info,
           heroOptions: generated.heroOptions?.length ? { runId: meta.runId, options: generated.heroOptions } : null,

@@ -5,7 +5,7 @@ vi.mock('@campaignsites/database', () => ({ prisma: db }));
 const lock = vi.hoisted(() => ({ resolveSiteDesignLock: vi.fn() }));
 vi.mock('../src/site-design-lock', async (importOriginal) => ({ ...(await importOriginal<object>()), ...lock }));
 
-import { loadGenerationSource } from '../src/generation-source';
+import { draftLook, loadGenerationSource, withGeneratedChrome } from '../src/generation-source';
 
 const page = (path: string, sections: unknown[], title = 'Home') => ({ id: `p${path}`, path, title, content: { sections }, seo: {} });
 const written = { type: 'bio', variant: 'longform', content: { heading: 'My story', paragraphs: ['Real words.'] } };
@@ -55,6 +55,45 @@ describe('loadGenerationSource (PW-214)', () => {
   it('returns null for a site that is gone', async () => {
     db.website.findUnique.mockResolvedValue(null);
     expect(await loadGenerationSource('w1')).toBeNull();
+  });
+});
+
+describe('the look a build starts from (PW-233)', () => {
+  const chrome = { header: { variant: 'solid', nav: [] }, mobileDonateBar: { enabled: true, label: 'Donate' } };
+  it('reads the party, its colors and the chrome', async () => {
+    db.website.findUnique.mockResolvedValue({
+      ...SITE,
+      electionDate: new Date('2028-11-07T00:00:00Z'),
+      organization: { partyAffiliation: 'DEMOCRAT' },
+      siteDraft: { ...SITE.siteDraft, theme: { direction: 'hometown', brand: '#1D4FD8', accent: '#ffc53d', imageTreatment: 'warm' }, chrome },
+    });
+    expect((await loadGenerationSource('w1'))?.look).toEqual({
+      party: 'DEMOCRAT',
+      current: { brand: '#1d4fd8', accent: '#ffc53d', imageTreatment: 'warm' },
+      colorsLocked: false,
+      ownColors: false,
+      header: 'solid',
+      hasAnnouncement: false,
+      electionDate: '2028-11-07',
+    });
+  });
+
+  it("calls colors outside the party's palettes the campaign's own, and keeps a lock's", () => {
+    const draft = { site: { party: 'REPUBLICAN' }, theme: { brand: '#224466', accent: '#ddaa33' } };
+    expect(draftLook(draft, null, null, null)).toMatchObject({ party: 'REPUBLICAN', ownColors: true, colorsLocked: false });
+    expect(draftLook({ site: {}, theme: { brand: '#b3122e', accent: '#1f3b73' } }, 'REPUBLICAN', null, null)).toMatchObject({ ownColors: false });
+    const locked = draftLook(draft, null, { brand: '#0f2b5b', sourceOrgId: 'p', sourceOrgName: 'Party' }, null);
+    expect(locked).toMatchObject({ colorsLocked: true, current: { brand: '#0f2b5b', accent: '#ddaa33' } });
+    // No theme yet: the party's starting look.
+    expect(draftLook({ site: {} }, 'GREEN', null, null)).toMatchObject({ party: 'GREEN', ownColors: false, current: { brand: '#2e7d32' } });
+  });
+
+  it('changes only the header variant, and adds an announcement only to a draft without one', () => {
+    const patch = { headerVariant: 'transparent', announcement: { text: 'Election day is Tuesday, November 7, 2028.', tone: 'deep' } };
+    expect(withGeneratedChrome(chrome, patch)).toEqual({ ...chrome, header: { ...chrome.header, variant: 'transparent' }, announcement: patch.announcement });
+    const own = { ...chrome, announcement: { text: 'Rally Saturday', tone: 'brand' } };
+    expect(withGeneratedChrome(own, patch)).toMatchObject({ announcement: own.announcement });
+    expect(withGeneratedChrome(chrome, undefined)).toBe(chrome);
   });
 });
 

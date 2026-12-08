@@ -16,6 +16,11 @@ import { z } from 'zod';
 import {
   COMPOSITION_RULES,
   DIRECTIONS,
+  HEADER_VARIANTS,
+  IMAGE_TREATMENTS,
+  isShowpiece,
+  palettesFor,
+  TREATMENT_NOTES,
   mediaInventory,
   plannableVariants,
   variantEligibility,
@@ -27,7 +32,7 @@ import { getTaskModel } from '../models';
 import { draftProposal, finalizePlan, isKept, PLAN_VERSION, type ArtPlan, type PlanInput, type Proposal } from './plan';
 
 /** Bump when the prompt or the plan rules change: cached plans with another version are not reused. */
-export const ART_DIRECTION_VERSION = 1;
+export const ART_DIRECTION_VERSION = 2;
 
 const DIRECTION_NOTES: Record<Direction, string> = {
   'civic-classic': 'traditional and trustworthy: serif headings, rules and double rules',
@@ -58,10 +63,26 @@ const VARIANT_NOTES: Record<string, string> = {
   'contact.split': 'contact details beside a photo',
   'faq.accordion': 'questions voters ask, with answers drawn from the stated priorities',
   'faq.twoColumn': 'the same in two columns, for 4 or more questions',
+  'layout.bento': 'the priorities as a bento grid of cards with a photo and a call to action',
+  'layout.overlap': 'a wide photo band with the priorities as cards overlapping it',
+  'layout.scrolly': 'the priorities as numbered steps scrolling past a photo that stays put',
+  'layout.editorial': "the candidate's story as a magazine spread with a photo",
+  'layout.diagonal': 'the priorities as staggered cards on a slanted color band',
+  'layout.mosaic': "a mosaic of the campaign's photos with one line and a call to action",
+  'layout.zigzag': 'the priorities as numbered steps along a zigzag path',
+};
+
+const HEADER_NOTES: Record<(typeof HEADER_VARIANTS)[number], string> = {
+  solid: 'a plain bar on the page color',
+  transparent: 'over the hero photo; only with a full-bleed hero',
+  centered: "a masthead with the campaign's name centered, for a classic look",
 };
 
 export const proposalSchema = z.object({
   direction: z.enum(DIRECTIONS).nullable(),
+  palette: z.string().nullable(),
+  imageTreatment: z.enum(IMAGE_TREATMENTS).nullable(),
+  header: z.enum(HEADER_VARIANTS).nullable(),
   pages: z
     .array(
       z.object({
@@ -91,12 +112,32 @@ export const ART_DIRECTION_INSTRUCTIONS = [
   'Prefer variants that make the most of the photos the campaign has; never offer a photo-led variant the campaign cannot fill.',
   'Composition rules: alternate the feel of neighbouring sections; never put two photo-led sections next to each other; on the home page, a donate button must appear within the first two phone screens (a hero has one); the home page has 4 to 9 sections, other pages 1 to 6.',
   'For each hero, `cta` is its main button: donate or volunteer. Otherwise null.',
+  // PW-235: the design brief.
+  'Design for impact. Campaign sites tend to look alike; this one should look like this campaign and no other.',
+  'The first screen must be striking: with a wide photo, the full-bleed hero is usually strongest; with a portrait or cut-out, the split portrait; with neither, the statement hero, or the countdown close to an election.',
+  'Give the home page one signature section after the hero, marked SHOWPIECE in the menu, chosen for what this campaign has to say: priorities, a plan, a story or its people. One is enough; two at most.',
+  'Read the race in the facts: a judicial, school or nonpartisan race wants a quiet, serious look; a statewide or federal race wants confidence and polish; a grassroots challenger can be loud; a local race can be warm.',
+  'When a palette is offered, choose the one that suits this place and race, not simply the first. Choose a photo treatment and a header too, or null to leave them to the designers\' defaults.',
   'rationale: two or three sentences on the choices, in plain words.',
 ].join('\n');
 
 function menu(input: PlanInput): string {
   const inv = mediaInventory(input.assets);
   const lines: string[] = [];
+  const look = input.look;
+  if (look) {
+    lines.push(`RACE: ${look.party ? look.party.toLowerCase() : 'no party given'}${look.electionDate ? `, election ${look.electionDate}` : ''}.`);
+    if (look.colorsLocked || look.ownColors || look.stated) {
+      lines.push(`PALETTE: fixed (${look.colorsLocked ? "the parent organization's brand" : look.ownColors ? "the campaign's own colors" : `the colors the campaign's ${look.stated!.source} gives`}); answer null for palette.`);
+    } else {
+      lines.push(`PALETTES (the party's family; choose one by id):`);
+      for (const p of palettesFor(look.party)) lines.push(`- ${p.id}: ${p.note}`);
+    }
+    lines.push(`PHOTO TREATMENTS: ${Object.entries(TREATMENT_NOTES).map(([k, v]) => `${k} (${v})`).join('; ')}.`);
+    if (look.header === 'solid') lines.push(`HEADERS: ${HEADER_VARIANTS.map((h) => `${h} (${HEADER_NOTES[h]})`).join('; ')}.`);
+    else lines.push(`HEADER: ${look.header} (staff chose it; answer null).`);
+    lines.push('');
+  }
   if (!input.direction.locked && !input.direction.chosen) {
     lines.push('DESIGN DIRECTIONS (choose one):');
     for (const d of DIRECTIONS) lines.push(`- ${d}: ${DIRECTION_NOTES[d]}`);
@@ -109,7 +150,7 @@ function menu(input: PlanInput): string {
   lines.push('', 'OFFERED SECTIONS (type.variant: what it is):');
   for (const type of Object.keys(COMPOSITION_RULES.plannable)) {
     for (const v of plannableVariants(type)) {
-      if (variantEligibility(type, v, inv, input.facts).ok) lines.push(`- ${type}.${v}: ${VARIANT_NOTES[`${type}.${v}`] ?? v}`);
+      if (variantEligibility(type, v, inv, input.facts).ok) lines.push(`- ${type}.${v}: ${VARIANT_NOTES[`${type}.${v}`] ?? v}${isShowpiece(type, v) ? ' (SHOWPIECE)' : ''}`);
     }
   }
 

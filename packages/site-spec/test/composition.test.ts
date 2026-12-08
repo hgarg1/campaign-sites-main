@@ -3,6 +3,11 @@ import {
   checkComposition,
   checkRule,
   COMPOSITION_RULES,
+  isBandable,
+  isShowpiece,
+  isStrong,
+  LAYOUT_FORMATS,
+  layoutRole,
   composeSection,
   mediaInventory,
   plannableVariants,
@@ -92,6 +97,31 @@ ruleTest('page-section-count', () => {
   expect(checkRule(rule('page-section-count'), home(s('hero.statement')))).toEqual([]);
 });
 
+ruleTest('signature', () => {
+  // A showpiece after the hero, on the home page.
+  expect(ids(home(s('hero.statement', 'brand'), s('layout.bento'), s('donate.band', 'brand', true)), 'signature')).toEqual([]);
+  expect(ids(home(s('hero.statement', 'brand'), s('stats.counters', 'deep')), 'signature')).toEqual([]);
+  // The hero does not count, even a full-bleed one.
+  expect(ids(home(s('hero.fullBleed', 'deep'), s('issues.cardGrid'), s('bio.longform', 'alt')), 'signature')).toEqual(['pages[0]']);
+  expect(checkRule(rule('signature'), [{ slug: 'about', sections: [s('bio.longform')] }])).toEqual([]);
+});
+
+ruleTest('color-bands', () => {
+  const pale = home(s('hero.statement', 'brand'), s('issues.cardGrid'), s('bio.longform', 'alt'));
+  const [issue] = checkRule(rule('color-bands'), pale);
+  expect(issue.path).toBe('pages[0]');
+  expect(issue.message).toContain('0 sections on a strong color');
+  // The hero's own color is not a band.
+  expect(ids(home(s('hero.statement', 'brand'), s('issues.cardGrid', 'deep'), s('bio.longform')), 'color-bands')).toEqual([]);
+  expect(
+    ids(home(s('hero.statement'), s('issues.cardGrid', 'deep'), s('bio.longform'), s('stats.counters', 'brand'), s('faq.twoColumn'), s('donate.band', 'accent', true)), 'color-bands'),
+  ).toEqual([]);
+  expect(
+    ids(home(s('hero.statement'), s('issues.cardGrid', 'deep'), s('bio.longform', 'brand'), s('stats.counters', 'deep'), s('donate.band', 'accent', true)), 'color-bands'),
+  ).toEqual(['pages[0]']);
+  expect(checkRule(rule('color-bands'), [{ slug: 'about', sections: [s('bio.longform')] }])).toEqual([]);
+});
+
 describe('the rules file', () => {
   it('has a test for every rule', () => {
     expect(COMPOSITION_RULES.rules.map((r) => r.id).sort()).toEqual([...TESTED].sort());
@@ -119,6 +149,21 @@ describe('the rules file', () => {
     }
   });
 
+  it('calls only real variants showpieces, signatures and bandable', () => {
+    const known = new Set([
+      ...Object.entries(SECTION_VARIANTS).flatMap(([t, vs]) => (vs as readonly string[]).map((v) => `${t}.${v}`)),
+      ...LAYOUT_FORMATS.map((f) => `layout.${f}`),
+    ]);
+    const exists = (key: string) => known.has(key);
+    for (const key of [...COMPOSITION_RULES.showpieces.keys, ...COMPOSITION_RULES.signatures.home, ...COMPOSITION_RULES.backgrounds.bandable]) expect(exists(key), key).toBe(true);
+    for (const key of COMPOSITION_RULES.signatures.home) expect(isShowpiece(...(key.split('.') as [string, string])), key).toBe(true);
+    for (const format of Object.keys(COMPOSITION_RULES.layoutRoles)) expect(exists(`layout.${format}`), format).toBe(true);
+    expect(layoutRole('bento')).toBe('priorities');
+    expect(layoutRole('grid')).toBeNull();
+    expect(isStrong('deep') && !isStrong('alt')).toBe(true);
+    expect(isBandable('layout.bento'.split('.')[0], 'bento') && !isBandable('hero', 'fullBleed')).toBe(true);
+  });
+
   it('has fillers the planner may choose', () => {
     for (const key of COMPOSITION_RULES.fillers.home) {
       const [type, variant] = key.split('.');
@@ -143,7 +188,7 @@ describe('composing sections from a spec', () => {
 
   it('runs every rule', () => {
     const pages = home(s('hero.statement', 'brand'), s('issues.cardGrid', 'brand'));
-    expect(new Set(checkComposition(pages).map((i) => i.rule))).toEqual(new Set(['alternate-backgrounds', 'donate-early', 'home-section-count']));
+    expect(new Set(checkComposition(pages).map((i) => i.rule))).toEqual(new Set(['alternate-backgrounds', 'donate-early', 'home-section-count', 'signature']));
   });
 });
 

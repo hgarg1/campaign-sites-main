@@ -17,6 +17,19 @@
  */
 import {
   checkComposition,
+  HEADER_VARIANTS,
+  IMAGE_TREATMENTS,
+  isBandable,
+  isShowpiece,
+  isStrong,
+  layoutRole,
+  paletteById,
+  paletteOf,
+  palettesFor,
+  seededIndex,
+  EXOTIC_LAYOUTS,
+  type ImageTreatment,
+  type Party,
   COMPOSITION_RULES,
   composeSection,
   defaultBackground,
@@ -38,7 +51,7 @@ import {
   type PlanFacts,
 } from '@campaignsites/site-spec';
 
-export const PLAN_VERSION = 1;
+export const PLAN_VERSION = 2;
 const BACKGROUNDS: Background[] = ['surface', 'alt', 'brand', 'deep', 'accent'];
 const HOME_MAX = 9;
 
@@ -61,7 +74,30 @@ export interface PlanAsset {
   height: number;
 }
 
+export type HeaderVariant = (typeof HEADER_VARIANTS)[number];
+
+/** PW-233: what decides the site's look beyond its direction. */
+export interface LookInput {
+  party: Party | null;
+  /** The draft's theme as it stands. */
+  current: { brand: string; accent: string; ink?: string; imageTreatment: ImageTreatment };
+  /** A parent org locks the brand colors (PW-106): they are never changed. */
+  colorsLocked: boolean;
+  /** The campaign picked its own colors: the theme is not one of its party's palettes. Kept. */
+  ownColors: boolean;
+  /** PW-234: colors the brief states or the logo carries, used when the campaign has not picked any. */
+  stated: { brand: string; accent?: string; source: 'brief' | 'logo'; words?: string } | null;
+  /** The draft's header and whether it has an announcement bar (staff's are kept). */
+  header: HeaderVariant;
+  hasAnnouncement: boolean;
+  electionDate: string | null;
+}
+
 export interface PlanInput {
+  /** PW-231: makes the code's own choices differ between campaigns and repeat for one. Defaults to the facts. */
+  seed?: string;
+  /** PW-233: absent, the plan leaves the theme's colors, treatment and chrome as they are. */
+  look?: LookInput;
   /** The site's current pages, home first. */
   pages: DraftPage[];
   facts: PlanFacts;
@@ -89,6 +125,8 @@ export interface PlannedSection {
   type: string;
   variant: string;
   background: Background;
+  /** PW-231: a generated layout's role (what its cards say). */
+  role?: 'priorities' | 'plan' | 'story' | 'people';
   /** Hero only: where the main button goes. The other one becomes the second button. */
   cta?: 'donate' | 'volunteer';
   /** Uploaded image ids for the section's photo slots, in slot order. */
@@ -110,11 +148,30 @@ export interface ArtPlan {
   notes: string[];
   /** Rules still broken (only around staff-written sections). */
   issues: CompositionIssue[];
+  /** PW-233: the site's look beyond the direction; null when the plan leaves the theme alone. */
+  look: PlannedLook | null;
+}
+
+export interface PlannedLook {
+  brand: string;
+  accent: string;
+  ink?: string;
+  /** The palette the colors come from, when they come from one. */
+  palette: string | null;
+  colorSource: 'lock' | 'campaign' | 'brief' | 'logo' | 'model' | 'seed';
+  imageTreatment: ImageTreatment;
+  header: HeaderVariant;
+  /** Added to the chrome when the draft has none. */
+  announcement: { text: string; tone: 'brand' | 'accent' | 'deep' } | null;
 }
 
 /** What the model proposes (art-direction.ts validates the shape first). */
 export interface Proposal {
   direction: Direction | null;
+  /** PW-233: a palette id from the party's family, a treatment and a header; null leaves the choice to code. */
+  palette?: string | null;
+  imageTreatment?: ImageTreatment | null;
+  header?: HeaderVariant | null;
   pages: Array<{
     slug: string;
     sections: Array<{ from: number | null; type: string; variant: string; cta?: 'donate' | 'volunteer' | null }>;
@@ -242,7 +299,13 @@ function resolveOrder(
   const heavy = () =>
     working
       .filter((w) => w.mode === 'fill' && w.type !== 'layout' && isImageHeavy(w.type, w.variant))
-      .sort((a, b) => Number(a.type === 'hero') - Number(b.type === 'hero') || working.indexOf(b) - working.indexOf(a));
+      // The hero and the page's showpieces are lightened last: they are what the page is remembered by.
+      .sort(
+        (a, b) =>
+          Number(a.type === 'hero') - Number(b.type === 'hero') ||
+          Number(isShowpiece(a.type, a.variant)) - Number(isShowpiece(b.type, b.variant)) ||
+          working.indexOf(b) - working.indexOf(a),
+      );
   for (const w of heavy()) {
     if (order) break;
     const lighter = plannableVariants(w.type).find((v) => !isImageHeavy(w.type, v) && variantEligibility(w.type, v, inv, facts).ok);
@@ -323,7 +386,21 @@ function assignBackgrounds(order: Working[]): Background[] {
 }
 
 /** Photo slots per variant, and the kinds each slot crops well (VARIANT_LIMITS). */
+/** PW-231: photos a generated layout shows, by format: [the fewest it works with, the most it uses]. */
+export const LAYOUT_PHOTOS: Record<string, [number, number]> = {
+  bento: [0, 1],
+  overlap: [1, 1],
+  scrolly: [1, 1],
+  editorial: [1, 1],
+  diagonal: [0, 0],
+  mosaic: [3, 4],
+  zigzag: [0, 0],
+};
+
 function photoSlots(type: string, variant: string): { count: number; kinds: string[] } {
+  if (type === 'layout' && LAYOUT_PHOTOS[variant]) {
+    return { count: LAYOUT_PHOTOS[variant][1], kinds: variant === 'overlap' ? ['landscape'] : ['landscape', 'square', 'portrait', 'cutout'] };
+  }
   const limit = VARIANT_LIMITS[`${type}.${variant}`];
   if (!limit) return { count: 0, kinds: [] };
   const needsGallery = limit.required?.includes('gallery');
@@ -340,7 +417,8 @@ function assignMedia(pages: PlannedPage[], assets: PlanAsset[]): void {
   const uses = new Map<string, number>();
   for (const page of pages) {
     for (const s of page.sections) {
-      if (s.mode !== 'fill') continue;
+      // A layout from the draft keeps its own photo slots (the writer fills its placeholders).
+      if (s.mode !== 'fill' || (s.type === 'layout' && s.from !== null)) continue;
       const slots = photoSlots(s.type, s.variant);
       for (let n = 0; n < slots.count; n++) {
         const fits = photos
@@ -387,6 +465,166 @@ function chooseDirection(input: PlanInput, proposed: Direction | null): Pick<Art
   return { direction: input.direction.current, directionSource: 'draft' };
 }
 
+const isGeneratedLayout = (w: { type: string; variant: string; mode: SectionMode; from: number | null }) =>
+  w.type === 'layout' && w.mode === 'fill' && w.from === null && layoutRole(w.variant) !== null;
+
+const exoticCount = (working: Working[]) => working.filter((w) => w.type === 'layout' && (EXOTIC_LAYOUTS as readonly string[]).includes(w.variant)).length;
+
+/**
+ * PW-231: every home page gets a memorable moment after the hero. When the
+ * proposal has none, a signature section is added: the campaign's seed picks
+ * among the first three the designers prefer that it can fill. One that
+ * restates the priorities takes the place of the home page's own issues
+ * section, one that tells the story takes the bio's, so nothing is said twice.
+ */
+function withSignature(working: Working[], inv: MediaInventory, facts: PlanFacts, seed: string, max: number, notes: string[]): Working[] {
+  if (working.slice(1).some((w) => isShowpiece(w.type, w.variant))) return working;
+  const options = COMPOSITION_RULES.signatures.home.filter((key) => {
+    const [type, variant] = key.split('.');
+    return variantEligibility(type, variant, inv, facts).ok && !working.some((w) => keyOf(w) === key);
+  });
+  // A layout when the campaign can fill one; the split donate only for a campaign that cannot.
+  const layouts = options.filter((k) => k.startsWith('layout.'));
+  const pool = layouts.length ? layouts : options;
+  if (!pool.length || (layouts.length && exoticCount(working) >= 2)) return working;
+  const key = pool[seededIndex(seed, 'signature', Math.min(3, pool.length))];
+  const [type, variant] = key.split('.');
+  const signature: Working = { mode: 'fill', from: null, type, variant, fixedBackground: null, keptDonate: false };
+  const role = type === 'layout' ? layoutRole(variant) : null;
+  const replaces = role === 'priorities' || role === 'plan' ? 'issues' : role === 'story' ? 'bio' : type === 'donate' ? 'donate' : null;
+  // A layout already saying the same (a zigzag of the plan, say) is replaced too, so the page says it once.
+  const issuesLike = (r: string | null) => r === 'priorities' || r === 'plan';
+  const sameRole = (w: Working) => w.type === 'layout' && !!role && (layoutRole(w.variant) === role || (issuesLike(role) && issuesLike(layoutRole(w.variant))));
+  const replaced = replaces
+    ? (working.find((w) => w.type === replaces && w.mode === 'fill') ?? working.find((w) => w.mode === 'fill' && sameRole(w)))
+    : undefined;
+  if (replaced && type === 'donate') {
+    // The last resort for a thin campaign: its own donate section, split around a photo.
+    notes.push(`On the home page, the donate section is split around a photo as its signature moment.`);
+    return working.map((w) => (w === replaced ? { ...w, variant, fixedBackground: null } : w));
+  }
+  if (replaced) {
+    notes.push(`On the home page, a ${variant} layout takes the place of the ${replaced.type === 'layout' ? `${replaced.variant} layout` : `${replaced.type} section`} as its signature moment.`);
+    return working.map((w) => (w === replaced ? signature : w));
+  }
+  let out = [...working];
+  if (out.length >= max) {
+    const drop = [...out].reverse().find((w) => w.mode === 'fill' && w.type !== 'hero' && w.type !== 'donate');
+    if (!drop) return working;
+    out = out.filter((w) => w !== drop);
+    notes.push(`On the home page, a ${variant} ${type} section replaces a ${drop.type} section as its signature moment.`);
+  } else notes.push(`Added a ${variant} ${type} section to the home page as its signature moment.`);
+  // After the hero and whatever comes straight after it; the order search moves it if it must.
+  out.splice(Math.min(2, out.length), 0, signature);
+  return out;
+}
+
+/**
+ * PW-232: one to three home sections after the hero on a strong color. When
+ * there are none, bandable sections take one, the signature first, never next
+ * to another strong band; deep and brand alternate from the hero's color.
+ */
+function addColorBands(order: Working[], backgrounds: Background[], seed: string, notes: string[]): void {
+  const rule = COMPOSITION_RULES.rules.find((r) => r.kind === 'colorBands');
+  const min = rule && rule.kind === 'colorBands' ? rule.min : 1;
+  // A photo hero shows its photo, not its color: a band may follow it.
+  const photoHero = order[0]?.type === 'hero' && isImageHeavy(order[0].type, order[0].variant);
+  const strongAt = (i: number) => i >= 0 && i < backgrounds.length && isStrong(backgrounds[i]) && !(i === 0 && photoHero);
+  let count = backgrounds.slice(1).filter((b) => isStrong(b)).length;
+  if (count >= min) return;
+  const candidates = order
+    .map((w, i) => ({ w, i }))
+    .filter(({ w, i }) => i > 0 && w.mode === 'fill' && !w.fixedBackground && isBandable(w.type, w.variant))
+    .sort((a, b) => Number(isShowpiece(b.w.type, b.w.variant)) - Number(isShowpiece(a.w.type, a.w.variant)) || Number(a.i === order.length - 1) - Number(b.i === order.length - 1) || a.i - b.i);
+  const first: Background = backgrounds[0] === 'brand' ? 'deep' : backgrounds[0] === 'deep' ? 'brand' : seededIndex(seed, 'band', 2) ? 'brand' : 'deep';
+  for (const { w, i } of candidates) {
+    if (count >= min) break;
+    if (strongAt(i - 1) || strongAt(i + 1)) continue;
+    const color: Background = count % 2 === 0 ? first : first === 'brand' ? 'deep' : 'brand';
+    backgrounds[i] = color;
+    count++;
+    notes.push(`The ${w.type} section on the home page sits on the ${color} color, for rhythm.`);
+  }
+  // No section stands apart: a band may touch another strong section if their colors differ.
+  for (const { w, i } of candidates) {
+    if (count >= min) break;
+    if (isStrong(backgrounds[i])) continue;
+    const color = (['deep', 'brand', 'accent'] as Background[]).find((c) => c !== backgrounds[i - 1] && c !== backgrounds[i + 1]);
+    if (!color) continue;
+    backgrounds[i] = color;
+    count++;
+    notes.push(`The ${w.type} section on the home page sits on the ${color} color, for rhythm.`);
+  }
+}
+
+const WEEKDAYS_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** "Tuesday, November 7, 2028" from an ISO date. */
+export function longDate(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  return `${WEEKDAYS_LONG[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}, ${MONTHS_LONG[m - 1]} ${d}, ${y}`;
+}
+
+/** Treatments that suit each direction, the first the most. */
+const DIRECTION_TREATMENTS: Record<string, ImageTreatment[]> = {
+  'civic-classic': ['natural', 'mono', 'warm'],
+  'bold-grassroots': ['duotone', 'mono', 'natural'],
+  'modern-minimal': ['natural', 'duotone', 'mono'],
+  hometown: ['warm', 'natural'],
+};
+
+/**
+ * PW-233: the site's look. A parent org's locked colors and the campaign's own
+ * stay; colors the brief states or the logo carries come next (PW-234); then
+ * the art director's palette from the party's family, or the seed's. The
+ * header goes transparent only over a full-bleed hero, and an election-day
+ * bar is added when the date is known and the draft has none.
+ */
+function chooseLook(look: LookInput, proposal: Proposal, pages: PlannedPage[], direction: Direction, seed: string, notes: string[]): PlannedLook {
+  const family = palettesFor(look.party);
+  let colors: Pick<PlannedLook, 'brand' | 'accent' | 'ink' | 'palette' | 'colorSource'>;
+  const proposed = paletteById(proposal.palette ?? null);
+  const kept = { brand: look.current.brand, accent: look.current.accent, ...(look.current.ink ? { ink: look.current.ink } : {}) };
+  if (look.colorsLocked) colors = { ...kept, palette: paletteOf(look.party, look.current)?.id ?? null, colorSource: 'lock' };
+  else if (look.ownColors) colors = { ...kept, palette: null, colorSource: 'campaign' };
+  else if (look.stated) {
+    // One stated color takes the party palette's accent, or the next one's if the two are alike.
+    const accent = look.stated.accent ?? family.map((p) => p.accent).find((a) => a !== look.stated!.brand) ?? family[0].accent;
+    colors = { brand: look.stated.brand, accent, palette: null, colorSource: look.stated.source };
+    notes.push(`The colors are the campaign's own, from its ${look.stated.source}${look.stated.words ? ` ("${look.stated.words}")` : ''}.`);
+  }
+  else if (proposed && family.includes(proposed)) colors = { brand: proposed.brand, accent: proposed.accent, ...(proposed.ink ? { ink: proposed.ink } : {}), palette: proposed.id, colorSource: 'model' };
+  else {
+    if (proposal.palette) notes.push(`The palette ${proposal.palette} is not one of the party's, so the campaign's seed picked one.`);
+    const pick = family[seededIndex(seed, 'palette', family.length)];
+    colors = { brand: pick.brand, accent: pick.accent, ...(pick.ink ? { ink: pick.ink } : {}), palette: pick.id, colorSource: 'seed' };
+  }
+
+  const suits = DIRECTION_TREATMENTS[direction] ?? ['natural'];
+  const imageTreatment: ImageTreatment =
+    proposal.imageTreatment && (IMAGE_TREATMENTS as readonly string[]).includes(proposal.imageTreatment)
+      ? proposal.imageTreatment
+      : suits[seededIndex(seed, 'treatment', suits.length)];
+
+  const hero = pages.find((p) => p.slug === '')?.sections[0];
+  const overPhoto = hero?.type === 'hero' && (hero.variant === 'fullBleed' || hero.variant === 'poster');
+  let header: HeaderVariant;
+  if (look.header !== 'solid') header = look.header;
+  else if (proposal.header && (HEADER_VARIANTS as readonly string[]).includes(proposal.header)) header = proposal.header;
+  else header = overPhoto ? 'transparent' : direction === 'civic-classic' && seededIndex(seed, 'header', 2) === 0 ? 'centered' : 'solid';
+  if (header === 'transparent' && !overPhoto) {
+    notes.push('The header stays solid: a transparent header needs a full-bleed photo hero under it.');
+    header = 'solid';
+  }
+
+  const announcement =
+    !look.hasAnnouncement && look.electionDate
+      ? { text: `Election day is ${longDate(look.electionDate)}.`, tone: (['deep', 'accent', 'brand'] as const)[seededIndex(seed, 'announce', 3)] }
+      : null;
+  return { ...colors, imageTreatment, header, announcement };
+}
+
 /** The proposal code makes on its own: the draft as it stands. Used when the model's plan cannot be used. */
 export function draftProposal(input: PlanInput): Proposal {
   return {
@@ -402,6 +640,7 @@ export function draftProposal(input: PlanInput): Proposal {
 export function finalizePlan(input: PlanInput, proposal: Proposal): ArtPlan {
   const inv = mediaInventory(input.assets);
   const facts = input.facts;
+  const seed = input.seed ?? JSON.stringify([input.pages.map((p) => p.slug), facts]);
   const notes: string[] = [];
   const pages: PlannedPage[] = [];
 
@@ -431,11 +670,17 @@ export function finalizePlan(input: PlanInput, proposal: Proposal): ArtPlan {
       const type = original?.type ?? p.type;
       if (!canFill(type)) continue;
       let variant: string | null;
-      if (type === 'layout') {
-        if (!original) continue; // layouts come only from the draft
+      if (type === 'layout' && original) {
         variant = original.variant;
         const slots = photoSlots(type, variant);
         if (slots.count > 0 && inv.photos === 0) variant = null;
+      } else if (type === 'layout') {
+        // PW-231: a new layout only in a format the pipeline generates, and only one the campaign can fill.
+        variant = plannableVariants('layout').includes(p.variant) && variantEligibility('layout', p.variant, inv, facts).ok ? p.variant : null;
+        if (!variant) {
+          notes.push(`Left out a ${p.variant} layout on ${where}: the campaign has not given what it needs, or the builder does not write that format.`);
+          continue;
+        }
       } else {
         const wanted = original && p.type !== type ? original.variant : p.variant;
         variant = eligibleVariant(type, wanted, inv, facts);
@@ -499,14 +744,22 @@ export function finalizePlan(input: PlanInput, proposal: Proposal): ArtPlan {
       notes.push(`Left out a ${drop.type} section on ${where}: a page works best with at most ${max}.`);
     }
 
+    if (isHome) working = withSignature(working, inv, facts, seed, max, notes);
+
     if (working.length === 0) {
       notes.push(`Left out ${where}: none of its sections can be written from what the campaign has given yet.`);
       continue;
     }
 
-    const order = resolveOrder(working, draft.slug, where, min, inv, facts, notes);
+    let order = resolveOrder(working, draft.slug, where, min, inv, facts, notes);
+    if (isHome && !order.slice(1).some((w) => isShowpiece(w.type, w.variant))) {
+      // The order search lightened the page's showpiece away: add a signature that fits, and order again.
+      const again = withSignature(order, inv, facts, seed, max, notes);
+      if (again !== order) order = resolveOrder(again, draft.slug, where, min, inv, facts, notes);
+    }
 
     const backgrounds = assignBackgrounds(order);
+    if (isHome) addColorBands(order, backgrounds, seed, notes);
     pages.push({
       slug: draft.slug,
       title: draft.title,
@@ -517,15 +770,18 @@ export function finalizePlan(input: PlanInput, proposal: Proposal): ArtPlan {
         variant: w.variant,
         background: backgrounds[i],
         ...(w.cta ? { cta: w.cta } : {}),
+        ...(isGeneratedLayout(w) ? { role: layoutRole(w.variant)! } : {}),
         media: [],
       })),
     });
   }
 
   assignMedia(pages, input.assets);
+  const direction = chooseDirection(input, proposal.direction);
   return {
     version: PLAN_VERSION,
-    ...chooseDirection(input, proposal.direction),
+    ...direction,
+    look: input.look ? chooseLook(input.look, proposal, pages, direction.direction, seed, notes) : null,
     pages,
     rationale: proposal.rationale,
     notes,

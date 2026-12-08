@@ -17,3 +17,4 @@ export * from './capabilities';
 export * from './composition';
 export * from './video';
 export * from './ai-edit';
+export * from './looks';

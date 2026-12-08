@@ -8,10 +8,11 @@ import { createHash } from 'node:crypto';
 import { callModel, type CallContext, type CallOptions } from '../gateway';
 import { getTaskModel } from '../models';
 import { extractBriefText, type BriefFile, type BriefFormat, type BriefProblem } from './brief-text';
+import { statedColors, type StatedColors } from './colors';
 import { extractedFactsSchema, mergeFacts, type Conflict, type Dropped, type FactKey, type FormFacts, type CampaignFacts } from './facts';
 
 /** Bump when the prompt or the merge rules change: cached results with another version are not reused. */
-export const INGEST_VERSION = 2;
+export const INGEST_VERSION = 3;
 
 export interface IngestSource {
   brief: BriefFile | null;
@@ -27,6 +28,8 @@ export interface IngestResult {
   dropped: Dropped[];
   conflicts: Conflict[];
   brief: { fileName: string; format: BriefFormat; chars: number; truncated: boolean; pages: number | null } | null;
+  /** PW-234: the colors the brief or description names as the campaign's, read by code. */
+  colors: StatedColors | null;
   /** The model asked, or null when there was nothing to read. */
   model: string | null;
   logId: string | null;
@@ -108,5 +111,6 @@ export async function ingestBrief(
     ...(briefText ? { brief: briefText } : {}),
     ...(description ? { description } : {}),
   });
-  return { ok: true, result: { version: INGEST_VERSION, ...merged, brief, model, logId } };
+  const colors = statedColors(briefText, description);
+  return { ok: true, result: { version: INGEST_VERSION, ...merged, brief, colors, model, logId } };
 }

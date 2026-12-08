@@ -43,9 +43,21 @@ import {
   type CampaignFacts,
   type PlanAsset,
   type PlanInput,
+  type LookInput,
+  statedColors,
   type WriteResult,
 } from '../src';
 import { SHOWCASE_CASES, type ShowcaseCase } from './showcase/cases';
+
+/** As provisioning-core's withGeneratedChrome (which this package cannot import): the header variant, and an announcement for a draft without one. */
+function withGeneratedChrome(chrome: Obj, patch: { headerVariant?: string; announcement?: { text: string; tone: string } | null } | undefined): Obj {
+  if (!patch) return chrome;
+  return {
+    ...chrome,
+    ...(patch.headerVariant ? { header: { ...(chrome.header as Obj), variant: patch.headerVariant } } : {}),
+    ...(patch.announcement && !chrome.announcement ? { announcement: patch.announcement } : {}),
+  };
+}
 import { offlineModels } from './showcase/offline-models';
 import { setMetrics, siteMetrics, type SiteMetrics } from './showcase/metrics';
 
@@ -117,7 +129,22 @@ async function build(c: ShowcaseCase): Promise<ShowcaseResult> {
   const models = LIVE ? null : offlineModels(facts);
   const ctx = { buildJobId: `showcase:${c.id}`, organizationId: 'showcase' };
 
+  // PW-233: the look as a build sees it: a lock's colors and the campaign's own are kept.
+  const theme0 = spec0.theme as { brand: string; accent: string; ink?: string; imageTreatment?: string };
+  const briefColors = statedColors(c.description);
+  const look: LookInput = {
+    party: c.party,
+    current: { brand: theme0.brand, accent: theme0.accent, ...(theme0.ink ? { ink: theme0.ink } : {}), imageTreatment: (theme0.imageTreatment ?? 'natural') as LookInput['current']['imageTreatment'] },
+    colorsLocked: !!(c.lock?.brand || c.lock?.accent),
+    ownColors: !!c.ownColors,
+    stated: c.ownColors ? null : briefColors ? { ...briefColors, source: 'brief' } : null,
+    header: spec0.chrome.header.variant,
+    hasAnnouncement: !!spec0.chrome.announcement,
+    electionDate: facts.electionDate?.value ?? null,
+  };
   const planInput: PlanInput & { factsText: string } = {
+    seed: `showcase:${c.id}`,
+    look,
     pages,
     facts: planFactsFrom(facts),
     assets,
@@ -156,7 +183,7 @@ async function build(c: ShowcaseCase): Promise<ShowcaseResult> {
     ...spec0,
     site: d.site,
     theme: { ...d.theme, ...(c.lock ?? {}) },
-    chrome: { ...spec0.chrome, ...((d as unknown as Obj).chrome as Obj | undefined), footer: { ...spec0.chrome.footer, paidForBy: `Paid for by ${committee}` } },
+    chrome: { ...withGeneratedChrome(spec0.chrome as unknown as Obj, d.chrome), footer: { ...spec0.chrome.footer, paidForBy: `Paid for by ${committee}` } },
     integrations: { ...integrations, ...(volunteerHref ? { volunteerHref } : {}) },
     pages: d.pages.map(({ origins: _o, ...p }) => placeholderPhotos(p, assets)),
   };

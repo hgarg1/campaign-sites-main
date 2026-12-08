@@ -24,7 +24,9 @@ export type CompositionRule =
   | (RuleBase & { kind: 'alternateBackgrounds' })
   | (RuleBase & { kind: 'imageHeavyApart' })
   | (RuleBase & { kind: 'donateWithin'; pages: PageScope; viewports: number; messageNone?: string })
-  | (RuleBase & { kind: 'sectionCount'; pages: PageScope; min: number; max: number });
+  | (RuleBase & { kind: 'sectionCount'; pages: PageScope; min: number; max: number })
+  | (RuleBase & { kind: 'showpiece'; pages: PageScope })
+  | (RuleBase & { kind: 'colorBands'; pages: PageScope; min: number; max: number });
 type PageScope = 'home' | 'other' | 'all';
 
 export interface Eligibility {
@@ -42,8 +44,14 @@ export interface CompositionRules {
   eligibility: Record<string, Eligibility>;
   plannable: Record<string, string[]>;
   fillers: { home: string[] };
-  backgrounds: { rotation: Background[]; keepDefault: string[] };
+  backgrounds: { rotation: Background[]; keepDefault: string[]; strong: Background[]; bandable: string[] };
+  showpieces: { keys: string[] };
+  signatures: { home: string[] };
+  layoutRoles: Record<string, LayoutRole>;
 }
+
+/** PW-231: what a generated layout says (composition-rules.json `layoutRoles`). */
+export type LayoutRole = 'priorities' | 'plan' | 'story' | 'people';
 
 function withoutComments<T>(value: T): T {
   if (Array.isArray(value)) return value.map(withoutComments) as T;
@@ -144,6 +152,26 @@ export function isImageHeavy(type: string, variant: string): boolean {
   return COMPOSITION_RULES.imageHeavy.includes(`${type}.${variant}`);
 }
 
+/** PW-231: a section designed to be a page's memorable moment. */
+export function isShowpiece(type: string, variant: string): boolean {
+  return COMPOSITION_RULES.showpieces.keys.includes(`${type}.${variant}`);
+}
+
+/** PW-232: a strong background (brand, deep, accent): a color band. */
+export function isStrong(background: Background): boolean {
+  return COMPOSITION_RULES.backgrounds.strong.includes(background);
+}
+
+/** PW-232: a variant designers allow on a strong background when the plan picks one. */
+export function isBandable(type: string, variant: string): boolean {
+  return COMPOSITION_RULES.backgrounds.bandable.includes(`${type}.${variant}`);
+}
+
+/** PW-231: what a generated layout of this format says, or null when the pipeline does not generate it. */
+export function layoutRole(format: string): LayoutRole | null {
+  return COMPOSITION_RULES.layoutRoles[format] ?? null;
+}
+
 export function mobileViewports(type: string, variant: string): number {
   return COMPOSITION_RULES.mobileViewports[`${type}.${variant}`] ?? COMPOSITION_RULES.mobileViewports.default;
 }
@@ -193,6 +221,17 @@ export function checkRule(rule: CompositionRule, pages: ComposedPage[]): Composi
         });
         if (first < 0) warn(`pages[${pi}]`, { viewports: rule.viewports }, rule.messageNone ?? rule.message);
         else if (y >= rule.viewports) warn(at(first), { at: Math.round(y * 10) / 10, viewports: rule.viewports });
+        break;
+      }
+      case 'showpiece': {
+        if (!inScope(rule.pages, page.slug)) break;
+        if (!page.sections.slice(1).some((s) => isShowpiece(s.type, s.variant))) warn(`pages[${pi}]`, {});
+        break;
+      }
+      case 'colorBands': {
+        if (!inScope(rule.pages, page.slug)) break;
+        const count = page.sections.slice(1).filter((s) => isStrong(s.background)).length;
+        if (count < rule.min || count > rule.max) warn(`pages[${pi}]`, { min: rule.min, max: rule.max, count });
         break;
       }
       case 'sectionCount': {

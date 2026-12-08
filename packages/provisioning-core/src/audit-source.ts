@@ -10,7 +10,7 @@
  */
 import { prisma } from '@campaignsites/database';
 import { parseSiteSpec, type SiteSpec, type SpecIssue } from '@campaignsites/site-spec';
-import { generatedPageRows, type GeneratedDraftIn } from './generation-source';
+import { generatedPageRows, withGeneratedChrome, type GeneratedDraftIn } from './generation-source';
 import { loadPublicIntegrationData } from './public-integrations';
 import { resolveSiteDesignLock } from './site-design-lock';
 import { assembleSpecInput, type AssemblyInput } from './site-release';
@@ -68,7 +68,10 @@ export async function loadAuditSource(
   const { spec, issues } = parse(
     assembleSpecInput({
       ...base,
-      website: { ...current, siteDraft: { ...obj(site.siteDraft), site: generated.site, theme: generated.theme } },
+      website: {
+        ...current,
+        siteDraft: { ...obj(site.siteDraft), site: generated.site, theme: generated.theme, chrome: withGeneratedChrome(obj(site.siteDraft).chrome, generated.chrome) },
+      },
       pages: generatedPageRows(generated),
     }),
   );
