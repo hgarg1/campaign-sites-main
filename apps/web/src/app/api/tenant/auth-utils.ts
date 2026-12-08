@@ -13,7 +13,7 @@ export async function getAuthUserId(): Promise<string | null> {
   const cookieStore = await cookies();
   const sessionToken = cookieStore.get('campaignsites_session')?.value;
   if (!sessionToken) return null;
-  const parsed = parseAndVerifySessionToken(sessionToken);
+  const parsed = await parseAndVerifySessionToken(sessionToken);
   return parsed?.userId ?? null;
 }
 

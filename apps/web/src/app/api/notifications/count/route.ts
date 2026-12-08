@@ -3,7 +3,7 @@ import { verifySession } from '@/lib/session-auth';
 import { prisma } from '@/lib/database';
 
 export async function GET(request: NextRequest) {
-  const session = verifySession(request);
+  const session = await verifySession(request);
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   try {

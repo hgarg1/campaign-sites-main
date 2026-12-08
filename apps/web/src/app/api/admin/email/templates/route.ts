@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const parsedToken = parseAndVerifySessionToken(sessionToken);
+    const parsedToken = await parseAndVerifySessionToken(sessionToken);
     const userId = parsedToken?.userId;
 
     if (!userId) {

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { logger } from '@/lib/logger';
 import { resetPasswordWithToken } from '@/lib/password-reset';
-import { configuredPasswordPolicy, passwordPolicyRequirementText } from '@/lib/password-policy';
+import { configuredPasswordPolicy, EDGE_WHITESPACE_MESSAGE, passwordPolicyRequirementText } from '@/lib/password-policy';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,6 +30,9 @@ export async function POST(request: NextRequest) {
     const result = await resetPasswordWithToken(token, password);
     if (result.ok) {
       return NextResponse.json({ success: true });
+    }
+    if (result.reason === 'whitespace') {
+      return NextResponse.json({ error: EDGE_WHITESPACE_MESSAGE, code: 'whitespace' }, { status: 400 });
     }
     if (result.reason === 'weak_password') {
       const requirements = passwordPolicyRequirementText(configuredPasswordPolicy());

@@ -18,6 +18,7 @@ type Field = 'current' | 'new' | 'confirm';
 const FIELD_FOR_CODE: Record<string, Field> = {
   current_required: 'current',
   wrong_current: 'current',
+  throttled: 'current',
   new_required: 'new',
   whitespace: 'new',
   weak_password: 'new',
@@ -152,7 +153,7 @@ export function PasswordSettings({ policy }: { policy: PasswordPolicy }) {
                 Password updated
               </h2>
               <p className="mt-2 text-gray-600">
-                Use your new password the next time you log in. Devices that are already signed in stay signed in until their session ends.
+                Use your new password the next time you log in. Every other device that was signed in has been signed out, and we’ve emailed {account?.email ?? 'you'} to confirm the change.
               </p>
               <div className="mt-6 flex flex-wrap gap-3">
                 <Link href="/admin/portal" className={primaryButton}>

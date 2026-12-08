@@ -178,6 +178,24 @@ describe('reset-password', () => {
     expect(ok.status).toBe(200);
   });
 
+  it('refuses a password with edge spaces, which login could never match, and keeps the link usable', async () => {
+    await requestLink('ann@example.com');
+    const token = lastLinkToken();
+    const spaced = await post(reset, '/api/auth/reset-password', { token, password: `${STRONG} `, confirmPassword: `${STRONG} ` });
+    expect(spaced.status).toBe(400);
+    expect((await spaced.json()).code).toBe('whitespace');
+    expect((await post(reset, '/api/auth/reset-password', { token, password: STRONG, confirmPassword: STRONG })).status).toBe(200);
+  });
+
+  it('emails the owner that the password was reset, without the new password', async () => {
+    await requestLink('ann@example.com');
+    await post(reset, '/api/auth/reset-password', { token: lastLinkToken(), password: STRONG, confirmPassword: STRONG });
+    const notice = send.mock.calls.at(-1)[0];
+    expect(notice).toMatchObject({ templateKey: 'password-changed', recipient: 'ann@example.com', variables: { how: 'reset' } });
+    expect(notice.variables.resetLink).toMatch(/\/forgot-password$/);
+    expect(JSON.stringify(notice)).not.toContain(STRONG);
+  });
+
   it('refuses mismatched passwords and unknown tokens', async () => {
     const mismatch = await post(reset, '/api/auth/reset-password', { token: 'x', password: STRONG, confirmPassword: `${STRONG}x` });
     expect(mismatch.status).toBe(400);

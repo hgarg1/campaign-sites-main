@@ -26,7 +26,7 @@ export default async function TenantPortalLayout({
     redirect('/login');
   }
 
-  const parsed = parseAndVerifySessionToken(sessionToken);
+  const parsed = await parseAndVerifySessionToken(sessionToken);
   if (!parsed?.userId) {
     redirect('/login');
   }

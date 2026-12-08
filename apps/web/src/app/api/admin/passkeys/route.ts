@@ -17,7 +17,7 @@ async function getAdminSession(request: NextRequest) {
   const sessionToken = request.cookies.get('campaignsites_session')?.value;
   if (!sessionToken) return null;
 
-  const session = parseAndVerifySessionToken(sessionToken);
+  const session = await parseAndVerifySessionToken(sessionToken);
   if (!session?.userId) return null;
 
   return session;

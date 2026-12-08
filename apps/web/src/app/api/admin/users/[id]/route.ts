@@ -66,7 +66,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const parsedToken = parseAndVerifySessionToken(sessionToken);
+    const parsedToken = await parseAndVerifySessionToken(sessionToken);
     const adminId = parsedToken?.userId;
 
     if (!adminId) {
@@ -174,7 +174,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     const sessionToken = request.cookies.get('campaignsites_session')?.value;
     if (sessionToken) {
       try {
-        const parsedToken = parseAndVerifySessionToken(sessionToken);
+        const parsedToken = await parseAndVerifySessionToken(sessionToken);
         if (parsedToken?.userId) {
           await logSystemAdminAction({
             action: 'USER_UPDATE_ERROR',
@@ -203,7 +203,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const parsedToken = parseAndVerifySessionToken(sessionToken);
+    const parsedToken = await parseAndVerifySessionToken(sessionToken);
     const userId = parsedToken?.userId;
 
     if (!userId) {

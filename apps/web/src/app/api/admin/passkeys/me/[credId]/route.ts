@@ -15,7 +15,7 @@ export async function DELETE(
   { params }: { params: { credId: string } }
 ) {
   try {
-    const session = verifySession(request);
+    const session = await verifySession(request);
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const { credId } = params;

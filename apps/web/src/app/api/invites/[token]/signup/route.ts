@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { logger } from '@/lib/logger';
 import { hashPassword } from '@/lib/password-hash';
-import { parsePasswordPolicy, validatePasswordAgainstPolicy } from '@/lib/password-policy';
+import { EDGE_WHITESPACE_MESSAGE, newPasswordProblem } from '@/lib/password-policy';
 import { createSessionToken } from '@/lib/session-auth';
 import { findInviteByToken, signUpWithInvite } from '@/lib/org-invites';
 
@@ -28,10 +28,10 @@ export async function POST(req: NextRequest, { params }: { params: { token: stri
   const password = typeof body.password === 'string' ? body.password : '';
   if (!name || name.length > 120) return NextResponse.json({ error: 'Enter your full name.' }, { status: 400 });
   if (password !== body.confirmPassword) return NextResponse.json({ error: 'Passwords do not match.' }, { status: 400 });
-  const policy = parsePasswordPolicy(process.env.PASSWORD_POLICY_JSON ?? process.env.NEXT_PUBLIC_PASSWORD_POLICY_JSON ?? null);
-  if (!validatePasswordAgainstPolicy(password, policy).valid) {
-    return NextResponse.json({ error: 'Password does not meet the security requirements.' }, { status: 400 });
-  }
+  // Login trims what is typed, so a password with edge spaces could never be used.
+  const problem = newPasswordProblem(password);
+  if (problem === 'whitespace') return NextResponse.json({ error: EDGE_WHITESPACE_MESSAGE }, { status: 400 });
+  if (problem) return NextResponse.json({ error: 'Password does not meet the security requirements.' }, { status: 400 });
 
   // Check the link before spending time on the hash.
   const found = await findInviteByToken(params.token);

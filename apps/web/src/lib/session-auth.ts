@@ -18,7 +18,11 @@ export function createSessionToken(userId: string): string {
   return Buffer.from(`${payload}:${signature}`).toString('base64url');
 }
 
-export function parseAndVerifySessionToken(token: string) {
+/** How long a session lasts: the same as the session cookie's maxAge. */
+export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
+
+/** The signed parts of a token, or null when the signature is wrong. No expiry or revocation check. */
+function readSignedToken(token: string): { userId: string; issuedAt: number } | null {
   const secret = process.env.AUTH_SESSION_SECRET ?? 'dev-session-secret';
   const decoded = decodeBase64Url(token);
   const parts = decoded.split(':');
@@ -45,11 +49,39 @@ export function parseAndVerifySessionToken(token: string) {
     return null;
   }
 
-  return { userId };
+  const issued = Number(issuedAt);
+  return Number.isFinite(issued) ? { userId, issuedAt: issued } : null;
+}
+
+/**
+ * The user a session token belongs to, or null when the token is not valid.
+ *
+ * A token is valid when its signature checks, it is under SESSION_MAX_AGE_SECONDS
+ * old (the cookie's lifetime used to be the only limit, so a copied token never
+ * expired), and it was issued no earlier than the account's last password
+ * change: changing or resetting a password signs out every other session. The
+ * change-password route hands the device that made the change a fresh token.
+ *
+ * The revocation check reads the user, and fails closed if it cannot.
+ */
+export async function parseAndVerifySessionToken(token: string, now = Date.now()): Promise<{ userId: string } | null> {
+  const signed = readSignedToken(token);
+  if (!signed) return null;
+  if (signed.issuedAt > now + 60_000 || now - signed.issuedAt > SESSION_MAX_AGE_SECONDS * 1000) return null;
+  if (!isDatabaseEnabled()) return { userId: signed.userId };
+
+  try {
+    const user = await prisma.user.findUnique({ where: { id: signed.userId }, select: { passwordChangedAt: true } });
+    if (!user) return null;
+    if (user.passwordChangedAt && signed.issuedAt < user.passwordChangedAt.getTime()) return null;
+    return { userId: signed.userId };
+  } catch {
+    return null;
+  }
 }
 
 /** Read and verify the session cookie from a request. Returns { userId } or null. */
-export function verifySession(request: NextRequest): { userId: string } | null {
+export async function verifySession(request: NextRequest): Promise<{ userId: string } | null> {
   const token = request.cookies.get('campaignsites_session')?.value;
   if (!token) return null;
   return parseAndVerifySessionToken(token);
@@ -60,7 +92,7 @@ export async function getSessionUserFromToken(sessionToken?: string) {
     return null;
   }
 
-  const parsed = parseAndVerifySessionToken(sessionToken);
+  const parsed = await parseAndVerifySessionToken(sessionToken);
   if (!parsed?.userId) {
     return null;
   }

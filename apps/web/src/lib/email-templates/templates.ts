@@ -187,6 +187,73 @@ export const systemAlertTemplate: TemplateDefinition = {
 };
 
 // Export all templates
+// Template 7: Password Changed (sent after a change or a reset)
+export const passwordChangedTemplate: TemplateDefinition = {
+  key: 'password-changed',
+  name: 'Password Changed',
+  category: 'security',
+  subject: 'Your password was changed - {{companyName}}',
+  htmlContent: `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Your password was changed</title>
+</head>
+<body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f5f5f5;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f5f5f5;">
+    <tr>
+      <td align="center" style="padding: 40px 0;">
+        <table width="600" cellpadding="0" cellspacing="0" style="background-color: #ffffff; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+          <tr>
+            <td style="background-color: #2563eb; padding: 40px 30px; text-align: center; border-radius: 8px 8px 0 0;">
+              <h1 style="margin: 0; color: #ffffff; font-size: 28px; font-weight: 600;">Your password was changed</h1>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 40px 30px;">
+              <p style="margin: 0 0 24px 0; color: #1f2937; font-size: 16px; line-height: 1.6;">Hi {{userName}},</p>
+              <p style="margin: 0 0 24px 0; color: #1f2937; font-size: 16px; line-height: 1.6;">
+                The password for your {{companyName}} account was {{how}} on {{changedAt}}. Every other device that was signed in has been signed out.
+              </p>
+              <p style="margin: 0 0 24px 0; color: #1f2937; font-size: 16px; line-height: 1.6;">If this was you, there is nothing else to do.</p>
+              <div style="background-color: #fef3c7; border-left: 4px solid #f59e0b; padding: 16px; margin: 24px 0; border-radius: 4px;">
+                <p style="margin: 0; color: #92400e; font-size: 14px; line-height: 1.6;">
+                  <strong>Didn't change it?</strong> Someone may have your password. Reset it now, and the new password will sign them out.
+                </p>
+              </div>
+              <div style="margin: 32px 0; text-align: center;">
+                <a href="{{resetLink}}" style="background-color: #2563eb; color: #ffffff; padding: 12px 32px; text-decoration: none; border-radius: 6px; font-size: 16px; font-weight: 600; display: inline-block;">Reset my password</a>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td style="border-top: 1px solid #e5e7eb; padding: 24px 30px; text-align: center; color: #6b7280; font-size: 12px;">
+              <p style="margin: 0;">© {{companyName}}. This is a security notice and is sent whatever your notification settings.</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`,
+  textContent: `Your password was changed
+
+Hi {{userName}},
+
+The password for your {{companyName}} account was {{how}} on {{changedAt}}. Every other device that was signed in has been signed out.
+
+If this was you, there is nothing else to do.
+
+Didn't change it? Someone may have your password. Reset it now, and the new password will sign them out:
+{{resetLink}}
+
+© {{companyName}}`,
+  variables: ['userName', 'how', 'changedAt', 'resetLink', 'companyName'],
+  requiredVars: ['userName', 'how', 'changedAt', 'resetLink'],
+};
+
 export const ALL_TEMPLATES: TemplateDefinition[] = [
   passwordResetTemplate,
   welcomeEmailTemplate,
@@ -194,6 +261,7 @@ export const ALL_TEMPLATES: TemplateDefinition[] = [
   notificationTemplate,
   approvalRequestTemplate,
   systemAlertTemplate,
+  passwordChangedTemplate,
 ];
 
 export const TEMPLATES_BY_KEY: Record<string, TemplateDefinition> = {
@@ -203,4 +271,5 @@ export const TEMPLATES_BY_KEY: Record<string, TemplateDefinition> = {
   'notification': notificationTemplate,
   'approval-request': approvalRequestTemplate,
   'system-alert': systemAlertTemplate,
+  'password-changed': passwordChangedTemplate,
 };

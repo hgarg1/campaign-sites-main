@@ -31,6 +31,11 @@ export function ResetPasswordForm({ token, email, policy }: { token: string; ema
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError(null);
+    if (password !== password.trim()) {
+      setError('Your new password can’t start or end with a space.');
+      passwordRef.current?.focus();
+      return;
+    }
     if (!policyMet) {
       setError('Your new password doesn’t meet every requirement yet.');
       passwordRef.current?.focus();
@@ -167,7 +172,7 @@ function PasswordChanged({ email }: { email: string | null }) {
         ) : (
           'Your password has been changed.'
         )}{' '}
-        Log in with your new password to get back to your campaign.
+        Anyone signed in with the old password has been signed out. Log in with your new password to get back to your campaign.
       </AuthHeader>
       <Link href="/login?reset=success" className={primaryButtonClass}>
         Log in

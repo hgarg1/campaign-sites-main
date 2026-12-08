@@ -15,7 +15,7 @@ async function getAuthenticatedUserId() {
     return null;
   }
 
-  const parsedToken = parseAndVerifySessionToken(sessionToken);
+  const parsedToken = await parseAndVerifySessionToken(sessionToken);
   return parsedToken?.userId ?? null;
 }
 

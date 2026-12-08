@@ -16,7 +16,7 @@ async function getAuthenticatedUserId() {
   const cookieStore = await cookies();
   const sessionToken = cookieStore.get('campaignsites_session')?.value;
   if (!sessionToken) return null;
-  const parsedToken = parseAndVerifySessionToken(sessionToken);
+  const parsedToken = await parseAndVerifySessionToken(sessionToken);
   return parsedToken?.userId ?? null;
 }
 

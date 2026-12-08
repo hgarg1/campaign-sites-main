@@ -4,13 +4,27 @@
  * Changing your own password: the configured policy is enforced (it used to
  * check only length), the new password is never silently trimmed, the current
  * one is required except on a temporary password, and the new one must differ.
+ * Wrong current passwords are limited, the device that changed it gets a fresh
+ * session (every older one is refused), and the owner is emailed.
  */
 const db = { user: { findUnique: jest.fn(), update: jest.fn() } };
 let cookie: string | undefined = 'session';
 jest.mock('next/headers', () => ({ cookies: async () => ({ get: () => (cookie ? { value: cookie } : undefined) }) }));
 jest.mock('@/lib/database', () => ({ prisma: db }));
 jest.mock('@/lib/runtime-config', () => ({ isDatabaseEnabled: () => true }));
-jest.mock('@/lib/session-auth', () => ({ parseAndVerifySessionToken: (t: string) => (t === 'session' ? { userId: 'u1' } : null) }));
+jest.mock('@/lib/session-auth', () => ({
+  parseAndVerifySessionToken: async (t: string) => (t === 'session' ? { userId: 'u1' } : null),
+  createSessionToken: () => 'fresh-session',
+  SESSION_MAX_AGE_SECONDS: 604800,
+}));
+jest.mock('@/lib/auth-throttle', () => ({
+  checkThrottle: jest.fn(async () => ({ limited: false })),
+  recordFailure: jest.fn(),
+  clearFailures: jest.fn(),
+  clientIp: () => '203.0.113.9',
+  retryMessage: (s: number) => `Too many attempts. Try again in ${Math.ceil(s / 60)} minutes, or reset your password by email.`,
+}));
+jest.mock('@/lib/password-notice', () => ({ notifyPasswordChanged: jest.fn(async () => true) }));
 jest.mock('@/lib/logger', () => ({ logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() } }));
 jest.mock('@/lib/password-hash', () => ({
   // "hash:<password>" stands in for a real hash.
@@ -19,12 +33,14 @@ jest.mock('@/lib/password-hash', () => ({
 }));
 
 import { POST } from '@/app/api/auth/change-password/route';
+import { checkThrottle, clearFailures, recordFailure } from '@/lib/auth-throttle';
+import { notifyPasswordChanged } from '@/lib/password-notice';
 
 const STRONG = 'Correct-Horse-9';
-const user = { id: 'u1', passwordHash: 'hash:Old-Password-1', passwordChangedAt: new Date('2026-11-01'), deletedAt: null, suspendedAt: null };
+const user = { id: 'u1', email: 'jordan@example.com', name: 'Jordan', passwordHash: 'hash:Old-Password-1', passwordChangedAt: new Date('2026-11-01'), deletedAt: null, suspendedAt: null };
 const post = async (body: Record<string, unknown>) => {
   const res = await POST(new Request('https://web.test/api/auth/change-password', { method: 'POST', body: JSON.stringify(body) }));
-  return { status: res.status, body: await res.json() };
+  return { status: res.status, body: await res.json(), cookie: res.headers.get('set-cookie') };
 };
 const change = (newPassword: string, currentPassword = 'Old-Password-1', confirmPassword = newPassword) =>
   post({ currentPassword, newPassword, confirmPassword });
@@ -38,11 +54,25 @@ beforeEach(() => {
   db.user.update.mockResolvedValue({});
 });
 
-it('changes the password and records when', async () => {
+it('changes the password, keeps this device signed in, and tells the owner', async () => {
   const res = await change(STRONG);
   expect(res.status).toBe(200);
   expect(res.body.passwordChangedAt).toEqual(expect.any(String));
   expect(db.user.update).toHaveBeenCalledWith({ where: { id: 'u1' }, data: { passwordHash: `hash:${STRONG}`, passwordChangedAt: expect.any(Date) } });
+  expect(res.cookie).toContain('campaignsites_session=fresh-session');
+  expect(res.cookie).toMatch(/HttpOnly/i);
+  expect(notifyPasswordChanged).toHaveBeenCalledWith(expect.objectContaining({ email: 'jordan@example.com' }), 'changed', expect.any(Date));
+  expect(clearFailures).toHaveBeenCalledWith('change_password', 'u1');
+});
+
+it('limits wrong current passwords, counting each one', async () => {
+  expect((await change(STRONG, 'Not-It-123')).body.code).toBe('wrong_current');
+  expect(recordFailure).toHaveBeenCalledWith('change_password', 'u1', '203.0.113.9');
+  (checkThrottle as jest.Mock).mockResolvedValueOnce({ limited: true, retryAfterSeconds: 600 });
+  const res = await change(STRONG);
+  expect(res).toMatchObject({ status: 429, body: { code: 'throttled' } });
+  expect(res.body.error).toContain('10 minutes');
+  expect(db.user.update).not.toHaveBeenCalled();
 });
 
 it('enforces the configured policy, not just a length', async () => {

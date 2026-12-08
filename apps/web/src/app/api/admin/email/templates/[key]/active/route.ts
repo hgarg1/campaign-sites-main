@@ -28,7 +28,7 @@ export async function POST(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const parsedToken = parseAndVerifySessionToken(sessionToken);
+    const parsedToken = await parseAndVerifySessionToken(sessionToken);
     const userId = parsedToken?.userId;
 
     if (!userId) {
@@ -138,9 +138,9 @@ export async function POST(
           resourceType: 'EmailTemplate',
           resourceId: params.key,
           resourceName: params.key,
-          performedBy: parseAndVerifySessionToken(
+          performedBy: (await parseAndVerifySessionToken(
             request.cookies.get('campaignsites_session')?.value || ''
-          )?.userId || 'unknown',
+          ))?.userId || 'unknown',
           status: 'failure',
           errorMessage: error instanceof Error ? error.message : 'Unknown error',
         },

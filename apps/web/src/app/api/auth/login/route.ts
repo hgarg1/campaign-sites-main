@@ -4,6 +4,7 @@ import { verifyPassword } from '../../../../lib/password-hash';
 import { logger } from '../../../../lib/logger';
 import { isDatabaseEnabled } from '../../../../lib/runtime-config';
 import { createSessionToken } from '../../../../lib/session-auth';
+import { checkThrottle, clearFailures, clientIp, recordFailure, retryMessage } from '../../../../lib/auth-throttle';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,6 +40,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Please enter a valid email address.' }, { status: 400 });
     }
 
+    // Guessing is limited per email, whether or not it has an account (lib/auth-throttle).
+    const ip = clientIp(request.headers);
+    const throttle = await checkThrottle('login', email, ip);
+    if (throttle.limited) {
+      logger.warn('Login refused: too many failed attempts', 'auth', { email: email.split('@')[0] + '@***' });
+      return NextResponse.json(
+        { error: retryMessage(throttle.retryAfterSeconds), code: 'throttled' },
+        { status: 429, headers: { 'retry-after': String(throttle.retryAfterSeconds) } },
+      );
+    }
+
     const user = await prisma.user.findUnique({
       where: { email },
       select: {
@@ -60,6 +72,7 @@ export async function POST(request: NextRequest) {
         timestamp: new Date().toISOString(),
       });
       // Same message and status as a bad password — do not disclose account state.
+      await recordFailure('login', email, ip);
       return NextResponse.json({ error: 'Invalid email or password.' }, { status: 401 });
     }
 
@@ -68,6 +81,7 @@ export async function POST(request: NextRequest) {
         email: email.split('@')[0] + '@***',
         timestamp: new Date().toISOString(),
       });
+      await recordFailure('login', email, ip);
       return NextResponse.json({ error: 'Invalid email or password.' }, { status: 401 });
     }
 
@@ -95,9 +109,11 @@ export async function POST(request: NextRequest) {
         email: user.email.split('@')[0] + '@***',
         timestamp: new Date().toISOString(),
       });
+      await recordFailure('login', email, ip);
       return NextResponse.json({ error: 'Invalid email or password.' }, { status: 401 });
     }
 
+    await clearFailures('login', email, ip);
     logger.info('User logged in successfully', 'auth', {
       userId: user.id,
       email: user.email.split('@')[0] + '@***',

@@ -97,3 +97,17 @@ export function passwordPolicyRequirementText(policy: PasswordPolicy): string[] 
 
   return requirements;
 }
+
+/**
+ * Why a new password cannot be used, or null when it can. Every place that
+ * sets a password checks this. Login trims what is typed, so a password that
+ * starts or ends with whitespace could never be used to log in: it is refused
+ * rather than silently trimmed.
+ */
+export function newPasswordProblem(password: string, policy: PasswordPolicy = configuredPasswordPolicy()): 'whitespace' | 'weak_password' | null {
+  if (password !== password.trim()) return 'whitespace';
+  if (!validatePasswordAgainstPolicy(password, policy).valid) return 'weak_password';
+  return null;
+}
+
+export const EDGE_WHITESPACE_MESSAGE = 'Your new password can’t start or end with a space.';

@@ -10,7 +10,7 @@ async function getAuthUser(): Promise<{ id: string; role: string } | null> {
   const cookieStore = await cookies();
   const sessionToken = cookieStore.get('campaignsites_session')?.value;
   if (!sessionToken) return null;
-  const parsed = parseAndVerifySessionToken(sessionToken);
+  const parsed = await parseAndVerifySessionToken(sessionToken);
   if (!parsed?.userId) return null;
   const user = await prisma.user.findUnique({
     where: { id: parsed.userId },

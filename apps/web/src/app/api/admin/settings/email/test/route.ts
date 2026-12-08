@@ -10,7 +10,7 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // POST /api/admin/settings/email/test - Send a test email through Resend
 export async function POST(request: NextRequest) {
   const sessionToken = request.cookies.get('campaignsites_session')?.value;
-  const userId = sessionToken ? parseAndVerifySessionToken(sessionToken)?.userId : undefined;
+  const userId = sessionToken ? (await parseAndVerifySessionToken(sessionToken))?.userId : undefined;
   if (!userId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }

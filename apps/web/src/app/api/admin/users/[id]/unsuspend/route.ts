@@ -25,7 +25,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const parsedToken = parseAndVerifySessionToken(sessionToken);
+    const parsedToken = await parseAndVerifySessionToken(sessionToken);
     const adminId = parsedToken?.userId;
     if (!adminId) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -109,7 +109,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const sessionToken = cookieStore.get('campaignsites_session')?.value;
     if (sessionToken) {
       try {
-        const parsedToken = parseAndVerifySessionToken(sessionToken);
+        const parsedToken = await parseAndVerifySessionToken(sessionToken);
         if (parsedToken?.userId) {
           await logSystemAdminAction({
             action: 'UNSUSPEND_USER_ERROR',

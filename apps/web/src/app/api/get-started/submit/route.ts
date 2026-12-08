@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { hashPassword, verifyPassword } from '../../../../lib/password-hash';
 import { parsePasswordPolicy, validatePasswordAgainstPolicy } from '../../../../lib/password-policy';
+import { checkThrottle, clientIp, recordFailure, retryMessage } from '../../../../lib/auth-throttle';
 import { isDatabaseEnabled } from '../../../../lib/runtime-config';
 import {
   storePrivateFile,
@@ -170,6 +171,23 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'An account with this email already exists. Please use existing user login mode.' }, { status: 409 });
     }
 
+    // The existing-account mode checks a password, so guesses here count as
+    // login failures and share login's limit (lib/auth-throttle).
+    if (existingUserMode && existingUser) {
+      const ip = clientIp(request.headers);
+      const throttle = await checkThrottle('login', email, ip);
+      if (throttle.limited) {
+        return NextResponse.json(
+          { error: retryMessage(throttle.retryAfterSeconds), code: 'throttled' },
+          { status: 429, headers: { 'retry-after': String(throttle.retryAfterSeconds) } },
+        );
+      }
+      if (!(await verifyPassword(password, existingUser.passwordHash))) {
+        await recordFailure('login', email, ip);
+        return NextResponse.json({ error: 'Invalid login credentials for existing account.' }, { status: 401 });
+      }
+    }
+
     // Reject bad files before touching the database; store them inside the
     // transaction below so a failed submission leaves no orphaned uploads.
     const checkedBrief = await validateUpload(campaignBrief, UPLOAD_RULES);
@@ -201,6 +219,8 @@ export async function POST(request: NextRequest) {
             email,
             passwordHash,
             name: fullName,
+            // Chosen here, not a temporary password: null would send them to change it.
+            passwordChangedAt: new Date(),
           },
         });
 

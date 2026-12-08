@@ -1027,6 +1027,26 @@ model OwnershipStakeChange {
 // A password reset link (/reset-password). Only the SHA-256 of the link's token
 // is stored. A link works once, until expiresAt; a newer link for the same
 // account retires it (usedAt is set either way).
+/// Failed password attempts, for limiting guesses at login (and the get-started
+/// form's existing-account mode) and at password change. Subject and IP are
+/// stored as SHA-256 hashes: only equality is needed, and an address someone
+/// mistyped at login is not kept. Rows older than a day are deleted as new
+/// failures are written.
+model AuthFailure {
+  id        String   @id @default(cuid())
+  /// login | change_password
+  kind      String
+  /// sha256 of the normalized email (login) or of the user id (change_password).
+  subject   String
+  /// sha256 of the client IP, when known.
+  ip        String?
+  createdAt DateTime @default(now())
+
+  @@index([kind, subject, createdAt])
+  @@index([createdAt])
+  @@map("auth_failures")
+}
+
 model PasswordResetToken {
   id          String    @id @default(cuid())
   userId      String

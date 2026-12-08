@@ -51,7 +51,7 @@ export default async function TemplateDetailPage({
     redirect('/login');
   }
 
-  const parsedToken = parseAndVerifySessionToken(sessionToken);
+  const parsedToken = await parseAndVerifySessionToken(sessionToken);
   if (!parsedToken?.userId) {
     redirect('/login');
   }

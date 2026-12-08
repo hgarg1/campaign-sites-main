@@ -5,7 +5,8 @@ import { emailService } from '@/lib/email-service';
 import { passwordResetTemplate } from '@/lib/email-templates/templates';
 import { platformDomain } from '@/lib/build-notifications';
 import { hashPassword } from '@/lib/password-hash';
-import { configuredPasswordPolicy, validatePasswordAgainstPolicy } from '@/lib/password-policy';
+import { newPasswordProblem } from '@/lib/password-policy';
+import { notifyPasswordChanged } from '@/lib/password-notice';
 
 /**
  * Password reset by email (/forgot-password, /reset-password, and the admin
@@ -123,7 +124,7 @@ export async function findUsableResetToken(raw: string): Promise<{ id: string; u
 export type ResetResult =
   | { ok: true }
   | { ok: false; reason: 'invalid_link' }
-  | { ok: false; reason: 'weak_password' };
+  | { ok: false; reason: 'weak_password' | 'whitespace' };
 
 /**
  * Sets a new password from a reset link. The link is claimed with a
@@ -133,8 +134,8 @@ export async function resetPasswordWithToken(raw: string, newPassword: string): 
   const token = await findUsableResetToken(raw);
   if (!token) return { ok: false, reason: 'invalid_link' };
 
-  const check = validatePasswordAgainstPolicy(newPassword, configuredPasswordPolicy());
-  if (!check.valid) return { ok: false, reason: 'weak_password' };
+  const problem = newPasswordProblem(newPassword);
+  if (problem) return { ok: false, reason: problem };
 
   const passwordHash = await hashPassword(newPassword);
   const now = new Date();
@@ -151,5 +152,8 @@ export async function resetPasswordWithToken(raw: string, newPassword: string): 
   if (!claimed) return { ok: false, reason: 'invalid_link' };
 
   logger.info('Password reset completed', 'auth', { userId: token.userId });
+  // Every earlier session is now refused (issued before passwordChangedAt); tell the owner.
+  const owner = await prisma.user.findUnique({ where: { id: token.userId }, select: { email: true, name: true } });
+  if (owner) await notifyPasswordChanged(owner, 'reset', now);
   return { ok: true };
 }

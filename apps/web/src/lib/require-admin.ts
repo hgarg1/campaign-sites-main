@@ -26,7 +26,7 @@ async function authenticate(): Promise<{ userId: string } | { error: NextRespons
     return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) };
   }
 
-  const parsed = parseAndVerifySessionToken(sessionToken);
+  const parsed = await parseAndVerifySessionToken(sessionToken);
   if (!parsed?.userId) {
     return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) };
   }

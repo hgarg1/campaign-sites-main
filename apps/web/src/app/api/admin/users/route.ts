@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const parsedToken = parseAndVerifySessionToken(sessionToken);
+    const parsedToken = await parseAndVerifySessionToken(sessionToken);
     const userId = parsedToken?.userId;
     if (!userId) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -207,7 +207,7 @@ export async function POST(request: NextRequest) {
     const sessionToken = cookieStore.get('campaignsites_session')?.value;
     if (sessionToken) {
       try {
-        const parsedToken = parseAndVerifySessionToken(sessionToken);
+        const parsedToken = await parseAndVerifySessionToken(sessionToken);
         if (parsedToken?.userId) {
           await logSystemAdminAction({
             action: 'CREATE_USER_ERROR',
