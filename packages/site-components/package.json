@@ -21,7 +21,8 @@
     "check:chrome": "tsx scripts/chrome-check.tsx",
     "templates": "tsx scripts/templates.tsx",
     "preview-assets": "tsx scripts/preview-assets.ts",
-    "qa": "tsx scripts/qa.tsx"
+    "qa": "tsx scripts/qa.tsx",
+    "showcase": "tsx scripts/showcase.tsx"
   },
   "dependencies": {
     "@campaignsites/site-spec": "workspace:*"

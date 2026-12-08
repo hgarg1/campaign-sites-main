@@ -1282,3 +1282,57 @@ What building it found about ingest, for a story of its own:
   had the mental health deputy program, the other did not.
 
 Tests: the eval itself. The unit tests are unchanged.
+
+---
+
+## Epic: sites that impress (PW-230 to PW-245)
+
+**Why.** Every generated site was correct and none was memorable. The art director chose from 7
+section types and never from the layout formats; every section after the hero sat on a pale band;
+every campaign of a party got the party's one palette; there was no motion; and nothing ever looked
+at a built page. Sites of the same party looked alike.
+
+**Outcome.** Each site has a striking first screen and at least one showpiece moment, and sites
+differ from each other, while each still follows its party's look and its parent org's lock. No
+designer is on the team, so the design work is in these stories.
+
+**Rules kept.** The model never writes markup or CSS. Every new option is built here and checked
+in the QA harness (axe, overflow, pixels, budgets). `finalizePlan` and the composition rules still
+decide. A parent org's lock always wins, then the campaign's own colors, then the party's family.
+
+| Story | What | Phase | Size |
+|---|---|---|---|
+| PW-230 | The showcase: measure before changing | 0 | M |
+| PW-231 | The art director plans layouts and a signature section | 1 | M |
+| PW-232 | Color rhythm: strong bands on every home page | 1 | S |
+| PW-233 | Looks within the party: palettes, photo treatment, header | 1 | M |
+| PW-234 | The campaign's own colors, from the brief or the logo | 1 | M |
+| PW-235 | The art director gets a design brief | 1 | S |
+| PW-236 | A design critic looks at the page | 2 | M |
+| PW-237 | Other looks to choose from | 2 | M |
+| PW-238 | Motion without JavaScript | 3 | M |
+| PW-239 | A marked word in the headline | 3 | S |
+| PW-240 | Three new directions | 3 | L |
+| PW-241 | Showpiece heroes and statement sections | 3 | M |
+| PW-242 | Cut-outs: background removal | 4 | M |
+| PW-243 | One grade for every photo | 4 | S |
+| PW-244 | Photo guidance: what a photo unlocks | 4 | S |
+| PW-245 | Two more complex briefs, built live | — | S |
+
+### PW-230 · The showcase: measure before changing — M
+- [x] Every eval brief builds through the real stages (art direction, copy, assembly, validation)
+      from its frozen facts, with a template, the party's look and a set of photos.
+- [x] Offline by default: stand-in models answer from the facts, so a run costs nothing.
+      `SHOWCASE_LIVE=1` uses the configured models.
+- [x] Every home page is shot full length at 1280px and 390px, and a contact sheet sets the
+      sites side by side, optionally against an earlier run (`--compare`).
+- [x] Design measures per site and for the set: directions, palettes and heroes in use,
+      home-page similarity, look-alike pairs, color bands, showpieces, photo use.
+
+**Status 2026-12-08: built.** `pnpm --filter @campaignsites/ai-pipeline eval:showcase`
+(`eval/showcase.eval.ts`, cases in `eval/showcase/`), then
+`pnpm --filter @campaignsites/site-components showcase <label> [--compare <label>]`. Output in
+`packages/site-components/.gallery/showcase/<label>/index.html`.
+
+Before this epic (offline, the draft's own layout): 4 directions, 5 palettes and 3 heroes across 7
+sites, one look-alike pair, 0.71 color bands and 0.86 showpieces per home page, 63% of photos used.
