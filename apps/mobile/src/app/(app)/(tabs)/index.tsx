@@ -7,6 +7,7 @@ import { Card, T, Tap } from '@/components/ui';
 import { SiteStatus, StatusChip } from '@/components/status';
 import { WorkspaceHeader } from '@/components/WorkspaceHeader';
 import { AsOf } from '@/components/AsOf';
+import { PasskeyOffer } from '@/components/PasskeyOffer';
 import { useSession } from '@/lib/session';
 import { useWorkspace } from '@/lib/workspace';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -71,6 +72,7 @@ export default function Home() {
         ) : (
           <>
             {overview.status === 'ready' ? <AsOf loadedAt={overview.loadedAt} offline={overview.offline} /> : null}
+            <PasskeyOffer where="home" />
             <T kind="headline">Needs you now</T>
             {nothing ? (
               <Card>

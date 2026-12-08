@@ -58,6 +58,38 @@ export type PasskeyChallenge = {
   challengeToken: string;
 };
 
+/** GET /api/mobile/passkey/register (MOB-15): whether adding a passkey needs the password (signed in over 10 minutes ago). */
+export type PasskeyRegistrationCheck = { needsPassword: boolean };
+
+/**
+ * POST /api/mobile/passkey/register `{ step: 'options', password? }` (MOB-15):
+ * WebAuthn creation options (JSON form, passed to the phone as they are) and
+ * the token to send back with `{ step: 'verify', registrationToken, response }`.
+ */
+export type PasskeyRegistration = {
+  options: {
+    challenge: string;
+    rp: { id: string; name: string };
+    user: { id: string; name: string; displayName: string };
+    pubKeyCredParams: { type: 'public-key'; alg: number }[];
+    timeout?: number;
+    excludeCredentials?: { id: string; type: 'public-key'; transports?: string[] }[];
+    authenticatorSelection?: { residentKey?: 'discouraged' | 'preferred' | 'required'; userVerification?: 'discouraged' | 'preferred' | 'required' };
+    attestation?: 'none' | 'indirect' | 'direct' | 'enterprise';
+  };
+  registrationToken: string;
+};
+
+/** GET and PATCH /api/notifications/settings: the person's notification preferences. */
+export type NotificationSettings = {
+  /** Off: notifications arrive already read. */
+  inApp: boolean;
+  /** Off: nothing is pushed to their phones. */
+  push: boolean;
+  /** Types neither recorded nor pushed. */
+  disabledTypes: string[];
+};
+
 /** POST /api/mobile/auth/passkey, body. `response` is the passkey's WebAuthn answer (JSON form). */
 export type MobilePasskeySignIn = { challengeToken: string; response: unknown; device: MobileDeviceInput };
 

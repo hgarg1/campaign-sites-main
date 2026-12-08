@@ -71,6 +71,15 @@ export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
 /** The signed parts of a token, or null when the signature is wrong. No expiry or revocation check. */
 type SignedToken = { userId: string; issuedAt: number; method: SessionMethod; deviceId: string | null };
 
+/**
+ * When a correctly signed token was issued (ms), or null. Only the signature
+ * is checked: use it after parseAndVerifySessionToken has accepted the token,
+ * for steps that need a recent sign-in.
+ */
+export function sessionIssuedAt(token: string): number | null {
+  return readSignedToken(token)?.issuedAt ?? null;
+}
+
 function readSignedToken(token: string): SignedToken | null {
   const secret = process.env.AUTH_SESSION_SECRET ?? 'dev-session-secret';
   const decoded = decodeBase64Url(token);

@@ -35,21 +35,28 @@ on EAS, never in GitHub Actions.
   from `packages/api-types`, which the web routes use too.
 - **Sign-in:** `src/lib/session.tsx`. The token is kept in the keychain /
   keystore (`expo-secure-store`, this device only). A temporary or expired
-  password has to be changed on the web first.
+  password has to be changed on the web first. After a password sign-in the
+  app offers a passkey once on Home, and always in More
+  (`src/lib/passkey-setup.ts`, `/api/mobile/passkey/register`); it is made on
+  the web domain, so it signs in on the web too. More than 10 minutes after
+  signing in, the password is asked for first.
 - **Campaign workspace:** `src/lib/workspace.tsx`. The open organization is
   remembered on the phone; Home and Sites read one call,
   `GET /api/tenant/{orgId}/mobile/overview`. When the phone is offline the
   last data stays on screen, marked with the time it was loaded.
-- **Screens:** `src/app`. `(app)/(tabs)` holds Home, Sites, Votes and More;
-  a proposal (`(app)/proposal/[id]`) is pushed above the tabs. A vote is cast
-  only after a confirming tap that names what it does, and only by the
-  campaign's admins and owners (the server checks this too).
+- **Screens:** `src/app`. `(app)/(tabs)` holds Home, Sites, Votes, Activity
+  and More; a proposal (`(app)/proposal/[id]`), a site (`(app)/site/[id]`) and
+  settings (`(app)/settings/…`) are pushed above the tabs. A vote, a publish
+  or an approval happens only after a confirming tap that names what it does,
+  and only for those the server allows (it checks too).
 - **Notifications:** Activity (`(tabs)/activity.tsx`) lists the person's
   notifications and is where the app asks to send pushes, never at launch
   (`src/lib/push.ts`). A tapped push or notification opens its item, in its
   campaign (`src/lib/notification-link.ts`); its data is only used to
   navigate, and only ids that look like ids. Push needs a build with
   `EAS_PROJECT_ID`; without one Activity says the build can't receive them.
+  More → Notifications sets push on or off and each kind, the same
+  preferences as the web (`/api/notifications/settings`).
 - **Theme:** `src/theme`, built from `packages/design-tokens`. A typed
   `StyleSheet` theme, not NativeWind (plan §5.3): NativeWind's stable 4.x
   predates React Native 0.88. The campaign colour is the accent, made readable

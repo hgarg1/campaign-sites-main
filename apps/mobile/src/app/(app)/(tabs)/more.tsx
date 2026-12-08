@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { Switch, View } from 'react-native';
-import { Button, Card, Screen, T } from '@/components/ui';
+import { router } from 'expo-router';
+import { ChevronRight } from 'lucide-react-native';
+import { Button, Card, Screen, T, Tap } from '@/components/ui';
+import { PasskeyOffer } from '@/components/PasskeyOffer';
 import { useSession } from '@/lib/session';
 import { setSharingUsage, sharingUsage, telemetryAvailable } from '@/lib/telemetry';
 import { useTheme } from '@/theme/ThemeProvider';
 
-/** More: the account, and signing this phone out. */
+/** More: the account, notification preferences, a passkey, usage sharing, and signing this phone out. */
 export default function More() {
   const t = useTheme();
   const { state, signOut } = useSession();
@@ -29,6 +32,21 @@ export default function More() {
           </T>
         </View>
       </Card>
+      <Card style={{ gap: 0, paddingVertical: t.space(1) }}>
+        <Tap
+          track="more.notifications"
+          accessibilityLabel="Notifications"
+          accessibilityHint="Choose what you're told about, and whether it's pushed to your phones"
+          onPress={() => router.push('/settings/notifications')}
+          style={{ flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: t.space(3) }}
+        >
+          <View style={{ flex: 1 }}>
+            <T>Notifications</T>
+          </View>
+          <ChevronRight color={t.colors.caption} size={20} />
+        </Tap>
+      </Card>
+      <PasskeyOffer where="more" />
       {telemetryAvailable() ? (
         <Card>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.space(3) }}>

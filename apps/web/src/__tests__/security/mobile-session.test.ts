@@ -35,7 +35,7 @@ jest.mock('next/headers', () => ({
 }));
 
 import { createHmac, randomBytes } from 'node:crypto';
-import { createSessionToken, parseAndVerifySessionToken } from '@/lib/session-auth';
+import { createSessionToken, parseAndVerifySessionToken, sessionIssuedAt } from '@/lib/session-auth';
 import { getRequestSession } from '@/lib/request-session';
 import { registerMobileDevice, revokeMobileDevice } from '@/lib/mobile-devices';
 
@@ -77,6 +77,17 @@ describe('session token marks', () => {
     expect(findDevice).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: 'dev1', userId: 'u1', revokedAt: null } })
     );
+  });
+
+  it('says when a signed token was issued, and nothing for a forged one (MOB-15)', () => {
+    const before = Date.now();
+    const token = createSessionToken('u1', 'password', { deviceId: 'dev1' });
+    expect(sessionIssuedAt(token)).toBeGreaterThanOrEqual(before);
+    expect(sessionIssuedAt(token)).toBeLessThanOrEqual(Date.now());
+    const [userId, , nonce, signature] = Buffer.from(token, 'base64url').toString().split(':');
+    const backdated = Buffer.from(`${userId}:${Date.now() + 3_600_000}:${nonce}:${signature}`).toString('base64url');
+    expect(sessionIssuedAt(backdated)).toBeNull();
+    expect(sessionIssuedAt('not-a-token')).toBeNull();
   });
 
   it('still reads tokens issued before the marks existed', async () => {

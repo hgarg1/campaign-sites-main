@@ -5,7 +5,7 @@
  * vouches for the app through MOB-5's association files.
  */
 import { Platform } from 'react-native';
-import type { PasskeyChallenge } from '@campaignsites/api-types';
+import type { PasskeyChallenge, PasskeyRegistration } from '@campaignsites/api-types';
 
 export class PasskeyCancelled extends Error {}
 
@@ -46,5 +46,24 @@ export async function getPasskeyAssertion(challenge: PasskeyChallenge, rpId: str
     if (code === 'UserCancelled' || code === 'Interrupted' || code === 'Aborted') throw new PasskeyCancelled();
     if (code === 'NoCredentials') throw new Error('This phone has no passkey for CampaignSites. Use your password, or add a passkey on the web.');
     throw new Error('The passkey didn’t work. Try again, or use your password.');
+  }
+}
+
+/**
+ * Make a passkey on this phone for the signed-in person (MOB-15). The options
+ * come from the server as they are; the phone asks the person to confirm with
+ * Face ID, a fingerprint or the phone's code. Throws PasskeyCancelled if they
+ * back out.
+ */
+export async function createPasskey(options: PasskeyRegistration['options']): Promise<unknown> {
+  const passkey = nativePasskey();
+  if (!passkey) throw new Error('Passkeys aren’t available on this device.');
+  try {
+    return await passkey.create({ ...options, excludeCredentials: options.excludeCredentials?.map(({ id, type }) => ({ id, type })) });
+  } catch (e) {
+    const code = (e as { error?: string })?.error;
+    if (code === 'UserCancelled' || code === 'Interrupted' || code === 'Aborted') throw new PasskeyCancelled();
+    if (code === 'InvalidChallenge' || code === 'NotSupported') throw new Error('This phone can’t make a passkey for CampaignSites.');
+    throw new Error('The passkey wasn’t made. Try again, or add one on the web.');
   }
 }
