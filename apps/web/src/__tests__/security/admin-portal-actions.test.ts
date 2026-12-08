@@ -65,7 +65,8 @@ describe('passkeys', () => {
   const target = { id: 'u2', role: 'ADMIN', email: 'a@x.test', name: 'Ann', requirePasskey: false, deletedAt: null };
 
   it('the list route no longer exports the unreachable PATCH and DELETE', () => {
-    expect(Object.keys(listRoute).sort()).toEqual(['GET']);
+    const methods = Object.keys(listRoute).filter((k) => /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/.test(k));
+    expect(methods).toEqual(['GET']);
   });
 
   it('sets User.requirePasskey and audits it with the justification', async () => {
