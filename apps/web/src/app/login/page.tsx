@@ -3,11 +3,80 @@
 import { FormEvent, KeyboardEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { AnimatePresence, motion } from 'framer-motion';
 import { MarketingLayout } from '../../components/marketing-layout';
 import { safeNext } from '@/lib/safe-next';
 import { recallAuthEmail, rememberAuthEmail } from '@/lib/auth-email-handoff';
 
-function PasskeyLoginButton({ onError }: { onError: (msg: string) => void }) {
+/** An email complete enough to ask about: something@domain.tld. */
+const LOOKS_COMPLETE = /^[^s@]+@[^s@]+.[^s@]{2,}$/;
+
+/**
+ * Whether this device has signed in with a passkey for the email being typed
+ * (lib/passkey-device). Asked once the address looks complete and typing has
+ * paused; a browser that has never used a passkey for it always hears no.
+ */
+function usePasskeyHint(email: string): boolean {
+  const [hint, setHint] = useState(false);
+  useEffect(() => {
+    const value = email.trim();
+    if (!LOOKS_COMPLETE.test(value)) {
+      setHint(false);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch('/api/auth/passkey/hint', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: value }),
+          signal: controller.signal,
+        });
+        const data = res.ok ? ((await res.json()) as { hint?: boolean }) : null;
+        setHint(Boolean(data?.hint));
+      } catch {
+        // Aborted by the next keystroke, or offline: no hint is the safe answer.
+      }
+    }, 400);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [email]);
+  return hint;
+}
+
+/** One floating arrow, nudging toward the passkey button. */
+function NudgeArrow({ className, rotate, travel, delay, size = 28 }: { className: string; rotate: number; travel: { x?: number; y?: number }; delay: number; size?: number }) {
+  return (
+    <motion.span
+      aria-hidden="true"
+      className={`pointer-events-none absolute ${className}`}
+      initial={{ opacity: 0, scale: 0.6 }}
+      animate={{ opacity: 1, scale: 1, x: [0, travel.x ?? 0, 0], y: [0, travel.y ?? 0, 0] }}
+      exit={{ opacity: 0, scale: 0.6, transition: { duration: 0.15 } }}
+      transition={{
+        opacity: { duration: 0.25, delay },
+        scale: { type: 'spring', stiffness: 420, damping: 18, delay },
+        x: { duration: 1.1, repeat: Infinity, ease: 'easeInOut', delay },
+        y: { duration: 1.1, repeat: Infinity, ease: 'easeInOut', delay },
+      }}
+    >
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" style={{ transform: `rotate(${rotate}deg)` }}>
+        <defs>
+          <linearGradient id={`nudge-${rotate}`} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#2563eb" />
+            <stop offset="1" stopColor="#9333ea" />
+          </linearGradient>
+        </defs>
+        <path d="M4 12h13m-5-6 6 6-6 6" stroke={`url(#nudge-${rotate})`} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </motion.span>
+  );
+}
+
+function PasskeyLoginButton({ onError, hinted = false }: { onError: (msg: string) => void; hinted?: boolean }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
 
@@ -53,11 +122,27 @@ function PasskeyLoginButton({ onError }: { onError: (msg: string) => void }) {
   }
 
   return (
+    <div className="relative">
+      {/* Arrows around the button when this device has a passkey for the email typed. */}
+      <AnimatePresence>
+        {hinted && !loading && (
+          <>
+            <NudgeArrow key="left" className="-left-9 top-1/2 -mt-[14px]" rotate={0} travel={{ x: 6 }} delay={0} />
+            <NudgeArrow key="right" className="-right-9 top-1/2 -mt-[14px]" rotate={180} travel={{ x: -6 }} delay={0.08} />
+            <NudgeArrow key="top-left" className="-top-6 left-[18%]" rotate={45} travel={{ x: 3, y: 3 }} delay={0.16} size={22} />
+            <NudgeArrow key="top-right" className="-top-6 right-[18%]" rotate={135} travel={{ x: -3, y: 3 }} delay={0.24} size={22} />
+          </>
+        )}
+      </AnimatePresence>
     <button
       type="button"
       onClick={handlePasskeyLogin}
       disabled={loading}
-      className="w-full flex items-center justify-center gap-2 px-6 py-3 rounded-full border-2 border-gray-300 bg-white text-gray-700 font-semibold hover:border-blue-400 hover:text-blue-700 transition-colors duration-fast ease-enter disabled:opacity-60 disabled:cursor-not-allowed"
+      className={`w-full flex items-center justify-center gap-2 px-6 py-3 rounded-full border-2 font-semibold transition-all duration-base ease-enter disabled:opacity-60 disabled:cursor-not-allowed ${
+        hinted
+          ? 'border-blue-500 bg-blue-50 text-blue-700 shadow-[0_0_0_4px_rgba(59,130,246,0.15),0_8px_24px_-8px_rgba(124,58,237,0.45)] hover:bg-blue-100'
+          : 'border-gray-300 bg-white text-gray-700 hover:border-blue-400 hover:text-blue-700'
+      }`}
     >
       {/*
        * An inline SVG rather than a 🔑 emoji: the emoji renders as a different
@@ -79,6 +164,15 @@ function PasskeyLoginButton({ onError }: { onError: (msg: string) => void }) {
       </svg>
       {loading ? 'Authenticating…' : 'Sign in with Passkey'}
     </button>
+      <p aria-live="polite" className="mt-2 min-h-[1.25rem] text-center text-sm text-blue-700">
+        {hinted && (
+          <motion.span initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="inline-block">
+            <span aria-hidden="true">✨ </span>
+            This device has a passkey for this email. One touch and you&apos;re in.
+          </motion.span>
+        )}
+      </p>
+    </div>
   );
 }
 
@@ -90,6 +184,7 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [capsLockOn, setCapsLockOn] = useState(false);
   const [justReset, setJustReset] = useState(false);
+  const passkeyHint = usePasskeyHint(email);
 
   // Coming back from a password reset: start with the address already filled in.
   useEffect(() => {
@@ -233,7 +328,7 @@ export default function LoginPage() {
             <div className="flex-1 border-t border-gray-200" />
           </div>
 
-          <PasskeyLoginButton onError={setError} />
+          <PasskeyLoginButton onError={setError} hinted={passkeyHint} />
 
           <p className="text-sm text-gray-600 mt-5">
             Need a new account? <Link href="/get-started" className="text-blue-600 font-semibold hover:text-blue-700">Create one in the intake wizard</Link>

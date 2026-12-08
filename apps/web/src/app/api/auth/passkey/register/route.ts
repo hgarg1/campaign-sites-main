@@ -7,6 +7,7 @@ import type { RegistrationResponseJSON } from '@simplewebauthn/types';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { prisma } from '@/lib/database';
 import { createSessionToken, SESSION_MAX_AGE_SECONDS, verifySession } from '@/lib/session-auth';
+import { PASSKEY_DEVICE_COOKIE, passkeyDeviceCookieOptions, rememberPasskeyDevice } from '@/lib/passkey-device';
 
 const RP_NAME = 'CampaignSites Admin';
 const CHALLENGE_TTL = 300; // seconds
@@ -172,6 +173,15 @@ export async function POST(request: NextRequest) {
       maxAge: SESSION_MAX_AGE_SECONDS,
     });
     response.cookies.delete('passkey_required');
+    // The device that registered the passkey holds it: the sign-in page may point at it next time.
+    const owner = await prisma.user.findUnique({ where: { id: session.userId }, select: { email: true } });
+    if (owner) {
+      response.cookies.set(
+        PASSKEY_DEVICE_COOKIE,
+        rememberPasskeyDevice(request.cookies.get(PASSKEY_DEVICE_COOKIE)?.value, owner.email, request.headers),
+        passkeyDeviceCookieOptions,
+      );
+    }
     return response;
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Registration failed';

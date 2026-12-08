@@ -8,6 +8,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { prisma } from '@/lib/database';
 import { createSessionToken } from '@/lib/session-auth';
 import { recordLastLogin } from '@/lib/last-login';
+import { PASSKEY_DEVICE_COOKIE, passkeyDeviceCookieOptions, rememberPasskeyDevice } from '@/lib/passkey-device';
 
 const CHALLENGE_TTL = 300; // seconds
 const CHALLENGE_COOKIE = 'passkey_challenge_token';
@@ -163,5 +164,11 @@ export async function POST(request: NextRequest) {
     path: '/',
   });
   res.cookies.delete(CHALLENGE_COOKIE);
+  // This device has a passkey for this account: the sign-in page may point at it next time.
+  res.cookies.set(
+    PASSKEY_DEVICE_COOKIE,
+    rememberPasskeyDevice(request.cookies.get(PASSKEY_DEVICE_COOKIE)?.value, stored.user.email, request.headers),
+    passkeyDeviceCookieOptions,
+  );
   return res;
 }
