@@ -67,10 +67,10 @@ export function extremeSection<T extends Section | LayoutSection>(section: T, mo
 }
 
 /** The darkest and lightest colors a campaign could pick. The theme engine must make them accessible. */
-/** PW-241: the content stress sets also carry band edges and textures, so axe and the overflow check see them. */
-export const EXTREME_BANDS: Record<'long' | 'short', Pick<ThemeInput, 'edge' | 'texture'>> = {
+/** PW-241: the content stress sets also carry band edges and textures (and PW-243's graded photos), so axe and the overflow check see them. */
+export const EXTREME_BANDS: Record<'long' | 'short', Pick<ThemeInput, 'edge' | 'texture'> & Partial<Pick<ThemeInput, 'imageTreatment'>>> = {
   long: { edge: 'slant', texture: 'grain' },
-  short: { edge: 'curve', texture: 'dots' },
+  short: { edge: 'curve', texture: 'dots', imageTreatment: 'graded' },
 };
 
 export const EXTREME_THEMES: Record<'dark' | 'light', Pick<ThemeInput, 'brand' | 'accent'>> = {

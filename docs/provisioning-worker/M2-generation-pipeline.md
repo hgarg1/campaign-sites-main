@@ -1506,3 +1506,16 @@ run does not exercise.
 
 **Status 2026-12-08: built, off.** No migration. Turning it on needs a provider account and its
 key in the web project's environment.
+
+### PW-243 · One grade for every photo — S
+- [x] A fifth treatment, `graded`: most of each photo's own color cast is taken out, then the brand
+      (shadows) and the accent (highlights) are laid over in the color blend, keeping each photo's
+      light and shade. Photos from different phones and photographers read as one set; cut-outs
+      keep only the color correction.
+- [x] The art director and the critic are offered it (with a note on when it helps); each
+      direction lists it among its treatments, first for cinematic; the editor's treatment picker
+      has it.
+- [x] Checked on two test images with opposite color casts (warm and cool): graded, they read as a
+      pair. QA's short set uses it; axe and overflow pass.
+
+**Status 2026-12-08: built.** No migration.

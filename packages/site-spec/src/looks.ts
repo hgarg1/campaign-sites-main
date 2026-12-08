@@ -112,6 +112,7 @@ export const TREATMENT_NOTES: Partial<Record<ImageTreatment, string>> = {
   duotone: 'photos in two brand colors, graphic and bold',
   mono: 'black-and-white photos, serious and documentary',
   warm: 'a warm, sunlit grade',
+  graded: 'one grade in the brand colors over every photo, so photos from different phones and photographers read as one set',
 };
 
 /**

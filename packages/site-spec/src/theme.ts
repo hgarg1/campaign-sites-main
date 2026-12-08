@@ -8,7 +8,8 @@ export type Party = (typeof PARTIES)[number];
 export const DIRECTIONS = ['civic-classic', 'bold-grassroots', 'modern-minimal', 'hometown', 'newsprint', 'cinematic', 'swiss'] as const;
 export type Direction = (typeof DIRECTIONS)[number];
 
-export const IMAGE_TREATMENTS = ['natural', 'duotone', 'mono', 'warm'] as const;
+/** PW-243: graded is one grade from the brand colors over every photo, so photos from different cameras read as one set. */
+export const IMAGE_TREATMENTS = ['natural', 'duotone', 'mono', 'warm', 'graded'] as const;
 
 /** PW-241: how strong color bands meet the sections around them, and the texture they carry. */
 export const BAND_EDGES = ['straight', 'slant', 'curve'] as const;

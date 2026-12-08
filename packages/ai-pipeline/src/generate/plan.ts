@@ -594,13 +594,13 @@ export function longDate(iso: string): string {
 
 /** Treatments that suit each direction, the first the most. */
 const DIRECTION_TREATMENTS: Record<string, ImageTreatment[]> = {
-  'civic-classic': ['natural', 'mono', 'warm'],
-  'bold-grassroots': ['duotone', 'mono', 'natural'],
-  'modern-minimal': ['natural', 'duotone', 'mono'],
-  hometown: ['warm', 'natural'],
+  'civic-classic': ['natural', 'mono', 'warm', 'graded'],
+  'bold-grassroots': ['duotone', 'mono', 'natural', 'graded'],
+  'modern-minimal': ['natural', 'duotone', 'mono', 'graded'],
+  hometown: ['warm', 'natural', 'graded'],
   newsprint: ['mono', 'natural'],
-  cinematic: ['duotone', 'natural', 'mono'],
-  swiss: ['natural', 'mono', 'duotone'],
+  cinematic: ['graded', 'duotone', 'natural', 'mono'],
+  swiss: ['natural', 'mono', 'duotone', 'graded'],
 };
 
 /**

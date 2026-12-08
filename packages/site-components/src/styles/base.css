@@ -100,6 +100,12 @@
 .cs-media--cutout { background: transparent; overflow: visible; }
 .cs-media[data-treatment="mono"] > :not(picture), .cs-media[data-treatment="mono"] > picture > img { filter: grayscale(1) contrast(1.08); }
 .cs-media[data-treatment="warm"] > :not(picture), .cs-media[data-treatment="warm"] > picture > img { filter: sepia(.22) saturate(1.12) contrast(1.03); }
+/* PW-243 Graded: every photo pulled toward one look. Most of each photo's own color cast is taken out,
+   then the brand (shadows) and the accent (highlights) are laid over in the color blend, keeping each
+   photo's light and shade: photos from different cameras read as one set. */
+.cs-media[data-treatment="graded"] > :not(picture), .cs-media[data-treatment="graded"] > picture > img { filter: saturate(.4) contrast(1.08) brightness(1.03); }
+.cs-media[data-treatment="graded"]::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1; background: linear-gradient(165deg, var(--cs-accent), var(--cs-brand) 70%); mix-blend-mode: color; opacity: .45; }
+.cs-media--cutout[data-treatment="graded"]::after { display: none; }
 /* Duotone: highlights take the accent, shadows the deep brand color. */
 .cs-media[data-treatment="duotone"] { background: var(--cs-accent); }
 .cs-media[data-treatment="duotone"] > :not(picture), .cs-media[data-treatment="duotone"] > picture > img { filter: grayscale(1) contrast(1.12) brightness(1.08); mix-blend-mode: multiply; }
