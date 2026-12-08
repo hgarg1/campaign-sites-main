@@ -172,19 +172,23 @@ export function useWebsite(websiteId: string) {
     [websiteId, fetchWebsite]
   );
 
-  const deleteWebsite = useCallback(async () => {
-    try {
+  /** Archives the website (DELETE is a soft delete): the justification goes into the audit log. */
+  const deleteWebsite = useCallback(
+    async (justification: string) => {
       const response = await globalThis.fetch(`/api/admin/websites/${websiteId}`, {
         method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ justification }),
       });
-
+      const result = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
+        throw new Error(typeof result?.error === 'string' ? result.error : `HTTP ${response.status}`);
       }
-    } catch (err) {
-      throw err instanceof Error ? err : new Error('Unknown error');
-    }
-  }, [websiteId]);
+      await fetchWebsite();
+      return { rendererPurged: result.rendererPurged !== false };
+    },
+    [websiteId, fetchWebsite]
+  );
 
   useEffect(() => {
     fetchWebsite();

@@ -21,6 +21,7 @@ model User {
   passwordChangedAt DateTime? // null means user must change password on first login
   suspendedAt     DateTime? // non-null means the account is suspended and cannot authenticate
   suspendedBy     String?   // userId of the system admin who suspended the account
+  lastLoginAt     DateTime? // last successful sign-in (password, passkey or invite signup)
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
   deletedAt       DateTime?

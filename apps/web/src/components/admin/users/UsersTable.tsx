@@ -13,7 +13,7 @@ interface User {
   organizationCount: number;
   websiteCount: number;
   createdAt: string;
-  lastLogin?: string;
+  lastLogin: string | null;
 }
 
 interface UsersTableProps {
@@ -132,7 +132,7 @@ export function UsersTable({ data, selectedIds = [], onSelectionChange, onRowCli
       label: 'Last Login',
       width: '13%',
       sortable: true,
-      render: (value?: string) => value ? new Date(value).toLocaleDateString() : 'Never',
+      render: (value?: string | null) => (value ? new Date(value).toLocaleString() : 'Never'),
     },
   ];
 
@@ -148,12 +148,6 @@ export function UsersTable({ data, selectedIds = [], onSelectionChange, onRowCli
         className="px-3 py-1 text-xs bg-blue-100 text-blue-700 rounded hover:bg-blue-200 transition-colors"
       >
         View
-      </Link>
-      <Link
-        href={`/admin/portal/users/${row.id}?edit=true`}
-        className="px-3 py-1 text-xs bg-gray-100 text-gray-700 rounded hover:bg-gray-200 transition-colors"
-      >
-        Edit
       </Link>
     </motion.div>
   );

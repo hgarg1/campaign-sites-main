@@ -108,14 +108,14 @@ export function TopBar({ title, subtitle, onMenuClick }: TopBarProps) {
     };
   }, []);
 
-  const displayName = sessionUser?.name || sessionUser?.email || 'Admin User';
-  const displayEmail = sessionUser?.email || 'admin@campaign-sites.com';
-  const displayRole = sessionUser?.role
-    ? sessionUser.role.replace(/_/g, ' ')
-    : 'Global Admin';
+  // Nothing made up while /api/auth/me loads (this used to show a placeholder
+  // address and "Global Admin" to everyone until it answered).
+  const displayName = sessionUser?.name || sessionUser?.email || '…';
+  const displayEmail = sessionUser?.email ?? '';
+  const displayRole = sessionUser?.role ? sessionUser.role.replace(/_/g, ' ') : '';
   const avatarLetter = useMemo(
-    () => (displayName?.charAt(0) || 'A').toUpperCase(),
-    [displayName]
+    () => (sessionUser ? (displayName.charAt(0) || '?').toUpperCase() : ''),
+    [sessionUser, displayName]
   );
 
   const menuVariants = {
@@ -230,7 +230,7 @@ export function TopBar({ title, subtitle, onMenuClick }: TopBarProps) {
                   </div>
                   <div className="px-4 py-2 border-t border-gray-100">
                     <Link href="/admin/portal/notifications" onClick={() => setNotifOpen(false)} className="text-xs text-blue-600 hover:text-blue-800 font-medium">
-                      View all notifications →
+                      All notifications &amp; preferences →
                     </Link>
                   </div>
                 </motion.div>
@@ -249,7 +249,7 @@ export function TopBar({ title, subtitle, onMenuClick }: TopBarProps) {
               </div>
               <div className="text-left hidden sm:block">
                 <p className="text-sm font-medium text-gray-900">{displayName}</p>
-                <p className="text-xs text-gray-600">{displayRole}</p>
+                {displayRole && <p className="text-xs text-gray-600">{displayRole}</p>}
               </div>
               <span className={`text-gray-600 transition-transform hidden sm:block ${showUserMenu ? 'rotate-180' : ''}`}>
                 ▼
@@ -268,7 +268,7 @@ export function TopBar({ title, subtitle, onMenuClick }: TopBarProps) {
                 >
                   <div className="px-4 py-3 border-b border-gray-100">
                     <p className="text-sm font-medium text-gray-900">{displayName}</p>
-                    <p className="text-xs text-gray-600">{displayEmail}</p>
+                    {displayEmail && <p className="text-xs text-gray-600 truncate">{displayEmail}</p>}
                   </div>
                   <Link
                     href="/admin/portal/profile"

@@ -61,6 +61,8 @@ function readSignedToken(token: string): { userId: string; issuedAt: number } | 
  * expired), and it was issued no earlier than the account's last password
  * change: changing or resetting a password signs out every other session. The
  * change-password route hands the device that made the change a fresh token.
+ * A suspended or deleted account has no valid sessions: suspending or deleting
+ * someone signs them out everywhere at once.
  *
  * The revocation check reads the user, and fails closed if it cannot.
  */
@@ -71,8 +73,11 @@ export async function parseAndVerifySessionToken(token: string, now = Date.now()
   if (!isDatabaseEnabled()) return { userId: signed.userId };
 
   try {
-    const user = await prisma.user.findUnique({ where: { id: signed.userId }, select: { passwordChangedAt: true } });
-    if (!user) return null;
+    const user = await prisma.user.findUnique({
+      where: { id: signed.userId },
+      select: { passwordChangedAt: true, deletedAt: true, suspendedAt: true },
+    });
+    if (!user || user.deletedAt || user.suspendedAt) return null;
     if (user.passwordChangedAt && signed.issuedAt < user.passwordChangedAt.getTime()) return null;
     return { userId: signed.userId };
   } catch {

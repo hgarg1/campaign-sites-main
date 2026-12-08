@@ -3,33 +3,35 @@
 import { motion } from 'framer-motion';
 import { SectionLoading } from '@/components/ui/Skeleton';
 
-interface Activity {
-  id: string;
-  type: 'login' | 'website_created' | 'website_published' | 'invite_sent' | 'settings_changed';
-  title: string;
-  description?: string;
-  timestamp: string;
-}
+import type { UserActivityItem } from '@/hooks/useUsers';
+
+type Activity = UserActivityItem;
 
 interface UserActivityTimelineProps {
   activities: Activity[];
   loading?: boolean;
 }
 
-const activityIcons = {
+const activityIcons: Record<Activity['type'], string> = {
+  account_created: '👋',
   login: '🔓',
+  password_changed: '🔑',
   website_created: '✨',
   website_published: '🚀',
   invite_sent: '📧',
-  settings_changed: '⚙️',
+  invite_accepted: '🤝',
+  admin_action: '🛡️',
 };
 
-const activityColors = {
+const activityColors: Record<Activity['type'], string> = {
+  account_created: 'bg-gray-100 text-gray-700',
   login: 'bg-blue-100 text-blue-700',
+  password_changed: 'bg-indigo-100 text-indigo-700',
   website_created: 'bg-green-100 text-green-700',
   website_published: 'bg-purple-100 text-purple-700',
   invite_sent: 'bg-yellow-100 text-yellow-700',
-  settings_changed: 'bg-gray-100 text-gray-700',
+  invite_accepted: 'bg-teal-100 text-teal-700',
+  admin_action: 'bg-red-100 text-red-700',
 };
 
 export function UserActivityTimeline({ activities, loading = false }: UserActivityTimelineProps) {
@@ -46,7 +48,11 @@ export function UserActivityTimeline({ activities, loading = false }: UserActivi
       transition={{ duration: 0.2, delay: 0.1 }}
       className="bg-white rounded-xl border border-gray-200 p-6"
     >
-      <h3 className="text-lg font-bold text-gray-900 mb-6">Activity Timeline</h3>
+      <h3 className="text-lg font-bold text-gray-900 mb-1">Activity Timeline</h3>
+      <p className="text-xs text-gray-500 mb-6">
+        Recorded events only: account dates, the most recent sign-in, websites, invites and admin actions on this
+        account.
+      </p>
 
       {activities.length === 0 ? (
         <div className="text-center py-8">

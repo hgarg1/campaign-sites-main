@@ -63,3 +63,7 @@ apps/web/public/uploads/
 
 # Master tenant credentials (contains live passwords)
 master-tenant-credentials.json
+
+# The admin portal's Logs page and its API are source, not log output.
+!apps/web/src/app/admin/portal/logs/
+!apps/web/src/app/api/admin/logs/

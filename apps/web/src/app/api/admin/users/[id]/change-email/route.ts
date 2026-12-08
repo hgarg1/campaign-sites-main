@@ -10,7 +10,9 @@ interface RouteParams {
   };
 }
 
-// POST /api/admin/users/[id]/change-email - Update user email
+// POST /api/admin/users/[id]/change-email - Change a user's sign-in email directly.
+// This is an audited admin action, not a verification flow: no email is sent to
+// either address, and the response says so.
 export async function POST(request: NextRequest, { params }: RouteParams) {
   try {
     const sessionToken = request.cookies.get('campaignsites_session')?.value;
@@ -107,9 +109,6 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       select: { id: true, email: true, name: true },
     });
 
-    // TODO: Send verification email to new address (stub for now)
-    console.log(`[STUB] Sending verification email to ${newEmail} for user ${userId}`);
-
     // Audit log
     await logSystemAdminAction({
       action: 'USER_EMAIL_CHANGED',
@@ -127,7 +126,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     return NextResponse.json(
       {
-        message: 'Email updated successfully. Verification email sent.',
+        message: `Email changed to ${updated.email}. No verification email was sent; the user signs in with the new address from now on.`,
+        verificationSent: false,
         data: {
           id: updated.id,
           email: updated.email,
@@ -138,6 +138,10 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     );
   } catch (error) {
     console.error('Failed to change user email:', error);
+    // Two changes racing for the same address: the unique index refuses the second.
+    if ((error as { code?: string } | null)?.code === 'P2002') {
+      return NextResponse.json({ error: 'Email address already in use' }, { status: 409 });
+    }
 
     const sessionToken = request.cookies.get('campaignsites_session')?.value;
     if (sessionToken) {

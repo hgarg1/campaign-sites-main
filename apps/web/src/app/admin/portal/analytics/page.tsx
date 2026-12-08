@@ -8,19 +8,15 @@ import {
   EngagementDashboard,
   CostAnalytics,
   BillingOverview,
-  ReportGenerator,
-  ReportLibrary,
 } from '@/components/admin/analytics';
 import {
   useGrowthMetrics,
   useUsageAnalytics,
   useEngagementMetrics,
   useCostAnalytics,
-  useBillingData,
-  useReportGeneration,
 } from '@/hooks/useAnalytics';
 
-type TabType = 'growth' | 'usage' | 'engagement' | 'costs' | 'billing' | 'reports';
+type TabType = 'growth' | 'usage' | 'engagement' | 'costs' | 'billing';
 
 export default function AnalyticsPage() {
   const [activeTab, setActiveTab] = useState<TabType>('growth');
@@ -40,8 +36,6 @@ export default function AnalyticsPage() {
   const usageAnalytics = useUsageAnalytics(loadedTabs.has('usage'));
   const engagementMetrics = useEngagementMetrics(loadedTabs.has('engagement'));
   const costAnalytics = useCostAnalytics(costPeriod, loadedTabs.has('costs'));
-  const billingData = useBillingData(loadedTabs.has('billing'));
-  const reportGeneration = useReportGeneration(loadedTabs.has('reports'));
 
   const tabs = useMemo<{ id: TabType; label: string; icon: string }[]>(() => [
     { id: 'growth', label: 'Growth', icon: '📈' },
@@ -49,13 +43,12 @@ export default function AnalyticsPage() {
     { id: 'engagement', label: 'Engagement', icon: '👥' },
     { id: 'costs', label: 'Costs', icon: '💰' },
     { id: 'billing', label: 'Billing', icon: '💳' },
-    { id: 'reports', label: 'Reports', icon: '📄' },
   ], []);
 
   return (
     <AdminLayout
-      title="Analytics & Reports"
-      subtitle="View system analytics and generate reports"
+      title="Analytics"
+      subtitle="Growth, usage, engagement and costs, from recorded data"
     >
       {/* Tabs */}
       <div className="mb-6 border-b border-gray-200 overflow-x-auto">
@@ -121,33 +114,10 @@ export default function AnalyticsPage() {
       {/* Billing Tab */}
       {activeTab === 'billing' && (
         <div className="space-y-6">
-          <BillingOverview
-            data={billingData.data}
-            loading={billingData.loading}
-          />
+          <BillingOverview />
         </div>
       )}
 
-      {/* Reports Tab */}
-      {activeTab === 'reports' && (
-        <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-          <div className="xl:col-span-1">
-            <ReportGenerator
-              loading={reportGeneration.generating}
-              onGenerate={reportGeneration.generateReport}
-            />
-          </div>
-          <div className="xl:col-span-2">
-            <div className="bg-white rounded-lg border border-gray-200 p-6">
-              <ReportLibrary
-                reports={reportGeneration.reports}
-                loading={reportGeneration.loading}
-                onDownload={reportGeneration.downloadReport}
-              />
-            </div>
-          </div>
-        </div>
-      )}
     </AdminLayout>
   );
 }

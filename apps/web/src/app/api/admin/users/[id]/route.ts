@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
-import { getSessionUserFromToken } from '@/lib/session-auth';
 import { parseAndVerifySessionToken } from '@/lib/session-auth';
 import { hasSystemAdminPermission } from '@/lib/rbac';
 import { requireAdmin } from '@/lib/require-admin';
 import { logSystemAdminAction } from '@/lib/audit-log';
 import { notifyAdmins } from '@/lib/notifications';
+import { getAdminUserDetail } from '@/lib/admin-user-detail';
+import { runLifecycleRoute, type LifecycleRouteSpec } from '@/lib/admin-user-lifecycle-route';
+
+export const dynamic = 'force-dynamic';
 
 interface RouteParams {
   params: {
@@ -13,47 +16,20 @@ interface RouteParams {
   };
 }
 
-// GET /api/admin/users/[id] - Get user details
+// GET /api/admin/users/[id] - User details: real status, last sign-in, organizations,
+// system-admin role and an activity feed of recorded events.
 export async function GET(request: NextRequest, { params }: RouteParams) {
   const auth = await requireAdmin('system_admin_portal:users:read');
   if (!auth.ok) return auth.error;
 
   try {
-    const userId = params.id;
-
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      include: {
-        _count: {
-          select: {
-            organizations: true,
-            websites: true,
-          },
-        },
-      },
-    });
-
-    if (!user) {
+    const detail = await getAdminUserDetail(params.id);
+    if (!detail) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
-
-    return NextResponse.json(
-      {
-        data: {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          role: user.role,
-          status: 'active',
-          organizationCount: user._count.organizations,
-          websiteCount: user._count.websites,
-          createdAt: user.createdAt.toISOString(),
-          lastLogin: undefined,
-        },
-      },
-      { status: 200 }
-    );
+    return NextResponse.json({ data: detail }, { status: 200 });
   } catch (error) {
+    console.error('Failed to fetch user:', error);
     return NextResponse.json({ error: 'Failed to fetch user' }, { status: 500 });
   }
 }
@@ -100,6 +76,12 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     }
 
     const body = (await request.json()) as { role?: string; name?: string; justification?: string };
+
+    // The account type only. A system-admin (RBAC) role is set through
+    // POST /api/admin/users/[id]/role.
+    if (body.role !== undefined && !['USER', 'ADMIN', 'GLOBAL_ADMIN'].includes(body.role)) {
+      return NextResponse.json({ error: 'role must be USER, ADMIN or GLOBAL_ADMIN' }, { status: 400 });
+    }
 
     const existing = await prisma.user.findUnique({ where: { id: userId } });
     if (!existing) {
@@ -195,69 +177,20 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
   }
 }
 
-// DELETE /api/admin/users/[id] - Delete user
+const DELETE_SPEC: LifecycleRouteSpec = {
+  action: 'delete',
+  claim: 'system_admin_portal:users:delete',
+  audit: { denied: 'USER_DELETE_DENIED', failed: 'USER_DELETE_FAILED', success: 'USER_DELETED', error: 'USER_DELETE_ERROR' },
+  justificationRequired: false,
+  defaultJustification: 'User deleted from the admin portal',
+  successMessage: 'User deleted. The account is signed out and can no longer sign in.',
+  resultStatus: 'deleted',
+};
+
+// DELETE /api/admin/users/[id] - Soft-delete a user (sets deletedAt; their sessions stop
+// working). Optional body: { justification }.
 export async function DELETE(request: NextRequest, { params }: RouteParams) {
-  try {
-    const sessionToken = request.cookies.get('campaignsites_session')?.value;
-    if (!sessionToken) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const parsedToken = await parseAndVerifySessionToken(sessionToken);
-    const userId = parsedToken?.userId;
-
-    if (!userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    // Check RBAC permission
-    const canDelete = await hasSystemAdminPermission(userId, 'system_admin_portal:users:delete');
-    if (!canDelete) {
-      await logSystemAdminAction({
-        action: 'USER_DELETE_DENIED',
-        resourceType: 'User',
-        resourceId: params.id,
-        resourceName: 'Unknown',
-        performedBy: userId,
-        justification: 'Permission denied',
-        status: 'failure',
-      });
-      return NextResponse.json({ error: 'Forbidden: insufficient permissions' }, { status: 403 });
-    }
-
-    // Get user before deletion
-    const user = await prisma.user.findUnique({
-      where: { id: params.id },
-      select: { id: true, email: true, name: true },
-    });
-
-    if (!user) {
-      return NextResponse.json({ error: 'User not found' }, { status: 404 });
-    }
-
-    // For now, soft-delete by returning success
-    // In production, implement:
-    // 1. Add deletedAt field to User model
-    // 2. Update all queries to filter out deleted users
-    // 3. Cascade delete or cascade null on related data
-
-    // Audit log
-    await logSystemAdminAction({
-      action: 'USER_DELETED',
-      resourceType: 'User',
-      resourceId: params.id,
-      resourceName: user.email,
-      performedBy: userId,
-      justification: 'User deleted',
-      status: 'success',
-    });
-
-    return NextResponse.json(
-      { message: 'User deleted successfully', data: { id: user.id, email: user.email } },
-      { status: 200 }
-    );
-  } catch (error) {
-    console.error('Failed to delete user:', error);
-    return NextResponse.json({ error: 'Failed to delete user' }, { status: 500 });
-  }
+  return runLifecycleRoute(request, params.id, DELETE_SPEC, (adminId) =>
+    hasSystemAdminPermission(adminId, 'system_admin_portal:users:delete')
+  );
 }

@@ -10,7 +10,8 @@ export interface Organization {
   customDomain: string | null;
   memberCount: number;
   websiteCount: number;
-  status: 'active' | 'suspended';
+  /** The org's own status (Organization.ownStatus); an ancestor's suspension is not folded in. */
+  status: 'active' | 'suspended' | 'deactivated';
   createdAt: string;
   owner?: {
     id: string;
@@ -19,15 +20,25 @@ export interface Organization {
   };
 }
 
+/** A row of OrganizationMember, with its user and custom role (GET /api/admin/organizations/:id/members). */
 export interface OrganizationMember {
   id: string;
   userId: string;
   role: 'OWNER' | 'ADMIN' | 'MEMBER';
+  customRole: { id: string; name: string } | null;
   user: {
     id: string;
     name: string | null;
     email: string;
+    lastLoginAt: string | null;
+    suspendedAt: string | null;
   };
+}
+
+/** The route's error message, or the status when it gave none. */
+async function failure(response: Response): Promise<Error> {
+  const body = (await response.json().catch(() => null)) as { error?: string } | null;
+  return new Error(body?.error ?? `HTTP ${response.status}`);
 }
 
 export interface OrganizationWebsite {
@@ -150,24 +161,16 @@ export function useOrganization(organizationId: string) {
     }
   }, [organizationId]);
 
-  const updateOrganization = useCallback(async (updates: Partial<Organization>) => {
-    try {
-      const response = await globalThis.fetch(`/api/admin/organizations/${organizationId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updates),
-      });
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result = await response.json();
-      setData(result);
-    } catch (err) {
-      throw err instanceof Error ? err : new Error('Unknown error');
-    }
-  }, [organizationId]);
+  /** White label only: status changes go through the suspend and reactivate routes (lib/org-status-action). */
+  const updateOrganization = useCallback(async (updates: { whiteLabel: boolean }, justification: string) => {
+    const response = await globalThis.fetch(`/api/admin/organizations/${organizationId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...updates, justification }),
+    });
+    if (!response.ok) throw await failure(response);
+    await fetchOrganization();
+  }, [organizationId, fetchOrganization]);
 
   useEffect(() => {
     fetchOrganization();
@@ -207,38 +210,26 @@ export function useOrganizationMembers(organizationId: string) {
     }
   }, [organizationId]);
 
-  const updateMemberRole = useCallback(async (memberId: string, role: 'OWNER' | 'ADMIN' | 'MEMBER') => {
-    try {
-      const response = await globalThis.fetch(`/api/admin/organizations/${organizationId}/members/${memberId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ role }),
-      });
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      await fetchMembers();
-    } catch (err) {
-      throw err instanceof Error ? err : new Error('Unknown error');
-    }
+  // Both require a justification (it goes in the audit log) and surface the route's refusal,
+  // such as removing or demoting the last owner.
+  const updateMemberRole = useCallback(async (memberId: string, role: 'OWNER' | 'ADMIN' | 'MEMBER', justification: string) => {
+    const response = await globalThis.fetch(`/api/admin/organizations/${organizationId}/members/${memberId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role, justification }),
+    });
+    if (!response.ok) throw await failure(response);
+    await fetchMembers();
   }, [organizationId, fetchMembers]);
 
-  const removeMember = useCallback(async (memberId: string) => {
-    try {
-      const response = await globalThis.fetch(`/api/admin/organizations/${organizationId}/members/${memberId}`, {
-        method: 'DELETE',
-      });
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      await fetchMembers();
-    } catch (err) {
-      throw err instanceof Error ? err : new Error('Unknown error');
-    }
+  const removeMember = useCallback(async (memberId: string, justification: string) => {
+    const response = await globalThis.fetch(`/api/admin/organizations/${organizationId}/members/${memberId}`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ justification }),
+    });
+    if (!response.ok) throw await failure(response);
+    await fetchMembers();
   }, [organizationId, fetchMembers]);
 
   useEffect(() => {

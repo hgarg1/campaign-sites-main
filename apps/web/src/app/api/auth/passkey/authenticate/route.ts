@@ -7,6 +7,7 @@ import type { AuthenticationResponseJSON } from '@simplewebauthn/types';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { prisma } from '@/lib/database';
 import { createSessionToken } from '@/lib/session-auth';
+import { recordLastLogin } from '@/lib/last-login';
 
 const CHALLENGE_TTL = 300; // seconds
 const CHALLENGE_COOKIE = 'passkey_challenge_token';
@@ -95,9 +96,16 @@ export async function POST(request: NextRequest) {
   const rawId = Buffer.from(body.rawId, 'base64url');
   const stored = await prisma.passkeyCredential.findUnique({
     where: { credentialId: rawId },
-    include: { user: { select: { id: true, email: true, role: true, requirePasskey: true } } },
+    include: {
+      user: { select: { id: true, email: true, role: true, requirePasskey: true, deletedAt: true, suspendedAt: true } },
+    },
   });
   if (!stored || stored.revokedAt) {
+    return NextResponse.json({ error: 'Credential not found or revoked' }, { status: 401 });
+  }
+  // A suspended or deleted account cannot sign in with a passkey either. Same
+  // answer as an unknown credential, so the account's state is not disclosed.
+  if (stored.user.deletedAt || stored.user.suspendedAt) {
     return NextResponse.json({ error: 'Credential not found or revoked' }, { status: 401 });
   }
 
@@ -130,6 +138,8 @@ export async function POST(request: NextRequest) {
     where: { id: stored.id },
     data: { counter: verification.authenticationInfo.newCounter, lastUsedAt: new Date() },
   });
+
+  await recordLastLogin(stored.user.id);
 
   // Issue session — same as password login, with passkeyVerified flag
   const sessionToken = createSessionToken(stored.user.id);

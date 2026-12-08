@@ -5,6 +5,16 @@ import { useParams, useRouter } from 'next/navigation';
 import { AdminLayout } from '@/components/admin/shared';
 import { HierarchyGraph } from '@/components/shared/HierarchyGraph';
 import { PageLoading } from '@/components/ui/Skeleton';
+import { ConfirmationModal } from '@/components/shared/ConfirmationModal';
+import { useToast } from '@/components/admin/shared/ToastContext';
+import { changeOrgStatus, ORG_STATUS_DONE, type OrgStatusAction } from '@/lib/org-status-action';
+
+/** Throws the route's error message when it refused, so nothing is reported done that was not. */
+async function ensureOk(res: Response): Promise<void> {
+  if (res.ok) return;
+  const body = (await res.json().catch(() => null)) as { error?: string } | null;
+  throw new Error(body?.error ?? `HTTP ${res.status}`);
+}
 
 interface OrgTreeNode {
   id: string;
@@ -79,14 +89,17 @@ export default function HierarchyOrgDetailPage() {
   // Suspend/reactivate/deactivate modals
   const [showSuspendModal, setShowSuspendModal] = useState(false);
   const [showDeactivateModal, setShowDeactivateModal] = useState(false);
-  const [suspending, setSuspending] = useState(false);
-  const [reactivating, setReactivating] = useState(false);
-  const [deactivating, setDeactivating] = useState(false);
+  const [showReactivateModal, setShowReactivateModal] = useState(false);
+  const [statusBusy, setStatusBusy] = useState(false);
+  const { showToast } = useToast();
 
   const fetchHierarchy = useCallback(() => {
     setLoading(true);
     globalThis.fetch(`/api/admin/organizations/${orgId}/hierarchy`)
-      .then((r) => r.json())
+      .then(async (r) => {
+        await ensureOk(r);
+        return r.json();
+      })
       .then((d: HierarchyData) => {
         setData(d);
         setSettingsCanCreateChildren(d.tree.canCreateChildren);
@@ -118,17 +131,19 @@ export default function HierarchyOrgDetailPage() {
     if (!data) return;
     setSavingSettings(true);
     try {
-      await globalThis.fetch(`/api/admin/organizations/${orgId}/hierarchy-settings`, {
+      await ensureOk(await globalThis.fetch(`/api/admin/organizations/${orgId}/hierarchy-settings`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           canCreateChildren: settingsCanCreateChildren,
           maxChildDepth: settingsMaxChildDepth === '' ? null : Number(settingsMaxChildDepth),
         }),
-      });
+      }));
       setSettingsSaved(true);
       setTimeout(() => setSettingsSaved(false), 2000);
       fetchHierarchy();
+    } catch (err) {
+      showToast('error', 'Settings not saved', err instanceof Error ? err.message : String(err));
     } finally {
       setSavingSettings(false);
     }
@@ -138,13 +153,15 @@ export default function HierarchyOrgDetailPage() {
     if (!selectedParentId) return;
     setAssigningParent(true);
     try {
-      await globalThis.fetch(`/api/admin/organizations/${orgId}/parent`, {
+      await ensureOk(await globalThis.fetch(`/api/admin/organizations/${orgId}/parent`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ parentId: selectedParentId }),
-      });
+      }));
       setShowParentModal(false);
       fetchHierarchy();
+    } catch (err) {
+      showToast('error', 'Parent not assigned', err instanceof Error ? err.message : String(err));
     } finally {
       setAssigningParent(false);
     }
@@ -153,42 +170,27 @@ export default function HierarchyOrgDetailPage() {
   async function removeParent() {
     setRemovingParent(true);
     try {
-      await globalThis.fetch(`/api/admin/organizations/${orgId}/parent`, { method: 'DELETE' });
+      await ensureOk(await globalThis.fetch(`/api/admin/organizations/${orgId}/parent`, { method: 'DELETE' }));
       fetchHierarchy();
+    } catch (err) {
+      showToast('error', 'Parent not removed', err instanceof Error ? err.message : String(err));
     } finally {
       setRemovingParent(false);
     }
   }
 
-  async function suspendOrg() {
-    setSuspending(true);
+  // The routes require a justification and write the audit entry; a refusal is shown, not ignored.
+  async function runStatusChange(action: OrgStatusAction, justification: string | undefined, close: () => void) {
+    setStatusBusy(true);
     try {
-      await globalThis.fetch(`/api/admin/organizations/${orgId}/suspend`, { method: 'POST' });
-      setShowSuspendModal(false);
+      await changeOrgStatus(orgId, action, justification);
+      close();
+      showToast('success', ORG_STATUS_DONE[action]);
       fetchHierarchy();
+    } catch (err) {
+      showToast('error', 'Status not changed', err instanceof Error ? err.message : String(err));
     } finally {
-      setSuspending(false);
-    }
-  }
-
-  async function deactivateOrg() {
-    setDeactivating(true);
-    try {
-      await globalThis.fetch(`/api/admin/organizations/${orgId}/deactivate`, { method: 'POST' });
-      setShowDeactivateModal(false);
-      fetchHierarchy();
-    } finally {
-      setDeactivating(false);
-    }
-  }
-
-  async function reactivateOrg() {
-    setReactivating(true);
-    try {
-      await globalThis.fetch(`/api/admin/organizations/${orgId}/reactivate`, { method: 'POST' });
-      fetchHierarchy();
-    } finally {
-      setReactivating(false);
+      setStatusBusy(false);
     }
   }
 
@@ -412,8 +414,8 @@ export default function HierarchyOrgDetailPage() {
               </button>
             )}
             {(org.ownStatus === 'SUSPENDED' || org.ownStatus === 'DEACTIVATED') && (
-              <button type="button" onClick={reactivateOrg} disabled={reactivating} className="bg-green-600 text-white rounded-lg px-4 py-2 text-sm font-medium hover:bg-green-700 disabled:opacity-60">
-                {reactivating ? 'Reactivating...' : 'Reactivate Organization'}
+              <button type="button" onClick={() => setShowReactivateModal(true)} disabled={statusBusy} className="bg-green-600 text-white rounded-lg px-4 py-2 text-sm font-medium hover:bg-green-700 disabled:opacity-60">
+                Reactivate Organization
               </button>
             )}
           </div>
@@ -480,68 +482,54 @@ export default function HierarchyOrgDetailPage() {
         </div>
       )}
 
-      {/* Suspend Confirmation Modal */}
-      {showSuspendModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-overlay w-full max-w-md p-6">
-            <h3 className="text-lg font-semibold text-gray-900 mb-2">Suspend Organization</h3>
-            <p className="text-sm text-gray-600 mb-2">
-              This will suspend <strong>{org.name}</strong>
-              {descendantCount > 0 && (
-                <> and cascade to <strong>{descendantCount} descendant organization{descendantCount !== 1 ? 's' : ''}</strong> (skipping any already suspended)</>
-              )}.
-            </p>
-            <p className="text-xs text-gray-400 mb-4">Suspension is reversible. Reactivating this org will restore all cascade-suspended descendants.</p>
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setShowSuspendModal(false)} className="bg-white border border-gray-300 text-gray-700 rounded-lg px-4 py-2 text-sm font-medium hover:bg-gray-50">
-                Cancel
-              </button>
-              <button type="button"
-                onClick={suspendOrg}
-                disabled={suspending}
-                className="bg-amber-600 text-white rounded-lg px-4 py-2 text-sm font-medium hover:bg-amber-700 disabled:opacity-60"
-              >
-                {suspending ? 'Suspending...' : 'Suspend'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmationModal
+        isOpen={showSuspendModal}
+        title="Suspend Organization"
+        message={`This will suspend ${org.name}${
+          descendantCount > 0
+            ? `; its ${descendantCount} descendant organization${descendantCount !== 1 ? 's are' : ' is'} suspended through it`
+            : ''
+        }. Suspension is reversible.`}
+        confirmText="Suspend"
+        cancelText="Cancel"
+        isDangerous={true}
+        isLoading={statusBusy}
+        showJustification={true}
+        icon="warning"
+        onConfirm={(j) => runStatusChange('suspend', j, () => setShowSuspendModal(false))}
+        onCancel={() => setShowSuspendModal(false)}
+      />
 
-      {/* Deactivate Confirmation Modal */}
-      {showDeactivateModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-overlay w-full max-w-md p-6">
-            <div className="flex items-center gap-3 mb-3">
-              <div className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center flex-shrink-0">
-                <span className="text-red-600 text-lg">⚠</span>
-              </div>
-              <h3 className="text-lg font-semibold text-gray-900">Deactivate Organization</h3>
-            </div>
-            <p className="text-sm text-gray-600 mb-2">
-              This will permanently deactivate <strong>{org.name}</strong>
-              {descendantCount > 0 && (
-                <> and all <strong>{descendantCount} descendant organization{descendantCount !== 1 ? 's' : ''}</strong></>
-              )}.
-            </p>
-            <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-4">
-              Deactivated organizations lose access to their tenant portals. You can reactivate later, but this is a significant action.
-            </p>
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setShowDeactivateModal(false)} className="bg-white border border-gray-300 text-gray-700 rounded-lg px-4 py-2 text-sm font-medium hover:bg-gray-50">
-                Cancel
-              </button>
-              <button type="button"
-                onClick={deactivateOrg}
-                disabled={deactivating}
-                className="bg-gray-900 text-white rounded-lg px-4 py-2 text-sm font-medium hover:bg-gray-800 disabled:opacity-60"
-              >
-                {deactivating ? 'Deactivating...' : 'Deactivate'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmationModal
+        isOpen={showDeactivateModal}
+        title="Deactivate Organization"
+        message={`This will deactivate ${org.name}${
+          descendantCount > 0
+            ? ` and, through it, its ${descendantCount} descendant organization${descendantCount !== 1 ? 's' : ''}`
+            : ''
+        }. Deactivated organizations lose access to their tenant portals. You can reactivate later.`}
+        confirmText="Deactivate"
+        cancelText="Cancel"
+        isDangerous={true}
+        isLoading={statusBusy}
+        showJustification={true}
+        icon="error"
+        onConfirm={(j) => runStatusChange('deactivate', j, () => setShowDeactivateModal(false))}
+        onCancel={() => setShowDeactivateModal(false)}
+      />
+
+      <ConfirmationModal
+        isOpen={showReactivateModal}
+        title="Reactivate Organization"
+        message={`This will reactivate ${org.name} and restore access to its users.`}
+        confirmText="Reactivate"
+        cancelText="Cancel"
+        isLoading={statusBusy}
+        showJustification={true}
+        icon="info"
+        onConfirm={(j) => runStatusChange('reactivate', j, () => setShowReactivateModal(false))}
+        onCancel={() => setShowReactivateModal(false)}
+      />
     </AdminLayout>
   );
 }

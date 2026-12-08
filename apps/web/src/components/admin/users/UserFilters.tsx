@@ -1,19 +1,42 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FilterBar } from '../shared/FilterBar';
 import { DateRangePicker } from '../shared/DateRangePicker';
 import { motion } from 'framer-motion';
+import type { UserListFilters } from '@/hooks/useUsers';
 
 interface UserFiltersProps {
   onSearch?: (query: string) => void;
-  onFilterChange?: (filters: Record<string, string>) => void;
+  /** Called with the complete set of non-search filters each time one changes. */
+  onFilterChange?: (filters: Omit<UserListFilters, 'search'>) => void;
 }
+
+type Range = { start: string; end: string };
+const EMPTY: Range = { start: '', end: '' };
 
 export function UserFilters({ onSearch, onFilterChange }: UserFiltersProps) {
   const [showAdvanced, setShowAdvanced] = useState(false);
-  const [createdRange, setCreatedRange] = useState<{ start: string; end: string }>({ start: '', end: '' });
-  const [lastLoginRange, setLastLoginRange] = useState<{ start: string; end: string }>({ start: '', end: '' });
+  // The filter bar reports its own selections (role, status, activity) as a set;
+  // the date ranges report separately. They are merged here so the page always
+  // gets every active filter at once.
+  const [bar, setBar] = useState<Record<string, string>>({});
+  const [createdRange, setCreatedRange] = useState<Range>(EMPTY);
+  const [lastLoginRange, setLastLoginRange] = useState<Range>(EMPTY);
+
+  useEffect(() => {
+    onFilterChange?.({
+      role: bar.role || undefined,
+      status: bar.status || undefined,
+      activity: bar.activity || undefined,
+      createdFrom: createdRange.start || undefined,
+      createdTo: createdRange.end || undefined,
+      lastLoginFrom: lastLoginRange.start || undefined,
+      lastLoginTo: lastLoginRange.end || undefined,
+    });
+    // onFilterChange is the parent's setter; re-running on its identity is not wanted.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bar, createdRange, lastLoginRange]);
 
   const roleOptions = [
     { id: 'user', label: 'User', value: 'USER' },
@@ -28,9 +51,9 @@ export function UserFilters({ onSearch, onFilterChange }: UserFiltersProps) {
   ];
 
   const activityOptions = [
-    { id: 'active_month', label: 'Active This Month', value: 'active_month' },
-    { id: 'active_week', label: 'Active This Week', value: 'active_week' },
-    { id: 'dormant', label: 'Dormant (90+ days)', value: 'dormant' },
+    { id: 'active_week', label: 'Signed in this week', value: 'active_week' },
+    { id: 'active_month', label: 'Signed in in the last 30 days', value: 'active_month' },
+    { id: 'dormant', label: 'Dormant (no sign-in in 90+ days, or never)', value: 'dormant' },
   ];
 
   return (
@@ -38,7 +61,7 @@ export function UserFilters({ onSearch, onFilterChange }: UserFiltersProps) {
       <FilterBar
         placeholder="Search by email or name..."
         onSearch={onSearch}
-        onFilterChange={onFilterChange}
+        onFilterChange={setBar}
         filters={[
           {
             key: 'role',
@@ -60,79 +83,23 @@ export function UserFilters({ onSearch, onFilterChange }: UserFiltersProps) {
 
       {/* Advanced Filters Toggle */}
       <motion.button
+        type="button"
         onClick={() => setShowAdvanced(!showAdvanced)}
         className="flex items-center gap-2 text-sm text-gray-600 hover:text-gray-900 transition-colors"
       >
         <span>{showAdvanced ? '▼' : '▶'}</span>
-        <span>Advanced Filters</span>
+        <span>Date Filters</span>
       </motion.button>
 
-      {/* Advanced Filters Section */}
-      {showAdvanced && (
-        <motion.div
-          initial={{ opacity: 0, height: 0 }}
-          animate={{ opacity: 1, height: 'auto' }}
-          exit={{ opacity: 0, height: 0 }}
-          transition={{ duration: 0.2 }}
-          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 p-4 bg-blue-50 rounded-lg border border-blue-200"
-        >
-          <DateRangePicker
-            label="Created Date"
-            onRangeChange={(start, end) => {
-              setCreatedRange({ start, end });
-              onFilterChange?.({
-                createdDateStart: start,
-                createdDateEnd: end,
-              });
-            }}
-          />
-
-          <DateRangePicker
-            label="Last Login"
-            onRangeChange={(start, end) => {
-              setLastLoginRange({ start, end });
-              onFilterChange?.({
-                lastLoginStart: start,
-                lastLoginEnd: end,
-              });
-            }}
-          />
-
-          <div>
-            <label htmlFor="f2103102" className="block text-sm font-medium text-gray-700 mb-2">
-              Min Organizations
-            </label>
-            <input id="f2103102"
-              type="number"
-              min="0"
-              placeholder="0"
-              onChange={(e) => {
-                onFilterChange?.({
-                  minOrganizations: e.target.value,
-                });
-              }}
-              className="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="f2103119" className="block text-sm font-medium text-gray-700 mb-2">
-              Min Websites
-            </label>
-            <input id="f2103119"
-              type="number"
-              min="0"
-              placeholder="0"
-              onChange={(e) => {
-                onFilterChange?.({
-                  minWebsites: e.target.value,
-                });
-              }}
-              className="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-            />
-          </div>
-        </motion.div>
-      )}
+      {/* Kept mounted while hidden, so a chosen range stays visible when reopened. */}
+      <div
+        className={
+          showAdvanced ? 'grid grid-cols-1 md:grid-cols-2 gap-4 p-4 bg-blue-50 rounded-lg border border-blue-200' : 'hidden'
+        }
+      >
+        <DateRangePicker label="Created Date" onRangeChange={(start, end) => setCreatedRange({ start, end })} />
+        <DateRangePicker label="Last Sign-in" onRangeChange={(start, end) => setLastLoginRange({ start, end })} />
+      </div>
     </div>
   );
 }

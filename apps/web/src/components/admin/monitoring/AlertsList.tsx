@@ -3,16 +3,11 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { Alert } from '@/hooks/useMonitoring';
 import { useState } from 'react';
-import { useToast } from '@/components/admin/shared/ToastContext';
-import { ConfirmationModal } from '@/components/shared/ConfirmationModal';
-import { useSystemAdminPermissions } from '@/hooks/use-system-admin-permissions';
 import { SectionLoading } from '@/components/ui/Skeleton';
 
 interface AlertsListProps {
   alerts: Alert[];
   loading: boolean;
-  onAcknowledge: (alertId: string) => Promise<void>;
-  onResolve: (alertId: string) => Promise<void>;
 }
 
 const levelColors = {
@@ -27,44 +22,14 @@ const statusColors = {
   RESOLVED: { bg: 'bg-green-100', text: 'text-green-800' },
 };
 
-export function AlertsList({ alerts, loading, onAcknowledge, onResolve }: AlertsListProps) {
-  const { showToast } = useToast();
-  const { hasPermission } = useSystemAdminPermissions();
-  const [processingId, setProcessingId] = useState<string | null>(null);
+/**
+ * Alerts are open incidents read from live state: a site the monitor finds
+ * down, a donate link that fails, contributions the CRM sync gave up on. They
+ * close when the problem does (the next check that passes), so there is no
+ * acknowledge or resolve here: nothing could record it.
+ */
+export function AlertsList({ alerts, loading }: AlertsListProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [justificationModal, setJustificationModal] = useState<{ alertId: string; action: 'acknowledge' | 'resolve' } | null>(null);
-
-  const canManageAlerts = hasPermission('system_admin_portal:monitoring:write');
-
-  const handleAcknowledgeClick = (alertId: string) => {
-    if (!canManageAlerts) return;
-    setJustificationModal({ alertId, action: 'acknowledge' });
-  };
-
-  const handleResolveClick = (alertId: string) => {
-    if (!canManageAlerts) return;
-    setJustificationModal({ alertId, action: 'resolve' });
-  };
-
-  const handleConfirmAction = async (justification?: string) => {
-    if (!justificationModal) return;
-
-    try {
-      setProcessingId(justificationModal.alertId);
-      if (justificationModal.action === 'acknowledge') {
-        await onAcknowledge(justificationModal.alertId);
-        showToast('success', 'Alert acknowledged');
-      } else {
-        await onResolve(justificationModal.alertId);
-        showToast('success', 'Alert resolved');
-      }
-      setJustificationModal(null);
-    } catch (error) {
-      showToast('error', `Failed to ${justificationModal.action} alert`);
-    } finally {
-      setProcessingId(null);
-    }
-  };
 
   if (loading) {
     return (
@@ -121,7 +86,6 @@ export function AlertsList({ alerts, loading, onAcknowledge, onResolve }: Alerts
             const levelColor = levelColors[alert.level];
             const statusColor = statusColors[alert.status];
             const isExpanded = expandedId === alert.id;
-            const isProcessing = processingId === alert.id;
 
             return (
               <motion.div
@@ -166,26 +130,6 @@ export function AlertsList({ alerts, loading, onAcknowledge, onResolve }: Alerts
 
                       {/* Actions */}
                       <div className="flex gap-2">
-                        {alert.status === 'NEW' && (
-                          <button type="button"
-                            onClick={() => handleAcknowledgeClick(alert.id)}
-                            disabled={isProcessing || !canManageAlerts}
-                            title={!canManageAlerts ? 'No permission to manage alerts' : ''}
-                            className="px-3 py-1.5 text-sm font-medium text-yellow-700 bg-yellow-100 hover:bg-yellow-200 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed rounded-lg transition-colors disabled:opacity-50"
-                          >
-                            {isProcessing ? 'Processing...' : 'Acknowledge'}
-                          </button>
-                        )}
-                        {alert.status !== 'RESOLVED' && (
-                          <button type="button"
-                            onClick={() => handleResolveClick(alert.id)}
-                            disabled={isProcessing || !canManageAlerts}
-                            title={!canManageAlerts ? 'No permission to manage alerts' : ''}
-                            className="px-3 py-1.5 text-sm font-medium text-green-700 bg-green-100 hover:bg-green-200 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed rounded-lg transition-colors disabled:opacity-50"
-                          >
-                            {isProcessing ? 'Processing...' : 'Resolve'}
-                          </button>
-                        )}
                         {alert.metadata && (
                           <button type="button"
                             onClick={() => setExpandedId(isExpanded ? null : alert.id)}
@@ -248,21 +192,10 @@ export function AlertsList({ alerts, loading, onAcknowledge, onResolve }: Alerts
         </div>
       )}
 
-      {/* Justification Modal for Alert Actions */}
-      <ConfirmationModal
-        isOpen={justificationModal !== null}
-        title={`${justificationModal?.action === 'acknowledge' ? 'Acknowledge' : 'Resolve'} Alert`}
-        message={`Please provide a justification for ${justificationModal?.action === 'acknowledge' ? 'acknowledging' : 'resolving'} this alert.`}
-        confirmText={justificationModal?.action === 'acknowledge' ? 'Acknowledge' : 'Resolve'}
-        cancelText="Cancel"
-        icon="info"
-        showJustification={true}
-        isLoading={processingId !== null}
-        onConfirm={handleConfirmAction}
-        onCancel={() => {
-          setJustificationModal(null);
-        }}
-      />
+      <p className="px-6 py-3 border-t border-gray-200 text-xs text-gray-500">
+        Sites are checked every 15 minutes. An alert clears by itself when its problem does; the
+        organization&apos;s admins and platform admins are notified when a site has a problem and when it recovers.
+      </p>
     </div>
   );
 }

@@ -7,4 +7,3 @@ export { VariableForm } from './VariableForm';
 export { TemplatePreview } from './TemplatePreview';
 export { TemplateTestEmail } from './TemplateTestEmail';
 export { TemplateList } from './TemplateList';
-export { TemplateDashboard } from './TemplateDashboard';

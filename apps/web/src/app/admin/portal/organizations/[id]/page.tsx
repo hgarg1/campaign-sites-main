@@ -18,7 +18,8 @@ import {
 } from '@/hooks/useOrganizations';
 import { HierarchyGraph } from '@/components/shared/HierarchyGraph';
 import { ConfirmationModal } from '@/components/shared/ConfirmationModal';
-import { logSystemAdminAction } from '@/lib/audit-log';
+import { changeOrgStatus, ORG_STATUS_DONE, type OrgStatusAction } from '@/lib/org-status-action';
+import { useToast } from '@/components/admin/shared/ToastContext';
 import { useSystemAdminPermissions } from '@/hooks/use-system-admin-permissions';
 import { PermissionGatedButton } from '@/components/admin/rbac/PermissionGate';
 import { PageLoading } from '@/components/ui/Skeleton';
@@ -67,12 +68,16 @@ function HierarchyTab({ orgId }: { orgId: string }) {
   const [showDeactivateModal, setShowDeactivateModal] = useState(false);
   const [showReactivateModal, setShowReactivateModal] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
+  const { showToast } = useToast();
 
   const fetchHierarchy = useCallback(() => {
     setHierarchyLoading(true);
     globalThis
       .fetch(`/api/admin/organizations/${orgId}/hierarchy`)
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      })
       .then((d: HierarchyData) => setHierarchyData(d))
       .catch(() => setHierarchyError('Failed to load hierarchy data'))
       .finally(() => setHierarchyLoading(false));
@@ -82,109 +87,24 @@ function HierarchyTab({ orgId }: { orgId: string }) {
     fetchHierarchy();
   }, [fetchHierarchy]);
 
-  async function suspendOrg(justification?: string) {
+  // The routes require a justification and write the audit entry; a refusal is shown, not ignored.
+  async function runStatusChange(action: OrgStatusAction, justification: string | undefined, close: () => void) {
     setActionLoading(true);
     try {
-      await globalThis.fetch(`/api/admin/organizations/${orgId}/suspend`, { method: 'POST' });
-      setShowSuspendModal(false);
-
-      // Log the action
-      await logSystemAdminAction({
-        action: 'ORGANIZATION_SUSPENDED',
-        resourceType: 'Organization',
-        resourceId: orgId,
-        resourceName: org.name,
-        changes: { status: 'SUSPENDED' },
-        justification,
-        status: 'success',
-      });
-
+      await changeOrgStatus(orgId, action, justification);
+      close();
+      showToast('success', ORG_STATUS_DONE[action]);
       fetchHierarchy();
     } catch (error) {
-      // Log the failure
-      await logSystemAdminAction({
-        action: 'ORGANIZATION_SUSPENDED',
-        resourceType: 'Organization',
-        resourceId: orgId,
-        resourceName: org.name,
-        changes: { status: 'SUSPENDED' },
-        justification,
-        status: 'failure',
-        errorMessage: String(error),
-      });
+      showToast('error', 'Status not changed', error instanceof Error ? error.message : String(error));
     } finally {
       setActionLoading(false);
     }
   }
 
-  async function deactivateOrg(justification?: string) {
-    setActionLoading(true);
-    try {
-      await globalThis.fetch(`/api/admin/organizations/${orgId}/deactivate`, { method: 'POST' });
-      setShowDeactivateModal(false);
-
-      // Log the action
-      await logSystemAdminAction({
-        action: 'ORGANIZATION_DEACTIVATED',
-        resourceType: 'Organization',
-        resourceId: orgId,
-        resourceName: org.name,
-        changes: { status: 'DEACTIVATED' },
-        justification,
-        status: 'success',
-      });
-
-      fetchHierarchy();
-    } catch (error) {
-      // Log the failure
-      await logSystemAdminAction({
-        action: 'ORGANIZATION_DEACTIVATED',
-        resourceType: 'Organization',
-        resourceId: orgId,
-        resourceName: org.name,
-        changes: { status: 'DEACTIVATED' },
-        justification,
-        status: 'failure',
-        errorMessage: String(error),
-      });
-    } finally {
-      setActionLoading(false);
-    }
-  }
-
-  async function reactivateOrg(justification?: string) {
-    setActionLoading(true);
-    try {
-      await globalThis.fetch(`/api/admin/organizations/${orgId}/reactivate`, { method: 'POST' });
-
-      // Log the action
-      await logSystemAdminAction({
-        action: 'ORGANIZATION_REACTIVATED',
-        resourceType: 'Organization',
-        resourceId: orgId,
-        resourceName: org.name,
-        changes: { status: 'ACTIVE' },
-        justification,
-        status: 'success',
-      });
-
-      fetchHierarchy();
-    } catch (error) {
-      // Log the failure
-      await logSystemAdminAction({
-        action: 'ORGANIZATION_REACTIVATED',
-        resourceType: 'Organization',
-        resourceId: orgId,
-        resourceName: org.name,
-        changes: { status: 'ACTIVE' },
-        justification,
-        status: 'failure',
-        errorMessage: String(error),
-      });
-    } finally {
-      setActionLoading(false);
-    }
-  }
+  const suspendOrg = (justification?: string) => runStatusChange('suspend', justification, () => setShowSuspendModal(false));
+  const deactivateOrg = (justification?: string) => runStatusChange('deactivate', justification, () => setShowDeactivateModal(false));
+  const reactivateOrg = (justification?: string) => runStatusChange('reactivate', justification, () => setShowReactivateModal(false));
 
   if (hierarchyLoading) {
     return (
@@ -734,7 +654,7 @@ export default function OrganizationDetailPage() {
   const organizationId = params.id as string;
   const [activeTab, setActiveTab] = useState<Tab>('overview');
 
-  const { data: organization, loading, updateOrganization } = useOrganization(organizationId);
+  const { data: organization, loading, updateOrganization, refetch: refetchOrganization } = useOrganization(organizationId);
   const {
     data: members,
     loading: membersLoading,
@@ -827,7 +747,7 @@ export default function OrganizationDetailPage() {
           {/* Sidebar */}
           <div className="space-y-6">
             {/* Settings */}
-            <OrganizationSettings organization={organization} onUpdate={updateOrganization} />
+            <OrganizationSettings organization={organization} onUpdate={updateOrganization} onChanged={refetchOrganization} />
 
             {/* Usage */}
             <OrganizationUsageCard usage={usage} loading={usageLoading} />

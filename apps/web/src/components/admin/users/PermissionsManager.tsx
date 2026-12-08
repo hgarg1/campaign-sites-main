@@ -1,7 +1,8 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { useState, useEffect } from 'react';
+import Link from 'next/link';
+import { useState } from 'react';
 import { ChangeRoleModal } from './ChangeRoleModal';
 import { SectionLoading } from '@/components/ui/Skeleton';
 
@@ -12,70 +13,60 @@ interface Organization {
 }
 
 interface PermissionsManagerProps {
+  /** The account type (User.role). */
   systemRole: 'USER' | 'ADMIN' | 'GLOBAL_ADMIN';
+  /** The user's SystemAdmin record and RBAC roles; null when they have none. */
+  systemAdmin: { id: string; isActive: boolean; roles: Array<{ id: string; name: string }> } | null;
   organizations: Organization[];
-  userId?: string;
+  userId: string;
   userName?: string;
-  onRoleChange?: (systemRole: string) => void;
-  onOrgRoleChange?: (orgId: string, role: string) => void;
   onRoleChangeSuccess?: () => void;
 }
 
 interface UserPermissions {
-  allPermissions: Array<{ id: string; claim: string; description: string; category: string; operationType: string }>;
   rolePermissions: Array<{ id: string; claim: string }>;
-  overrides: Array<{ id: string; claim: string; action: 'ALLOW' | 'DENY' }>;
+  overrides: Array<{ id: string; action: 'ALLOW' | 'DENY'; expiresAt: string | null; permission: { claim: string } }>;
 }
 
 export function PermissionsManager({
   systemRole,
+  systemAdmin,
   organizations,
   userId,
   userName = 'User',
-  onRoleChange,
-  onOrgRoleChange,
   onRoleChangeSuccess,
 }: PermissionsManagerProps) {
   const [showPermissionsModal, setShowPermissionsModal] = useState(false);
   const [showChangeRoleModal, setShowChangeRoleModal] = useState(false);
   const [userPermissions, setUserPermissions] = useState<UserPermissions | null>(null);
+  const [permissionsError, setPermissionsError] = useState<string | null>(null);
   const [loadingPermissions, setLoadingPermissions] = useState(false);
 
-  const rolePermissions = {
-    USER: ['Create websites', 'Manage own websites', 'Join organizations'],
-    ADMIN: ['Manage users', 'Manage organizations', 'View analytics', 'Access admin panel'],
-    GLOBAL_ADMIN: [
-      'Full system access',
-      'Manage all users',
-      'Manage all organizations',
-      'Manage LLM settings',
-      'View system logs',
-      'Configure security',
-    ],
-  };
+  const roleNames = systemAdmin?.roles.map((r) => r.name) ?? [];
+  // The role route refuses plain user accounts; do not offer what will fail.
+  const canHoldAdminRole = systemRole !== 'USER';
 
+  // The permissions API is keyed by SystemAdmin.id, not User.id.
   const fetchUserPermissions = async () => {
-    if (!userId) return;
+    if (!systemAdmin) return;
     setLoadingPermissions(true);
+    setPermissionsError(null);
     try {
-      const res = await fetch(`/api/admin/system-admins/${userId}/permissions`, {
+      const res = await fetch(`/api/admin/system-admins/${systemAdmin.id}/permissions`, {
         credentials: 'include',
       });
-      if (res.ok) {
-        const data = await res.json();
-        setUserPermissions(data);
-      } else {
-        const errorText = await res.text();
-        console.error(`Failed to load user permissions: ${res.status} ${res.statusText}`, errorText);
-      }
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error ?? `HTTP ${res.status}`);
+      setUserPermissions(data);
     } catch (err) {
-      console.error('Failed to load user permissions:', err);
+      setPermissionsError(err instanceof Error ? err.message : 'Failed to load permissions');
     } finally {
       setLoadingPermissions(false);
     }
   };
 
   const handleViewPermissions = () => {
+    if (!systemAdmin) return;
     if (!userPermissions) {
       fetchUserPermissions();
     }
@@ -92,37 +83,42 @@ export function PermissionsManager({
       >
         <h3 className="text-lg font-bold text-gray-900 mb-6">Permissions & Roles</h3>
 
-        {/* System Role */}
-        <div 
-          onClick={handleViewPermissions}
-          className="mb-6 p-4 bg-blue-50 rounded-lg border border-blue-200 cursor-pointer hover:bg-blue-100 transition-colors group"
-        >
-          <div className="flex items-center justify-between mb-4">
+        {/* Account type and system-admin role */}
+        <div className="mb-6 p-4 bg-blue-50 rounded-lg border border-blue-200">
+          <div className="flex items-start justify-between gap-4">
             <div>
-              <p className="text-sm font-medium text-gray-700">System Role</p>
+              <p className="text-sm font-medium text-gray-700">Account type</p>
               <p className="text-lg font-bold text-gray-900 mt-1">{systemRole}</p>
-              <p className="text-xs text-gray-600 mt-2 group-hover:text-blue-700">Click to view all permissions</p>
+              <p className="text-sm font-medium text-gray-700 mt-4">Admin role</p>
+              <p className="text-base font-semibold text-gray-900 mt-1">
+                {roleNames.length ? roleNames.join(', ') : 'None'}
+              </p>
+              {systemAdmin && !systemAdmin.isActive && (
+                <p className="text-xs text-yellow-700 mt-1">This system admin record is inactive.</p>
+              )}
             </div>
-            <button type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setShowChangeRoleModal(true);
-              }}
-              className="px-3 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-            >
-              Change Role
-            </button>
+            {canHoldAdminRole && (
+              <button type="button"
+                onClick={() => setShowChangeRoleModal(true)}
+                className="px-3 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+              >
+                Change Role
+              </button>
+            )}
           </div>
 
-          <p className="text-sm font-medium text-gray-700 mb-3">Permissions:</p>
-          <ul className="space-y-2">
-            {rolePermissions[systemRole as keyof typeof rolePermissions].map((perm, idx) => (
-              <li key={idx} className="flex items-center gap-2 text-sm text-gray-700">
-                <span className="text-green-600">✓</span>
-                {perm}
-              </li>
-            ))}
-          </ul>
+          {systemAdmin ? (
+            <button type="button"
+              onClick={handleViewPermissions}
+              className="mt-4 text-sm text-blue-700 hover:text-blue-900 underline"
+            >
+              View effective permission claims
+            </button>
+          ) : (
+            <p className="mt-4 text-xs text-gray-600">
+              No system-admin record: this account has no admin portal permissions.
+            </p>
+          )}
         </div>
 
         {/* Organization Roles */}
@@ -142,12 +138,12 @@ export function PermissionsManager({
                     <p className="font-medium text-gray-900">{org.name}</p>
                     <p className="text-sm text-gray-600">Role: {org.memberRole}</p>
                   </div>
-                  <button type="button"
-                    onClick={() => onOrgRoleChange?.(org.id, org.memberRole)}
+                  <Link
+                    href={`/admin/portal/organizations/${org.id}`}
                     className="px-3 py-2 text-sm text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 transition-colors"
                   >
-                    Edit
-                  </button>
+                    Open organization
+                  </Link>
                 </motion.div>
               ))}
             </div>
@@ -176,7 +172,9 @@ export function PermissionsManager({
               <div className="flex items-center justify-between gap-4">
                 <div>
                   <h2 className="text-2xl font-bold text-gray-900">User Permissions</h2>
-                  <p className="text-sm text-gray-600 mt-1">System Role: {systemRole}</p>
+                  <p className="text-sm text-gray-600 mt-1">
+                    Admin role: {roleNames.length ? roleNames.join(', ') : 'None'}
+                  </p>
                 </div>
                 <button type="button"
                   onClick={() => setShowPermissionsModal(false)}
@@ -235,7 +233,7 @@ export function PermissionsManager({
                               {override.action === 'ALLOW' ? '✓' : '✕'}
                             </span>
                             <div className="flex-1">
-                              <div className="font-medium text-gray-900 break-all">{override.claim}</div>
+                              <div className="font-medium text-gray-900 break-all">{override.permission.claim}</div>
                               <div className="text-xs mt-1">
                                 <span
                                   className={`px-2 py-0.5 rounded ${
@@ -246,6 +244,11 @@ export function PermissionsManager({
                                 >
                                   {override.action}
                                 </span>
+                                {override.expiresAt && (
+                                  <span className="ml-2 text-gray-500">
+                                    until {new Date(override.expiresAt).toLocaleString()}
+                                  </span>
+                                )}
                               </div>
                             </div>
                           </div>
@@ -262,7 +265,7 @@ export function PermissionsManager({
                 </>
               ) : (
                 <div className="text-center py-8 text-gray-500">
-                  Failed to load permissions
+                  Failed to load permissions{permissionsError ? `: ${permissionsError}` : ''}
                 </div>
               )}
             </div>
@@ -283,11 +286,14 @@ export function PermissionsManager({
       {/* Change Role Modal */}
       <ChangeRoleModal
         isOpen={showChangeRoleModal}
-        userId={userId || ''}
+        userId={userId}
         userName={userName}
-        currentRole={systemRole}
+        currentRoles={roleNames}
         onClose={() => setShowChangeRoleModal(false)}
-        onSuccess={onRoleChangeSuccess}
+        onSuccess={() => {
+          setUserPermissions(null);
+          onRoleChangeSuccess?.();
+        }}
       />
     </>
   );

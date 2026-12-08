@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { parseAndVerifySessionToken } from '@/lib/session-auth';
 import { hasSystemAdminPermission } from '@/lib/rbac';
-import { prisma } from '@/lib/database';
+import { readJustification, setRequirePasskey } from '@/lib/admin-passkeys';
+import { logger } from '@/lib/logger';
 import { GET as listPasskeys } from '../route';
 
 /**
@@ -18,66 +19,36 @@ export async function GET(request: NextRequest, { params }: { params: { userId: 
   return listPasskeys(request, { params: { slug: [params.userId] } });
 }
 
-export async function PATCH(
-  request: NextRequest,
-  { params }: { params: { userId: string } }
-) {
+/**
+ * Set or clear User.requirePasskey. Needs security:write and a justification;
+ * the guard and the audit row are in lib/admin-passkeys.
+ */
+export async function PATCH(request: NextRequest, { params }: { params: { userId: string } }) {
   try {
     const sessionToken = request.cookies.get('campaignsites_session')?.value;
-    
-    if (!sessionToken) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const session = sessionToken ? await parseAndVerifySessionToken(sessionToken) : null;
+    if (!session?.userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!(await hasSystemAdminPermission(session.userId, 'system_admin_portal:security:write'))) {
+      return NextResponse.json({ error: 'Insufficient permissions' }, { status: 403 });
     }
 
-    const session = await parseAndVerifySessionToken(sessionToken);
-    
-    if (!session) {
-      return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+    const body = await request.json().catch(() => null);
+    if (typeof body?.requirePasskey !== 'boolean') {
+      return NextResponse.json({ error: 'requirePasskey must be true or false' }, { status: 400 });
     }
+    const justification = readJustification(body);
+    if (!justification) return NextResponse.json({ error: 'A justification is required' }, { status: 400 });
 
-    // Check permission for security write
-    const hasPermission = await hasSystemAdminPermission(
-      session.userId,
-      'system_admin_portal:security:write'
-    );
-
-    if (!hasPermission) {
-      return NextResponse.json(
-        { error: 'Insufficient permissions' },
-        { status: 403 }
-      );
-    }
-
-    const body = await request.json();
-    const { requirePasskey } = body;
-
-    // In a real implementation, this would update the user's passkey requirement
-    // For now, we're just checking permissions
-
-    // Log the action to audit log
-    await prisma.systemAdminAuditLog.create({
-      data: {
-        action: 'PASSKEY_REQUIREMENT_CHANGED',
-        resourceType: 'USER_PASSKEY_SETTING',
-        resourceId: params.userId,
-        changes: {
-          requirePasskey
-        },
-        performedBy: session.userId,
-        justification: `Set passkey requirement for user ${params.userId} to ${requirePasskey}`,
-        status: 'success',
-      },
+    const result = await setRequirePasskey({
+      actorId: session.userId,
+      userId: params.userId,
+      requirePasskey: body.requirePasskey,
+      justification,
     });
-
-    return NextResponse.json({ success: true });
+    if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+    return NextResponse.json(result.data);
   } catch (error) {
-    console.error('Error updating passkey requirement:', error);
-    return NextResponse.json(
-      { error: 'Internal server error' },
-      { status: 500 }
-    );
+    logger.error('Failed to update passkey requirement', 'admin-passkeys', error, { userId: params.userId });
+    return NextResponse.json({ error: 'Failed to update passkey requirement' }, { status: 500 });
   }
 }
-
-
-

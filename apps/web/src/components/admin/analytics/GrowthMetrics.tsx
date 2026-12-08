@@ -18,9 +18,9 @@ export function GrowthMetrics({ data, loading }: GrowthMetricsProps) {
   }
 
   const metrics = [
-    { label: 'Users Growth', value: data.usersGrowth, color: 'bg-blue-100 text-blue-900' },
-    { label: 'Orgs Growth', value: data.organizationsGrowth, color: 'bg-purple-100 text-purple-900' },
-    { label: 'Websites Growth', value: data.websitesGrowth, color: 'bg-green-100 text-green-900' },
+    { label: 'New users', value: data.usersGrowth, period: data.periods?.users, color: 'bg-blue-100 text-blue-900' },
+    { label: 'New organizations', value: data.organizationsGrowth, period: data.periods?.organizations, color: 'bg-purple-100 text-purple-900' },
+    { label: 'New websites', value: data.websitesGrowth, period: data.periods?.websites, color: 'bg-green-100 text-green-900' },
   ];
 
   return (
@@ -29,6 +29,18 @@ export function GrowthMetrics({ data, loading }: GrowthMetricsProps) {
       animate={{ opacity: 1, y: 0 }}
       className="space-y-6"
     >
+      <div className="flex items-center justify-between gap-4">
+        <p className="text-sm text-gray-600">
+          Created in the last 30 days, against the 30 days before. Deleted users and organizations are not counted.
+        </p>
+        <a
+          href="/api/admin/analytics/export?kind=growth"
+          className="shrink-0 px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50"
+        >
+          Download CSV
+        </a>
+      </div>
+
       {/* Growth Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {metrics.map((metric, index) => (
@@ -41,8 +53,14 @@ export function GrowthMetrics({ data, loading }: GrowthMetricsProps) {
           >
             <div className="text-sm font-medium opacity-75">{metric.label}</div>
             <div className="text-3xl font-bold mt-2">
-              {metric.value >= 0 ? '+' : ''}{metric.value}%
+              {metric.value === null ? '—' : `${metric.value >= 0 ? '+' : ''}${metric.value}%`}
             </div>
+            {metric.period && (
+              <div className="text-xs mt-2 opacity-75">
+                {metric.period.last30} in the last 30 days, {metric.period.prior30} in the 30 before
+                {metric.value === null ? ' (nothing to compare with)' : ''}
+              </div>
+            )}
           </motion.div>
         ))}
       </div>
@@ -54,9 +72,8 @@ export function GrowthMetrics({ data, loading }: GrowthMetricsProps) {
         transition={{ delay: 0.3 }}
         className="bg-white rounded-lg border border-gray-200 p-6"
       >
-        <h3 className="text-lg font-semibold mb-4">Growth Trend (30 days)</h3>
+        <h3 className="text-lg font-semibold mb-4">Created per day (last 7 days)</h3>
         
-        {/* Simple ASCII chart visualization */}
         <div className="space-y-4">
           {data.metrics.slice(-7).map((metric, index) => {
             const maxValue = Math.max(

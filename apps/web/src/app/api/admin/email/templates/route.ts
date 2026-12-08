@@ -44,10 +44,11 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    // Fetch all active, non-archived templates
+    // Every non-archived template, active or not: an inactive one has to be
+    // listed to be turned back on (the email service refuses to send it).
     const templates = await prisma.emailTemplate.findMany({
       where: {
-        isActive: true,
+        isArchived: false,
       },
       select: {
         id: true,

@@ -133,6 +133,7 @@ export function OrganizationFilters({ onFilterChange }: OrganizationFiltersProps
               <option value="">All</option>
               <option value="active">Active</option>
               <option value="suspended">Suspended</option>
+              <option value="deactivated">Deactivated</option>
             </select>
           </div>
         </motion.div>

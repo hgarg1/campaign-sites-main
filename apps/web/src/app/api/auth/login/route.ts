@@ -5,6 +5,7 @@ import { logger } from '../../../../lib/logger';
 import { isDatabaseEnabled } from '../../../../lib/runtime-config';
 import { createSessionToken } from '../../../../lib/session-auth';
 import { checkThrottle, clearFailures, clientIp, recordFailure, retryMessage } from '../../../../lib/auth-throttle';
+import { recordLastLogin } from '../../../../lib/last-login';
 
 export const dynamic = 'force-dynamic';
 
@@ -114,6 +115,7 @@ export async function POST(request: NextRequest) {
     }
 
     await clearFailures('login', email, ip);
+    await recordLastLogin(user.id);
     logger.info('User logged in successfully', 'auth', {
       userId: user.id,
       email: user.email.split('@')[0] + '@***',

@@ -25,8 +25,10 @@ interface Metric {
  * The direction must follow the sign — hard-coding 'up' renders a decline as
  * an upward arrow with a negative number next to it.
  */
-function toTrend(percentage: number | undefined, label: string): Metric['trend'] {
-  const value = typeof percentage === 'number' && Number.isFinite(percentage) ? percentage : 0;
+function toTrend(percentage: number | null | undefined, label: string): Metric['trend'] {
+  // No figure (nothing created in the prior 30 days, or not loaded): no arrow, rather than a flat 0%.
+  if (typeof percentage !== 'number' || !Number.isFinite(percentage)) return undefined;
+  const value = percentage;
   return {
     direction: value > 0 ? 'up' : value < 0 ? 'down' : 'flat',
     percentage: value,
@@ -76,7 +78,8 @@ export default function AdminPortalPage() {
   // Compute metrics from API data
   useEffect(() => {
     const metrics: Metric[] = [];
-    const period = 'vs prior 30 days';
+    // New records in the last 30 days against the 30 before (lib/admin-analytics).
+    const period = 'new vs prior 30 days';
 
     // Totals come from each collection's pagination count. They previously read
     // growthData.metrics[last].users, which is the number of records created on

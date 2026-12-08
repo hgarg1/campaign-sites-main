@@ -4,7 +4,8 @@ import { useState, useCallback, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { AdminLayout } from '@/components/admin/shared';
 import { UserFilters, UsersTable, BulkActionsToolbar } from '@/components/admin/users';
-import { useUsers } from '@/hooks/useUsers';
+import type { BulkResult } from '@/components/admin/users/BulkActionsToolbar';
+import { useUsers, type UserListFilters } from '@/hooks/useUsers';
 import { motion, AnimatePresence } from 'framer-motion';
 
 interface Role {
@@ -22,23 +23,21 @@ export default function UsersPage() {
   const [wizardStep, setWizardStep] = useState(1);
   const [availableRoles, setAvailableRoles] = useState<Role[]>([]);
   const [loadingRoles, setLoadingRoles] = useState(false);
+  // roleId: the system-admin (RBAC) role the new account is given.
   const [formData, setFormData] = useState({
     email: '',
     name: '',
-    role: '' as string,
+    roleId: '',
     justification: '',
   });
+  const [rolesError, setRolesError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [createdUser, setCreatedUser] = useState<any>(null);
   const pageSize = 20;
 
-  const [filters, setFilters] = useState<{
-    role?: string;
-    status?: string;
-    search?: string;
-  }>({});
+  const [filters, setFilters] = useState<UserListFilters>({});
 
-  const { data: userData, loading, pagination, setPage, refetch } = useUsers({
+  const { data: userData, loading, error: listError, pagination, setPage, refetch } = useUsers({
     ...filters,
     pageSize,
   });
@@ -55,81 +54,71 @@ export default function UsersPage() {
 
   const fetchAvailableRoles = async () => {
     setLoadingRoles(true);
+    setRolesError(null);
     try {
       const res = await fetch('/api/admin/roles');
-      if (res.ok) {
-        const data = await res.json();
-        setAvailableRoles(data);
-        // Set default to first role if not already set
-        if (!formData.role && data.length > 0) {
-          setFormData(prev => ({ ...prev, role: data[0].id }));
-        }
-      }
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error ?? `HTTP ${res.status}`);
+      setAvailableRoles(data);
     } catch (err) {
-      console.error('Failed to fetch roles:', err);
+      setRolesError(err instanceof Error ? err.message : 'Failed to load roles');
     } finally {
       setLoadingRoles(false);
     }
   };
 
-  const handleFilterChange = useCallback((newFilters: typeof filters) => {
-    setFilters(newFilters);
-    setPage(1);
-  }, [setPage]);
+  const handleFilterChange = useCallback((newFilters: Omit<UserListFilters, 'search'>) => {
+    setFilters((prev) => ({ ...newFilters, search: prev.search }));
+  }, []);
 
-  // Bulk operations
-  const handleBulkSuspend = async (userIds: string[]): Promise<void> => {
+  // Bulk suspend/unsuspend call the per-user routes one at a time, so each is
+  // judged by the same rules (not yourself, not the last active global admin)
+  // on the state the previous ones left. Every response is checked.
+  const runPerUser = async (userIds: string[], path: 'suspend' | 'unsuspend', justification: string): Promise<BulkResult> => {
+    const result: BulkResult = { succeeded: 0, failed: [] };
     try {
-      await Promise.all(
-        userIds.map((id) =>
-          fetch('/api/admin/users/suspend', {
+      for (const id of userIds) {
+        try {
+          const res = await fetch(`/api/admin/users/${id}/${path}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ userId: id }),
-          })
-        )
-      );
-      setSelectedIds([]);
-      // Refetch users after action
-    } catch (error) {
-      console.error('Failed to suspend users:', error);
+            body: JSON.stringify({ justification }),
+          });
+          const body = await res.json().catch(() => null);
+          if (res.ok) result.succeeded += 1;
+          else result.failed.push({ userId: id, reason: body?.error ?? `HTTP ${res.status}` });
+        } catch (err) {
+          result.failed.push({ userId: id, reason: err instanceof Error ? err.message : 'Network error' });
+        }
+      }
+    } finally {
+      await refetch();
     }
+    return result;
   };
 
-  const handleBulkUnsuspend = async (userIds: string[]): Promise<void> => {
-    try {
-      await Promise.all(
-        userIds.map((id) =>
-          fetch('/api/admin/users/unsuspend', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ userId: id }),
-          })
-        )
-      );
-      setSelectedIds([]);
-    } catch (error) {
-      console.error('Failed to unsuspend users:', error);
-    }
-  };
+  const handleBulkSuspend = (userIds: string[], justification: string) => runPerUser(userIds, 'suspend', justification);
+  const handleBulkUnsuspend = (userIds: string[], justification: string) => runPerUser(userIds, 'unsuspend', justification);
 
-  const handleBulkDelete = async (userIds: string[]): Promise<void> => {
+  const handleBulkDelete = async (userIds: string[], justification: string): Promise<BulkResult> => {
     try {
-      await Promise.all(
-        userIds.map((id) =>
-          fetch(`/api/admin/users/${id}`, { method: 'DELETE' })
-        )
-      );
-      setSelectedIds([]);
-    } catch (error) {
-      console.error('Failed to delete users:', error);
+      const res = await fetch('/api/admin/users/batch/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userIds, justification }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(body?.error ?? `HTTP ${res.status}`);
+      return { succeeded: body.deletedCount ?? 0, failed: body.failed ?? [] };
+    } finally {
+      await refetch();
     }
   };
 
   const handleExport = (userIds: string[]) => {
     const selectedUsers = data.filter((u) => userIds.includes(u.id));
     const csv = [
-      ['ID', 'Email', 'Name', 'Role', 'Status', 'Organizations', 'Websites'],
+      ['ID', 'Email', 'Name', 'Role', 'Status', 'Organizations', 'Websites', 'Created', 'Last Login'],
       ...selectedUsers.map((u) => [
         u.id,
         u.email,
@@ -138,9 +127,11 @@ export default function UsersPage() {
         u.status,
         u.organizationCount || 0,
         u.websiteCount || 0,
+        u.createdAt,
+        u.lastLogin ?? 'Never',
       ]),
     ]
-      .map((row) => row.map((cell) => `"${cell}"`).join(','))
+      .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
       .join('\n');
 
     const blob = new Blob([csv], { type: 'text/csv' });
@@ -154,7 +145,7 @@ export default function UsersPage() {
 
   const handleOpenCreateModal = () => {
     setWizardStep(1);
-    setFormData({ email: '', name: '', role: 'ADMIN', justification: '' });
+    setFormData({ email: '', name: '', roleId: '', justification: '' });
     setCreatedUser(null);
     setShowCreateModal(true);
   };
@@ -163,7 +154,7 @@ export default function UsersPage() {
     setShowCreateModal(false);
     setTimeout(() => {
       setWizardStep(1);
-      setFormData({ email: '', name: '', role: 'ADMIN', justification: '' });
+      setFormData({ email: '', name: '', roleId: '', justification: '' });
       setCreatedUser(null);
     }, 300);
   };
@@ -178,7 +169,7 @@ export default function UsersPage() {
       case 1:
         return isValidEmail(formData.email) && formData.name.trim().length > 0;
       case 2:
-        return typeof formData.role === 'string' && formData.role.length > 0;
+        return formData.roleId.length > 0;
       case 3:
         return formData.justification.trim().length > 10;
       default:
@@ -234,9 +225,15 @@ export default function UsersPage() {
       </div>
 
       <UserFilters
-        onSearch={(search) => setFilters({ ...filters, search })}
-        onFilterChange={(newFilters) => handleFilterChange(newFilters)}
+        onSearch={(search) => setFilters((prev) => ({ ...prev, search }))}
+        onFilterChange={handleFilterChange}
       />
+
+      {listError && (
+        <div className="mb-4 bg-red-50 border border-red-200 rounded-lg p-4 text-sm text-red-700">
+          Could not load users: {listError.message}
+        </div>
+      )}
 
       <BulkActionsToolbar
         selectedCount={selectedIds.length}
@@ -364,8 +361,16 @@ export default function UsersPage() {
                   className="space-y-4"
                 >
                   <label className="block text-sm font-medium text-gray-700 mb-4">
-                    System Role *
+                    Admin Role *
                   </label>
+                  <p className="text-sm text-gray-600 -mt-2 mb-2">
+                    The system-admin role decides what this account can do in the portal.
+                  </p>
+                  {rolesError && (
+                    <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">
+                      Could not load roles: {rolesError}
+                    </div>
+                  )}
 
                   {loadingRoles ? (
                     <div className="flex items-center justify-center py-12">
@@ -382,7 +387,7 @@ export default function UsersPage() {
                           <label
                             key={role.id}
                             className={`flex items-start gap-4 p-4 border rounded-lg cursor-pointer transition-colors hover:bg-gray-50 ${
-                              formData.role === role.id
+                              formData.roleId === role.id
                                 ? 'border-blue-500 bg-blue-50'
                                 : 'border-gray-200'
                             }`}
@@ -391,9 +396,9 @@ export default function UsersPage() {
                               type="radio"
                               name="role"
                               value={role.id}
-                              checked={formData.role === role.id}
+                              checked={formData.roleId === role.id}
                               onChange={(e) =>
-                                setFormData({ ...formData, role: e.target.value })
+                                setFormData({ ...formData, roleId: e.target.value })
                               }
                               className="mt-1 flex-shrink-0"
                             />
@@ -460,7 +465,8 @@ export default function UsersPage() {
                         <strong>Name:</strong> {formData.name}
                       </p>
                       <p>
-                        <strong>Role:</strong> {formData.role}
+                        <strong>Admin role:</strong>{' '}
+                        {availableRoles.find((r) => r.id === formData.roleId)?.name ?? formData.roleId}
                       </p>
                     </div>
                   </div>
@@ -519,7 +525,7 @@ export default function UsersPage() {
                           <strong>Name:</strong> {createdUser.data.name}
                         </p>
                         <p>
-                          <strong>Role:</strong> {createdUser.data.role}
+                          <strong>Admin role:</strong> {createdUser.data.adminRole}
                         </p>
                         <p>
                           <strong>Created:</strong>{' '}

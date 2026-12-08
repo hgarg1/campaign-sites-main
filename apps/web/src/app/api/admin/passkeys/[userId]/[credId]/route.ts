@@ -1,66 +1,39 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { parseAndVerifySessionToken } from '@/lib/session-auth';
 import { hasSystemAdminPermission } from '@/lib/rbac';
-import { prisma } from '@/lib/database';
+import { readJustification, revokePasskey } from '@/lib/admin-passkeys';
+import { logger } from '@/lib/logger';
 
+/**
+ * Revoke one of an admin's passkeys: sets PasskeyCredential.revokedAt, which
+ * the passkey sign-in route refuses. Needs security:write and a justification
+ * in the JSON body; guard and audit row in lib/admin-passkeys.
+ */
 export async function DELETE(
   request: NextRequest,
   { params }: { params: { userId: string; credId: string } }
 ) {
   try {
     const sessionToken = request.cookies.get('campaignsites_session')?.value;
-    
-    if (!sessionToken) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const session = sessionToken ? await parseAndVerifySessionToken(sessionToken) : null;
+    if (!session?.userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!(await hasSystemAdminPermission(session.userId, 'system_admin_portal:security:write'))) {
+      return NextResponse.json({ error: 'Insufficient permissions' }, { status: 403 });
     }
 
-    const session = await parseAndVerifySessionToken(sessionToken);
-    
-    if (!session) {
-      return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
-    }
+    const justification = readJustification(await request.json().catch(() => null));
+    if (!justification) return NextResponse.json({ error: 'A justification is required' }, { status: 400 });
 
-    // Check permission for security write
-    const hasPermission = await hasSystemAdminPermission(
-      session.userId,
-      'system_admin_portal:security:write'
-    );
-
-    if (!hasPermission) {
-      return NextResponse.json(
-        { error: 'Insufficient permissions' },
-        { status: 403 }
-      );
-    }
-
-    // In a real implementation, this would revoke the passkey credential
-    // For now, we're just checking permissions
-
-    // Log the action to audit log
-    await prisma.systemAdminAuditLog.create({
-      data: {
-        action: 'PASSKEY_REVOKED',
-        resourceType: 'PASSKEY_CREDENTIAL',
-        resourceId: params.credId,
-        changes: {
-          userId: params.userId,
-          action: 'revoked'
-        },
-        performedBy: session.userId,
-        justification: `Revoked passkey credential ${params.credId} for user ${params.userId}`,
-        status: 'success',
-      },
+    const result = await revokePasskey({
+      actorId: session.userId,
+      userId: params.userId,
+      credentialId: params.credId,
+      justification,
     });
-
-    return NextResponse.json({ success: true });
+    if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+    return NextResponse.json(result.data);
   } catch (error) {
-    console.error('Error revoking passkey:', error);
-    return NextResponse.json(
-      { error: 'Internal server error' },
-      { status: 500 }
-    );
+    logger.error('Failed to revoke passkey', 'admin-passkeys', error, { credentialId: params.credId });
+    return NextResponse.json({ error: 'Failed to revoke passkey' }, { status: 500 });
   }
 }
-
-
-

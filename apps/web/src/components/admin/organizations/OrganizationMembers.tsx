@@ -4,50 +4,64 @@ import { motion } from 'framer-motion';
 import { useState } from 'react';
 import { OrganizationMember } from '@/hooks/useOrganizations';
 import { useToast } from '../shared/ToastContext';
+import { ConfirmationModal } from '../../shared/ConfirmationModal';
+import { useSystemAdminPermissions } from '@/hooks/use-system-admin-permissions';
 import { PageLoading } from '@/components/ui/Skeleton';
+
+type Role = OrganizationMember['role'];
 
 interface OrganizationMembersProps {
   members: OrganizationMember[];
   loading: boolean;
-  onUpdateRole: (memberId: string, role: 'OWNER' | 'ADMIN' | 'MEMBER') => Promise<void>;
-  onRemoveMember: (memberId: string) => Promise<void>;
+  onUpdateRole: (memberId: string, role: Role, justification: string) => Promise<void>;
+  onRemoveMember: (memberId: string, justification: string) => Promise<void>;
 }
 
-const roleColors = {
+const roleColors: Record<Role, { bg: string; text: string }> = {
   OWNER: { bg: 'bg-red-100', text: 'text-red-800' },
   ADMIN: { bg: 'bg-purple-100', text: 'text-purple-800' },
   MEMBER: { bg: 'bg-blue-100', text: 'text-blue-800' },
 };
 
+type Pending =
+  | { kind: 'role'; member: OrganizationMember; role: Role }
+  | { kind: 'remove'; member: OrganizationMember };
+
+const who = (m: OrganizationMember) => m.user.name || m.user.email;
+
+/**
+ * The organization's OrganizationMember rows. A role change or removal asks
+ * for a justification, which the server records in the audit log; the server
+ * refuses to demote or remove the last owner, and that refusal is shown.
+ */
 export function OrganizationMembers({ members, loading, onUpdateRole, onRemoveMember }: OrganizationMembersProps) {
   const { showToast } = useToast();
-  const [processingId, setProcessingId] = useState<string | null>(null);
+  const { hasPermission } = useSystemAdminPermissions();
+  const canManage = hasPermission('system_admin_portal:organizations:write');
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const handleRoleChange = async (memberId: string, newRole: 'OWNER' | 'ADMIN' | 'MEMBER') => {
-    try {
-      setProcessingId(memberId);
-      await onUpdateRole(memberId, newRole);
-      showToast('success', 'Member role updated successfully');
-    } catch (error) {
-      showToast('error', 'Failed to update member role');
-    } finally {
-      setProcessingId(null);
-    }
-  };
-
-  const handleRemove = async (memberId: string, memberName: string) => {
-    if (!confirm(`Are you sure you want to remove ${memberName} from this organization?`)) {
+  const confirm = async (justification?: string) => {
+    if (!pending) return;
+    const reason = justification?.trim();
+    if (!reason) {
+      showToast('error', 'Nothing changed', 'Give a justification: it is recorded in the audit log.');
       return;
     }
-
+    setBusy(true);
     try {
-      setProcessingId(memberId);
-      await onRemoveMember(memberId);
-      showToast('success', 'Member removed successfully');
+      if (pending.kind === 'role') {
+        await onUpdateRole(pending.member.id, pending.role, reason);
+        showToast('success', `${who(pending.member)} is now ${pending.role}`);
+      } else {
+        await onRemoveMember(pending.member.id, reason);
+        showToast('success', `${who(pending.member)} was removed`);
+      }
+      setPending(null);
     } catch (error) {
-      showToast('error', 'Failed to remove member');
+      showToast('error', 'Nothing changed', error instanceof Error ? error.message : String(error));
     } finally {
-      setProcessingId(null);
+      setBusy(false);
     }
   };
 
@@ -67,7 +81,7 @@ export function OrganizationMembers({ members, loading, onUpdateRole, onRemoveMe
       className="bg-white rounded-xl border border-gray-200 p-6"
     >
       <h3 className="text-lg font-semibold text-gray-900 mb-4">Members ({members.length})</h3>
-      
+
       <div className="space-y-3">
         {members.map((member, index) => (
           <motion.div
@@ -75,52 +89,79 @@ export function OrganizationMembers({ members, loading, onUpdateRole, onRemoveMe
             initial={{ opacity: 0, x: -8 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.2, delay: Math.min(index, 6) * 0.04 }}
-            className="flex items-center justify-between p-4 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors"
+            className="flex items-center justify-between gap-3 p-4 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors"
           >
-            <div className="flex-1">
-              <p className="font-medium text-gray-900">{member.user.name || 'Unnamed'}</p>
-              <p className="text-sm text-gray-600">{member.user.email}</p>
+            <div className="flex-1 min-w-0">
+              <p className="font-medium text-gray-900 truncate">
+                {member.user.name || 'Unnamed'}
+                {member.user.suspendedAt && <span className="ml-2 text-xs font-medium text-amber-700">suspended</span>}
+              </p>
+              <p className="text-sm text-gray-600 truncate">{member.user.email}</p>
+              <p className="text-xs text-gray-500">
+                {member.customRole ? `Custom role: ${member.customRole.name} · ` : ''}
+                {member.user.lastLoginAt ? `Last sign-in ${new Date(member.user.lastLoginAt).toLocaleString()}` : 'No sign-in recorded'}
+              </p>
             </div>
 
-            <div className="flex items-center gap-3">
-              <select
-                value={member.role}
-                onChange={(e) => handleRoleChange(member.id, e.target.value as 'OWNER' | 'ADMIN' | 'MEMBER')}
-                disabled={processingId === member.id}
-                className={`px-3 py-1.5 text-sm rounded-lg border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
-                  processingId === member.id ? 'opacity-50 cursor-not-allowed' : ''
-                }`}
-              >
-                <option value="MEMBER">Member</option>
-                <option value="ADMIN">Admin</option>
-                <option value="OWNER">Owner</option>
-              </select>
+            <div className="flex items-center gap-3 shrink-0">
+              {canManage ? (
+                <select
+                  aria-label={`Role of ${who(member)}`}
+                  value={member.role}
+                  onChange={(e) => {
+                    const role = e.target.value as Role;
+                    if (role !== member.role) setPending({ kind: 'role', member, role });
+                  }}
+                  disabled={busy}
+                  className="px-3 py-1.5 text-sm rounded-lg border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:opacity-50"
+                >
+                  <option value="MEMBER">Member</option>
+                  <option value="ADMIN">Admin</option>
+                  <option value="OWNER">Owner</option>
+                </select>
+              ) : null}
 
-              <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                roleColors[member.role].bg
-              } ${roleColors[member.role].text}`}>
+              <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${roleColors[member.role].bg} ${roleColors[member.role].text}`}>
                 {member.role}
               </span>
 
-              <button type="button"
-                onClick={() => handleRemove(member.id, member.user.name || member.user.email)}
-                disabled={processingId === member.id}
-                className={`text-red-600 hover:text-red-700 text-sm font-medium ${
-                  processingId === member.id ? 'opacity-50 cursor-not-allowed' : ''
-                }`}
-              >
-                Remove
-              </button>
+              {canManage && (
+                <button type="button"
+                  onClick={() => setPending({ kind: 'remove', member })}
+                  disabled={busy}
+                  className="text-red-600 hover:text-red-700 text-sm font-medium disabled:opacity-50"
+                >
+                  Remove
+                </button>
+              )}
             </div>
           </motion.div>
         ))}
 
         {members.length === 0 && (
-          <div className="text-center py-8 text-gray-500">
-            No members found
-          </div>
+          <div className="text-center py-8 text-gray-500">This organization has no members</div>
         )}
       </div>
+
+      <ConfirmationModal
+        isOpen={pending !== null}
+        title={pending?.kind === 'remove' ? 'Remove member?' : 'Change role?'}
+        message={
+          pending?.kind === 'remove'
+            ? `${who(pending.member)} will lose access to this organization.`
+            : pending
+              ? `${who(pending.member)} will change from ${pending.member.role} to ${pending.role}.`
+              : ''
+        }
+        confirmText={pending?.kind === 'remove' ? 'Remove' : 'Change role'}
+        cancelText="Cancel"
+        isDangerous={pending?.kind === 'remove'}
+        isLoading={busy}
+        showJustification={true}
+        icon={pending?.kind === 'remove' ? 'warning' : 'info'}
+        onConfirm={confirm}
+        onCancel={() => setPending(null)}
+      />
     </motion.div>
   );
 }

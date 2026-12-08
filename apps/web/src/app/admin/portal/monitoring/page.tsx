@@ -7,19 +7,15 @@ import {
   MetricsChart,
   PerformanceMonitor,
   AlertsList,
-  AlertRulesManager,
-  AlertChannelsConfig,
 } from '@/components/admin/monitoring';
 import {
   useSystemHealth,
   useSystemMetrics,
   usePerformanceMetrics,
   useAlerts,
-  useAlertRules,
-  useAlertChannels,
 } from '@/hooks/useMonitoring';
 
-type TabType = 'health' | 'alerts' | 'rules' | 'channels';
+type TabType = 'health' | 'alerts';
 
 export default function MonitoringPage() {
   const [activeTab, setActiveTab] = useState<TabType>('health');
@@ -28,44 +24,25 @@ export default function MonitoringPage() {
   }, []);
   useEffect(() => {
     const tab = new URLSearchParams(window.location.search).get('tab');
-    if (tab === 'alerts' || tab === 'rules' || tab === 'channels') {
+    if (tab === 'alerts') {
       setActiveTab(tab);
     }
   }, []);
   const [metricsTimeRange, setMetricsTimeRange] = useState<'1h' | '24h' | '7d' | '30d'>('24h');
   const isHealthTab = activeTab === 'health';
   const isAlertsTab = activeTab === 'alerts';
-  const isRulesTab = activeTab === 'rules';
-  const isChannelsTab = activeTab === 'channels';
   const alertFilters = useMemo(() => ({ status: 'NEW' as const }), []);
 
   // Hooks
   const { data: services, loading: healthLoading } = useSystemHealth(true, 30000, isHealthTab);
-  const { data: metrics, loading: metricsLoading } = useSystemMetrics(metricsTimeRange, isHealthTab);
+  const { data: metrics, note: metricsNote, loading: metricsLoading } = useSystemMetrics(metricsTimeRange, isHealthTab);
   const { data: performance, loading: perfLoading } = usePerformanceMetrics(true, 60000, isHealthTab);
-  const { 
-    data: alerts, 
-    loading: alertsLoading, 
-    acknowledgeAlert, 
-    resolveAlert 
-  } = useAlerts(alertFilters, true, 30000, isAlertsTab);
-  const { 
-    data: alertRules, 
-    loading: rulesLoading, 
-    toggleAlertRule 
-  } = useAlertRules(isRulesTab);
-  const { 
-    data: alertChannels, 
-    loading: channelsLoading, 
-    toggleChannel 
-  } = useAlertChannels(isChannelsTab);
+  const { data: alerts, loading: alertsLoading } = useAlerts(alertFilters, true, 30000, isAlertsTab);
 
   const tabs = useMemo<{ id: TabType; label: string; count?: number }[]>(() => [
     { id: 'health', label: 'Health & Performance' },
     { id: 'alerts', label: 'Active Alerts', count: alerts?.filter(a => a.status !== 'RESOLVED').length || 0 },
-    { id: 'rules', label: 'Alert Rules', count: alertRules?.filter(r => r.enabled).length || 0 },
-    { id: 'channels', label: 'Notification Channels', count: alertChannels?.filter(c => c.enabled).length || 0 },
-  ], [alerts, alertRules, alertChannels]);
+  ], [alerts]);
 
   return (
     <AdminLayout
@@ -111,6 +88,7 @@ export default function MonitoringPage() {
           {/* System Metrics Chart */}
           <MetricsChart
             metrics={metrics}
+            note={metricsNote}
             loading={metricsLoading}
             timeRange={metricsTimeRange}
             onTimeRangeChange={setMetricsTimeRange}
@@ -123,30 +101,7 @@ export default function MonitoringPage() {
 
       {/* Active Alerts Tab */}
       {activeTab === 'alerts' && (
-        <AlertsList
-          alerts={alerts}
-          loading={alertsLoading}
-          onAcknowledge={acknowledgeAlert}
-          onResolve={resolveAlert}
-        />
-      )}
-
-      {/* Alert Rules Tab */}
-      {activeTab === 'rules' && (
-        <AlertRulesManager
-          rules={alertRules}
-          loading={rulesLoading}
-          onToggleRule={toggleAlertRule}
-        />
-      )}
-
-      {/* Notification Channels Tab */}
-      {activeTab === 'channels' && (
-        <AlertChannelsConfig
-          channels={alertChannels}
-          loading={channelsLoading}
-          onToggleChannel={toggleChannel}
-        />
+        <AlertsList alerts={alerts} loading={alertsLoading} />
       )}
     </AdminLayout>
   );

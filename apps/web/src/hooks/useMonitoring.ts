@@ -54,27 +54,6 @@ export interface Alert {
   metadata?: Record<string, any>;
 }
 
-export interface AlertRule {
-  id: string;
-  name: string;
-  metric: string;
-  condition: 'GREATER_THAN' | 'LESS_THAN' | 'EQUALS';
-  threshold: number;
-  level: 'CRITICAL' | 'WARNING' | 'INFO';
-  enabled: boolean;
-  channels: string[];
-  cooldownMinutes: number;
-  description?: string;
-}
-
-export interface AlertChannel {
-  id: string;
-  type: 'EMAIL' | 'SLACK' | 'PAGERDUTY' | 'WEBHOOK';
-  name: string;
-  enabled: boolean;
-  config: Record<string, any>;
-}
-
 // Hook for system health status
 export function useSystemHealth(autoRefresh = true, refreshInterval = 30000, enabled = true) {
   const [data, setData] = useState<ServiceStatus[]>([]);
@@ -128,6 +107,8 @@ export function useSystemHealth(autoRefresh = true, refreshInterval = 30000, ena
 // Hook for system metrics over time
 export function useSystemMetrics(timeRange: '1h' | '24h' | '7d' | '30d' = '24h', enabled = true) {
   const [data, setData] = useState<SystemMetrics[]>([]);
+  /** Why there is no series, when the server says so (it collects none on serverless functions). */
+  const [note, setNote] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
 
@@ -143,7 +124,8 @@ export function useSystemMetrics(timeRange: '1h' | '24h' | '7d' | '30d' = '24h',
       }
 
       const result = await response.json();
-      setData(result.data || result);
+      setData(Array.isArray(result.data) ? result.data : []);
+      setNote(typeof result.note === 'string' ? result.note : null);
     } catch (err) {
       setError(err instanceof Error ? err : new Error('Unknown error'));
     } finally {
@@ -161,6 +143,7 @@ export function useSystemMetrics(timeRange: '1h' | '24h' | '7d' | '30d' = '24h',
 
   return {
     data,
+    note,
     loading,
     error,
     refetch: fetchMetrics,
@@ -254,34 +237,6 @@ export function useAlerts(
     }
   }, [filters]);
 
-  const acknowledgeAlert = useCallback(async (alertId: string, justification?: string) => {
-    const response = await globalThis.fetch(`/api/admin/monitoring/alerts/${alertId}/acknowledge`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ justification }),
-    });
-
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
-    }
-
-    await fetchAlerts();
-  }, [fetchAlerts]);
-
-  const resolveAlert = useCallback(async (alertId: string, justification?: string) => {
-    const response = await globalThis.fetch(`/api/admin/monitoring/alerts/${alertId}/resolve`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ justification }),
-    });
-
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
-    }
-
-    await fetchAlerts();
-  }, [fetchAlerts]);
-
   useEffect(() => {
     if (!enabled) {
       return;
@@ -305,131 +260,5 @@ export function useAlerts(
     loading,
     error,
     refetch: fetchAlerts,
-    acknowledgeAlert,
-    resolveAlert,
-  };
-}
-
-// Hook for alert rules
-export function useAlertRules(enabled = true) {
-  const [data, setData] = useState<AlertRule[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  const fetchAlertRules = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const response = await globalThis.fetch('/api/admin/monitoring/alert-rules');
-      
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result = await response.json();
-      setData(result.data || result);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  const updateAlertRule = useCallback(async (ruleId: string, updates: Partial<AlertRule>) => {
-    const response = await globalThis.fetch(`/api/admin/monitoring/alert-rules/${ruleId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(updates),
-    });
-
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
-    }
-
-    await fetchAlertRules();
-  }, [fetchAlertRules]);
-
-  const toggleAlertRule = useCallback(async (ruleId: string, enabled: boolean) => {
-    await updateAlertRule(ruleId, { enabled });
-  }, [updateAlertRule]);
-
-  useEffect(() => {
-    if (!enabled) {
-      return;
-    }
-
-    fetchAlertRules();
-  }, [fetchAlertRules, enabled]);
-
-  return {
-    data,
-    loading,
-    error,
-    refetch: fetchAlertRules,
-    updateAlertRule,
-    toggleAlertRule,
-  };
-}
-
-// Hook for alert channels
-export function useAlertChannels(enabled = true) {
-  const [data, setData] = useState<AlertChannel[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  const fetchChannels = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const response = await globalThis.fetch('/api/admin/monitoring/alert-channels');
-      
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result = await response.json();
-      setData(result.data || result);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  const updateChannel = useCallback(async (channelId: string, updates: Partial<AlertChannel>) => {
-    const response = await globalThis.fetch(`/api/admin/monitoring/alert-channels/${channelId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(updates),
-    });
-
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
-    }
-
-    await fetchChannels();
-  }, [fetchChannels]);
-
-  const toggleChannel = useCallback(async (channelId: string, enabled: boolean) => {
-    await updateChannel(channelId, { enabled });
-  }, [updateChannel]);
-
-  useEffect(() => {
-    if (!enabled) {
-      return;
-    }
-
-    fetchChannels();
-  }, [fetchChannels, enabled]);
-
-  return {
-    data,
-    loading,
-    error,
-    refetch: fetchChannels,
-    updateChannel,
-    toggleChannel,
   };
 }

@@ -43,8 +43,11 @@ export default function AdminPasskeyManagementPage() {
   const load = useCallback(() => {
     setLoading(true);
     fetch('/api/admin/passkeys')
-      .then((r) => r.json())
-      .then((d) => setUsers(d.data ?? []))
+      .then(async (r) => {
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.error);
+        setUsers(d.data ?? []);
+      })
       .catch(() => setError('Failed to load admin users'))
       .finally(() => setLoading(false));
   }, []);
@@ -53,9 +56,7 @@ export default function AdminPasskeyManagementPage() {
 
   async function loadCredentials(userId: string) {
     if (credentials[userId]) return;
-    const res = await fetch(`/api/admin/passkeys/${userId}`);
-    const d = await res.json();
-    setCredentials((prev) => ({ ...prev, [userId]: d.data ?? [] }));
+    await reloadCredentials(userId);
   }
 
   function toggleExpand(userId: string) {
@@ -67,42 +68,70 @@ export default function AdminPasskeyManagementPage() {
     }
   }
 
-  async function handleToggleRequire(userId: string, current: boolean) {
-    setToggling(userId);
-    try {
-      const res = await fetch(`/api/admin/passkeys/${userId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ requirePasskey: !current }),
-      });
-      if (!res.ok) throw new Error((await res.json()).error ?? 'Failed');
-      setSuccess(`Passkey requirement ${!current ? 'enabled' : 'disabled'}.`);
-      setTimeout(() => setSuccess(null), 3000);
-      load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update');
-    } finally {
-      setToggling(null);
-    }
+  // Both writes need a reason, which goes into the audit log, so each opens
+  // this dialog first and runs only when it is confirmed.
+  type PendingAction =
+    | { kind: 'require'; user: AdminUser }
+    | { kind: 'revoke'; user: AdminUser; credential: PasskeyCredential };
+  const [pending, setPending] = useState<PendingAction | null>(null);
+  const [justification, setJustification] = useState('');
+  const [dialogError, setDialogError] = useState<string | null>(null);
+
+  function openAction(action: PendingAction) {
+    setPending(action);
+    setJustification('');
+    setDialogError(null);
   }
 
-  async function handleRevoke(userId: string, credId: string) {
-    setRevoking(credId);
+  async function reloadCredentials(userId: string) {
+    const res = await fetch(`/api/admin/passkeys/${userId}`);
+    const d = await res.json().catch(() => ({}));
+    if (res.ok) setCredentials((prev) => ({ ...prev, [userId]: d.data ?? [] }));
+    else setError(d.error ?? 'Failed to load passkeys');
+  }
+
+  async function confirmPending() {
+    if (!pending) return;
+    const reason = justification.trim();
+    if (!reason) {
+      setDialogError('Give a reason; it is recorded in the audit log.');
+      return;
+    }
+    const { user } = pending;
+    const busyKey = pending.kind === 'require' ? user.id : pending.credential.id;
+    (pending.kind === 'require' ? setToggling : setRevoking)(busyKey);
+    setDialogError(null);
     try {
-      const res = await fetch(`/api/admin/passkeys/${userId}/${credId}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('Failed to revoke');
-      setSuccess('Passkey revoked.');
-      setTimeout(() => setSuccess(null), 3000);
-      setCredentials((prev) => ({
-        ...prev,
-        [userId]: (prev[userId] ?? []).map((c) =>
-          c.id === credId ? { ...c, revokedAt: new Date().toISOString() } : c
-        ),
-      }));
+      const res =
+        pending.kind === 'require'
+          ? await fetch(`/api/admin/passkeys/${user.id}`, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ requirePasskey: !user.requirePasskey, justification: reason }),
+            })
+          : await fetch(`/api/admin/passkeys/${user.id}/${pending.credential.id}`, {
+              method: 'DELETE',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ justification: reason }),
+            });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setDialogError(d.error ?? `Request failed (${res.status})`);
+        return;
+      }
+      setSuccess(
+        pending.kind === 'require'
+          ? `Passkey ${!user.requirePasskey ? 'now required' : 'no longer required'} for ${user.name ?? user.email}.`
+          : `Passkey revoked for ${user.name ?? user.email}.`
+      );
+      setTimeout(() => setSuccess(null), 4000);
+      setPending(null);
       load();
+      if (pending.kind === 'revoke') await reloadCredentials(user.id);
     } catch {
-      setError('Failed to revoke passkey');
+      setDialogError('Could not reach the server. Nothing was changed.');
     } finally {
+      setToggling(null);
       setRevoking(null);
     }
   }
@@ -112,8 +141,11 @@ export default function AdminPasskeyManagementPage() {
       <div className="max-w-4xl mx-auto px-4 py-8">
         <h1 className="text-2xl font-bold text-gray-900 mb-1">Admin Passkey Management</h1>
         <p className="text-sm text-gray-500 mb-6">
-          Require passkeys for admin accounts and manage their registered credentials.
-          Only GLOBAL_ADMINs can toggle requirements or revoke credentials.
+          Require passkeys for admin accounts and revoke their registered credentials.
+          Changes need the security write permission and a reason, and are audited.
+          A revoked passkey can no longer sign in; another Global Admin&rsquo;s requirement
+          can only be changed by them, and you can&rsquo;t revoke your own last passkey while
+          your account requires one.
         </p>
 
         {success && (
@@ -155,7 +187,7 @@ export default function AdminPasskeyManagementPage() {
                       {user.passkeyCount} {user.passkeyCount === 1 ? 'key' : 'keys'}
                     </span>
                     <button type="button"
-                      onClick={() => handleToggleRequire(user.id, user.requirePasskey)}
+                      onClick={() => openAction({ kind: 'require', user })}
                       disabled={toggling === user.id || !canManagePasskeys}
                       className={`relative inline-flex h-5 w-9 rounded-full transition-colors disabled:opacity-50 ${
                         user.requirePasskey ? 'bg-blue-600' : 'bg-gray-200'
@@ -193,7 +225,7 @@ export default function AdminPasskeyManagementPage() {
                               </span>
                               {!c.revokedAt && (
                                 <button type="button"
-                                  onClick={() => handleRevoke(user.id, c.id)}
+                                  onClick={() => openAction({ kind: 'revoke', user, credential: c })}
                                   disabled={revoking === c.id || !canManagePasskeys}
                                   className="ml-4 px-2 py-1 text-red-600 border border-red-200 rounded hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed" title={!canManagePasskeys ? 'No permission to manage passkeys' : ''}
                                 >
@@ -211,6 +243,47 @@ export default function AdminPasskeyManagementPage() {
             </ul>
           )}
         </div>
+
+        {pending && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4" role="dialog" aria-modal="true" aria-labelledby="passkey-action-title">
+            <div className="w-full max-w-md bg-white rounded-xl shadow-xl p-5">
+              <h2 id="passkey-action-title" className="text-base font-semibold text-gray-900">
+                {pending.kind === 'require'
+                  ? `${pending.user.requirePasskey ? 'Stop requiring' : 'Require'} a passkey for ${pending.user.name ?? pending.user.email}?`
+                  : `Revoke “${pending.credential.deviceName ?? 'Unnamed'}” for ${pending.user.name ?? pending.user.email}?`}
+              </h2>
+              <p className="mt-1 text-sm text-gray-500">
+                {pending.kind === 'revoke'
+                  ? 'This passkey will no longer sign in. This can’t be undone; they can register a new one.'
+                  : 'The reason is recorded in the audit log.'}
+              </p>
+              <label htmlFor="passkey-justification" className="block mt-4 text-xs font-medium text-gray-700">Reason</label>
+              <textarea
+                id="passkey-justification"
+                value={justification}
+                onChange={(e) => setJustification(e.target.value)}
+                maxLength={500}
+                rows={3}
+                className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                autoFocus
+              />
+              {dialogError && <p className="mt-2 text-sm text-red-600">{dialogError}</p>}
+              <div className="mt-4 flex justify-end gap-2">
+                <button type="button" onClick={() => setPending(null)} className="px-3 py-1.5 text-sm rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50">
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={confirmPending}
+                  disabled={toggling !== null || revoking !== null}
+                  className={`px-3 py-1.5 text-sm rounded-lg text-white disabled:opacity-50 ${pending.kind === 'revoke' ? 'bg-red-600 hover:bg-red-700' : 'bg-blue-600 hover:bg-blue-700'}`}
+                >
+                  {toggling !== null || revoking !== null ? 'Saving…' : pending.kind === 'revoke' ? 'Revoke passkey' : 'Confirm'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </AdminLayout>
   );

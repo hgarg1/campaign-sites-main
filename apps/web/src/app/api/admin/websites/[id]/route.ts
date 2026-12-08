@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { parseAndVerifySessionToken } from '@/lib/session-auth';
 import { hasSystemAdminPermission } from '@/lib/rbac';
-import { prisma } from '@/lib/database';
+import { archiveWebsite } from '@/lib/admin-website-archive';
+import { logger } from '@/lib/logger';
 import { logSystemAdminAction } from '@/lib/audit-log';
 import { requireAdminForSlug } from '@/lib/require-admin';
 import { GET as adminGet } from '../../[...slug]/route';
@@ -19,32 +20,19 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
   return adminGet(request, { params: { slug } });
 }
 
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: { id: string } }
-) {
+/**
+ * Archive the website: a soft delete. Nothing is removed; see lib/admin-website-archive.
+ * Needs websites:delete and a justification in the JSON body; audited either way.
+ */
+export async function DELETE(request: NextRequest, { params }: { params: { id: string } }) {
+  const sessionToken = request.cookies.get('campaignsites_session')?.value;
+  const session = sessionToken ? await parseAndVerifySessionToken(sessionToken) : null;
+  if (!session?.userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
   try {
-    const sessionToken = request.cookies.get('campaignsites_session')?.value;
-    
-    if (!sessionToken) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const session = await parseAndVerifySessionToken(sessionToken);
-    
-    if (!session) {
-      return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
-    }
-
-    // Check permission for website delete
-    const hasPermission = await hasSystemAdminPermission(
-      session.userId,
-      'system_admin_portal:websites:delete'
-    );
-
-    if (!hasPermission) {
+    if (!(await hasSystemAdminPermission(session.userId, 'system_admin_portal:websites:delete'))) {
       await logSystemAdminAction({
-        action: 'WEBSITE_DELETE_DENIED',
+        action: 'WEBSITE_ARCHIVE_DENIED',
         resourceType: 'Website',
         resourceId: params.id,
         resourceName: `Website ${params.id}`,
@@ -52,88 +40,18 @@ export async function DELETE(
         status: 'failure',
         errorMessage: 'Insufficient permissions',
       });
-
-      return NextResponse.json(
-        { error: 'Insufficient permissions' },
-        { status: 403 }
-      );
+      return NextResponse.json({ error: 'Insufficient permissions' }, { status: 403 });
     }
 
-    const body = await request.json();
-    const { justification } = body;
+    const body = await request.json().catch(() => null);
+    const justification = typeof body?.justification === 'string' ? body.justification.trim().slice(0, 500) : '';
+    if (!justification) return NextResponse.json({ error: 'A justification is required' }, { status: 400 });
 
-    if (!justification || typeof justification !== 'string') {
-      return NextResponse.json(
-        { error: 'justification is required' },
-        { status: 400 }
-      );
-    }
-
-    // Verify website exists
-    const website = await prisma.website.findUnique({
-      where: { id: params.id },
-      select: { id: true, name: true },
-    });
-
-    if (!website) {
-      await logSystemAdminAction({
-        action: 'WEBSITE_DELETE_FAILED',
-        resourceType: 'Website',
-        resourceId: params.id,
-        resourceName: `Website ${params.id}`,
-        performedBy: session.userId,
-        justification,
-        status: 'failure',
-        errorMessage: 'Website not found',
-      });
-
-      return NextResponse.json({ error: 'Website not found' }, { status: 404 });
-    }
-
-    // In a real implementation, this would delete the website
-    // For now, we're just checking permissions
-    
-    // Log the action to audit log
-    await logSystemAdminAction({
-      action: 'WEBSITE_DELETE',
-      resourceType: 'Website',
-      resourceId: website.id,
-      resourceName: website.name || `Website ${params.id}`,
-      performedBy: session.userId,
-      justification,
-      status: 'success',
-    });
-
-    return NextResponse.json({ success: true });
+    const result = await archiveWebsite({ websiteId: params.id, actorId: session.userId, justification });
+    if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+    return NextResponse.json({ archived: true, archivedAt: result.archivedAt, rendererPurged: result.purged });
   } catch (error) {
-    console.error('Error deleting website:', error);
-
-    const sessionToken = request.cookies.get('campaignsites_session')?.value;
-    if (sessionToken) {
-      try {
-        const session = await parseAndVerifySessionToken(sessionToken);
-        if (session) {
-          await logSystemAdminAction({
-            action: 'WEBSITE_DELETE_ERROR',
-            resourceType: 'Website',
-            resourceId: params.id,
-            resourceName: `Website ${params.id}`,
-            performedBy: session.userId,
-            status: 'failure',
-            errorMessage: error instanceof Error ? error.message : 'Unknown error',
-          });
-        }
-      } catch (logError) {
-        console.error('Failed to log error:', logError);
-      }
-    }
-
-    return NextResponse.json(
-      { error: 'Internal server error' },
-      { status: 500 }
-    );
+    logger.error('Failed to archive website', 'admin-website-archive', error, { websiteId: params.id });
+    return NextResponse.json({ error: 'Failed to archive website' }, { status: 500 });
   }
 }
-
-
-

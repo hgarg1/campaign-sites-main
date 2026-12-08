@@ -1,9 +1,9 @@
 import { prisma } from './database';
 import { cacheGet, cacheSet } from './redis';
 
-// v2 adds `counts`. Bumped so cached v1 payloads, which have no counts field,
+// v3: real user status/lastLogin and org status. v2 added `counts`. Bumped so cached v1 payloads, which have no counts field,
 // are not deserialised into a shape the paginators now dereference.
-const SNAPSHOT_CACHE_KEY = 'admin:snapshot:v2';
+const SNAPSHOT_CACHE_KEY = 'admin:snapshot:v3';
 const SNAPSHOT_TTL_SECONDS = 15;
 
 export type AdminSnapshot = {
@@ -26,7 +26,8 @@ export type AdminSnapshot = {
     customDomain: string | null;
     memberCount: number;
     websiteCount: number;
-    status: 'active' | 'suspended';
+    /** From the org's own status (ownStatus); an ancestor's suspension is not folded in. */
+    status: 'active' | 'suspended' | 'deactivated';
     createdAt: string;
     owner?: {
       id: string;
@@ -88,6 +89,12 @@ export type AdminSnapshot = {
   generatedAt: string;
 };
 
+const ORG_STATUS = {
+  ACTIVE: 'active',
+  SUSPENDED: 'suspended',
+  DEACTIVATED: 'deactivated',
+} as const satisfies Record<string, AdminSnapshot['organizations'][number]['status']>;
+
 let inflightSnapshot: Promise<AdminSnapshot> | null = null;
 
 function paginate<T>(items: T[], page: number, pageSize: number, unfilteredTotal?: number) {
@@ -125,6 +132,8 @@ async function buildSnapshotFromDatabase(): Promise<AdminSnapshot> {
         name: true,
         role: true,
         createdAt: true,
+        lastLoginAt: true,
+        suspendedAt: true,
         _count: {
           select: {
             organizations: true,
@@ -143,6 +152,7 @@ async function buildSnapshotFromDatabase(): Promise<AdminSnapshot> {
         slug: true,
         whiteLabel: true,
         customDomain: true,
+        ownStatus: true,
         createdAt: true,
         members: {
           take: 1,
@@ -208,11 +218,12 @@ async function buildSnapshotFromDatabase(): Promise<AdminSnapshot> {
       email: user.email,
       name: user.name,
       role: user.role,
-      status: 'active',
+      // Deleted users are excluded by the query above.
+      status: user.suspendedAt ? 'suspended' : 'active',
       organizationCount: user._count.organizations,
       websiteCount: user._count.websites,
       createdAt: user.createdAt.toISOString(),
-      lastLogin: undefined,
+      lastLogin: user.lastLoginAt?.toISOString(),
     })),
     organizations: organizations.map((org: (typeof organizations)[number]) => ({
       id: org.id,
@@ -222,7 +233,7 @@ async function buildSnapshotFromDatabase(): Promise<AdminSnapshot> {
       customDomain: org.customDomain,
       memberCount: org._count.members,
       websiteCount: org._count.websites,
-      status: 'active',
+      status: ORG_STATUS[org.ownStatus],
       createdAt: org.createdAt.toISOString(),
       owner: org.members[0]?.user,
     })),

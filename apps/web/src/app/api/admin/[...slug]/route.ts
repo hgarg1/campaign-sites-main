@@ -24,6 +24,9 @@ import { NotificationType } from '@prisma/client';
 import { notifyAdmins, notifyOrgMembers } from '@/lib/notifications';
 import { monitoringAlerts, monitoringHealth } from '@/lib/site-monitor';
 import { usageReport } from '@/lib/usage';
+import { analyticsEngagement, analyticsGrowth, analyticsUsage, toCsv } from '@/lib/admin-analytics';
+import { enforcedSecuritySettings } from '@/lib/security-settings';
+import { changeMemberRole, listOrgMembers, removeOrgMember, type MemberChange } from '@/lib/admin-org-members';
 
 export const dynamic = 'force-dynamic';
 
@@ -64,237 +67,18 @@ function percentiles(values: number[]): { p50: number; p95: number; p99: number;
   return { p50: at(0.5), p95: at(0.95), p99: at(0.99), count: v.length };
 }
 
-async function getAnalyticsGrowth() {
-  const now = new Date();
-  const last30 = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-  const prior30 = new Date(now.getTime() - 60 * 24 * 60 * 60 * 1000);
-  const last14 = new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000);
-
-  function pct(current: number, prior: number) {
-    if (prior === 0) return current > 0 ? 100.0 : 0.0;
-    return Math.max(-100, Math.round(((current - prior) / prior) * 1000) / 10);
-  }
-
-  // 9 queries instead of the previous 42 (14 days × 3 models in Promise.all).
-  // Fetch all records created in the window once, then bucket in JS.
-  const [
-    usersLast30,
-    usersPrior30,
-    orgsLast30,
-    orgsPrior30,
-    websitesLast30,
-    websitesPrior30,
-    usersLast14,
-    orgsLast14,
-    websitesLast14,
-  ] = await Promise.all([
-    prisma.user.count({ where: { createdAt: { gte: last30 }, deletedAt: null } }),
-    prisma.user.count({ where: { createdAt: { gte: prior30, lt: last30 }, deletedAt: null } }),
-    prisma.organization.count({ where: { createdAt: { gte: last30 }, deletedAt: null } }),
-    prisma.organization.count({
-      where: { createdAt: { gte: prior30, lt: last30 }, deletedAt: null },
-    }),
-    prisma.website.count({ where: { createdAt: { gte: last30 } } }),
-    prisma.website.count({ where: { createdAt: { gte: prior30, lt: last30 } } }),
-    // Fetch only the createdAt timestamps — tiny payload, no extra queries per day
-    prisma.user.findMany({
-      where: { createdAt: { gte: last14 }, deletedAt: null },
-      select: { createdAt: true },
-    }),
-    prisma.organization.findMany({
-      where: { createdAt: { gte: last14 }, deletedAt: null },
-      select: { createdAt: true },
-    }),
-    prisma.website.findMany({ where: { createdAt: { gte: last14 } }, select: { createdAt: true } }),
-  ]);
-
-  // Build daily buckets from in-memory arrays — zero additional DB queries
-  const dailyMetrics = Array.from({ length: 14 }).map((_, index) => {
-    const dayStart = new Date(now.getTime() - (13 - index) * 24 * 60 * 60 * 1000);
-    dayStart.setHours(0, 0, 0, 0);
-    const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
-    return {
-      date: dayStart.toISOString().split('T')[0],
-      users: usersLast14.filter((u) => u.createdAt >= dayStart && u.createdAt < dayEnd).length,
-      organizations: orgsLast14.filter((o) => o.createdAt >= dayStart && o.createdAt < dayEnd)
-        .length,
-      websites: websitesLast14.filter((w) => w.createdAt >= dayStart && w.createdAt < dayEnd)
-        .length,
-    };
-  });
-
-  return {
-    usersGrowth: pct(usersLast30, usersPrior30),
-    organizationsGrowth: pct(orgsLast30, orgsPrior30),
-    websitesGrowth: pct(websitesLast30, websitesPrior30),
-    metrics: dailyMetrics,
-  };
-}
-
-async function getAnalyticsUsage() {
-  const now = new Date();
-  const last14 = new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000);
-
-  // 1 query instead of the previous 28 (14 days × 2 counts in Promise.all).
-  // Fetch all jobs in the window once, then bucket by day in JS.
-  const [jobs, calls] = await Promise.all([
-    prisma.buildJob.findMany({
-      where: { createdAt: { gte: last14 } },
-      select: { createdAt: true, status: true },
-    }),
-    // PW-211: model calls recorded in LLMLog, not an estimate from the job count.
-    prisma.lLMLog.findMany({ where: { createdAt: { gte: last14 } }, select: { createdAt: true } }),
-  ]);
-
-  return Array.from({ length: 14 }).map((_, index) => {
-    const dayStart = new Date(now.getTime() - (13 - index) * 24 * 60 * 60 * 1000);
-    dayStart.setHours(0, 0, 0, 0);
-    const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
-    const dayJobs = jobs.filter((j) => j.createdAt >= dayStart && j.createdAt < dayEnd);
-    const total = dayJobs.length;
-    const completed = dayJobs.filter((j) => j.status === 'COMPLETED').length;
-    return {
-      date: dayStart.toISOString().split('T')[0],
-      dailyActiveUsers: 0,
-      apiCalls: calls.filter((c) => c.createdAt >= dayStart && c.createdAt < dayEnd).length,
-      buildJobs: total,
-      averageBuildTime: 0,
-      successRate: total > 0 ? Math.round((completed / total) * 1000) / 10 : 0,
-    };
-  });
-}
-
-async function getAnalyticsEngagement() {
-  const [totalWebsites, activeIntegrations, completedBuilds, totalMembers] = await Promise.all([
-    prisma.website.count(),
-    prisma.integration.count({ where: { isActive: true } }),
-    prisma.buildJob.count({ where: { status: 'COMPLETED' } }),
-    prisma.organizationMember.count(),
-  ]);
-
-  // Return EngagementMetric[] — the shape the EngagementDashboard component expects
-  return [
-    { metric: 'Websites Created', value: totalWebsites, trend: 0 },
-    { metric: 'Active Integrations', value: activeIntegrations, trend: 0 },
-    { metric: 'Completed Builds', value: completedBuilds, trend: 0 },
-    { metric: 'Team Members', value: totalMembers, trend: 0 },
-  ];
-}
-
-/**
- * Placeholder settings. Every value below is invented, including the
- * sender address and the API key. Marked so the UI can say so.
- */
-function getSettingsDefaults() {
-  const now = new Date().toISOString();
-  return {
-    email: {
-      provider: 'resend',
-      configured: false,
-      from: 'Example <noreply@example.com>',
-      missing: [],
-    },
-    emailTemplates: {
-      data: [
-        {
-          id: 'tpl_welcome',
-          key: 'welcome_email',
-          name: 'Welcome Email',
-          subject: 'Welcome to CampaignSites',
-          htmlContent: '<p>Welcome!</p>',
-          textContent: 'Welcome!',
-          variables: ['name'],
-          active: true,
-          createdAt: now,
-          updatedAt: now,
-        },
-      ],
-    },
-    apiKeys: {
-      data: [
-        {
-          id: 'key_default',
-          name: 'Default Admin Key',
-          key: 'cs_live_********',
-          permissions: ['read:users', 'read:analytics'],
-          lastUsedAt: null,
-          createdAt: now,
-          expiresAt: null,
-        },
-      ],
-    },
-    webhooks: { data: [] as Array<Record<string, unknown>> },
-    rateLimits: {
-      globalLimit: 1000,
-      globalWindow: 60,
-      perOrgLimit: 300,
-      perOrgWindow: 60,
-      perUserLimit: 100,
-      perUserWindow: 60,
-      whitelistIps: [],
-    },
-    passwordPolicy: {
-      minLength: 12,
-      requireUppercase: true,
-      requireNumbers: true,
-      requireSpecialChars: true,
-      expirationDays: null,
-      historyCount: 5,
-    },
-    sessionPolicy: {
-      timeoutMinutes: 30,
-      rememberMeDuration: 14,
-      maxConcurrentSessions: 3,
-      forceLogoutOnIpChange: false,
-    },
-    authSettings: {
-      require2FA: false,
-      twoFAMethods: ['TOTP'],
-      trustedDeviceDuration: 30,
-    },
-    ipFilters: { data: [] as Array<Record<string, unknown>> },
-    retentionPolicies: {
-      deletedWebsitesRetention: 30,
-      deletedUsersRetention: 30,
-      logsRetention: 90,
-    },
-    backup: {
-      frequency: 'DAILY',
-      lastBackupAt: null,
-      nextBackupAt: null,
-      backupSize: 0,
-      enabled: true,
-    },
-    featureFlags: {
-      data: [
-        {
-          id: 'flag_admin_analytics',
-          name: 'Admin Analytics',
-          key: 'admin_analytics',
-          description: 'Enable advanced analytics in admin portal',
-          enabled: true,
-          rolloutPercentage: 100,
-          targetAudiences: ['GLOBAL_ADMIN'],
-          createdAt: now,
-          updatedAt: now,
-          updatedBy: 'system',
-        },
-      ],
-    },
-  };
-}
-
-function isActionPath(path: string[]) {
-  const joined = path.join('/');
-  return (
-    joined.includes('/acknowledge') ||
-    joined.includes('/resolve') ||
-    joined.includes('/cancel') ||
-    joined.includes('/rebuild') ||
-    joined.includes('/manual') ||
-    joined.includes('/test') ||
-    joined.includes('/generate')
+/** A mutation the catch-all does not implement. It used to answer 200 `{ success: true }` (or 204) and do nothing. */
+function unsupported(method: string, path: string[]) {
+  return NextResponse.json(
+    { error: `Unsupported admin endpoint: ${method} /api/admin/${path.join('/')}` },
+    { status: 404 }
   );
+}
+
+function memberChangeResponse(result: MemberChange) {
+  return result.ok
+    ? NextResponse.json(result.member ?? { success: true })
+    : NextResponse.json({ error: result.error }, { status: result.status });
 }
 
 export async function GET(request: NextRequest, { params }: { params: { slug: string[] } }) {
@@ -427,82 +211,67 @@ export async function GET(request: NextRequest, { params }: { params: { slug: st
       return NextResponse.json({ error: 'Database unavailable' }, { status: 503 });
     }
 
-    if (second === 'growth') {
+    // growth, quick-stats and costs have their own routes (app/api/admin/analytics/*), which
+    // take precedence over this catch-all. Figures come from lib/admin-analytics.
+    if (second === 'usage' && !third) {
       try {
-        return NextResponse.json(await getAnalyticsGrowth());
-      } catch (err) {
-        console.error('Analytics growth error:', err);
-        return NextResponse.json({ error: 'Failed to load growth metrics' }, { status: 500 });
-      }
-    }
-
-    if (second === 'usage') {
-      try {
-        return NextResponse.json(await getAnalyticsUsage());
+        return NextResponse.json(await analyticsUsage());
       } catch (err) {
         console.error('Analytics usage error:', err);
         return NextResponse.json({ error: 'Failed to load usage metrics' }, { status: 500 });
       }
     }
 
-    if (second === 'engagement') {
+    if (second === 'engagement' && !third) {
       try {
-        return NextResponse.json(await getAnalyticsEngagement());
+        return NextResponse.json(await analyticsEngagement());
       } catch (err) {
         console.error('Analytics engagement error:', err);
         return NextResponse.json({ error: 'Failed to load engagement metrics' }, { status: 500 });
       }
     }
 
-    if (second === 'quick-stats') {
-      try {
-        const [allJobs, completedJobs, pendingJobs] = await Promise.all([
-          prisma.buildJob.count(),
-          prisma.buildJob.count({ where: { status: 'COMPLETED' } }),
-          prisma.buildJob.count({ where: { status: { in: ['PENDING', 'IN_PROGRESS'] } } }),
-        ]);
-        const successRate = allJobs > 0 ? Math.round((completedJobs / allJobs) * 1000) / 10 : 0;
-        return NextResponse.json({ successRate, pendingJobs, avgBuildTimeSec: null });
-      } catch (err) {
-        console.error('Quick stats error:', err);
-        return NextResponse.json({ error: 'Failed to load quick stats' }, { status: 500 });
+    // The CSV behind each tab's "Download CSV": the same figures the tab shows.
+    if (second === 'export' && !third) {
+      const kind = searchParams.get('kind');
+      const day = new Date().toISOString().split('T')[0];
+      let csv: string;
+      if (kind === 'growth') {
+        const g = await analyticsGrowth();
+        csv = toCsv(['date', 'new_users', 'new_organizations', 'new_websites'], g.metrics.map((m) => [m.date, m.users, m.organizations, m.websites]));
+      } else if (kind === 'usage') {
+        const u = await analyticsUsage();
+        csv = toCsv(
+          ['date', 'build_jobs', 'success_rate_pct', 'average_build_seconds', 'model_calls'],
+          u.days.map((d) => [d.date, d.buildJobs, d.successRate, d.averageBuildTime, d.modelCalls])
+        );
+      } else if (kind === 'engagement') {
+        const e = await analyticsEngagement();
+        csv = toCsv(['metric', 'total', 'new_last_30_days', 'new_prior_30_days', 'change_pct'], e.map((m) => [m.metric, m.value, m.last30, m.prior30, m.trend]));
+      } else {
+        return NextResponse.json({ error: 'kind must be growth, usage or engagement' }, { status: 400 });
       }
-    }
-
-    if (second === 'billing') {
-      return NextResponse.json({
-        invoices: [],
-        paymentHistory: [],
-        outstandingBalance: 0,
-        nextBillingDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-        subscriptionStatus: 'active',
-      });
-    }
-
-    if (second === 'reports') {
-      return NextResponse.json([
-        {
-          id: 'report_daily_ops',
-          name: 'Daily Ops Snapshot',
-          type: 'daily',
-          generatedAt: new Date().toISOString(),
-          downloadUrl: '/api/admin/analytics/reports/report_daily_ops/download',
-          format: 'pdf',
-        },
-      ]);
-    }
-
-    if (second === 'reports' && third && path[3] === 'download') {
-      return new NextResponse('Report content placeholder', {
+      return new NextResponse(csv, {
         status: 200,
         headers: {
-          'Content-Type': 'application/pdf',
-          'Content-Disposition': `attachment; filename=${third}.pdf`,
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': `attachment; filename="analytics-${kind}-${day}.csv"`,
+          'Cache-Control': 'no-store',
         },
       });
     }
 
-    return NextResponse.json({ data: [] });
+    // No billing system is connected and there is no report store: nothing to serve.
+    return NextResponse.json({ error: `Unsupported admin endpoint: /api/admin/${path.join('/')}` }, { status: 404 });
+  }
+
+  // An organization's members are its OrganizationMember rows (lib/admin-org-members). This
+  // answered with the owner alone, under an invented id, so role changes could never match a row.
+  if (first === 'organizations' && second && third === 'members' && !path[3]) {
+    if (!isDatabaseEnabled()) return NextResponse.json({ error: 'Database unavailable' }, { status: 503 });
+    const members = await listOrgMembers(second);
+    if (!members) return NextResponse.json({ error: 'Organization not found' }, { status: 404 });
+    return NextResponse.json({ data: members });
   }
 
   // A website's pages and integrations come straight from their tables. These
@@ -564,22 +333,6 @@ export async function GET(request: NextRequest, { params }: { params: { slug: st
     return NextResponse.json(org);
   }
 
-  if (first === 'organizations' && second && third === 'members') {
-    const owner = snapshot.organizations.find((o) => o.id === second)?.owner;
-    return NextResponse.json({
-      data: owner
-        ? [
-            {
-              id: `member_${owner.id}`,
-              userId: owner.id,
-              role: 'OWNER',
-              user: owner,
-            },
-          ]
-        : [],
-    });
-  }
-
   if (first === 'organizations' && second && third === 'websites') {
     const orgWebsites = snapshot.websites.filter((w) => w.organization.id === second);
     return NextResponse.json({ data: orgWebsites });
@@ -616,78 +369,13 @@ export async function GET(request: NextRequest, { params }: { params: { slug: st
       return NextResponse.json({ data: await monitoringAlerts() });
     }
 
-    if (second === 'alert-rules') {
-      return NextResponse.json({
-        data: [
-          {
-            id: 'rule_api_latency',
-            name: 'API latency high',
-            metric: 'api_response_time_p95',
-            condition: 'GREATER_THAN',
-            threshold: 500,
-            level: 'WARNING',
-            enabled: true,
-            channels: ['channel_email_ops'],
-            cooldownMinutes: 5,
-            description: 'Warn when p95 API latency exceeds 500ms',
-          },
-        ],
-      });
-    }
-
-    if (second === 'alert-channels') {
-      return NextResponse.json({
-        data: [
-          {
-            id: 'channel_email_ops',
-            type: 'EMAIL',
-            name: 'Ops Email',
-            enabled: true,
-            config: { to: 'ops@example.com' },
-          },
-        ],
-      });
-    }
   }
 
-  if (first === 'settings') {
-    const settings = getSettingsDefaults();
-
-    if (second === 'email') {
-      if (!third) return NextResponse.json(settings.email);
-      if (third === 'templates') return NextResponse.json(settings.emailTemplates);
-      if (third === 'test') return NextResponse.json({ success: true });
-    }
-
-    if (second === 'api-keys') {
-      return NextResponse.json(settings.apiKeys);
-    }
-
-    if (second === 'webhooks') {
-      return NextResponse.json(settings.webhooks);
-    }
-
-    if (second === 'rate-limits') {
-      return NextResponse.json(settings.rateLimits);
-    }
-
-    if (second === 'security') {
-      if (third === 'password-policy') return NextResponse.json(settings.passwordPolicy);
-      if (third === 'session-policy') return NextResponse.json(settings.sessionPolicy);
-      if (third === 'auth-settings') return NextResponse.json(settings.authSettings);
-      if (third === 'ip-filters') return NextResponse.json(settings.ipFilters);
-    }
-
-    if (second === 'data-retention') {
-      if (third === 'policies') return NextResponse.json(settings.retentionPolicies);
-      if (third === 'backup') return NextResponse.json(settings.backup);
-    }
-
-    if (second === 'feature-flags') {
-      return NextResponse.json(settings.featureFlags);
-    }
-
-    return NextResponse.json({ data: [] });
+  // Settings: the security rules in force, read-only (lib/security-settings). Email delivery has
+  // its own routes (app/api/admin/settings/email). The API keys, webhooks, rate limits,
+  // retention, backup and feature flags served here were invented, so they are gone.
+  if (first === 'settings' && second === 'security' && !third) {
+    return NextResponse.json(enforcedSecuritySettings());
   }
 
   // ─── Hierarchy: global tree ─────────────────────────────────────────────────
@@ -819,36 +507,6 @@ export async function POST(request: NextRequest, { params }: { params: { slug: s
 
   const path = params.slug || [];
   const [first, second, third] = path;
-
-  if (first === 'analytics' && second === 'reports' && third === 'generate') {
-    return NextResponse.json({
-      id: `report_${Date.now()}`,
-      name: 'Generated Report',
-      type: 'custom',
-      generatedAt: new Date().toISOString(),
-      downloadUrl: '/api/admin/analytics/reports/generated/download',
-      format: 'pdf',
-    });
-  }
-
-  if (first === 'settings' && second === 'api-keys' && !third) {
-    const body = (await request.json().catch(() => ({}))) as {
-      name?: string;
-      permissions?: string[];
-    };
-    return NextResponse.json(
-      {
-        id: `key_${Date.now()}`,
-        name: body.name ?? 'New Key',
-        key: 'cs_live_generated_********',
-        permissions: body.permissions ?? [],
-        lastUsedAt: null,
-        createdAt: new Date().toISOString(),
-        expiresAt: null,
-      },
-      { status: 201 }
-    );
-  }
 
   // ─── System Permission Policies ─────────────────────────────────────────────
   if (first === 'policies' && !second) {
@@ -1178,11 +836,7 @@ export async function POST(request: NextRequest, { params }: { params: { slug: s
     return NextResponse.json(updated);
   }
 
-  if (isActionPath(path)) {
-    return NextResponse.json({ success: true });
-  }
-
-  return NextResponse.json({ success: true });
+  return unsupported('POST', path);
 }
 
 export async function PATCH(request: NextRequest, { params }: { params: { slug: string[] } }) {
@@ -1195,46 +849,50 @@ export async function PATCH(request: NextRequest, { params }: { params: { slug: 
   // ─── Organization settings (status, whiteLabel) ──────────────────────────────
   if (first === 'organizations' && second && !third) {
     const body = (await request.json().catch(() => ({}))) as {
-      status?: 'active' | 'suspended';
-      whiteLabel?: boolean;
+      status?: unknown;
+      whiteLabel?: unknown;
+      justification?: unknown;
     };
-    const org = await prisma.organization.findUnique({ where: { id: second } });
-    if (!org) return NextResponse.json({ error: 'Organization not found' }, { status: 404 });
+    // Status goes through POST /organizations/:id/suspend|deactivate|reactivate, which check
+    // their own claims, require a justification and audit. This PATCH changed it with none of that.
+    if (body.status !== undefined) {
+      return NextResponse.json(
+        { error: 'Change status with the suspend, deactivate or reactivate action' },
+        { status: 400 }
+      );
+    }
+    if (typeof body.whiteLabel !== 'boolean') {
+      return NextResponse.json({ error: 'whiteLabel (true or false) is required' }, { status: 400 });
+    }
+    const justification = typeof body.justification === 'string' ? body.justification.trim() : '';
+    if (!justification) return NextResponse.json({ error: 'justification is required' }, { status: 400 });
 
+    const org = await prisma.organization.findUnique({ where: { id: second }, select: { id: true, name: true, whiteLabel: true } });
+    if (!org) return NextResponse.json({ error: 'Organization not found' }, { status: 404 });
     const updated = await prisma.organization.update({
       where: { id: second },
-      data: {
-        ...(body.status !== undefined && {
-          ownStatus: body.status === 'active' ? 'ACTIVE' : 'SUSPENDED',
-        }),
-        ...(body.whiteLabel !== undefined && { whiteLabel: body.whiteLabel }),
-      },
+      data: { whiteLabel: body.whiteLabel },
+      select: { id: true, whiteLabel: true },
     });
-    if (body.status !== undefined && updated.ownStatus !== org.ownStatus) {
-      await emitDomainEvent(updated.ownStatus === 'ACTIVE' ? 'org.reactivated' : 'org.suspended', {
-        orgId: second,
-        actorUserId: auth.userId,
-        source: 'admin.set_status',
-      });
-    }
+    await logSystemAdminAction({
+      action: body.whiteLabel ? 'WHITE_LABEL_ENABLED' : 'WHITE_LABEL_DISABLED',
+      resourceType: 'Organization',
+      resourceId: org.id,
+      resourceName: org.name,
+      changes: { whiteLabel: { from: org.whiteLabel, to: body.whiteLabel } },
+      justification,
+      performedBy: auth.userId,
+      status: 'success',
+    });
+    return NextResponse.json(updated);
+  }
 
-    // Count members and websites for this organization
-    const memberCount = await prisma.organizationMember.count({
-      where: { organizationId: second },
-    });
-    const websiteCount = await prisma.website.count({ where: { organizationId: second } });
-
-    return NextResponse.json({
-      id: updated.id,
-      name: updated.name,
-      slug: updated.slug,
-      whiteLabel: updated.whiteLabel,
-      customDomain: updated.customDomain,
-      memberCount,
-      websiteCount,
-      status: updated.ownStatus === 'ACTIVE' ? 'active' : 'suspended',
-      createdAt: updated.createdAt.toISOString(),
-    });
+  // A member's role (lib/admin-org-members: justified, audited, never the last owner).
+  if (first === 'organizations' && second && third === 'members' && path[3] && !path[4]) {
+    const body = (await request.json().catch(() => ({}))) as { role?: unknown; justification?: unknown };
+    return memberChangeResponse(
+      await changeMemberRole({ orgId: second, memberId: path[3], role: body.role, justification: body.justification, actorId: auth.userId })
+    );
   }
 
   // ─── Hierarchy settings ──────────────────────────────────────────────────────
@@ -1314,11 +972,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { slug: 
     }
   }
 
-  if (isActionPath(path) || path[0] === 'settings' || path[0] === 'monitoring') {
-    return NextResponse.json({ success: true });
-  }
-
-  return NextResponse.json({ success: true });
+  return unsupported('PATCH', path);
 }
 
 export async function PUT(request: NextRequest, { params }: { params: { slug: string[] } }) {
@@ -1412,14 +1066,13 @@ export async function DELETE(request: NextRequest, { params }: { params: { slug:
     return new NextResponse(null, { status: 204 });
   }
 
-  if (
-    path[0] === 'settings' ||
-    path[0] === 'organizations' ||
-    path[0] === 'users' ||
-    path[0] === 'websites'
-  ) {
-    return new NextResponse(null, { status: 204 });
+  // Remove a member (lib/admin-org-members: justified, audited, never the last owner).
+  if (first === 'organizations' && second && third === 'members' && path[3] && !path[4]) {
+    const body = (await request.json().catch(() => ({}))) as { justification?: unknown };
+    return memberChangeResponse(
+      await removeOrgMember({ orgId: second, memberId: path[3], justification: body.justification, actorId: auth.userId })
+    );
   }
 
-  return new NextResponse(null, { status: 204 });
+  return unsupported('DELETE', path);
 }

@@ -8,7 +8,8 @@ export default function EmailPortalPage() {
   const [stats, setStats] = useState<{
     totalTemplates: number;
     activeTemplates: number;
-    recentlySentTests: number;
+    sentLast7Days: number;
+    failedLast7Days: number;
   } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -32,10 +33,12 @@ export default function EmailPortalPage() {
     fetchStats();
   }, []);
 
+  // There is no /email/send-test or /email/settings page (the settings card said
+  // "Coming Soon"); test sends live on each template's page, so the card goes there.
   const features = [
     {
       title: 'Email Templates',
-      description: 'Manage and customize email templates for your campaigns',
+      description: 'Browse templates, turn them on or off, and preview them',
       href: '/admin/portal/email/templates',
       icon: '📧',
       color: 'bg-blue-50 text-blue-600',
@@ -43,27 +46,18 @@ export default function EmailPortalPage() {
       statLabel: 'Active Templates',
     },
     {
-      title: 'Send Test Email',
-      description: 'Test email templates with custom variables',
-      href: '/admin/portal/email/send-test',
+      title: 'Send a Test Email',
+      description: 'Open a template, fill in its variables and send yourself a test',
+      href: '/admin/portal/email/templates',
       icon: '✉️',
       color: 'bg-green-50 text-green-600',
-      stat: stats?.recentlySentTests ?? '-',
-      statLabel: 'Tests Sent (7d)',
-    },
-    {
-      title: 'Email Settings',
-      description: 'Check email delivery (Resend) and send a test email',
-      href: '/admin/portal/email/settings',
-      icon: '⚙️',
-      color: 'bg-purple-50 text-purple-600',
-      stat: '-',
-      statLabel: 'Coming Soon',
+      stat: stats?.sentLast7Days ?? '-',
+      statLabel: 'Template emails sent (7 days)',
     },
   ];
 
   return (
-    <AdminLayout title="Email Management" subtitle="Manage email templates and settings">
+    <AdminLayout title="Email Management" subtitle="Manage email templates">
       <div>
         {/* Error State */}
         {error && (
@@ -88,10 +82,14 @@ export default function EmailPortalPage() {
               </p>
             </div>
             <div className="rounded-lg border border-gray-200 bg-white p-6">
-              <p className="text-sm font-medium text-gray-600">Tests Sent (Last 7 days)</p>
+              <p className="text-sm font-medium text-gray-600">Sent / failed (last 7 days)</p>
               <p className="mt-2 text-3xl font-bold text-gray-900">
-                {stats.recentlySentTests}
+                {stats.sentLast7Days}
+                <span className={`ml-2 text-lg font-semibold ${stats.failedLast7Days ? 'text-red-600' : 'text-gray-400'}`}>
+                  / {stats.failedLast7Days}
+                </span>
               </p>
+              <p className="mt-1 text-xs text-gray-500">All template emails, tests included</p>
             </div>
           </div>
         )}
@@ -106,9 +104,9 @@ export default function EmailPortalPage() {
         )}
 
         {/* Features Grid */}
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           {features.map((feature) => (
-            <Link key={feature.href} href={feature.href}>
+            <Link key={feature.title} href={feature.href}>
               <div className="group h-full rounded-lg border border-gray-200 bg-white p-6 transition duration-200 hover:border-gray-300 hover:shadow-floating">
                 <div
                   className={`inline-flex rounded-lg ${feature.color} p-3 transition-transform group-hover:scale-110 text-2xl`}
@@ -140,9 +138,9 @@ export default function EmailPortalPage() {
         <div className="mt-12 rounded-lg bg-blue-50 p-6">
           <h3 className="font-semibold text-blue-900">About Email Management</h3>
           <p className="mt-2 text-sm text-blue-800">
-            The email management portal provides comprehensive tools for managing email
-            templates, testing deliverability, and monitoring email performance. All email
-            operations are logged for compliance and audit purposes.
+            Platform emails (password resets, invitations, notifications) are sent from these
+            templates. An inactive template is not sent at all. Turning a template on or off and
+            sending a test are recorded in the audit log.
           </p>
         </div>
       </div>

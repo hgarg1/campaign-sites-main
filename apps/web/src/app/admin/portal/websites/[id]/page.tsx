@@ -61,14 +61,22 @@ export default function WebsiteDetailPage() {
   };
 
   const handleDelete = async (justification?: string) => {
+    if (!justification?.trim()) {
+      showToast('error', 'Give a reason for archiving; it is recorded in the audit log');
+      return;
+    }
     try {
       setRebuilding(true);
-      await deleteWebsite();
-      showToast('success', 'Website deleted successfully');
-      router.push('/admin/portal/websites');
+      const { rendererPurged } = await deleteWebsite(justification.trim());
+      showToast(
+        rendererPurged ? 'success' : 'warning',
+        rendererPurged
+          ? 'Website archived. It now shows “This campaign has ended”.'
+          : 'Website archived, but the renderer was not reached; the old page may show until its cache expires.'
+      );
       setDeleteModal(false);
     } catch (error) {
-      showToast('error', 'Failed to delete website');
+      showToast('error', error instanceof Error ? `Not archived: ${error.message}` : 'Failed to archive the website');
     } finally {
       setRebuilding(false);
     }
@@ -171,12 +179,12 @@ export default function WebsiteDetailPage() {
         onCancel={() => setRebuildModal(false)}
       />
 
-      {/* Delete Confirmation Modal */}
+      {/* Archive confirmation (the delete route archives; nothing is deleted) */}
       <ConfirmationModal
         isOpen={deleteModal}
-        title="Delete Website"
-        message="Are you sure you want to delete this website? This action cannot be undone and will permanently remove all associated data."
-        confirmText="Delete Website"
+        title="Archive Website"
+        message="The site will show “This campaign has ended” to visitors. Nothing is deleted: its pages, releases, submissions and domains are kept. There is no un-archive button yet."
+        confirmText="Archive Website"
         cancelText="Cancel"
         icon="error"
         showJustification={true}

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 
-interface User {
+export interface User {
   id: string;
   email: string;
   name: string | null;
@@ -11,7 +11,36 @@ interface User {
   organizationCount: number;
   websiteCount: number;
   createdAt: string;
-  lastLogin?: string;
+  /** Last successful sign-in; null when the user has never signed in. */
+  lastLogin: string | null;
+}
+
+export type UserActivityItem = {
+  id: string;
+  type:
+    | 'account_created'
+    | 'login'
+    | 'password_changed'
+    | 'website_created'
+    | 'website_published'
+    | 'invite_sent'
+    | 'invite_accepted'
+    | 'admin_action';
+  title: string;
+  description?: string;
+  timestamp: string;
+};
+
+/** What GET /api/admin/users/[id] returns. */
+export interface UserDetail extends User {
+  passwordChangedAt: string | null;
+  suspendedAt: string | null;
+  suspendedBy: { id: string; name: string | null; email: string } | null;
+  deletedAt: string | null;
+  passkeyCount: number;
+  organizations: Array<{ id: string; name: string; memberRole: 'OWNER' | 'ADMIN' | 'MEMBER' }>;
+  systemAdmin: { id: string; isActive: boolean; roles: Array<{ id: string; name: string }> } | null;
+  activity: UserActivityItem[];
 }
 
 interface UsersResponse {
@@ -23,54 +52,58 @@ interface UsersResponse {
   };
 }
 
-interface UseUsersOptions {
-  page?: number;
-  pageSize?: number;
+/** Every filter GET /api/admin/users understands. Empty values are not sent. */
+export interface UserListFilters {
   role?: string;
   status?: string;
   search?: string;
+  activity?: string;
+  createdFrom?: string;
+  createdTo?: string;
+  lastLoginFrom?: string;
+  lastLoginTo?: string;
+}
+
+interface UseUsersOptions extends UserListFilters {
+  pageSize?: number;
+}
+
+/** Throw the server's own error message, not just a status code. */
+async function ensureOk(response: Response): Promise<any> {
+  const body = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error((body as { error?: string } | null)?.error ?? `HTTP ${response.status}`);
+  }
+  return body;
 }
 
 export function useUsers(options: UseUsersOptions = {}) {
-  // Polling disabled - only refetch on demand or filter changes
-  // const pollingIntervalMs = 15000;
-  const {
-    page: initialPage,
-    pageSize: initialPageSize,
-    role,
-    status,
-    search,
-  } = options;
+  const { pageSize = 20, ...filters } = options;
+  const filterKey = JSON.stringify(
+    Object.fromEntries(Object.entries(filters).filter(([, v]) => typeof v === 'string' && v !== ''))
+  );
 
   const [data, setData] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
-  const [pagination, setPagination] = useState({
-    page: initialPage ?? 1,
-    pageSize: initialPageSize ?? 20,
-    total: 0,
-  });
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ page: 1, pageSize, total: 0 });
+
+  // A new filter set starts again from the first page.
+  useEffect(() => {
+    setPage(1);
+  }, [filterKey]);
 
   const fetchUsers = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
-
       const params = new URLSearchParams({
-        page: String(initialPage ?? pagination.page),
-        pageSize: String(initialPageSize ?? pagination.pageSize),
-        ...(role && { role }),
-        ...(status && { status }),
-        ...(search && { search }),
+        page: String(page),
+        pageSize: String(pageSize),
+        ...(JSON.parse(filterKey) as Record<string, string>),
       });
-
-      const response = await globalThis.fetch(`/api/admin/users?${params}`);
-      
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result: UsersResponse = await response.json();
+      const result = (await ensureOk(await globalThis.fetch(`/api/admin/users?${params}`))) as UsersResponse;
       setData(result.data);
       setPagination(result.pagination);
     } catch (err) {
@@ -78,7 +111,7 @@ export function useUsers(options: UseUsersOptions = {}) {
     } finally {
       setLoading(false);
     }
-  }, [initialPage, initialPageSize, role, status, search, pagination.page, pagination.pageSize]);
+  }, [page, pageSize, filterKey]);
 
   useEffect(() => {
     fetchUsers();
@@ -90,14 +123,17 @@ export function useUsers(options: UseUsersOptions = {}) {
     error,
     pagination,
     refetch: fetchUsers,
-    setPage: (page: number) => {
-      setPagination((prev) => ({ ...prev, page }));
-    },
+    setPage,
   };
 }
 
+/**
+ * One user's details, and the actions on them. Actions throw the server's
+ * message on failure and leave the loaded user alone: call `refetch` after a
+ * success to show the new state.
+ */
 export function useUser(userId: string) {
-  const [data, setData] = useState<User | null>(null);
+  const [data, setData] = useState<UserDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
 
@@ -105,14 +141,7 @@ export function useUser(userId: string) {
     try {
       setLoading(true);
       setError(null);
-
-      const response = await globalThis.fetch(`/api/admin/users/${userId}`);
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result = await response.json();
+      const result = await ensureOk(await globalThis.fetch(`/api/admin/users/${userId}`));
       setData(result.data);
     } catch (err) {
       setError(err instanceof Error ? err : new Error('Unknown error'));
@@ -127,146 +156,31 @@ export function useUser(userId: string) {
     }
   }, [userId, fetchUser]);
 
-  const updateUser = useCallback(
-    async (updates: Partial<User>) => {
-      try {
-        const response = await globalThis.fetch(`/api/admin/users/${userId}`, {
-          method: 'PATCH',
+  const post = useCallback(
+    async (path: string, body: unknown, method = 'POST') =>
+      ensureOk(
+        await globalThis.fetch(`/api/admin/users/${userId}${path}`, {
+          method,
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(updates),
-        });
-
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
-
-        const result = await response.json();
-        setData(result.data);
-        return result.data;
-      } catch (err) {
-        const error = err instanceof Error ? err : new Error('Unknown error');
-        setError(error);
-        throw error;
-      }
-    },
+          body: JSON.stringify(body),
+        })
+      ),
     [userId]
   );
 
-  const suspendUser = useCallback(
-    async (reason: string) => {
-      try {
-        const response = await globalThis.fetch(`/api/admin/users/${userId}/suspend`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ reason }),
-        });
-
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
-
-        const result = await response.json();
-        setData(result.data);
-        return result.data;
-      } catch (err) {
-        const error = err instanceof Error ? err : new Error('Unknown error');
-        setError(error);
-        throw error;
-      }
-    },
-    [userId]
-  );
-
-  const unsuspendUser = useCallback(async () => {
-    try {
-      const response = await globalThis.fetch(`/api/admin/users/${userId}/unsuspend`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-      });
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result = await response.json();
-      setData(result.data);
-      return result.data;
-    } catch (err) {
-      const error = err instanceof Error ? err : new Error('Unknown error');
-      setError(error);
-      throw error;
-    }
-  }, [userId]);
-
-  const resetPassword = useCallback(async () => {
-    try {
-      const response = await globalThis.fetch(`/api/admin/users/${userId}/reset-password`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: '{}',
-      });
-
-      if (!response.ok) {
-        const body = (await response.json().catch(() => null)) as { error?: string } | null;
-        throw new Error(body?.error ?? `HTTP ${response.status}`);
-      }
-
-      return await response.json();
-    } catch (err) {
-      const error = err instanceof Error ? err : new Error('Unknown error');
-      setError(error);
-      throw error;
-    }
-  }, [userId]);
-
-  const deleteUser = useCallback(async () => {
-    try {
-      const response = await globalThis.fetch(`/api/admin/users/${userId}`, {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-      });
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      return await response.json();
-    } catch (err) {
-      const error = err instanceof Error ? err : new Error('Unknown error');
-      setError(error);
-      throw error;
-    }
-  }, [userId]);
-
-  const impersonateUser = useCallback(async () => {
-    try {
-      const response = await globalThis.fetch(`/api/admin/users/${userId}/impersonate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-      });
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      return await response.json();
-    } catch (err) {
-      const error = err instanceof Error ? err : new Error('Unknown error');
-      setError(error);
-      throw error;
-    }
-  }, [userId]);
+  const suspendUser = useCallback((justification: string) => post('/suspend', { justification }), [post]);
+  const unsuspendUser = useCallback((justification: string) => post('/unsuspend', { justification }), [post]);
+  const resetPassword = useCallback(() => post('/reset-password', {}), [post]);
+  const deleteUser = useCallback((justification?: string) => post('', { justification }, 'DELETE'), [post]);
 
   return {
     data,
     loading,
     error,
     refetch: fetchUser,
-    updateUser,
     suspendUser,
     unsuspendUser,
     resetPassword,
     deleteUser,
-    impersonateUser,
   };
 }

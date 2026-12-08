@@ -7,11 +7,12 @@
  */
 import { NextRequest } from 'next/server';
 
-const db = {
+const db: any = {
   user: { findUnique: jest.fn(), create: jest.fn() },
-  systemAdmin: { create: jest.fn() },
-  systemAdminRole: { findFirst: jest.fn() },
-  systemAdminRoleAssignment: { create: jest.fn() },
+  systemAdmin: { findUnique: jest.fn(), create: jest.fn() },
+  systemAdminRole: { findUnique: jest.fn() },
+  systemAdminRoleAssignment: { findMany: jest.fn(), create: jest.fn(), deleteMany: jest.fn() },
+  $transaction: jest.fn(async (fn: any) => fn(db)),
 };
 jest.mock('@/lib/database', () => ({ prisma: db }));
 jest.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: 'session' }) }) }));
@@ -19,21 +20,23 @@ jest.mock('@/lib/session-auth', () => ({ parseAndVerifySessionToken: () => ({ us
 jest.mock('@/lib/rbac', () => ({ hasSystemAdminPermission: jest.fn().mockResolvedValue(true) }));
 jest.mock('@/lib/audit-log', () => ({ logSystemAdminAction: jest.fn() }));
 jest.mock('@/lib/require-admin', () => ({ requireAdmin: jest.fn() }));
-jest.mock('@/lib/admin-live', () => ({ getAdminSnapshot: jest.fn(), getPaginatedUsers: jest.fn() }));
 
 import { verifyPassword } from '@/lib/password-hash';
 import { POST } from '@/app/api/admin/users/route';
 
 it('the temporary password verifies against the stored hash', async () => {
   db.user.findUnique.mockResolvedValue(null);
-  db.user.create.mockImplementation(async ({ data }) => ({ id: 'u1', email: data.email, name: data.name, role: data.role, createdAt: new Date() }));
+  db.user.create.mockImplementation(async ({ data }: any) => ({ id: 'u1', email: data.email, name: data.name, role: data.role, createdAt: new Date() }));
+  db.systemAdminRole.findUnique.mockResolvedValue({ id: 'role1', name: 'Support' });
+  db.systemAdmin.findUnique.mockResolvedValue(null);
   db.systemAdmin.create.mockResolvedValue({ id: 'sa1' });
-  db.systemAdminRole.findFirst.mockResolvedValue(null);
+  db.systemAdminRoleAssignment.findMany.mockResolvedValue([]);
+  db.systemAdminRoleAssignment.create.mockResolvedValue({ id: 'ra1' });
 
   const res = await POST(
     new NextRequest('http://x/api/admin/users', {
       method: 'POST',
-      body: JSON.stringify({ email: 'new.admin@example.com', name: 'New Admin', role: 'ADMIN', justification: 'onboarding' }),
+      body: JSON.stringify({ email: 'new.admin@example.com', name: 'New Admin', roleId: 'role1', justification: 'onboarding' }),
     }),
   );
   expect(res.status).toBe(201);

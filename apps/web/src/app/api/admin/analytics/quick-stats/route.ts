@@ -64,7 +64,8 @@ export async function GET(request: NextRequest) {
       },
     });
 
-    let avgBuildTimeSec = 0;
+    // null, not 0, when no job has a measured duration (the dashboard shows "—").
+    let avgBuildTimeSec: number | null = null;
     if (completedJobs.length > 0) {
       const totalBuildTime = completedJobs.reduce((sum, job) => {
         if (job.startedAt && job.completedAt) {

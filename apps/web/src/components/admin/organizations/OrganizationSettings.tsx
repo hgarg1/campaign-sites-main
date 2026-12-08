@@ -5,107 +5,64 @@ import { motion } from 'framer-motion';
 import { Organization } from '@/hooks/useOrganizations';
 import { useToast } from '../shared/ToastContext';
 import { ConfirmationModal } from '../../shared/ConfirmationModal';
-import { logSystemAdminAction } from '@/lib/audit-log';
+import { changeOrgStatus, ORG_STATUS_DONE } from '@/lib/org-status-action';
 
 interface OrganizationSettingsProps {
   organization: Organization;
-  onUpdate: (updates: Partial<Organization>) => Promise<void>;
+  /** Sets white label; the server checks the claim, requires the justification and writes the audit entry. */
+  onUpdate: (updates: { whiteLabel: boolean }, justification: string) => Promise<void>;
+  /** Reloads the organization after its status changed. */
+  onChanged: () => void | Promise<void>;
 }
 
-export function OrganizationSettings({ organization, onUpdate }: OrganizationSettingsProps) {
+const STATUS_TEXT: Record<Organization['status'], string> = {
+  active: 'Organization is active and operational',
+  suspended: 'Organization is suspended',
+  deactivated: 'Organization is deactivated',
+};
+
+/**
+ * Status goes through the suspend and reactivate routes, the same ones the
+ * Hierarchy tab uses; white label through PATCH. Each needs a justification,
+ * and each failure is shown with the server's reason. The audit entries are
+ * written by those routes, not from the browser.
+ */
+export function OrganizationSettings({ organization, onUpdate, onChanged }: OrganizationSettingsProps) {
   const { showToast } = useToast();
   const [updating, setUpdating] = useState(false);
   const [showStatusModal, setShowStatusModal] = useState(false);
   const [showWhiteLabelModal, setShowWhiteLabelModal] = useState(false);
-
-  const handleToggleStatus = async () => {
-    const newStatus = organization.status === 'active' ? 'suspended' : 'active';
-    setShowStatusModal(true);
-  };
+  const active = organization.status === 'active';
 
   const confirmStatusChange = async (justification?: string) => {
-    const newStatus = organization.status === 'active' ? 'suspended' : 'active';
+    const action = active ? 'suspend' : 'reactivate';
     try {
       setUpdating(true);
-      await onUpdate({ status: newStatus });
-      const successMessage = newStatus === 'active' 
-        ? 'Organization activated successfully'
-        : 'Organization suspended successfully';
-      showToast('success', successMessage);
-      
-      // Log the action
-      await logSystemAdminAction({
-        action: newStatus === 'active' ? 'ORGANIZATION_ACTIVATED' : 'ORGANIZATION_SUSPENDED',
-        resourceType: 'Organization',
-        resourceId: organization.id,
-        resourceName: organization.name,
-        changes: { status: newStatus },
-        justification,
-        status: 'success',
-      });
-      
+      await changeOrgStatus(organization.id, action, justification);
+      showToast('success', ORG_STATUS_DONE[action]);
       setShowStatusModal(false);
+      await onChanged();
     } catch (error) {
-      const errorMsg = `Failed to ${newStatus === 'active' ? 'activate' : 'suspend'} organization`;
-      showToast('error', errorMsg);
-      
-      // Log the failure
-      await logSystemAdminAction({
-        action: newStatus === 'active' ? 'ORGANIZATION_ACTIVATED' : 'ORGANIZATION_SUSPENDED',
-        resourceType: 'Organization',
-        resourceId: organization.id,
-        resourceName: organization.name,
-        changes: { status: newStatus },
-        justification,
-        status: 'failure',
-        errorMessage: errorMsg,
-      });
+      showToast('error', 'Status not changed', error instanceof Error ? error.message : String(error));
     } finally {
       setUpdating(false);
     }
   };
 
-  const handleToggleWhiteLabel = async () => {
-    setShowWhiteLabelModal(true);
-  };
-
   const confirmWhiteLabelChange = async (justification?: string) => {
     const newValue = !organization.whiteLabel;
+    const reason = justification?.trim();
+    if (!reason) {
+      showToast('error', 'White label not changed', 'Give a justification: it is recorded in the audit log.');
+      return;
+    }
     try {
       setUpdating(true);
-      await onUpdate({ whiteLabel: newValue });
-      const successMessage = newValue
-        ? 'White label enabled successfully'
-        : 'White label disabled successfully';
-      showToast('success', successMessage);
-      
-      // Log the action
-      await logSystemAdminAction({
-        action: newValue ? 'WHITE_LABEL_ENABLED' : 'WHITE_LABEL_DISABLED',
-        resourceType: 'Organization',
-        resourceId: organization.id,
-        resourceName: organization.name,
-        changes: { whiteLabel: newValue },
-        justification,
-        status: 'success',
-      });
-      
+      await onUpdate({ whiteLabel: newValue }, reason);
+      showToast('success', newValue ? 'White label enabled' : 'White label disabled');
       setShowWhiteLabelModal(false);
     } catch (error) {
-      const errorMsg = `Failed to ${newValue ? 'enable' : 'disable'} white label`;
-      showToast('error', errorMsg);
-      
-      // Log the failure
-      await logSystemAdminAction({
-        action: newValue ? 'WHITE_LABEL_ENABLED' : 'WHITE_LABEL_DISABLED',
-        resourceType: 'Organization',
-        resourceId: organization.id,
-        resourceName: organization.name,
-        changes: { whiteLabel: newValue },
-        justification,
-        status: 'failure',
-        errorMessage: errorMsg,
-      });
+      showToast('error', 'White label not changed', error instanceof Error ? error.message : String(error));
     } finally {
       setUpdating(false);
     }
@@ -119,43 +76,39 @@ export function OrganizationSettings({ organization, onUpdate }: OrganizationSet
       className="bg-white rounded-xl border border-gray-200 p-6"
     >
       <h3 className="text-lg font-semibold text-gray-900 mb-4">Settings</h3>
-      
+
       <div className="space-y-4">
-        {/* Status Toggle */}
+        {/* Status */}
         <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
           <div>
             <p className="font-medium text-gray-900">Organization Status</p>
-            <p className="text-sm text-gray-600">
-              {organization.status === 'active' 
-                ? 'Organization is active and operational' 
-                : 'Organization is currently suspended'}
-            </p>
+            <p className="text-sm text-gray-600">{STATUS_TEXT[organization.status] ?? organization.status}</p>
           </div>
           <button type="button"
-            onClick={handleToggleStatus}
+            onClick={() => setShowStatusModal(true)}
             disabled={updating}
             className={`px-4 py-2 rounded-lg font-medium transition-colors ${
-              organization.status === 'active'
+              active
                 ? 'bg-yellow-100 text-yellow-800 hover:bg-yellow-200'
                 : 'bg-green-100 text-green-800 hover:bg-green-200'
             } ${updating ? 'opacity-50 cursor-not-allowed' : ''}`}
           >
-            {organization.status === 'active' ? 'Suspend' : 'Activate'}
+            {active ? 'Suspend' : 'Reactivate'}
           </button>
         </div>
 
-        {/* White Label Toggle */}
+        {/* White Label */}
         <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
           <div>
             <p className="font-medium text-gray-900">White Label</p>
             <p className="text-sm text-gray-600">
-              {organization.whiteLabel 
-                ? 'Custom branding and domain enabled' 
+              {organization.whiteLabel
+                ? 'Custom branding and domain enabled'
                 : 'Standard CampaignSites branding'}
             </p>
           </div>
           <button type="button"
-            onClick={handleToggleWhiteLabel}
+            onClick={() => setShowWhiteLabelModal(true)}
             disabled={updating}
             className={`px-4 py-2 rounded-lg font-medium transition-colors ${
               organization.whiteLabel
@@ -176,26 +129,24 @@ export function OrganizationSettings({ organization, onUpdate }: OrganizationSet
         )}
       </div>
 
-      {/* Status Confirmation Modal */}
       <ConfirmationModal
         isOpen={showStatusModal}
-        title={organization.status === 'active' ? 'Suspend Organization?' : 'Activate Organization?'}
+        title={active ? 'Suspend Organization?' : 'Reactivate Organization?'}
         message={
-          organization.status === 'active'
-            ? 'This will suspend the organization and all its resources. Users will not be able to access the organization.'
-            : 'This will activate the organization and restore access to all users.'
+          active
+            ? 'This suspends the organization. Its users lose access until it is reactivated. Give a justification for the audit log.'
+            : 'This reactivates the organization and restores access to its users. Give a justification for the audit log.'
         }
-        confirmText={organization.status === 'active' ? 'Suspend' : 'Activate'}
+        confirmText={active ? 'Suspend' : 'Reactivate'}
         cancelText="Cancel"
-        isDangerous={organization.status === 'active'}
+        isDangerous={active}
         isLoading={updating}
         showJustification={true}
-        icon={organization.status === 'active' ? 'warning' : 'info'}
+        icon={active ? 'warning' : 'info'}
         onConfirm={confirmStatusChange}
         onCancel={() => setShowStatusModal(false)}
       />
 
-      {/* White Label Confirmation Modal */}
       <ConfirmationModal
         isOpen={showWhiteLabelModal}
         title={organization.whiteLabel ? 'Disable White Label?' : 'Enable White Label?'}

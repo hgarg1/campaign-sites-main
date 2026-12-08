@@ -1,0 +1,144 @@
+import type { LogLevel, Prisma } from '@prisma/client';
+import { prisma } from '@/lib/database';
+
+/**
+ * Read-only queries behind /admin/portal/logs: the admin audit trail
+ * (SystemAdminAuditLog, written by logSystemAdminAction) and the server log
+ * (ServerLog, written by lib/logger). Both are paginated, newest first.
+ */
+
+export const DEFAULT_PAGE_SIZE = 50;
+export const MAX_PAGE_SIZE = 100;
+const MAX_QUERY = 200;
+const LEVELS: LogLevel[] = ['INFO', 'WARN', 'ERROR'];
+
+export interface Paging {
+  page: number;
+  pageSize: number;
+}
+
+export function readPaging(params: URLSearchParams): Paging {
+  const page = Number.parseInt(params.get('page') ?? '', 10);
+  const pageSize = Number.parseInt(params.get('pageSize') ?? '', 10);
+  return {
+    page: Number.isFinite(page) && page > 0 ? page : 1,
+    pageSize: Number.isFinite(pageSize) && pageSize > 0 ? Math.min(pageSize, MAX_PAGE_SIZE) : DEFAULT_PAGE_SIZE,
+  };
+}
+
+function text(params: URLSearchParams, key: string): string | undefined {
+  const value = params.get(key)?.trim();
+  return value ? value.slice(0, MAX_QUERY) : undefined;
+}
+
+/** `from` and `to` are dates (YYYY-MM-DD, UTC); `to` includes the whole day. */
+export function readDateRange(params: URLSearchParams): { gte?: Date; lt?: Date } | undefined {
+  const parse = (v: string | undefined) => {
+    if (!v || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return undefined;
+    const d = new Date(`${v}T00:00:00.000Z`);
+    return Number.isNaN(d.getTime()) ? undefined : d;
+  };
+  const from = parse(text(params, 'from'));
+  const to = parse(text(params, 'to'));
+  if (!from && !to) return undefined;
+  return {
+    ...(from && { gte: from }),
+    ...(to && { lt: new Date(to.getTime() + 24 * 60 * 60 * 1000) }),
+  };
+}
+
+export interface PageOf<T> {
+  data: T[];
+  pagination: { page: number; pageSize: number; total: number; totalPages: number };
+}
+
+function pageOf<T>(data: T[], total: number, paging: Paging): PageOf<T> {
+  return {
+    data,
+    pagination: { ...paging, total, totalPages: Math.max(1, Math.ceil(total / paging.pageSize)) },
+  };
+}
+
+export async function listAuditLogs(params: URLSearchParams) {
+  const paging = readPaging(params);
+  const q = text(params, 'q');
+  const status = text(params, 'status');
+  const range = readDateRange(params);
+  const where: Prisma.SystemAdminAuditLogWhereInput = {
+    ...(text(params, 'action') && { action: text(params, 'action') }),
+    ...(text(params, 'resourceType') && { resourceType: text(params, 'resourceType') }),
+    ...(text(params, 'performedBy') && { performedBy: text(params, 'performedBy') }),
+    ...(status === 'success' || status === 'failure' ? { status } : {}),
+    ...(range && { performedAt: range }),
+    ...(q && {
+      OR: [
+        { action: { contains: q, mode: 'insensitive' } },
+        { resourceName: { contains: q, mode: 'insensitive' } },
+        { resourceId: { contains: q } },
+        { justification: { contains: q, mode: 'insensitive' } },
+        { errorMessage: { contains: q, mode: 'insensitive' } },
+      ],
+    }),
+  };
+
+  const [rows, total] = await Promise.all([
+    prisma.systemAdminAuditLog.findMany({
+      where,
+      orderBy: [{ performedAt: 'desc' }, { id: 'desc' }],
+      skip: (paging.page - 1) * paging.pageSize,
+      take: paging.pageSize,
+    }),
+    prisma.systemAdminAuditLog.count({ where }),
+  ]);
+
+  // performedBy is a user id; show who that was.
+  const ids = [...new Set(rows.map((r) => r.performedBy))];
+  const users = ids.length
+    ? await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, email: true, name: true } })
+    : [];
+  const byId = new Map(users.map((u) => [u.id, u]));
+
+  return pageOf(
+    rows.map((r) => ({
+      id: r.id,
+      performedAt: r.performedAt,
+      action: r.action,
+      resourceType: r.resourceType,
+      resourceId: r.resourceId,
+      resourceName: r.resourceName,
+      changes: r.changes,
+      justification: r.justification,
+      status: r.status,
+      errorMessage: r.errorMessage,
+      performedBy: r.performedBy,
+      performer: byId.get(r.performedBy) ?? null,
+    })),
+    total,
+    paging,
+  );
+}
+
+export async function listServerLogs(params: URLSearchParams) {
+  const paging = readPaging(params);
+  const q = text(params, 'q');
+  const level = text(params, 'level')?.toUpperCase() as LogLevel | undefined;
+  const range = readDateRange(params);
+  const where: Prisma.ServerLogWhereInput = {
+    ...(level && LEVELS.includes(level) && { level }),
+    ...(text(params, 'source') && { source: { startsWith: text(params, 'source') } }),
+    ...(range && { createdAt: range }),
+    ...(q && { message: { contains: q, mode: 'insensitive' } }),
+  };
+
+  const [rows, total] = await Promise.all([
+    prisma.serverLog.findMany({
+      where,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      skip: (paging.page - 1) * paging.pageSize,
+      take: paging.pageSize,
+    }),
+    prisma.serverLog.count({ where }),
+  ]);
+
+  return pageOf(rows, total, paging);
+}

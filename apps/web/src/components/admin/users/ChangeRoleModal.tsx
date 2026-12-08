@@ -12,18 +12,24 @@ interface Role {
 
 interface ChangeRoleModalProps {
   isOpen: boolean;
+  /** User.id; the server finds or creates the user's SystemAdmin record. */
   userId: string;
   userName: string;
-  currentRole: string;
+  /** Names of the system-admin roles the user holds now. */
+  currentRoles: string[];
   onClose: () => void;
   onSuccess?: () => void;
 }
 
+/**
+ * Give a user one system-admin role (POST /api/admin/users/[id]/role). The chosen
+ * role replaces any others; claims and audit entries are the RBAC ones.
+ */
 export function ChangeRoleModal({
   isOpen,
   userId,
   userName,
-  currentRole,
+  currentRoles,
   onClose,
   onSuccess,
 }: ChangeRoleModalProps) {
@@ -38,6 +44,8 @@ export function ChangeRoleModal({
     if (isOpen && roles.length === 0) {
       fetchRoles();
     }
+    // Load once per open; fetchRoles is stable enough for this modal.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
   const fetchRoles = async () => {
@@ -46,16 +54,12 @@ export function ChangeRoleModal({
       const res = await fetch('/api/admin/roles', {
         credentials: 'include',
       });
-      if (res.ok) {
-        const data = await res.json();
-        setRoles(data.filter((r: Role) => r.name !== currentRole));
-        if (data.length > 0) {
-          setSelectedRole(data[0].id);
-        }
-      }
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error ?? `HTTP ${res.status}`);
+      // Holding exactly one role: offering it again would change nothing.
+      setRoles(currentRoles.length === 1 ? data.filter((r: Role) => r.name !== currentRoles[0]) : data);
     } catch (err) {
-      console.error('Failed to fetch roles:', err);
-      setError('Failed to load available roles');
+      setError(`Failed to load available roles: ${err instanceof Error ? err.message : 'unknown error'}`);
     } finally {
       setLoadingRoles(false);
     }
@@ -71,12 +75,12 @@ export function ChangeRoleModal({
     setError(null);
 
     try {
-      const res = await fetch(`/api/admin/users/${userId}`, {
-        method: 'PATCH',
+      const res = await fetch(`/api/admin/users/${userId}/role`, {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({
-          role: selectedRole,
+          roleId: selectedRole,
           justification: justification.trim(),
         }),
       });
@@ -147,8 +151,9 @@ export function ChangeRoleModal({
               {/* Current Role */}
               <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
                 <p className="text-sm text-blue-700">
-                  <strong>Current Role:</strong> {currentRole}
+                  <strong>Current admin role:</strong> {currentRoles.length ? currentRoles.join(', ') : 'none'}
                 </p>
+                <p className="text-xs text-blue-700 mt-1">The role you choose replaces the current one.</p>
               </div>
 
               {/* Role Selection */}

@@ -3,16 +3,17 @@
 import { motion } from 'framer-motion';
 import { useState, useEffect, useCallback } from 'react';
 import { useToast } from '../shared/ToastContext';
+import { useSystemAdminPermissions } from '@/hooks/use-system-admin-permissions';
 
+/** As /api/admin/email/templates returns it (archived templates are not listed). */
 interface Template {
   key: string;
   name: string;
-  description: string;
+  description: string | null;
   category: string;
-  requiredVarsCount: number;
-  optionalVarsCount: number;
+  requiredVars: string[];
+  optionalVars: string[];
   isActive: boolean;
-  isArchived: boolean;
 }
 
 interface TemplateListProps {
@@ -35,12 +36,13 @@ const categoryColors: Record<string, { bg: string; text: string; icon: string }>
  */
 export function TemplateList({ onSelectTemplate, selectedKey }: TemplateListProps) {
   const { showToast } = useToast();
+  const { hasPermission } = useSystemAdminPermissions();
+  const canWrite = hasPermission('system_admin_portal:templates:write');
   const [templates, setTemplates] = useState<Template[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-  const [showArchived, setShowArchived] = useState(false);
   const [updating, setUpdating] = useState<string | null>(null);
 
   const categories = Array.from(new Set(templates.map((t) => t.category)));
@@ -69,66 +71,34 @@ export function TemplateList({ onSelectTemplate, selectedKey }: TemplateListProp
     fetchTemplates();
   }, []);
 
+  // POST /templates/{key}/active sets EmailTemplate.isActive. The email service
+  // refuses to send an inactive template, so turning one off is confirmed first.
   const handleToggleActive = useCallback(
-    async (templateKey: string, currentState: boolean) => {
-      try {
-        setUpdating(templateKey);
-
-        const response = await fetch(`/api/admin/email/templates/${templateKey}/toggle`, {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ isActive: !currentState }),
-        });
-
-        if (!response.ok) {
-          throw new Error(`Failed to update template: ${response.status}`);
-        }
-
-        setTemplates((prev) =>
-          prev.map((t) => (t.key === templateKey ? { ...t, isActive: !currentState } : t)),
-        );
-
-        showToast(
-          'success',
-          'Updated',
-          `Template ${!currentState ? 'enabled' : 'disabled'}`,
-        );
-      } catch (err) {
-        console.error('Toggle template error:', err);
-        showToast('error', 'Failed', 'Could not update template status');
-      } finally {
-        setUpdating(null);
+    async (template: Template) => {
+      const next = !template.isActive;
+      if (
+        !next &&
+        !window.confirm(`Deactivate “${template.name}”? Emails that use it will stop sending until it is turned back on.`)
+      ) {
+        return;
       }
-    },
-    [showToast],
-  );
-
-  const handleArchive = useCallback(
-    async (templateKey: string) => {
       try {
-        setUpdating(templateKey);
-
-        const response = await fetch(`/api/admin/email/templates/${templateKey}/archive`, {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-          },
+        setUpdating(template.key);
+        const response = await fetch(`/api/admin/email/templates/${encodeURIComponent(template.key)}/active`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ isActive: next }),
         });
-
+        const result = await response.json().catch(() => ({}));
         if (!response.ok) {
-          throw new Error(`Failed to archive template: ${response.status}`);
+          throw new Error(typeof result?.error === 'string' ? result.error : `HTTP ${response.status}`);
         }
-
         setTemplates((prev) =>
-          prev.map((t) => (t.key === templateKey ? { ...t, isArchived: true } : t)),
+          prev.map((t) => (t.key === template.key ? { ...t, isActive: result.isActive === true } : t)),
         );
-
-        showToast('success', 'Archived', 'Template archived successfully');
+        showToast('success', 'Updated', `“${template.name}” ${result.isActive ? 'activated' : 'deactivated'}`);
       } catch (err) {
-        console.error('Archive template error:', err);
-        showToast('error', 'Failed', 'Could not archive template');
+        showToast('error', 'Not changed', err instanceof Error ? err.message : 'Could not update template status');
       } finally {
         setUpdating(null);
       }
@@ -137,13 +107,12 @@ export function TemplateList({ onSelectTemplate, selectedKey }: TemplateListProp
   );
 
   const filteredTemplates = templates.filter((template) => {
-    if (!showArchived && template.isArchived) return false;
     if (selectedCategory && template.category !== selectedCategory) return false;
     if (searchQuery) {
       const query = searchQuery.toLowerCase();
       return (
         template.name.toLowerCase().includes(query) ||
-        template.description.toLowerCase().includes(query)
+        (template.description ?? '').toLowerCase().includes(query)
       );
     }
     return true;
@@ -210,16 +179,6 @@ export function TemplateList({ onSelectTemplate, selectedKey }: TemplateListProp
             ))}
           </select>
 
-          <label className="flex items-center gap-2 text-sm cursor-pointer">
-            <input
-              type="checkbox"
-              checked={showArchived}
-              onChange={(e) => setShowArchived(e.target.checked)}
-              className="w-4 h-4 rounded"
-            />
-            <span className="text-gray-700">Show Archived</span>
-          </label>
-
           <div className="text-sm text-gray-600 ml-auto">
             {filteredTemplates.length} template(s)
           </div>
@@ -251,21 +210,21 @@ export function TemplateList({ onSelectTemplate, selectedKey }: TemplateListProp
                   isSelected
                     ? 'border-blue-500 bg-blue-50'
                     : 'border-gray-200 bg-white hover:border-gray-300'
-                } ${template.isArchived ? 'opacity-50' : ''}`}
+                } ${template.isActive ? '' : 'opacity-70'}`}
                 onClick={() => onSelectTemplate?.(template.key)}
               >
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-2">
                       <h3 className="font-semibold text-gray-900 truncate">{template.name}</h3>
-                      {template.isArchived && (
+                      {!template.isActive && (
                         <span className="px-2 py-1 bg-gray-100 text-gray-700 text-xs rounded">
-                          Archived
+                          Not sending
                         </span>
                       )}
                     </div>
 
-                    <p className="text-sm text-gray-600 line-clamp-2 mb-3">{template.description}</p>
+                    {template.description && <p className="text-sm text-gray-600 line-clamp-2 mb-3">{template.description}</p>}
 
                     <div className="flex flex-wrap gap-2 items-center">
                       <span
@@ -275,11 +234,11 @@ export function TemplateList({ onSelectTemplate, selectedKey }: TemplateListProp
                       </span>
 
                       <span className="text-xs text-gray-600">
-                        {template.requiredVarsCount} required
+                        {template.requiredVars.length} required
                       </span>
-                      {template.optionalVarsCount > 0 && (
+                      {template.optionalVars.length > 0 && (
                         <span className="text-xs text-gray-600">
-                          {template.optionalVarsCount} optional
+                          {template.optionalVars.length} optional
                         </span>
                       )}
                     </div>
@@ -290,30 +249,18 @@ export function TemplateList({ onSelectTemplate, selectedKey }: TemplateListProp
                     <button type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        handleToggleActive(template.key, template.isActive);
+                        handleToggleActive(template);
                       }}
-                      disabled={isUpdating}
+                      disabled={isUpdating || !canWrite}
+                      title={!canWrite ? 'No permission to change templates' : template.isActive ? 'Click to stop sending this template' : 'Click to send this template again'}
                       className={`px-3 py-1 rounded text-xs font-medium transition-colors ${
                         template.isActive
                           ? 'bg-green-100 text-green-800 hover:bg-green-200'
                           : 'bg-gray-100 text-gray-800 hover:bg-gray-200'
                       } disabled:opacity-50`}
                     >
-                      {template.isActive ? '✓ Active' : '○ Inactive'}
+                      {isUpdating ? 'Saving…' : template.isActive ? '✓ Active' : '○ Inactive'}
                     </button>
-
-                    {!template.isArchived && (
-                      <button type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleArchive(template.key);
-                        }}
-                        disabled={isUpdating}
-                        className="px-3 py-1 rounded text-xs font-medium bg-red-50 text-red-700 hover:bg-red-100 transition-colors disabled:opacity-50"
-                      >
-                        Archive
-                      </button>
-                    )}
                   </div>
                 </div>
               </motion.div>

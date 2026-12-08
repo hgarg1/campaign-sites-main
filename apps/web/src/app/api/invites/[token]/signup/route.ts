@@ -4,6 +4,7 @@ import { logger } from '@/lib/logger';
 import { hashPassword } from '@/lib/password-hash';
 import { EDGE_WHITESPACE_MESSAGE, newPasswordProblem } from '@/lib/password-policy';
 import { createSessionToken } from '@/lib/session-auth';
+import { recordLastLogin } from '@/lib/last-login';
 import { findInviteByToken, signUpWithInvite } from '@/lib/org-invites';
 
 export const dynamic = 'force-dynamic';
@@ -41,6 +42,8 @@ export async function POST(req: NextRequest, { params }: { params: { token: stri
   if (!result.ok) return NextResponse.json({ error: MESSAGE[result.reason], reason: result.reason }, { status: STATUS[result.reason] });
 
   logger.info('Account created from an invite', 'auth', { userId: result.userId, organizationId: result.organizationId });
+  // The new account is signed in below, so this is its first login.
+  await recordLastLogin(result.userId);
   const response = NextResponse.json({ organizationId: result.organizationId }, { status: 201 });
   const cookie = { httpOnly: true, sameSite: 'lax' as const, secure: process.env.NODE_ENV === 'production', path: '/', maxAge: 60 * 60 * 24 * 7 };
   response.cookies.set('campaignsites_session', createSessionToken(result.userId), cookie);

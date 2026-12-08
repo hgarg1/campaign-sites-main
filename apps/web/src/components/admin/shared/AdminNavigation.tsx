@@ -80,6 +80,7 @@ export function AdminNavigation({ isMobileOpen = false, onClose }: AdminNavigati
       items: [
         { label: 'Security', href: '/admin/portal/security', icon: '🔐', requiredClaim: 'system_admin_portal:security:read' },
         { label: 'Settings', href: '/admin/portal/settings', icon: '⚙️', requiredClaim: 'system_admin_portal:settings:read' },
+        { label: 'Email', href: '/admin/portal/email', icon: '✉️', requiredClaim: 'system_admin_portal:templates:read' },
         { label: 'Desktop App', href: '/admin/portal/download', icon: '📥' },
       ]
     }

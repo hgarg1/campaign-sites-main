@@ -8,7 +8,10 @@ export const dynamic = 'force-dynamic';
 interface StatsResponse {
   totalTemplates: number;
   activeTemplates: number;
-  recentlySentTests: number;
+  /** Template emails delivered in the last 7 days (EmailSendLog status 'sent'), tests and real sends alike. */
+  sentLast7Days: number;
+  /** Template emails that failed after every retry in the last 7 days. */
+  failedLast7Days: number;
 }
 
 // GET /api/admin/email/stats - Get email statistics
@@ -38,37 +41,15 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    // Get total templates
-    const totalTemplates = await prisma.emailTemplate.count();
-
-    // Get active templates
-    const activeTemplates = await prisma.emailTemplate.count({
-      where: {
-        isActive: true,
-      },
-    });
-
-    // Get recent emails sent (last 7 days) - using EmailSendLog for now
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-    let recentlySentTests = 0;
-    try {
-      recentlySentTests = await prisma.emailSendLog.count({
-        where: {
-          createdAt: {
-            gte: sevenDaysAgo,
-          },
-        },
-      });
-    } catch {
-      // If EmailSendLog query fails, default to 0
-      recentlySentTests = 0;
-    }
+    const [totalTemplates, activeTemplates, sentLast7Days, failedLast7Days] = await Promise.all([
+      prisma.emailTemplate.count({ where: { isArchived: false } }),
+      prisma.emailTemplate.count({ where: { isArchived: false, isActive: true } }),
+      prisma.emailSendLog.count({ where: { status: 'sent', createdAt: { gte: sevenDaysAgo } } }),
+      prisma.emailSendLog.count({ where: { status: 'failed', createdAt: { gte: sevenDaysAgo } } }),
+    ]);
 
-    const stats: StatsResponse = {
-      totalTemplates,
-      activeTemplates,
-      recentlySentTests,
-    };
+    const stats: StatsResponse = { totalTemplates, activeTemplates, sentLast7Days, failedLast7Days };
 
     return NextResponse.json(stats, { status: 200 });
   } catch (error) {

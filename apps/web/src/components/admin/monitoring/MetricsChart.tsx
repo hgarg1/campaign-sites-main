@@ -7,6 +7,8 @@ import { SectionLoading } from '@/components/ui/Skeleton';
 
 interface MetricsChartProps {
   metrics: SystemMetrics[];
+  /** The server's reason for an empty series; shown instead of zeros. */
+  note?: string | null;
   loading: boolean;
   timeRange: '1h' | '24h' | '7d' | '30d';
   onTimeRangeChange: (range: '1h' | '24h' | '7d' | '30d') => void;
@@ -41,13 +43,25 @@ const metricColors: Record<MetricType, string> = {
   redisMemory: 'bg-orange-500',
 };
 
-export function MetricsChart({ metrics, loading, timeRange, onTimeRangeChange }: MetricsChartProps) {
+export function MetricsChart({ metrics, note, loading, timeRange, onTimeRangeChange }: MetricsChartProps) {
   const [selectedMetric, setSelectedMetric] = useState<MetricType>('cpu');
 
   if (loading) {
     return (
       <div className="bg-white rounded-xl border border-gray-200 p-8">
         <SectionLoading />
+      </div>
+    );
+  }
+
+  // Nothing measured: say so, rather than draw "Current: 0.0 %".
+  if (metrics.length === 0) {
+    return (
+      <div className="bg-white rounded-xl border border-gray-200 px-6 py-5">
+        <h3 className="text-lg font-semibold text-gray-900">System Metrics</h3>
+        <p className="text-sm text-gray-600 mt-1">
+          {note ?? 'No system metrics have been recorded.'} CPU, memory, disk and network figures are not available here.
+        </p>
       </div>
     );
   }

@@ -11,6 +11,7 @@ interface ReleaseAsset {
 }
 
 interface Release {
+  draft?: boolean;
   tag_name: string;
   name: string;
   prerelease: boolean;
@@ -20,7 +21,8 @@ interface Release {
   assets: ReleaseAsset[];
 }
 
-const GITHUB_REPO = 'your-org/campaign-sites-website';
+/** Where .github/workflows/desktop-release.yml publishes the installers (on a v*.*.* tag). */
+const GITHUB_REPO = 'hgarg1/campaign-sites-main';
 
 function formatBytes(bytes: number) {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -58,14 +60,21 @@ export default function DownloadPage() {
   const [error, setError] = useState('');
   const currentPlatform = detectPlatform();
 
+  // The newest release that has system-admin installers, canary included
+  // (releases/latest skips prereleases and answers 404 when there are none).
   useEffect(() => {
-    fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`)
+    fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=20`, {
+      headers: { Accept: 'application/vnd.github+json' },
+    })
       .then((r) => {
-        if (!r.ok) throw new Error('Could not fetch release info');
+        if (!r.ok) throw new Error(`GitHub answered ${r.status}`);
         return r.json();
       })
-      .then((data: Release) => setRelease(data))
-      .catch((err) => setError(err.message))
+      .then((data: Release[]) => {
+        const published = Array.isArray(data) ? data.filter((r) => !r.draft) : [];
+        setRelease(published.find((r) => getSystemAdminAssets(r.assets).length > 0) ?? null);
+      })
+      .catch((err) => setError(err instanceof Error ? err.message : 'Could not reach GitHub'))
       .finally(() => setLoading(false));
   }, []);
 
@@ -95,7 +104,7 @@ export default function DownloadPage() {
             <div className="flex-1 min-w-0">
               <h2 className="text-lg font-bold text-white">CampaignSites System Admin</h2>
               <p className="text-slate-400 text-sm">
-                Native desktop app with OS integration, auto-updates, and offline capability.
+                The admin portal in a native window, with OS notifications and a tray icon.
               </p>
               {release && (
                 <div className="flex items-center gap-2 mt-1">
@@ -114,13 +123,10 @@ export default function DownloadPage() {
 
           {/* Features */}
           <div className="p-6 border-b border-slate-700">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {[
                 { icon: '🔔', text: 'Native OS notifications' },
-                { icon: '🔄', text: 'Auto-updates via GitHub' },
                 { icon: '🖥️', text: 'System tray integration' },
-                { icon: '🔒', text: 'Secure local session storage' },
-                { icon: '⌨️', text: 'Keyboard shortcuts' },
                 { icon: '🌐', text: 'Protocol handler (campaignsites-admin://)' },
               ].map(({ icon, text }) => (
                 <div key={text} className="flex items-center gap-2 text-sm text-slate-300">
@@ -136,7 +142,7 @@ export default function DownloadPage() {
             {loading && (
               <div className="flex items-center justify-center py-8">
                 <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-500" />
-                <span className="ml-3 text-slate-400">Fetching latest release…</span>
+                <span className="ml-3 text-slate-400">Checking GitHub for releases…</span>
               </div>
             )}
 
@@ -145,7 +151,7 @@ export default function DownloadPage() {
                 <strong>Could not fetch release info:</strong> {error}
                 <br />
                 <a
-                  href={`https://github.com/${GITHUB_REPO}/releases/latest`}
+                  href={`https://github.com/${GITHUB_REPO}/releases`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="underline mt-1 inline-block"
@@ -157,9 +163,9 @@ export default function DownloadPage() {
 
             {!loading && !error && systemAdminAssets.length === 0 && (
               <div className="text-center py-8 text-slate-500">
-                <p>No desktop app builds available yet.</p>
+                <p>No desktop app release has been published yet.</p>
                 <p className="text-sm mt-1">
-                  Builds are created automatically when a tagged release is published.
+                  Installers are built and published when a version tag (v1.2.3) is pushed on main.
                 </p>
               </div>
             )}

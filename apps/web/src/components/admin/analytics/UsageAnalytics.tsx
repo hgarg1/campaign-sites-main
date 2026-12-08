@@ -1,83 +1,86 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { UsageMetric } from '@/hooks/useAnalytics';
+import { UsageStats } from '@/hooks/useAnalytics';
 
 interface UsageAnalyticsProps {
-  data: UsageMetric[];
+  data: UsageStats | null;
   loading: boolean;
 }
 
+const formatDuration = (seconds: number | null) =>
+  seconds === null ? '—' : seconds < 90 ? `${seconds.toFixed(0)}s` : `${(seconds / 60).toFixed(1)}m`;
+
+/**
+ * Figures over the last 14 days, from build jobs, model-call logs and each
+ * user's latest sign-in. Nothing here is estimated: a day with no finished
+ * job has no success rate or build time, and shows a dash.
+ */
 export function UsageAnalytics({ data, loading }: UsageAnalyticsProps) {
   if (loading) {
     return <div className="skeleton h-96 rounded-lg" />;
   }
 
-  if (!data || data.length === 0) {
+  if (!data || data.days.length === 0) {
     return <div className="text-center py-8 text-gray-600">No usage data available</div>;
   }
 
-  const latest = data[data.length - 1];
-  const previous = data[data.length - 2] || latest;
-
-  const calculateTrend = (current: number | null, previous: number | null): number => {
-    const c = current ?? 0;
-    const p = previous ?? 0;
-    if (p === 0) return c > 0 ? 100 : 0;
-    const change = ((c - p) / p) * 100;
-    return isFinite(change) ? Math.round(change * 10) / 10 : 0;
-  };
+  const { days, totals, signedIn } = data;
 
   const metrics = [
     {
-      label: 'Active Users',
-      value: latest.dailyActiveUsers ?? 0,
-      icon: '👥',
+      label: 'Signed in, last 24h',
+      value: signedIn.last24h.toLocaleString(),
+      note: `${signedIn.last7d} in 7 days · ${signedIn.last30d} in 30`,
       color: 'text-blue-600',
       bgColor: 'bg-blue-50',
-      trend: calculateTrend(latest.dailyActiveUsers, previous.dailyActiveUsers),
     },
     {
-      label: 'API Calls',
-      value: (latest.apiCalls ?? 0).toLocaleString(),
-      icon: '📡',
+      label: 'Model calls',
+      value: totals.modelCalls.toLocaleString(),
+      note: 'last 14 days',
       color: 'text-green-600',
       bgColor: 'bg-green-50',
-      trend: calculateTrend(latest.apiCalls, previous.apiCalls),
     },
     {
-      label: 'Build Jobs',
-      value: latest.buildJobs ?? 0,
-      icon: '🔨',
+      label: 'Build jobs',
+      value: totals.buildJobs.toLocaleString(),
+      note: 'last 14 days',
       color: 'text-purple-600',
       bgColor: 'bg-purple-50',
-      trend: calculateTrend(latest.buildJobs, previous.buildJobs),
     },
     {
-      label: 'Avg Build',
-      value: `${((latest.averageBuildTime ?? 0) / 60).toFixed(1)}m`,
-      icon: '⏱️',
+      label: 'Avg build time',
+      value: formatDuration(totals.averageBuildTime),
+      note: totals.averageBuildTime === null ? 'no completed job' : 'jobs completed in 14 days',
       color: 'text-orange-600',
       bgColor: 'bg-orange-50',
-      trend: calculateTrend(latest.averageBuildTime, previous.averageBuildTime),
     },
     {
-      label: 'Success',
-      value: `${latest.successRate ?? 0}%`,
-      icon: '✅',
+      label: 'Success rate',
+      value: totals.successRate === null ? '—' : `${totals.successRate}%`,
+      note: totals.successRate === null ? 'no finished job' : 'of jobs finished, 14 days',
       color: 'text-cyan-600',
       bgColor: 'bg-cyan-50',
-      trend: calculateTrend(latest.successRate, previous.successRate),
     },
   ];
 
+  const maxCalls = Math.max(1, ...days.map((d) => d.modelCalls));
+
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="space-y-6"
-    >
-      {/* Metrics Grid */}
+    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
+      <div className="flex items-center justify-between gap-4">
+        <p className="text-sm text-gray-600">
+          Sign-ins count each user&apos;s latest sign-in only, so they are shown for windows ending now, not per day.
+        </p>
+        <a
+          href="/api/admin/analytics/export?kind=usage"
+          className="shrink-0 px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50"
+        >
+          Download CSV
+        </a>
+      </div>
+
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
         {metrics.map((metric, index) => (
           <motion.div
@@ -87,57 +90,41 @@ export function UsageAnalytics({ data, loading }: UsageAnalyticsProps) {
             transition={{ delay: Math.min(index, 6) * 0.04 }}
             className={`${metric.bgColor} rounded-lg p-4 border border-gray-200`}
           >
-            <div className="flex items-start justify-between gap-1">
-              <div className="flex-1 min-w-0">
-                <div className="text-xs font-medium text-gray-600 truncate">{metric.label}</div>
-                <div className={`${metric.color} text-xl font-bold mt-1 truncate`}>{metric.value}</div>
-                <div className={`text-xs mt-2 ${metric.trend >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                  {metric.trend >= 0 ? '↑' : '↓'} {Math.abs(metric.trend).toFixed(1)}%
-                </div>
-              </div>
-              <div className="text-xl shrink-0">{metric.icon}</div>
-            </div>
+            <div className="text-xs font-medium text-gray-600 truncate">{metric.label}</div>
+            <div className={`${metric.color} text-xl font-bold mt-1 truncate`}>{metric.value}</div>
+            <div className="text-xs mt-2 text-gray-500">{metric.note}</div>
           </motion.div>
         ))}
       </div>
 
-      {/* Usage Timeline */}
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        transition={{ delay: 0.5 }}
+        transition={{ delay: 0.3 }}
         className="bg-white rounded-lg border border-gray-200 p-6"
       >
-        <h3 className="text-lg font-semibold mb-4">Activity Timeline (Last 7 Days)</h3>
-        
+        <h3 className="text-lg font-semibold mb-4">Activity (last 7 days)</h3>
         <div className="space-y-4">
-          {data.slice(-7).map((metric, index) => {
-            const apiValues = data.map(m => m.apiCalls ?? 0);
-            const maxApiCalls = Math.max(1, ...apiValues);
-            const apiCallsWidth = ((metric.apiCalls ?? 0) / maxApiCalls) * 100;
-
-            return (
-              <div key={metric.date} className="border-b border-gray-100 pb-4 last:border-0">
-                <div className="flex items-center justify-between mb-2 gap-2">
-                  <div className="text-sm font-medium shrink-0">
-                    {new Date(metric.date).toLocaleDateString()}
-                  </div>
-                  <div className="text-sm text-gray-600 truncate">
-                    {metric.dailyActiveUsers ?? 0} DAU · {metric.buildJobs ?? 0} jobs
-                  </div>
-                </div>
-                <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
-                  <div
-                    className="bg-gradient-to-r from-blue-500 to-green-500 h-full rounded-full transition duration-300"
-                    style={{ width: `${apiCallsWidth}%` }}
-                  />
-                </div>
-                <div className="text-xs text-gray-500 mt-1">
-                  {(metric.apiCalls ?? 0).toLocaleString()} API calls • {metric.successRate ?? 0}% success
+          {days.slice(-7).map((day) => (
+            <div key={day.date} className="border-b border-gray-100 pb-4 last:border-0">
+              <div className="flex items-center justify-between mb-2 gap-2">
+                <div className="text-sm font-medium shrink-0">{new Date(`${day.date}T00:00:00`).toLocaleDateString()}</div>
+                <div className="text-sm text-gray-600 truncate">
+                  {day.buildJobs} job{day.buildJobs === 1 ? '' : 's'} · avg {formatDuration(day.averageBuildTime)}
                 </div>
               </div>
-            );
-          })}
+              <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
+                <div
+                  className="bg-gradient-to-r from-blue-500 to-green-500 h-full rounded-full transition duration-300"
+                  style={{ width: `${(day.modelCalls / maxCalls) * 100}%` }}
+                />
+              </div>
+              <div className="text-xs text-gray-500 mt-1">
+                {day.modelCalls.toLocaleString()} model calls •{' '}
+                {day.successRate === null ? 'no finished jobs' : `${day.successRate}% of finished jobs succeeded`}
+              </div>
+            </div>
+          ))}
         </div>
       </motion.div>
     </motion.div>

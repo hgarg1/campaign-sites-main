@@ -121,10 +121,10 @@ export function WebsiteOverview({ website, onTriggerRebuild, onDelete, rebuildin
         <button type="button"
           onClick={onDelete}
           disabled={!canDelete}
-          title={!canDelete ? 'No permission to delete websites' : ''}
+          title={!canDelete ? 'No permission to archive websites' : 'Show visitors “This campaign has ended”; nothing is deleted'}
           className="px-6 py-2 bg-red-50 text-red-600 rounded-lg font-medium hover:bg-red-100 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed transition-colors"
         >
-          Delete Website
+          Archive Website
         </button>
       </div>
     </motion.div>

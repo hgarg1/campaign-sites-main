@@ -21,6 +21,7 @@ interface OrganizationsTableProps {
 const statusColors = {
   active: { bg: 'bg-green-100', text: 'text-green-800' },
   suspended: { bg: 'bg-yellow-100', text: 'text-yellow-800' },
+  deactivated: { bg: 'bg-red-100', text: 'text-red-800' },
 };
 
 export function OrganizationsTable({ 

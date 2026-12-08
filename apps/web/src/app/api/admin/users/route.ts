@@ -1,32 +1,48 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { randomBytes } from 'node:crypto';
 import { hashPassword } from '@/lib/password-hash';
-import { getAdminSnapshot, getPaginatedUsers } from '@/lib/admin-live';
 import { requireAdmin } from '@/lib/require-admin';
+import { listAdminUsers, UserFilterError } from '@/lib/admin-users';
+import { setSystemAdminRole } from '@/lib/admin-role-assignment';
 
-// GET /api/admin/users - List all users
+export const dynamic = 'force-dynamic';
+
+function positiveInt(value: string | null, fallback: number, max: number): number {
+  const n = Number.parseInt(value ?? '', 10);
+  return Number.isFinite(n) && n >= 1 ? Math.min(n, max) : fallback;
+}
+
+// GET /api/admin/users - List users, filtered and paged in the database.
+// Filters: role, status (active|suspended|deleted), search, createdFrom/createdTo,
+// lastLoginFrom/lastLoginTo (YYYY-MM-DD), activity (active_week|active_month|dormant).
 export async function GET(request: NextRequest) {
   const auth = await requireAdmin('system_admin_portal:users:read');
   if (!auth.ok) return auth.error;
 
   try {
     const { searchParams } = new URL(request.url);
-    const page = parseInt(searchParams.get('page') || '1', 10);
-    const pageSize = parseInt(searchParams.get('pageSize') || '20', 10);
-    const role = searchParams.get('role');
-    const status = searchParams.get('status');
-    const search = searchParams.get('search');
-    const forceRefresh = searchParams.get('refresh') === 'true';
-
-    const snapshot = await getAdminSnapshot(forceRefresh);
-    const result = getPaginatedUsers(snapshot, page, pageSize, {
-      role,
-      status,
-      search,
-    });
-
+    const page = positiveInt(searchParams.get('page'), 1, 100_000);
+    const pageSize = positiveInt(searchParams.get('pageSize'), 20, 100);
+    const result = await listAdminUsers(
+      {
+        role: searchParams.get('role'),
+        status: searchParams.get('status'),
+        search: searchParams.get('search'),
+        activity: searchParams.get('activity'),
+        createdFrom: searchParams.get('createdFrom'),
+        createdTo: searchParams.get('createdTo'),
+        lastLoginFrom: searchParams.get('lastLoginFrom'),
+        lastLoginTo: searchParams.get('lastLoginTo'),
+      },
+      page,
+      pageSize
+    );
     return NextResponse.json(result, { status: 200 });
   } catch (error) {
+    if (error instanceof UserFilterError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+    console.error('Failed to fetch users:', error);
     return NextResponse.json({ error: 'Failed to fetch users' }, { status: 500 });
   }
 }
@@ -76,15 +92,34 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { email, name, role, justification } = body;
+    const { email, name, roleId, justification } = body;
+    // The account type. The portal's pages admit GLOBAL_ADMIN accounts only, so that
+    // is the default for an account made here; what it may do is set by `roleId`.
+    const role = body.role ?? 'GLOBAL_ADMIN';
 
     // Validate input
-    if (!email || !name || !role) {
-      return NextResponse.json({ error: 'email, name, and role are required' }, { status: 400 });
+    if (!email || !name || !roleId || typeof roleId !== 'string') {
+      return NextResponse.json({ error: 'email, name, and roleId are required' }, { status: 400 });
     }
 
     if (!['ADMIN', 'GLOBAL_ADMIN'].includes(role)) {
       return NextResponse.json({ error: 'role must be ADMIN or GLOBAL_ADMIN' }, { status: 400 });
+    }
+
+    // Giving the new account its admin role is a role assignment, with that claim.
+    if (!(await hasSystemAdminPermission(userId, 'system_admin_portal:rbac:assign_role'))) {
+      return NextResponse.json(
+        { error: 'Insufficient permissions for system_admin_portal:rbac:assign_role' },
+        { status: 403 }
+      );
+    }
+
+    const adminRole = await prisma.systemAdminRole.findUnique({
+      where: { id: roleId },
+      select: { id: true, name: true },
+    });
+    if (!adminRole) {
+      return NextResponse.json({ error: 'Role not found' }, { status: 400 });
     }
 
     if (!justification || typeof justification !== 'string') {
@@ -125,50 +160,27 @@ export async function POST(request: NextRequest) {
     const tempPassword = randomBytes(12).toString('base64url');
     const passwordHash = await hashPassword(tempPassword);
 
-    const newUser = await prisma.user.create({
-      data: {
-        email: normalizedEmail,
-        name: name.trim(),
-        role: role as 'ADMIN' | 'GLOBAL_ADMIN',
-        passwordHash,
-      },
-      select: {
-        id: true,
-        email: true,
-        name: true,
-        role: true,
-        createdAt: true,
-      },
-    });
-
-    // Auto-create SystemAdmin record for admin users
-    const systemAdmin = await prisma.systemAdmin.create({
-      data: {
-        userId: newUser.id,
-        email: newUser.email,
-        name: newUser.name || newUser.email.split('@')[0], // Use email username if no name provided
-        isActive: true,
-      },
-    });
-
-    // Assign role based on user role
-    // Both GLOBAL_ADMIN and ADMIN get Global_Admin role (all permissions)
-    // They can later be restricted with permission overrides if needed
-    const roleToAssign = await prisma.systemAdminRole.findFirst({
-      where: {
-        name: 'Global_Admin', // All admins get full admin role
-      },
-    });
-
-    if (roleToAssign) {
-      await prisma.systemAdminRoleAssignment.create({
+    // The account, its SystemAdmin record and its role assignment are made together.
+    const { newUser, assignment } = await prisma.$transaction(async (tx) => {
+      const created = await tx.user.create({
         data: {
-          adminId: systemAdmin.id,
-          roleId: roleToAssign.id,
-          assignedBy: userId,
+          email: normalizedEmail,
+          name: name.trim(),
+          role: role as 'ADMIN' | 'GLOBAL_ADMIN',
+          passwordHash,
+        },
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          role: true,
+          createdAt: true,
         },
       });
-    }
+      const assigned = await setSystemAdminRole(tx, { user: created, roleId: adminRole.id, actorId: userId });
+      if (!assigned.ok) throw new Error(assigned.error);
+      return { newUser: created, assignment: assigned };
+    });
 
     // Log success
     await logSystemAdminAction({
@@ -183,13 +195,24 @@ export async function POST(request: NextRequest) {
         email: newUser.email,
         name: newUser.name,
         role: newUser.role,
+        adminRole: adminRole.name,
       },
+    });
+
+    await logSystemAdminAction({
+      action: 'ROLE_ASSIGNED',
+      resourceType: 'SystemAdminRoleAssignment',
+      resourceId: assignment.assignmentId,
+      resourceName: `${newUser.name || newUser.email} ← ${adminRole.name}`,
+      performedBy: userId,
+      justification,
+      status: 'success',
     });
 
     return NextResponse.json(
       {
         message: 'User created successfully',
-        data: newUser,
+        data: { ...newUser, adminRole: adminRole.name },
         tempPassword: tempPassword,
         tempPasswordNote: 'User must change this password on first login',
       },

@@ -6,5 +6,4 @@ export { PermissionsManager } from './PermissionsManager';
 export { ChangeRoleModal } from './ChangeRoleModal';
 export { UserActionsPanel } from './UserActionsPanel';
 export { BulkActionsToolbar } from './BulkActionsToolbar';
-export { UserStatsCard } from './UserStatsCard';
-export { ApiUsagePanel } from './ApiUsagePanel';
+export type { BulkResult } from './BulkActionsToolbar';
