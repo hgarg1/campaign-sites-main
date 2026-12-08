@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { rendererSecret } from '@campaignsites/provisioning-core';
+import { previewHost } from '@/lib/site-address';
 
 /**
  * PW-109: short-lived links to a release that is not live.
@@ -47,6 +48,5 @@ export function verifyPreviewToken(token: string, releaseId: string, opts: { now
 }
 
 export function previewUrl(releaseId: string, token: string): string {
-  const platform = process.env.PLATFORM_DOMAIN || 'campaign-sites.com';
-  return `https://${releaseId}.preview.${platform}/?token=${encodeURIComponent(token)}`;
+  return `https://${previewHost(releaseId)}/?token=${encodeURIComponent(token)}`;
 }

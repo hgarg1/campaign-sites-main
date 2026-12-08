@@ -62,3 +62,28 @@ describe('resolveHost', () => {
     expect(r(`${P}.evil.com`)).toMatchObject({ kind: 'custom' });
   });
 });
+
+describe('SEO-41: campaign sites on their own domain', () => {
+  const moved = (host: string) => resolveHost(host, { platformDomain: 'campaign-sites.com', sitesDomain: 'sites.example' });
+
+  it('serves sites and previews under the sites domain', () => {
+    expect(moved('jordan.sites.example')).toEqual({ kind: 'site', slug: 'jordan', via: 'subdomain' });
+    expect(moved('ckabc123def456ghi789jk.preview.sites.example')).toEqual({ kind: 'release-preview', releaseId: 'ckabc123def456ghi789jk' });
+  });
+
+  it('sends old platform subdomains to the same slug on the sites domain', () => {
+    expect(moved('jordan.campaign-sites.com')).toEqual({ kind: 'legacy-site', slug: 'jordan', to: 'jordan.sites.example' });
+    expect(moved('admin.campaign-sites.com')).toEqual({ kind: 'none' });
+    expect(moved('ckabc123def456ghi789jk.preview.campaign-sites.com')).toEqual({ kind: 'none' });
+  });
+
+  it('keeps the platform host the platform, and sends the bare sites domain to it', () => {
+    expect(moved('campaign-sites.com')).toEqual({ kind: 'platform' });
+    expect(moved('sites.example')).toEqual({ kind: 'sites-apex', to: 'campaign-sites.com' });
+  });
+
+  it('changes nothing while the two domains are the same', () => {
+    expect(resolveHost('jordan.campaign-sites.com', { platformDomain: 'campaign-sites.com' })).toEqual({ kind: 'site', slug: 'jordan', via: 'subdomain' });
+    expect(resolveHost('jordan.campaign-sites.com', { platformDomain: 'campaign-sites.com', sitesDomain: 'campaign-sites.com' })).toEqual({ kind: 'site', slug: 'jordan', via: 'subdomain' });
+  });
+});

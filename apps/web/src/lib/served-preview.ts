@@ -1,4 +1,5 @@
 import { issuePreviewToken } from '@/lib/preview-token';
+import { previewHost } from '@/lib/site-address';
 
 /**
  * PW-208: fetches pages of a release's served preview, so verification can
@@ -15,9 +16,8 @@ export function servedPreviewFetcher(releaseId: string): ((path: string) => Prom
   } catch {
     return undefined;
   }
-  const platform = process.env.PLATFORM_DOMAIN || 'campaign-sites.com';
   return async (path: string) => {
-    const res = await fetch(`https://${releaseId}.preview.${platform}${path}`, {
+    const res = await fetch(`https://${previewHost(releaseId)}${path}`, {
       headers: { cookie: `cs_release_preview=${token}` },
       redirect: 'manual',
       cache: 'no-store',

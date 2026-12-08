@@ -12,6 +12,8 @@ const notFound = () => new Response('Not found', { status: 404, headers: { 'cach
 
 export async function GET(req: Request) {
   const { target, production, site } = await siteForRequest(req);
+  // SEO-41: a moved site's old address points crawlers at the new sitemap.
+  if (target.kind === 'legacy-site') return Response.redirect(`https://${target.to}/sitemap.xml`, 308);
   if (!site || !isIndexableHost(target, production) || !isLive(site) || isTestSite(site)) return notFound();
   const canonical = canonicalHost(site);
   if (requestHost(req) !== canonical) {

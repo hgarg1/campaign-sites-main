@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { NextResponse, type NextRequest } from 'next/server';
 import { FORM_DEFS, isFormKind } from '@campaignsites/site-spec';
-import { DEFAULT_PLATFORM_DOMAIN, normalizeHost, resolveHost } from '../../../../lib/host';
+import { domainsFromEnv, normalizeHost, resolveHost } from '../../../../lib/host';
 
 /**
  * PW-116: where every site form posts (forms work without JavaScript). The
@@ -38,7 +38,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ kin
 
   const host = normalizeHost(req.headers.get('host'));
   const target = resolveHost(host, {
-    platformDomain: process.env.PLATFORM_DOMAIN || DEFAULT_PLATFORM_DOMAIN,
+    ...domainsFromEnv(),
     allowOverride: process.env.VERCEL_ENV !== 'production',
     override: req.cookies.get(OVERRIDE_COOKIE)?.value ?? null,
   });

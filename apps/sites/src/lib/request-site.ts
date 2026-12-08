@@ -1,4 +1,4 @@
-import { DEFAULT_PLATFORM_DOMAIN, resolveHost, type HostTarget } from './host';
+import { domainsFromEnv, resolveHost, type HostTarget } from './host';
 import { getSiteByHost, getSiteBySlug, type LiveSite } from './site-data';
 
 /**
@@ -17,7 +17,7 @@ export async function siteForRequest(req: Request): Promise<RequestSite> {
   // The proxy's preview-override cookie (see proxy.ts), honoured only outside production.
   const cookie = /(?:^|;\s*)cs_preview_site=([^;]+)/.exec(req.headers.get('cookie') ?? '')?.[1] ?? null;
   const target = resolveHost(req.headers.get('host'), {
-    platformDomain: process.env.PLATFORM_DOMAIN || DEFAULT_PLATFORM_DOMAIN,
+    ...domainsFromEnv(),
     allowOverride: !production,
     override: cookie ? decodeURIComponent(cookie) : null,
   });

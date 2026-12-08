@@ -25,7 +25,7 @@ import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
 import { createNotification } from '@/lib/notifications';
 import { notifyOrgAdmins } from '@/lib/org-notices';
-import { platformDomain } from '@/lib/build-notifications';
+import { platformSiteHost } from '@/lib/site-address';
 
 export const CHECK_INTERVAL_MS = 15 * 60_000;
 export const TLS_WARN_DAYS = 14;
@@ -154,7 +154,7 @@ async function liveSites(now: Date, limit: number): Promise<{ due: LiveSite[]; l
         id: s.id,
         name: s.name,
         organizationId: s.organizationId,
-        host: s.domains[0]?.hostname ?? `${s.slug}.${platformDomain()}`,
+        host: s.domains[0]?.hostname ?? platformSiteHost(s.slug),
         expect: { releaseId: s.liveReleaseId as string, paidForBy: spec?.chrome?.footer?.paidForBy?.trim() || null, markerSeen: Boolean(s.monitor?.servedReleaseId) },
         monitor: s.monitor ? { status: s.monitor.status, incidentStartedAt: s.monitor.incidentStartedAt } : null,
       };

@@ -39,7 +39,8 @@ interface Issue {
   message: string;
 }
 
-const PLATFORM = process.env.NEXT_PUBLIC_PLATFORM_DOMAIN || 'campaign-sites.com';
+// SEO-41: where campaign subdomains live (lib/site-address.ts).
+const PLATFORM = process.env.NEXT_PUBLIC_SITES_DOMAIN || process.env.NEXT_PUBLIC_PLATFORM_DOMAIN || 'campaign-sites.com';
 
 const STATUS_CLASS: Record<Release['status'], string> = {
   LIVE: 'bg-green-100 text-green-800',

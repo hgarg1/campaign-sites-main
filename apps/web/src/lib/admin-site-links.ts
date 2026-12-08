@@ -45,9 +45,7 @@ export interface SiteLinks {
 
 export type PreviewPolicyDecision = { allowed: true } | { allowed: false; reason: string };
 
-function platformDomain(): string {
-  return process.env.PLATFORM_DOMAIN || 'campaign-sites.com';
-}
+import { platformSiteHost } from '@/lib/site-address';
 
 export async function previewPolicyDecision(orgId: string): Promise<PreviewPolicyDecision> {
   try {
@@ -98,7 +96,7 @@ export async function loadSiteForLinks(websiteId: string) {
 type LinkSite = NonNullable<Awaited<ReturnType<typeof loadSiteForLinks>>>;
 
 export function liveLinks(site: LinkSite): SiteLinks['live'] {
-  const platformUrl = `https://${site.slug}.${platformDomain()}`;
+  const platformUrl = `https://${platformSiteHost(site.slug)}`;
   const primary = site.domains.find((d) => d.isPrimary)?.hostname;
   const canonical = primary ? `https://${primary}` : platformUrl;
   const base = { releaseId: site.liveReleaseId, publishedAt: site.liveRelease?.publishedAt?.toISOString() ?? null };

@@ -1,4 +1,4 @@
-import { DEFAULT_PLATFORM_DOMAIN } from './host';
+import { platformDomainFromEnv } from './host';
 
 /**
  * PW-417: links from renderer pages into the platform's sign-up, tagged so
@@ -7,7 +7,7 @@ import { DEFAULT_PLATFORM_DOMAIN } from './host';
 export const FUNNEL = { utm_source: 'campaign-sites', utm_medium: 'renderer', utm_campaign: 'no-site' } as const;
 
 export function platformOrigin(): string {
-  return `https://${process.env.PLATFORM_DOMAIN || DEFAULT_PLATFORM_DOMAIN}`;
+  return `https://${platformDomainFromEnv()}`;
 }
 
 /** A platform page, tagged with where on the renderer page the link was, optionally at an anchor. */

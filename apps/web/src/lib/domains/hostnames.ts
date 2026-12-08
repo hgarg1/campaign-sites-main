@@ -1,5 +1,6 @@
 import { domainToASCII } from 'node:url';
 import { parse } from 'tldts';
+import { reservedDomains } from '@/lib/site-address';
 
 /**
  * PW-303: what a tenant typed, as the hostname we attach. Lower-case,
@@ -46,8 +47,10 @@ export function parseHostname(input: string): ParsedHostname {
   if (!info.domain || !info.publicSuffix || (!info.isIcann && !info.isPrivate)) {
     return { ok: false, error: 'That domain does not end in a known top-level domain.' };
   }
-  if (ascii === PLATFORM_DOMAIN || ascii.endsWith(`.${PLATFORM_DOMAIN}`)) {
-    return { ok: false, error: `Every site already has an address on ${PLATFORM_DOMAIN}; connect a domain you own.` };
+  for (const ours of new Set([PLATFORM_DOMAIN, ...reservedDomains()])) {
+    if (ascii === ours || ascii.endsWith(`.${ours}`)) {
+      return { ok: false, error: `Every site already has an address on ${ours}; connect a domain you own.` };
+    }
   }
 
   const apex = info.domain;

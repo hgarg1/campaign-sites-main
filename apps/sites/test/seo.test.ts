@@ -233,3 +233,18 @@ describe('noindex on hosts that must never be indexed (proxy)', () => {
     expect((await at('jordanforcouncil.com')).headers.get('x-robots-tag')).toBeNull();
   });
 });
+
+describe('SEO-41: a moved site', () => {
+  const legacy: HostTarget = { kind: 'legacy-site', slug: 'jordan', to: 'jordan.sites.example' };
+
+  it('lets crawlers in on the old address, so they see the redirects', () => {
+    expect(robotsTxt({ target: legacy, production: true, site: null })).toBe('User-agent: *\nAllow: /\n');
+    expect(robotsTxt({ target: legacy, production: false, site: null })).toContain('Disallow: /');
+  });
+
+  it('puts the canonical on the sites domain', async () => {
+    const { canonicalHost } = await import('../src/lib/seo');
+    expect(canonicalHost(live, 'sites.example')).toBe('jordan.sites.example');
+    expect(canonicalHost({ ...live, primaryHost: 'jordanforcouncil.com' }, 'sites.example')).toBe('jordanforcouncil.com');
+  });
+});

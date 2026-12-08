@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { DEFAULT_PLATFORM_DOMAIN, isServableSlug, resolveHost } from './lib/host';
+import { domainsFromEnv, isServableSlug, resolveHost } from './lib/host';
 import { checkPreviewToken, PREVIEW_COOKIE } from './lib/preview-token';
 import { NO_SITE_PATH } from './lib/funnel';
 
@@ -23,7 +23,6 @@ const OVERRIDE_PARAM = '__site';
 const OVERRIDE_COOKIE = 'cs_preview_site';
 
 export function proxy(request: NextRequest) {
-  const platformDomain = process.env.PLATFORM_DOMAIN || DEFAULT_PLATFORM_DOMAIN;
   const allowOverride = process.env.VERCEL_ENV !== 'production';
   const url = request.nextUrl;
 
@@ -41,7 +40,7 @@ export function proxy(request: NextRequest) {
   }
 
   const target = resolveHost(request.headers.get('host'), {
-    platformDomain,
+    ...domainsFromEnv(),
     allowOverride,
     override: request.cookies.get(OVERRIDE_COOKIE)?.value ?? null,
   });
@@ -62,6 +61,12 @@ export function proxy(request: NextRequest) {
   if (url.pathname === NO_SITE_PATH) return rewrite('/no-site');
 
   switch (target.kind) {
+    case 'legacy-site':
+    case 'sites-apex': {
+      // SEO-41: a permanent move, path and query kept, so links and rankings follow the site.
+      const dest = new URL(`https://${target.to}${target.kind === 'legacy-site' ? url.pathname : '/'}${target.kind === 'legacy-site' ? url.search : ''}`);
+      return NextResponse.redirect(dest, 308);
+    }
     case 'site':
       return rewrite(`/site/${target.slug}${path}`);
     case 'release-preview': {

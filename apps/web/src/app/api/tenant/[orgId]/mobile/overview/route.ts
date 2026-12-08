@@ -18,9 +18,9 @@ import { prisma } from '@/lib/database';
 import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { resolveEffectiveTheme } from '@/lib/tenant-theme-server';
-import { platformDomain } from '@/lib/build-notifications';
 import { canApprove } from '@/lib/release-approvals';
 import { verificationBlocks } from '@campaignsites/provisioning-core';
+import { platformSiteHost } from '@/lib/site-address';
 import { getAuthUserId, verifyOrgAccess, verifyOrgAdmin } from '@/app/api/tenant/auth-utils';
 import { logger } from '@/lib/logger';
 
@@ -95,7 +95,7 @@ async function sitesFor(orgId: string, can: Waits): Promise<MobileSite[]> {
       name: s.name,
       status: s.status,
       live: s.liveReleaseId !== null && s.mode === 'NORMAL',
-      url: `https://${s.domains[0]?.hostname ?? `${s.slug}.${platformDomain()}`}`,
+      url: `https://${s.domains[0]?.hostname ?? platformSiteHost(s.slug)}`,
       updatedAt: s.updatedAt.toISOString(),
       lastFailure:
         s.status === 'FAILED'

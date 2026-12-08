@@ -24,6 +24,7 @@ import { logger } from '@/lib/logger';
 import { createNotification } from '@/lib/notifications';
 import { emailService } from '@/lib/email-service';
 import { notificationTemplate } from '@/lib/email-templates/templates';
+import { platformDomain, platformSiteHost } from '@/lib/site-address';
 
 export type NotifiableOutcome =
   | { ok: true; releaseId: string; live: boolean; held?: string }
@@ -47,9 +48,8 @@ export async function ensureNotificationTemplate(): Promise<void> {
   });
 }
 
-export function platformDomain(): string {
-  return process.env.PLATFORM_DOMAIN || 'campaign-sites.com';
-}
+/** Re-exported: many modules import it from here. */
+export { platformDomain };
 
 export async function notifyRunOutcome(input: {
   websiteId: string;
@@ -84,7 +84,7 @@ export async function notifyRunOutcome(input: {
   const recipients = members.filter((m) => !(m.user.notificationSettings?.disabledTypes ?? []).includes(type));
   if (recipients.length === 0) return { sent: 0, type };
 
-  const siteUrl = `https://${site.domains[0]?.hostname ?? `${site.slug}.${platformDomain()}`}`;
+  const siteUrl = `https://${site.domains[0]?.hostname ?? platformSiteHost(site.slug)}`;
   const dashboardUrl = `https://${platformDomain()}/tenant/${input.organizationId}/websites/${input.websiteId}`;
   const message = outcome.ok
     ? { title: `${site.name} is live`, body: `The new version of ${site.name} is live at ${siteUrl}.` }

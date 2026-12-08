@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { FUNNEL, funnelLink, platformOrigin } from '../../lib/funnel';
-import { DEFAULT_PLATFORM_DOMAIN } from '../../lib/host';
+import { platformDomainFromEnv, sitesDomainFromEnv } from '../../lib/host';
 import './no-site.css';
 
 /**
@@ -23,7 +23,8 @@ import './no-site.css';
 export const dynamic = 'force-static';
 export const metadata: Metadata = { title: 'Nobody’s campaigning here yet · CampaignSites', robots: { index: false, follow: false } };
 
-const PLATFORM = process.env.PLATFORM_DOMAIN || DEFAULT_PLATFORM_DOMAIN;
+const PLATFORM = platformDomainFromEnv();
+const SITES = sitesDomainFromEnv();
 const PROOF = ['Party-neutral', 'Accessibility built in', 'Plans from $99 a month'];
 const CHECKS = ['Paid-for-by disclaimer', 'Donation links work', 'Readable contrast'];
 
@@ -134,7 +135,7 @@ function SitePreview() {
           <i />
           <i />
           <i />
-          <span>your-campaign.{PLATFORM}</span>
+          <span>your-campaign.{SITES}</span>
         </div>
         <div className="ns-site-nav">
           <b>ALVAREZ</b>

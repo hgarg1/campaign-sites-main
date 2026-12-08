@@ -10,17 +10,17 @@
  */
 import { LEGAL_PAGES } from '@campaignsites/site-components';
 import type { Page, SiteSpec } from '@campaignsites/site-spec';
-import { DEFAULT_PLATFORM_DOMAIN, type HostTarget } from './host';
+import { sitesDomainFromEnv, type HostTarget } from './host';
 import type { LiveSite } from './site-data';
 
 type FoundSite = Extract<LiveSite, { found: true }>;
 
-export function canonicalHost(site: FoundSite, platformDomain = process.env.PLATFORM_DOMAIN || DEFAULT_PLATFORM_DOMAIN): string {
-  return site.primaryHost ?? `${site.slug}.${platformDomain}`;
+export function canonicalHost(site: FoundSite, sitesDomain = sitesDomainFromEnv()): string {
+  return site.primaryHost ?? `${site.slug}.${sitesDomain}`;
 }
 
-export function canonicalOrigin(site: FoundSite, platformDomain?: string): string {
-  return `https://${canonicalHost(site, platformDomain)}`;
+export function canonicalOrigin(site: FoundSite, sitesDomain?: string): string {
+  return `https://${canonicalHost(site, sitesDomain)}`;
 }
 
 export function pageUrl(origin: string, slug: string): string {
@@ -64,6 +64,8 @@ const DISALLOW_ALL = 'User-agent: *\nDisallow: /\n';
 
 export function robotsTxt(input: { target: HostTarget; production: boolean; site: LiveSite | null }): string {
   const { target, production, site } = input;
+  // SEO-41: an old address of a moved site lets crawlers in, so they see its pages redirect.
+  if (production && target.kind === 'legacy-site') return 'User-agent: *\nAllow: /\n';
   if (!site || !isIndexableHost(target, production) || !isLive(site)) return DISALLOW_ALL;
   if (isTestSite(site)) return TEST_SITE_ROBOTS;
   // Pages a sent form lands on are noindex already; keeping crawlers off them saves the crawl.
