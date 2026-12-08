@@ -840,6 +840,27 @@
             }
           ]
         },
+        "mobile": {
+          "description": "Mobile app operations: Expo (EAS) builds, store releases and over-the-air updates",
+          "wildcard": "system_admin_portal:mobile:*",
+          "claims": [
+            {
+              "claim": "system_admin_portal:mobile:read",
+              "type": "READ",
+              "description": "View Mobile App Operations: pipeline configuration, builds and releases"
+            },
+            {
+              "claim": "system_admin_portal:mobile:release",
+              "type": "WRITE",
+              "description": "Start a mobile store release (Expo release workflow)"
+            },
+            {
+              "claim": "system_admin_portal:mobile:update",
+              "type": "WRITE",
+              "description": "Start an over-the-air update or change its rollout (Expo hotfix workflow)"
+            }
+          ]
+        },
         "rbac": {
           "description": "RBAC management (system admin portal permissions)",
           "wildcard": "system_admin_portal:rbac:*",
