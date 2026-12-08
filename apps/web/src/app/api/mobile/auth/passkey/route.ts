@@ -17,6 +17,7 @@ import type { AuthenticationResponseJSON } from '@simplewebauthn/types';
 import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { createPasskeyChallenge, getRpConfig, verifyPasskeySignIn } from '@/lib/passkey-sign-in';
 import { issueMobileSession, readDeviceInput } from '@/lib/mobile-sign-in';
+import { androidPasskeyOrigins } from '@/lib/mobile-app-links';
 import { logger } from '@/lib/logger';
 
 export const dynamic = 'force-dynamic';
@@ -42,7 +43,8 @@ export async function POST(request: NextRequest) {
       response: (body.response ?? null) as AuthenticationResponseJSON | null,
       challengeToken: typeof body.challengeToken === 'string' ? body.challengeToken : null,
       rpID,
-      origins: [origin],
+      // iOS answers with the web origin; Android with its signing certificate's hash.
+      origins: [origin, ...androidPasskeyOrigins()],
       requireUserVerification: true,
     });
     if (!outcome.ok) return NextResponse.json({ error: outcome.error }, { status: outcome.status });

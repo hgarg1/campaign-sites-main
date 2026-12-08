@@ -191,6 +191,22 @@ describe('passkey sign-in on the app', () => {
     expect(await parseAndVerifySessionToken(body.token)).toEqual({ userId: 'u1', method: 'passkey', deviceId: 'dev1' });
   });
 
+  it('accepts the configured Android app’s certificate-hash origin as well as the web origin (MOB-5)', async () => {
+    process.env.MOBILE_ANDROID_PACKAGE = 'com.campaignsites.app';
+    process.env.MOBILE_ANDROID_CERT_SHA256 = Array(32).fill('AB').join(':');
+    try {
+      db.passkeyCredential.findUnique.mockResolvedValue(storedCredential());
+      verifyAuthenticationResponse.mockResolvedValue({ verified: true, authenticationInfo: { newCounter: 1 } });
+      expect((await mobilePasskey(post('/api/mobile/auth/passkey', passkeyBody()))).status).toBe(200);
+      const { expectedOrigin } = verifyAuthenticationResponse.mock.calls.at(-1)[0];
+      expect(expectedOrigin).toHaveLength(2);
+      expect(expectedOrigin[1]).toBe(`android:apk-key-hash:${Buffer.alloc(32, 0xab).toString('base64url')}`);
+    } finally {
+      delete process.env.MOBILE_ANDROID_PACKAGE;
+      delete process.env.MOBILE_ANDROID_CERT_SHA256;
+    }
+  });
+
   it('refuses a forged or missing challenge', async () => {
     for (const challengeToken of [undefined, 'forged', encodeChallengeToken('chal-1', Date.now() - 10 * 60_000)]) {
       const res = await mobilePasskey(post('/api/mobile/auth/passkey', passkeyBody({ challengeToken })));
