@@ -29,7 +29,9 @@ beforeEach(() => vi.clearAllMocks());
 describe('the page for an empty address', () => {
   it('helps the visitor, then offers sign-up with the name they type and where they came from', () => {
     const page = html(createElement(NoSite));
-    expect(page).toContain('There’s no campaign site at this address');
+    expect(page).toContain('Nobody’s campaigning here.');
+    expect(page).toContain('No site at this address');
+    expect(page).toContain('Looking for a campaign?');
     expect(page).toContain('Preview links expire');
     expect(page).toContain('action="https://campaign-sites.com/get-started"');
     expect(page).toContain('name="campaign"');
@@ -78,7 +80,7 @@ describe('pages that belong to a campaign or a customer', () => {
     expect(html(createElement(PageNotFound))).toContain('<a class="notice-home" href="/">Go to the home page</a>');
     for (const el of [PageNotFound, NoSiteOnDomain, RootNotFound]) {
       const page = html(createElement(el));
-      expect(page).not.toMatch(/Campaign Sites|campaign-sites\.com|Running for office/);
+      expect(page).not.toMatch(/CampaignSites|Campaign Sites|campaign-sites\.com|Running for office/);
     }
   });
 });

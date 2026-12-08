@@ -10,9 +10,9 @@ export function platformOrigin(): string {
   return `https://${process.env.PLATFORM_DOMAIN || DEFAULT_PLATFORM_DOMAIN}`;
 }
 
-/** A platform page, tagged with where on the renderer page the link was. */
-export function funnelLink(path: string, content: string): string {
-  return `${platformOrigin()}${path}?${new URLSearchParams({ ...FUNNEL, utm_content: content })}`;
+/** A platform page, tagged with where on the renderer page the link was, optionally at an anchor. */
+export function funnelLink(path: string, content: string, anchor?: string): string {
+  return `${platformOrigin()}${path}?${new URLSearchParams({ ...FUNNEL, utm_content: content })}${anchor ? `#${anchor}` : ''}`;
 }
 
 /**

@@ -370,10 +370,14 @@ platform's own.
 **Status 2026-12-07: built.**
 - **An address with no site** on the platform's hosts (an unknown or unpublished subdomain,
   `www`, an expired preview link) answers 404 with a page of its own (`apps/sites/src/app/no-site`):
-  - first, for the visitor looking for a campaign: there is no site here, check the link, and
-    preview links expire;
-  - then, for anyone running for office: what the platform does, in the words of its home page, a
-    "Your campaign's name" field and "Start your site". The form goes to
+  - in the home page's look (gradient, pill buttons, the drawing of a campaign site): the headline
+    "Nobody's campaigning here. Yet." tells a visitor there is no site and someone running for
+    office that it could be theirs. One sentence of what the platform does, one field ("Your
+    campaign's name") and "Start your site", three proof points, and the drawing at
+    `your-campaign.campaign-sites.com` with the checks every build passes;
+  - below, for the visitor who wanted something else: looking for a campaign (check the link, ask
+    the campaign) and followed a preview link (they expire);
+  - its styles are imported by that page alone, so no campaign page loads them. The form goes to
     `https://campaign-sites.com/get-started` with the name and UTM tags
     (`utm_source=campaign-sites`, `utm_medium=renderer`, `utm_campaign=no-site`, `utm_content`
     naming the link). Plain HTML, no script.
@@ -403,7 +407,7 @@ How it is wired, and why:
 Checked on a production build against a stand-in for the web API: live pages 200 and carrying
 none of the sales copy; an unknown subdomain 307 then 404 with the page; `www` and an expired
 preview 404 with the page; a missing page 404 "Page not found"; an unknown custom domain 404, the
-neutral notice. Seen at 1280 and 520 px. Tests: 5 vitest in the renderer, 3 jest for the sign-up
+neutral notice. Seen at 1440, 900 and 500 px (redesigned the same day, after the first version was judged weak). Tests: 5 vitest in the renderer, 3 jest for the sign-up
 link.
 - [x] A visitor at an empty platform address can tell there is no site, and can start one.
 - [x] No campaign's page, and no customer's domain, carries the platform's sales copy.

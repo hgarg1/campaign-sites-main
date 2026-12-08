@@ -1,0 +1,260 @@
+/* PW-417: the page for an address with no campaign site. Imported by that
+   page alone, so no campaign page loads it. Follows the platform's home page:
+   blue-to-purple gradient, pill buttons, the drawing of a campaign site. */
+
+.ns {
+  position: relative;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: linear-gradient(135deg, #eff6ff 0%, #ffffff 46%, #faf5ff 100%);
+  color: #111827;
+  font-family: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.ns *, .ns *::before, .ns *::after { box-sizing: border-box; }
+.ns a:focus-visible { outline: 3px solid #1e40af; outline-offset: 2px; border-radius: 0.5rem; }
+.ns-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.ns-glow {
+  position: absolute;
+  top: -14rem;
+  right: -12rem;
+  width: 38rem;
+  height: 38rem;
+  border-radius: 50%;
+  background: linear-gradient(135deg, rgb(96 165 250 / 0.28), rgb(168 85 247 / 0.28));
+  filter: blur(72px);
+  pointer-events: none;
+}
+
+/* Navigation */
+.ns-nav {
+  position: relative;
+  width: 100%;
+  max-width: 80rem;
+  margin: 0 auto;
+  padding: 1.25rem 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.ns-brand { display: inline-flex; align-items: center; gap: 0.625rem; color: #0f172a; font-size: 1.125rem; font-weight: 800; letter-spacing: -0.02em; text-decoration: none; }
+.ns-logo {
+  position: relative;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 0.5rem;
+  background: linear-gradient(135deg, #2563eb, #9333ea);
+  box-shadow: 0 4px 12px rgb(79 70 229 / 0.3);
+}
+.ns-logo::after { content: ''; position: absolute; inset: 0.5rem 0.45rem; border-radius: 0.15rem; border: 2px solid #fff; border-right-color: transparent; }
+.ns-nav nav { display: flex; align-items: center; gap: 0.25rem; }
+.ns-nav nav a { padding: 0.5rem 0.875rem; border-radius: 999px; color: #374151; font-size: 0.9375rem; font-weight: 600; text-decoration: none; }
+.ns-nav nav a:hover { background: rgb(255 255 255 / 0.8); color: #0f172a; }
+.ns-nav nav a.ns-signin { border: 1px solid #d1d5db; background: #fff; }
+.ns-nav nav a.ns-signin:hover { border-color: #9ca3af; }
+
+/* Hero */
+.ns main { position: relative; flex: 1; width: 100%; max-width: 80rem; margin: 0 auto; padding: 0 1.5rem 2.5rem; }
+.ns-hero { display: grid; grid-template-columns: 1fr; align-items: center; gap: 3.5rem; padding: 2.5rem 0 3.5rem; }
+.ns-copy { max-width: 36rem; }
+.ns-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 1.5rem;
+  padding: 0.3125rem 0.875rem 0.3125rem 0.3125rem;
+  border-radius: 999px;
+  background: #dbeafe;
+  color: #1e40af;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.ns-chip span { padding: 0.125rem 0.5rem; border-radius: 999px; background: #1e40af; color: #fff; font-size: 0.75rem; letter-spacing: 0.06em; }
+.ns h1 { text-wrap: balance; margin: 0 0 1.5rem; color: #0f172a; font-size: clamp(2.5rem, 6.2vw, 4.5rem); font-weight: 800; line-height: 1.03; letter-spacing: -0.035em; }
+.ns-yet { background: linear-gradient(90deg, #2563eb, #9333ea); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.ns-lead { text-wrap: pretty; margin: 0 0 2rem; color: #4b5563; font-size: 1.1875rem; line-height: 1.6; }
+
+.ns-form {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem;
+  border: 1px solid #e5e7eb;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 12px 32px rgb(30 64 175 / 0.1);
+  transition: box-shadow 0.15s, border-color 0.15s;
+}
+.ns-form:focus-within { border-color: #60a5fa; box-shadow: 0 0 0 4px rgb(59 130 246 / 0.2), 0 12px 32px rgb(30 64 175 / 0.1); }
+.ns-form input[type='text'] {
+  flex: 1;
+  min-width: 0;
+  height: 3.25rem;
+  padding: 0 1.25rem;
+  border: 0;
+  background: transparent;
+  color: #111827;
+  font: inherit;
+  font-size: 1.0625rem;
+  outline: none; /* the form's ring shows focus */
+}
+.ns-form input::placeholder { color: #6b7280; }
+.ns-form button {
+  flex: none;
+  height: 3.25rem;
+  padding: 0 1.5rem;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #2563eb, #9333ea);
+  color: #fff;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgb(79 70 229 / 0.3);
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+.ns-form button:hover { transform: translateY(-1px); box-shadow: 0 10px 24px rgb(79 70 229 / 0.38); }
+.ns-form button:focus-visible { outline: 3px solid #1e40af; outline-offset: 3px; }
+
+.ns-proof { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin: 1.5rem 0 0; padding: 0; list-style: none; color: #4b5563; font-size: 0.9375rem; }
+.ns-proof li { display: inline-flex; align-items: center; gap: 0.4rem; }
+.ns-check { flex: none; width: 1.125rem; height: 1.125rem; }
+.ns-check circle { fill: #16a34a; }
+.ns-check path { fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* The drawing */
+.ns-art { position: relative; width: 100%; max-width: 34rem; margin: 0 auto; }
+.ns-art::before {
+  content: '';
+  position: absolute;
+  inset: -1.5rem;
+  border-radius: 2rem;
+  background: linear-gradient(135deg, rgb(59 130 246 / 0.2), rgb(168 85 247 / 0.2));
+  filter: blur(32px);
+}
+.ns-window {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid #e5e7eb;
+  border-radius: 1rem;
+  background: #fff;
+  box-shadow: 0 32px 64px rgb(15 23 42 / 0.16);
+}
+.ns-bar { display: flex; align-items: center; gap: 0.4rem; padding: 0.75rem 1rem; border-bottom: 1px solid #f3f4f6; background: #f9fafb; }
+.ns-bar i { width: 0.7rem; height: 0.7rem; border-radius: 50%; background: #fca5a5; }
+.ns-bar i:nth-child(2) { background: #fde68a; }
+.ns-bar i:nth-child(3) { background: #86efac; }
+.ns-bar span {
+  flex: 1;
+  min-width: 0;
+  margin-left: 0.6rem;
+  padding: 0.3rem 0.75rem;
+  overflow: hidden;
+  border-radius: 0.4rem;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px #e5e7eb;
+  color: #4b5563;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ns-site-nav { display: flex; align-items: center; gap: 1rem; padding: 0.875rem 1.5rem; color: #6b7280; font-size: 0.75rem; }
+.ns-site-nav b { margin-right: auto; color: #1e3a5f; font-size: 0.875rem; letter-spacing: 0.02em; }
+.ns-site-nav em { padding: 0.35rem 0.8rem; border-radius: 999px; background: #c2410c; color: #fff; font-style: normal; font-weight: 700; }
+.ns-site-hero { padding: 2rem 1.5rem 2.25rem; background: linear-gradient(135deg, #1e3a5f, #2c5282); color: #fff; }
+.ns-site-hero small { display: block; margin-bottom: 0.5rem; color: #bfdbfe; font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+.ns-site-hero strong { display: block; margin-bottom: 0.5rem; font-size: 1.75rem; line-height: 1.15; }
+.ns-site-hero p { max-width: 17rem; margin: 0 0 1.25rem; color: #dbeafe; font-size: 0.8125rem; line-height: 1.5; }
+.ns-site-hero div { display: flex; gap: 0.5rem; }
+.ns-site-hero em, .ns-site-hero u { padding: 0.45rem 0.9rem; border-radius: 999px; font-size: 0.6875rem; font-style: normal; font-weight: 700; text-decoration: none; }
+.ns-site-hero em { background: #fff; color: #1e3a5f; }
+.ns-site-hero u { border: 1px solid rgb(255 255 255 / 0.5); }
+.ns-site-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; padding: 1.25rem 1.5rem; }
+.ns-site-cards div { padding: 0.75rem; border-radius: 0.5rem; background: #f9fafb; }
+.ns-site-cards i { display: block; width: 1.5rem; height: 0.3rem; margin-bottom: 0.5rem; border-radius: 999px; background: #c2410c; }
+.ns-site-cards b { display: block; margin-bottom: 0.5rem; color: #1f2937; font-size: 0.6875rem; }
+.ns-site-cards s { display: block; height: 0.3rem; border-radius: 3px; background: #e5e7eb; text-decoration: none; }
+.ns-site-cards s + s { width: 66%; margin-top: 0.3rem; }
+.ns-site-foot { padding: 0.6rem 1.5rem; border-top: 1px solid #f3f4f6; color: #6b7280; font-size: 0.625rem; }
+
+.ns-badge {
+  position: absolute;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 0.9rem 0.55rem 0.6rem;
+  border-radius: 999px;
+  background: #fff;
+  color: #111827;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 0 0 1px rgb(15 23 42 / 0.05), 0 12px 28px rgb(15 23 42 / 0.14);
+}
+/* Over empty space only: the right of the drawing's hero (its text is
+   left-aligned) and the corner past its "Paid for by" line. */
+.ns-badge-1 { bottom: -1.1rem; right: 6%; }
+.ns-badge-2 { top: 57%; right: -0.75rem; }
+.ns-badge-3 { top: 31%; right: -0.75rem; }
+
+/* Help for the visitor who wanted something else */
+.ns-help { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1rem; }
+.ns-help div { padding: 1.25rem 1.5rem; border: 1px solid #eceef3; border-radius: 1rem; background: rgb(255 255 255 / 0.75); }
+.ns-help h2 { margin: 0 0 0.35rem; color: #111827; font-size: 1rem; font-weight: 700; }
+.ns-help p { text-wrap: pretty; margin: 0; color: #4b5563; font-size: 0.9375rem; line-height: 1.55; }
+
+.ns-foot {
+  position: relative;
+  width: 100%;
+  max-width: 80rem;
+  margin: 0 auto;
+  padding: 1.25rem 1.5rem 1.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  color: #6b7280;
+  font-size: 0.875rem;
+}
+.ns-foot p { margin: 0; }
+.ns-foot a { color: #4b5563; font-weight: 600; text-decoration: none; }
+.ns-foot a:hover { color: #111827; }
+
+/* Wide screens: copy beside the drawing, which leans in a little. */
+@media (min-width: 64rem) {
+  .ns-hero { grid-template-columns: 1.05fr 1fr; gap: 4rem; padding: 4.5rem 0 5rem; }
+  .ns-window { transform: perspective(1800px) rotateY(-7deg) rotateX(2deg); }
+  .ns-badge-2 { right: -2.25rem; }
+  .ns-badge-3 { right: -1rem; }
+}
+
+/* Narrow screens: the field above the button, the badges inside the frame. */
+@media (max-width: 34rem) {
+  .ns-nav nav a:not(.ns-signin) { display: none; }
+  .ns-hero { padding-top: 1.5rem; gap: 3rem; }
+  .ns-lead { font-size: 1.0625rem; }
+  .ns-form { flex-direction: column; align-items: stretch; border-radius: 1.25rem; padding: 0.5rem; }
+  .ns-form input[type='text'] { flex: none; height: 3.25rem; padding: 0 0.875rem; }
+  .ns-form button { width: 100%; border-radius: 0.875rem; }
+  .ns-site-hero strong { font-size: 1.375rem; }
+  .ns-badge { font-size: 0.75rem; }
+  .ns-badge-2, .ns-badge-3 { right: 0.5rem; }
+  .ns-badge-1 { right: 0.75rem; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ns-badge { animation: ns-float 6s ease-in-out infinite; }
+  .ns-badge-2 { animation-delay: -2s; }
+  .ns-badge-3 { animation-delay: -4s; }
+}
+@keyframes ns-float {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -6px; }
+}
