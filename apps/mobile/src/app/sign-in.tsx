@@ -61,7 +61,7 @@ export default function SignIn() {
 
         {canPasskey ? (
           <>
-            <Button label="Sign in with a passkey" onPress={() => run('passkey')} busy={busy === 'passkey'} disabled={busy !== null} />
+            <Button label="Sign in with a passkey" track="sign_in.passkey" onPress={() => run('passkey')} busy={busy === 'passkey'} disabled={busy !== null} />
             <T kind="footnote" tone="caption" style={{ textAlign: 'center' }}>
               or use your password
             </T>
@@ -99,6 +99,7 @@ export default function SignIn() {
 
         <Button
           label="Sign in"
+          track="sign_in.password"
           kind={canPasskey ? 'secondary' : 'primary'}
           onPress={() => run('password')}
           busy={busy === 'password'}

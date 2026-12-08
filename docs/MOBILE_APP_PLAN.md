@@ -10,6 +10,14 @@ and the four workflows (§6) are in `apps/mobile`; internal builds to testers
 wait on the Apple, Google and Expo accounts (§11). The styling decision in §5.3 is made: a typed
 `StyleSheet` theme (see `apps/mobile/README.md`).
 
+Phase 3 (without the beta) is under way. Decided 2026-12-08: the first
+version is the whole campaign workspace (§3.1 plus team management) with
+contributions read-only for owners and admins; usage analytics in PostHog
+(screens, time on each, taps by control name; nothing personal) and crash
+reports in Sentry, both on their free tiers and off until their keys are set.
+The beta (TestFlight, Google Play closed test, usability test) waits on the
+accounts.
+
 This replaces the system-admin desktop app's place in the admin portal. The
 tenant desktop app and the desktop release workflow are unchanged.
 
@@ -412,6 +420,8 @@ Server secrets (Vercel, production only): `EXPO_PROJECT_ID`, `EXPO_TOKEN`
   test enforces the shared session helper.
 - Theme: a unit test runs every party default and a sample of real
   organization colours through the contrast rule in light and dark.
+- Usage analytics: every control is counted under a fixed name; a test fails
+  on a control that is not, or a name built from data.
 
 ## 10. Risks and open questions
 

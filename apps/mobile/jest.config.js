@@ -2,6 +2,9 @@
 module.exports = {
   preset: 'jest-expo',
   setupFilesAfterEnv: ['<rootDir>/jest.setup.js'],
+  // The first test of a file pays for transforming React Native and Expo; on a
+  // busy machine or CI runner that alone can pass Jest's 5 s default.
+  testTimeout: 20000,
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
     // The icons' React Native entry is .mjs, which the preset does not transform; tests use the CommonJS build.

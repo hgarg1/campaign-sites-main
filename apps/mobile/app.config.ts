@@ -8,6 +8,13 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
  * Per environment, from EAS environment variables (never in the repo):
  *   EXPO_PUBLIC_API_URL  the web app the app talks to (default: production)
  *   EAS_PROJECT_ID       the Expo project, once it exists (EAS Update, push)
+ *   EXPO_PUBLIC_POSTHOG_KEY, EXPO_PUBLIC_SENTRY_DSN
+ *                        usage analytics and crash reports; off when unset
+ *                        (src/lib/telemetry.ts)
+ *   SENTRY_ORG, SENTRY_PROJECT, SENTRY_AUTH_TOKEN
+ *                        let a build upload its source maps to Sentry, so crash
+ *                        reports show the app's code; without them the build
+ *                        skips the upload
  */
 
 const WEB_DOMAIN = 'campaign-sites.com';
@@ -16,6 +23,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   const projectId = process.env.EAS_PROJECT_ID;
   const apiUrl = process.env.EXPO_PUBLIC_API_URL;
   const profile = process.env.EAS_BUILD_PROFILE;
+  const sentryUpload = process.env.SENTRY_ORG && process.env.SENTRY_PROJECT && process.env.SENTRY_AUTH_TOKEN;
   // Only a development build may talk to a plain-http server; any other build
   // with one fails here, instead of quietly falling back to production.
   if (apiUrl && profile && profile !== 'development' && !apiUrl.startsWith('https://')) {
@@ -46,9 +54,18 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       package: 'com.campaignsites.app',
     },
     web: { output: 'single' },
-    plugins: ['expo-router', 'expo-secure-store', 'expo-notifications'],
+    plugins: [
+      'expo-router',
+      'expo-secure-store',
+      'expo-notifications',
+      ...(sentryUpload
+        ? [['@sentry/react-native/expo', { organization: process.env.SENTRY_ORG, project: process.env.SENTRY_PROJECT }] as [string, object]]
+        : []),
+    ],
     extra: {
       apiUrl: apiUrl ?? `https://${WEB_DOMAIN}`,
+      // Crash reports are filed under the build profile (development, preview, production).
+      environment: profile ?? 'development',
       ...(projectId ? { eas: { projectId } } : {}),
     },
   };

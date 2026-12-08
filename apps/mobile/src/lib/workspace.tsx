@@ -9,6 +9,7 @@ import type { MobileOverview, OrganizationSummary } from '@campaignsites/api-typ
 import { ApiError } from './api';
 import { readSecure, writeSecure } from './secure-storage';
 import { useSession } from './session';
+import { describeUse } from './telemetry';
 import { useSetCampaignColor } from '@/theme/ThemeProvider';
 
 const WORKSPACE_KEY = 'campaignsites.workspace';
@@ -82,6 +83,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   // The open campaign's colour is the accent; none outside a campaign.
   const color = overview.status === 'ready' && overview.data.organization.id === current?.id ? overview.data.theme.primaryColor : null;
   useEffect(() => setCampaignColor(color), [color, setCampaignColor]);
+
+  // Usage is broken down by role (owner, admin, member), never by campaign.
+  const role = overview.status === 'ready' && overview.data.organization.id === current?.id ? overview.data.organization.role : null;
+  useEffect(() => describeUse({ workspace_role: role }), [role]);
 
   const reload = useCallback(async () => {
     if (current) await load(current.id, true);

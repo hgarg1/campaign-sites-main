@@ -91,13 +91,14 @@ function SiteCard({ site, orgId }: { site: MobileSite; orgId: string }) {
       <View style={{ gap: t.space(2), marginTop: t.space(1) }}>
         {site.live ? (
           <>
-            <Button label="Open site" kind="secondary" onPress={() => void Linking.openURL(site.url)} hint={`Opens ${host}`} />
-            <Button label="Share link" kind="secondary" onPress={() => void Share.share({ message: site.url, url: site.url })} />
+            <Button label="Open site" track="sites.open" kind="secondary" onPress={() => void Linking.openURL(site.url)} hint={`Opens ${host}`} />
+            <Button label="Share link" track="sites.share" kind="secondary" onPress={() => void Share.share({ message: site.url, url: site.url })} />
           </>
         ) : null}
         {site.lastFailure ? (
           <Button
             label="Open on the web"
+            track="sites.open_web"
             kind="secondary"
             onPress={() => void Linking.openURL(`${apiUrl()}/tenant/${encodeURIComponent(orgId)}/websites/${encodeURIComponent(site.id)}`)}
           />

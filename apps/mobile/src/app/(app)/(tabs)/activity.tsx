@@ -1,10 +1,10 @@
 import { useCallback, useRef, useState } from 'react';
-import { Linking, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Linking, RefreshControl, ScrollView, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChevronRight } from 'lucide-react-native';
 import type { ActivityItem, ActivityPage } from '@campaignsites/api-types';
-import { Button, Card, T } from '@/components/ui';
+import { Button, Card, T, Tap } from '@/components/ui';
 import { AsOf } from '@/components/AsOf';
 import { ApiError } from '@/lib/api';
 import { targetFor } from '@/lib/notification-link';
@@ -134,12 +134,12 @@ export default function Activity() {
                 {pushError}
               </T>
             ) : null}
-            <Button label="Turn on notifications" busy={pushBusy} onPress={() => void turnOn()} />
+            <Button label="Turn on notifications" track="activity.push_on" busy={pushBusy} onPress={() => void turnOn()} />
           </Card>
         ) : push === 'denied' ? (
           <Card>
             <T tone="secondary">Notifications are off for CampaignSites in this phone’s settings.</T>
-            <Button label="Open settings" kind="secondary" onPress={() => void Linking.openSettings()} />
+            <Button label="Open settings" track="activity.push_settings" kind="secondary" onPress={() => void Linking.openSettings()} />
           </Card>
         ) : push === 'unconfigured' ? (
           <T kind="footnote" tone="caption">
@@ -163,11 +163,11 @@ export default function Activity() {
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: t.space(2) }}>
               <AsOf loadedAt={list.loadedAt} offline={list.offline} />
               {list.unread > 0 && !list.offline ? (
-                <Pressable accessibilityRole="button" onPress={() => markRead('all')} style={{ minHeight: 44, justifyContent: 'center' }}>
+                <Tap track="activity.mark_all_read" onPress={() => markRead('all')} style={{ minHeight: 44, justifyContent: 'center' }}>
                   <T tone="accent" style={{ fontWeight: '600' }}>
                     Mark all read
                   </T>
-                </Pressable>
+                </Tap>
               ) : null}
             </View>
             {list.items.map((n) => {
@@ -196,9 +196,9 @@ export default function Activity() {
                 </Card>
               );
               return target || unread ? (
-                <Pressable
+                <Tap
                   key={n.id}
-                  accessibilityRole="button"
+                  track="activity.open_item"
                   accessibilityLabel={`${unread ? 'New. ' : ''}${n.title}. ${n.body}`}
                   onPress={() => {
                     if (unread) markRead([n.id]);
@@ -206,12 +206,12 @@ export default function Activity() {
                   }}
                 >
                   {content}
-                </Pressable>
+                </Tap>
               ) : (
                 <View key={n.id}>{content}</View>
               );
             })}
-            {list.items.length < list.total ? <Button label="Show more" kind="secondary" busy={more} onPress={() => void loadMore()} /> : null}
+            {list.items.length < list.total ? <Button label="Show more" track="activity.more" kind="secondary" busy={more} onPress={() => void loadMore()} /> : null}
           </>
         )}
       </ScrollView>

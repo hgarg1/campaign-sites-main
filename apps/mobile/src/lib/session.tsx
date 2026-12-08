@@ -14,6 +14,7 @@ import { apiUrl, rpId } from './config';
 import { deviceInput } from './device';
 import { getPasskeyAssertion } from './passkey';
 import { deleteSecure, readSecure, writeSecure } from './secure-storage';
+import { resetTelemetry } from './telemetry';
 import {
   DEVICE_KEY,
   PASSKEY_SETUP_MESSAGE,
@@ -52,6 +53,8 @@ export function SessionProvider({ children, apiOverride }: { children: ReactNode
 
   const forget = useCallback(async (notice?: string) => {
     holder.set(null);
+    // The next person on this phone is counted as someone new.
+    resetTelemetry();
     await deleteSecure(SESSION_KEY).catch(() => undefined);
     setState({ status: 'signedOut', notice });
   }, [holder]);

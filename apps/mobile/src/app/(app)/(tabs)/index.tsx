@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { RefreshControl, ScrollView, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChevronRight } from 'lucide-react-native';
-import { Card, T } from '@/components/ui';
+import { Card, T, Tap } from '@/components/ui';
 import { SiteStatus, StatusChip } from '@/components/status';
 import { WorkspaceHeader } from '@/components/WorkspaceHeader';
 import { AsOf } from '@/components/AsOf';
@@ -77,7 +77,7 @@ export default function Home() {
               </Card>
             ) : null}
             {failed.map((s) => (
-              <Row key={s.id} onPress={() => router.push(`/sites?focus=${encodeURIComponent(s.id)}`)} label={`${s.name}: build failed. ${s.lastFailure?.message ?? ''}`}>
+              <Row key={s.id} track="home.failed_site" onPress={() => router.push(`/sites?focus=${encodeURIComponent(s.id)}`)} label={`${s.name}: build failed. ${s.lastFailure?.message ?? ''}`}>
                 <SiteStatus status={s.status} />
                 <T kind="headline">{s.name}</T>
                 {s.lastFailure ? (
@@ -88,7 +88,7 @@ export default function Home() {
               </Row>
             ))}
             {votes > 0 ? (
-              <Row onPress={() => router.push('/votes')} label={`${votes} ${votes === 1 ? 'vote' : 'votes'} waiting for ${current.name}`}>
+              <Row track="home.votes" onPress={() => router.push('/votes')} label={`${votes} ${votes === 1 ? 'vote' : 'votes'} waiting for ${current.name}`}>
                 <StatusChip tone="warning" label="Vote needed" />
                 <T kind="headline">
                   {votes} {votes === 1 ? 'proposal is' : 'proposals are'} waiting for your vote
@@ -108,11 +108,11 @@ export default function Home() {
                       <View>{s.live ? <StatusChip tone="success" label="Live" /> : <SiteStatus status={s.status} />}</View>
                     </View>
                   ))}
-                  <Pressable accessibilityRole="button" onPress={() => router.push('/sites')} style={{ minHeight: 44, justifyContent: 'center' }}>
+                  <Tap track="home.all_sites" onPress={() => router.push('/sites')} style={{ minHeight: 44, justifyContent: 'center' }}>
                     <T tone="accent" style={{ fontWeight: '600' }}>
                       All sites
                     </T>
-                  </Pressable>
+                  </Tap>
                 </Card>
               </>
             ) : null}
@@ -123,14 +123,14 @@ export default function Home() {
   );
 }
 
-function Row({ children, onPress, label }: { children: React.ReactNode; onPress: () => void; label: string }) {
+function Row({ children, onPress, label, track }: { children: React.ReactNode; onPress: () => void; label: string; track: string }) {
   const t = useTheme();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}>
+    <Tap track={track} accessibilityLabel={label} onPress={onPress}>
       <Card style={{ flexDirection: 'row', alignItems: 'center' }}>
         <View style={{ flex: 1, gap: t.space(2) }}>{children}</View>
         <ChevronRight color={t.colors.caption} size={20} />
       </Card>
-    </Pressable>
+    </Tap>
   );
 }

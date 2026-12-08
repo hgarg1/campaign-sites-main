@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { RefreshControl, ScrollView, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChevronRight } from 'lucide-react-native';
 import type { ProposalSummary } from '@campaignsites/api-types';
-import { Card, T } from '@/components/ui';
+import { Card, T, Tap } from '@/components/ui';
 import { StatusChip } from '@/components/status';
 import { AsOf } from '@/components/AsOf';
 import { ApiError } from '@/lib/api';
@@ -96,9 +96,9 @@ export default function Votes() {
               </Card>
             ) : (
               list.items.map((p) => (
-                <Pressable
+                <Tap
                   key={p.id}
-                  accessibilityRole="button"
+                  track="votes.open"
                   accessibilityLabel={`${actionLabel(p.actionType)}: ${p.childOrg.name}. ${closesIn(p.expiresAt)}`}
                   onPress={() => router.push(`/proposal/${encodeURIComponent(p.id)}`)}
                 >
@@ -112,7 +112,7 @@ export default function Votes() {
                     </View>
                     <ChevronRight color={t.colors.caption} size={20} />
                   </Card>
-                </Pressable>
+                </Tap>
               ))
             )}
           </>

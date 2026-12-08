@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Switch, View } from 'react-native';
 import { Button, Card, Screen, T } from '@/components/ui';
 import { useSession } from '@/lib/session';
+import { setSharingUsage, sharingUsage, telemetryAvailable } from '@/lib/telemetry';
 import { useTheme } from '@/theme/ThemeProvider';
 
 /** More: the account, and signing this phone out. */
@@ -9,6 +10,7 @@ export default function More() {
   const t = useTheme();
   const { state, signOut } = useSession();
   const [busy, setBusy] = useState(false);
+  const [sharing, setSharing] = useState(sharingUsage);
   if (state.status !== 'signedIn') return null;
   const { session } = state;
 
@@ -27,8 +29,31 @@ export default function More() {
           </T>
         </View>
       </Card>
+      {telemetryAvailable() ? (
+        <Card>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.space(3) }}>
+            <View style={{ flex: 1 }}>
+              <T kind="headline">Share usage and crash reports</T>
+            </View>
+            <Switch
+              accessibilityLabel="Share usage and crash reports"
+              value={sharing}
+              onValueChange={(on) => {
+                setSharing(on);
+                void setSharingUsage(on);
+              }}
+              trackColor={{ true: t.colors.accent, false: t.colors.border }}
+            />
+          </View>
+          <T kind="footnote" tone="caption">
+            Which screens and buttons are used, for how long, and what went wrong when the app fails. Never names, messages,
+            or anything you type.
+          </T>
+        </Card>
+      ) : null}
       <Button
         label="Sign out"
+        track="more.sign_out"
         kind="secondary"
         busy={busy}
         hint="Signs this phone out. Your other devices stay signed in."

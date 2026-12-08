@@ -16,6 +16,12 @@ export async function readSecure(key: string): Promise<string | null> {
   return SecureStore.getItemAsync(key, OPTIONS);
 }
 
+/** Synchronous read, for choices needed before the first screen (crash reports). */
+export function readSecureSync(key: string): string | null {
+  if (Platform.OS === 'web') return globalThis.sessionStorage?.getItem(key) ?? null;
+  return SecureStore.getItem(key, OPTIONS);
+}
+
 export async function writeSecure(key: string, value: string): Promise<void> {
   if (Platform.OS === 'web') return void globalThis.sessionStorage?.setItem(key, value);
   await SecureStore.setItemAsync(key, value, OPTIONS);

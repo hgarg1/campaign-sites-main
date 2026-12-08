@@ -2,6 +2,11 @@
  * The few building blocks every screen uses, styled from the theme. Targets are
  * at least 44 × 44 pt, every control has an accessibility label, and text
  * follows the system font size (§5.6).
+ *
+ * Every control names itself for usage analytics (`track`, lib/telemetry): a
+ * fixed name such as "sites.share", never its label, which can hold names.
+ * Screens use Button and Tap, never a bare Pressable, so no control goes
+ * uncounted (src/__tests__/telemetry.test.tsx checks).
  */
 import type { ReactNode, Ref } from 'react';
 import {
@@ -12,12 +17,14 @@ import {
   Text,
   TextInput,
   View,
+  type PressableProps,
   type TextInputInstance,
   type TextInputProps,
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { track as trackTap } from '@/lib/telemetry';
 import { useTheme } from '@/theme/ThemeProvider';
 
 export function Screen({ children, scroll = true, style }: { children: ReactNode; scroll?: boolean; style?: ViewStyle }) {
@@ -95,9 +102,27 @@ export function Card({ children, style }: { children: ReactNode; style?: ViewSty
   );
 }
 
+/**
+ * Anything tappable that is not a Button: a row, a link, a chip. Counts the tap
+ * under `track`, then runs onPress.
+ */
+export function Tap({ track, onPress, accessibilityRole = 'button', ...props }: Omit<PressableProps, 'onPress'> & { track: string; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole={accessibilityRole}
+      onPress={() => {
+        trackTap(track);
+        onPress();
+      }}
+      {...props}
+    />
+  );
+}
+
 export function Button({
   label,
   onPress,
+  track,
   kind = 'primary',
   busy = false,
   disabled = false,
@@ -105,6 +130,8 @@ export function Button({
 }: {
   label: string;
   onPress: () => void;
+  /** Fixed name for usage analytics, e.g. "vote.approve". */
+  track: string;
   kind?: 'primary' | 'secondary' | 'danger';
   busy?: boolean;
   disabled?: boolean;
@@ -122,7 +149,10 @@ export function Button({
       accessibilityHint={hint}
       accessibilityState={{ disabled: off, busy }}
       disabled={off}
-      onPress={onPress}
+      onPress={() => {
+        trackTap(track);
+        onPress();
+      }}
       style={({ pressed }) => [
         styles.button,
         {

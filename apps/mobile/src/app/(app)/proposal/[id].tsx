@@ -89,7 +89,7 @@ export default function Proposal() {
         <T tone="danger" role="alert">
           {load.message}
         </T>
-        <Button label="Try again" kind="secondary" onPress={() => void fetchProposal()} />
+        <Button label="Try again" track="proposal.retry" kind="secondary" onPress={() => void fetchProposal()} />
       </View>
     );
   }
@@ -173,9 +173,10 @@ export default function Proposal() {
               {voteError}
             </T>
           ) : null}
-          <Button label={`Yes, ${verb(pending).toLowerCase()}`} kind={pending === 'REJECT' ? 'danger' : 'primary'} busy={busy} onPress={() => void cast(pending)} />
+          <Button label={`Yes, ${verb(pending).toLowerCase()}`} track={pending === 'REJECT' ? 'proposal.confirm_reject' : 'proposal.confirm_approve'} kind={pending === 'REJECT' ? 'danger' : 'primary'} busy={busy} onPress={() => void cast(pending)} />
           <Button
             label="Cancel"
+            track="proposal.cancel"
             kind="secondary"
             disabled={busy}
             onPress={() => {
@@ -187,8 +188,8 @@ export default function Proposal() {
       ) : (
         <View style={{ gap: t.space(2) }}>
           <T kind="headline">{current.name}’s vote</T>
-          <Button label="Approve" onPress={() => setPending('APPROVE')} />
-          <Button label="Reject" kind="danger" onPress={() => setPending('REJECT')} />
+          <Button label="Approve" track="proposal.approve" onPress={() => setPending('APPROVE')} />
+          <Button label="Reject" track="proposal.reject" kind="danger" onPress={() => setPending('REJECT')} />
         </View>
       )}
     </ScrollView>

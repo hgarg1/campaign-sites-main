@@ -3,10 +3,10 @@
  * the account belongs to more than one campaign (§5.2).
  */
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, View } from 'react-native';
+import { Modal, ScrollView, View } from 'react-native';
 import { Check, ChevronDown } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Button, T } from './ui';
+import { Button, T, Tap } from './ui';
 import { useWorkspace } from '@/lib/workspace';
 import { useTheme } from '@/theme/ThemeProvider';
 
@@ -19,7 +19,8 @@ export function WorkspaceHeader() {
 
   return (
     <>
-      <Pressable
+      <Tap
+        track="workspace.open_switcher"
         disabled={!many}
         onPress={() => setOpen(true)}
         accessibilityRole={many ? 'button' : 'header'}
@@ -30,7 +31,7 @@ export function WorkspaceHeader() {
           {current.name}
         </T>
         {many ? <ChevronDown color={t.colors.accent} size={18} /> : null}
-      </Pressable>
+      </Tap>
 
       <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setOpen(false)}>
         <SafeAreaView style={{ flex: 1, backgroundColor: t.colors.background }}>
@@ -41,9 +42,9 @@ export function WorkspaceHeader() {
             {organizations.map((o) => {
               const selected = o.id === current.id;
               return (
-                <Pressable
+                <Tap
                   key={o.id}
-                  accessibilityRole="button"
+                  track="workspace.choose"
                   accessibilityState={{ selected }}
                   accessibilityLabel={o.name}
                   onPress={() => {
@@ -64,11 +65,11 @@ export function WorkspaceHeader() {
                 >
                   <T kind="headline">{o.name}</T>
                   {selected ? <Check color={t.colors.accent} size={20} /> : null}
-                </Pressable>
+                </Tap>
               );
             })}
             <View style={{ height: t.space(2) }} />
-            <Button label="Close" kind="secondary" onPress={() => setOpen(false)} />
+            <Button label="Close" track="workspace.close" kind="secondary" onPress={() => setOpen(false)} />
           </ScrollView>
         </SafeAreaView>
       </Modal>

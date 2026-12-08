@@ -81,6 +81,48 @@ repository (with `EAS_PROJECT_ID`), and the Apple and Google accounts and
 their credentials are in Expo. `ascAppId` for iOS submissions is added to
 `eas.json` once the App Store Connect app exists.
 
+## Usage analytics and crash reports
+
+`src/lib/telemetry.ts`: PostHog for usage, Sentry for crashes. Both are off
+unless the build has their keys (EAS environment variables
+`EXPO_PUBLIC_POSTHOG_KEY`, optionally `EXPO_PUBLIC_POSTHOG_HOST`, and
+`EXPO_PUBLIC_SENTRY_DSN`), never run in the web preview, and stop when the
+person turns "Share usage and crash reports" off in More. When it is off,
+Sentry is not started at all.
+
+What PostHog receives:
+
+| Event | Properties | Answers |
+| --- | --- | --- |
+| `$screen` | screen: its route pattern (`sites`, `proposal/[id]`) | which screens are opened |
+| `screen_time` | `screen`, `seconds` (in front, background time excluded, capped at 30 min) | where time is spent |
+| `tap` | `control` (a fixed name such as `vote.approve`), `screen` | which controls are used |
+| every event | `workspace_role`, `theme`, `text_size`, and PostHog's device and app-version properties | who, on what |
+
+Never names, emails, organization or site names, ids, or anything typed: no
+person profiles (`personProfiles: 'never'`), no location lookup, and a random
+id per install that is reset at sign-out. Every control is a `Button` or `Tap`
+with a required `track` name; `src/__tests__/telemetry.test.tsx` fails on a
+bare `Pressable` or a name built from data. Name new controls `area.control`.
+
+In PostHog, the two questions this was built for:
+
+- **Most-used controls:** Trends, event `tap`, total count, breakdown by
+  `control` (add `screen` to see where).
+- **Where time goes:** Trends, event `screen_time`, property sum of `seconds`,
+  breakdown by `screen`; the average per visit is property average.
+
+Sentry gets crashes and errors a screen caught (the root `ErrorBoundary`
+shows "Something went wrong" and reports it), with the last screens and taps
+as breadcrumbs. Console output and touch labels are dropped, and so are user
+and request data. A build uploads source maps when `SENTRY_ORG`,
+`SENTRY_PROJECT` and `SENTRY_AUTH_TOKEN` are set.
+
+When the accounts are made: in PostHog turn on "Discard client IP data" and set
+a billing limit; in Sentry turn on "Prevent storing of IP addresses". Free
+tiers (December 2026): PostHog 1M events a month, Sentry 5,000 errors a month
+for one user.
+
 ## Known gaps (tracked for later phases)
 
 - **iOS keeps keychain items after the app is deleted**, so a reinstall can
@@ -97,4 +139,6 @@ their credentials are in Expo. `ascAppId` for iOS submissions is added to
 - **iOS push needs an APNs key** in the Expo project's credentials, and
   Android push an FCM key: both come with the Apple and Google accounts.
 - **Store privacy forms** must declare the device name the app sends at
-  sign-in (it is shown in the person's device list).
+  sign-in (it is shown in the person's device list), and usage data and crash
+  data (not linked to the person, not used for tracking) when PostHog and
+  Sentry are on.

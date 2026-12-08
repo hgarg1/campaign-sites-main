@@ -1,6 +1,7 @@
 import { Tabs } from 'expo-router';
 import { Text } from 'react-native';
 import { Bell, Globe, House, Menu, Vote } from 'lucide-react-native';
+import { track } from '@/lib/telemetry';
 import { useWorkspace } from '@/lib/workspace';
 import { useTheme } from '@/theme/ThemeProvider';
 
@@ -12,6 +13,8 @@ export default function TabsLayout() {
 
   return (
     <Tabs
+      // Tab bar taps are counted like any other control ("tab.sites").
+      screenListeners={({ route }) => ({ tabPress: () => track(`tab.${route.name}`) })}
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: t.colors.accent,

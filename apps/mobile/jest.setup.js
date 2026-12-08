@@ -15,3 +15,13 @@ for (const name of [
 ]) {
   void globalThis[name];
 }
+
+/* global jest */
+// Crash reporting is never real in tests (src/lib/telemetry.ts; its own test
+// checks what it is given). The SDK's ESM dependencies would need transforming.
+jest.mock('@sentry/react-native', () => ({
+  init: jest.fn(),
+  close: jest.fn(async () => undefined),
+  addBreadcrumb: jest.fn(),
+  captureException: jest.fn(),
+}));

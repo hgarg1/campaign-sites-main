@@ -1,14 +1,35 @@
-import { Stack } from 'expo-router';
+import { useEffect } from 'react';
+import { useWindowDimensions } from 'react-native';
+import { Stack, useSegments, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Button, Screen, T } from '@/components/ui';
 import { SessionProvider } from '@/lib/session';
+import { describeUse, initCrashReports, reportError, screenName, screenView, startTelemetry, textSize } from '@/lib/telemetry';
 import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
+
+// As the code loads, so a crash while the app starts is reported (lib/telemetry).
+initCrashReports();
+
+/** Counts which screen is in front, and for how long (lib/telemetry). */
+function UsageTracker() {
+  const t = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const name = screenName(useSegments());
+  useEffect(() => {
+    void startTelemetry().catch(() => undefined);
+  }, []);
+  useEffect(() => screenView(name), [name]);
+  useEffect(() => describeUse({ theme: t.mode, text_size: textSize(fontScale) }), [t.mode, fontScale]);
+  return null;
+}
 
 function Root() {
   const t = useTheme();
   return (
     <>
       <StatusBar style={t.mode === 'dark' ? 'light' : 'dark'} />
+      <UsageTracker />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.colors.background } }} />
     </>
   );
@@ -21,6 +42,27 @@ export default function RootLayout() {
         <SessionProvider>
           <Root />
         </SessionProvider>
+      </ThemeProvider>
+    </SafeAreaProvider>
+  );
+}
+
+/**
+ * A screen threw while drawing: say so plainly, report it (lib/telemetry), and
+ * offer to try again, instead of a blank or red screen.
+ */
+export function ErrorBoundary({ retry, error }: ErrorBoundaryProps) {
+  useEffect(() => reportError(error), [error]);
+  return (
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <Screen>
+          <T kind="title" role="header">
+            Something went wrong
+          </T>
+          <T tone="secondary">This screen hit a problem and couldn’t be shown. Nothing you did was lost.</T>
+          <Button label="Try again" track="error.retry" onPress={() => void retry()} />
+        </Screen>
       </ThemeProvider>
     </SafeAreaProvider>
   );
