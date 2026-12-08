@@ -108,16 +108,16 @@ export async function issuePasswordReset(
   }
 }
 
-/** The account a link resets, or null when the link is unknown, used, expired, or its account is gone. */
-export async function findUsableResetToken(raw: string): Promise<{ id: string; userId: string } | null> {
+/** The account a link resets (its email is shown on the reset page), or null when the link is unknown, used, expired, or its account is gone. */
+export async function findUsableResetToken(raw: string): Promise<{ id: string; userId: string; email: string } | null> {
   if (!raw || raw.length > 100) return null;
   const token = await prisma.passwordResetToken.findUnique({
     where: { tokenHash: hashResetToken(raw) },
-    select: { id: true, userId: true, usedAt: true, expiresAt: true, user: { select: { deletedAt: true, suspendedAt: true } } },
+    select: { id: true, userId: true, usedAt: true, expiresAt: true, user: { select: { email: true, deletedAt: true, suspendedAt: true } } },
   });
   if (!token || token.usedAt || token.expiresAt <= new Date()) return null;
   if (token.user.deletedAt || token.user.suspendedAt) return null;
-  return { id: token.id, userId: token.userId };
+  return { id: token.id, userId: token.userId, email: token.user.email };
 }
 
 export type ResetResult =

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { MarketingLayout } from '../../components/marketing-layout';
 import { safeNext } from '@/lib/safe-next';
+import { recallAuthEmail, rememberAuthEmail } from '@/lib/auth-email-handoff';
 
 function PasskeyLoginButton({ onError }: { onError: (msg: string) => void }) {
   const router = useRouter();
@@ -90,9 +91,11 @@ export default function LoginPage() {
   const [capsLockOn, setCapsLockOn] = useState(false);
   const [justReset, setJustReset] = useState(false);
 
-  // Arriving from /reset-password: confirm the new password took.
+  // Coming back from a password reset: start with the address already filled in.
   useEffect(() => {
     setJustReset(new URLSearchParams(window.location.search).get('reset') === 'success');
+    const remembered = recallAuthEmail();
+    if (remembered) setEmail((current) => current || remembered);
   }, []);
 
   const updateCapsLockState = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -177,7 +180,11 @@ export default function LoginPage() {
                 <label htmlFor="login-password" className="block text-sm font-medium text-gray-700">
                   Password
                 </label>
-                <Link href="/forgot-password" className="text-sm font-medium text-blue-600 hover:text-blue-700">
+                <Link
+                  href="/forgot-password"
+                  onClick={() => rememberAuthEmail(email)}
+                  className="text-sm font-medium text-blue-600 hover:text-blue-700"
+                >
                   Forgot password?
                 </Link>
               </div>

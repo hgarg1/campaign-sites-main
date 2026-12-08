@@ -41,7 +41,7 @@ const db: any = {
       const t = tokens.find((x) => x.tokenHash === where.tokenHash);
       if (!t) return null;
       const u = users.find((x) => x.id === t.userId)!;
-      return { ...t, user: { deletedAt: u.deletedAt, suspendedAt: u.suspendedAt } };
+      return { ...t, user: { email: u.email, deletedAt: u.deletedAt, suspendedAt: u.suspendedAt } };
     }),
   },
   emailTemplate: { upsert: jest.fn() },
