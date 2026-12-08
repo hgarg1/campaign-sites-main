@@ -4,109 +4,90 @@ import { prisma } from '@/lib/database';
 import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { parseAndVerifySessionToken } from '@/lib/session-auth';
 import { hashPassword, verifyPassword } from '@/lib/password-hash';
+import { logger } from '@/lib/logger';
+import { configuredPasswordPolicy, passwordPolicyRequirementText, validatePasswordAgainstPolicy } from '@/lib/password-policy';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST(request: Request) {
-  try {
-    if (!isDatabaseEnabled()) {
-      return NextResponse.json({ error: 'Password update unavailable' }, { status: 503 });
-    }
+/**
+ * POST /api/auth/change-password { currentPassword, newPassword, confirmPassword }
+ *
+ * The signed-in user changes their own password (/admin/portal/password, and
+ * the forced first change at /change-password).
+ *
+ * - The current password is required, except for an account still on the
+ *   temporary password it was created with (`passwordChangedAt` null).
+ * - The new password must meet the deployment's policy, the same one the
+ *   reset flow enforces, and must differ from the current one.
+ * - The new password is never trimmed. Login trims what is typed, so a new
+ *   password with leading or trailing spaces could never be used to log in:
+ *   it is refused instead. The current password is trimmed, as login does.
+ *
+ * Error responses carry a `code` so the page can point at the right field.
+ */
 
+type Body = { currentPassword?: unknown; newPassword?: unknown; confirmPassword?: unknown };
+
+const fail = (status: number, code: string, error: string, extra: Record<string, unknown> = {}) =>
+  NextResponse.json({ error, code, ...extra }, { status });
+
+export async function POST(request: Request) {
+  if (!isDatabaseEnabled()) {
+    return fail(503, 'unavailable', 'Password changes are unavailable right now. Try again shortly.');
+  }
+
+  try {
     const cookieStore = await cookies();
     const sessionToken = cookieStore.get('campaignsites_session')?.value;
-    if (!sessionToken) {
-      return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
+    const parsed = sessionToken ? parseAndVerifySessionToken(sessionToken) : null;
+    if (!parsed?.userId) return fail(401, 'unauthenticated', 'Your session has ended. Log in again.');
+
+    const body = ((await request.json().catch(() => null)) ?? {}) as Body;
+    const currentPassword = typeof body.currentPassword === 'string' ? body.currentPassword.trim() : '';
+    const newPassword = typeof body.newPassword === 'string' ? body.newPassword : '';
+    const confirmPassword = typeof body.confirmPassword === 'string' ? body.confirmPassword : '';
+
+    if (!newPassword) return fail(400, 'new_required', 'Enter a new password.');
+    if (newPassword !== confirmPassword) return fail(400, 'mismatch', 'The new password and its confirmation don’t match.');
+    if (newPassword !== newPassword.trim()) {
+      return fail(400, 'whitespace', 'Your new password can’t start or end with a space.');
     }
 
-    const parsed = parseAndVerifySessionToken(sessionToken);
-    if (!parsed?.userId) {
-      return NextResponse.json({ error: 'Invalid session token' }, { status: 401 });
-    }
-
-    const body = (await request.json()) as {
-      currentPassword?: string;
-      newPassword?: string;
-      confirmPassword?: string;
-    };
-
-    const currentPassword = body.currentPassword?.trim() ?? '';
-    const newPassword = body.newPassword?.trim() ?? '';
-    const confirmPassword = body.confirmPassword?.trim() ?? '';
-
-    // For first-time change, currentPassword is not required. For subsequent changes, it is.
-    const newPasswordOnly = !currentPassword;
-
-    if (!newPassword || !confirmPassword) {
-      return NextResponse.json({ error: 'New password and confirm password are required' }, { status: 400 });
-    }
-
-    if (newPassword !== confirmPassword) {
-      return NextResponse.json({ error: 'New password and confirm password must match' }, { status: 400 });
-    }
-
-    if (newPassword.length < 8) {
-      return NextResponse.json({ error: 'New password must be at least 8 characters' }, { status: 400 });
+    const policy = configuredPasswordPolicy();
+    if (!validatePasswordAgainstPolicy(newPassword, policy).valid) {
+      const requirements = passwordPolicyRequirementText(policy);
+      return fail(400, 'weak_password', `The new password must have: ${requirements.join(', ').toLowerCase()}.`, { requirements });
     }
 
     const user = await prisma.user.findUnique({
       where: { id: parsed.userId },
-      select: { id: true, passwordHash: true },
+      select: { id: true, passwordHash: true, passwordChangedAt: true, deletedAt: true, suspendedAt: true },
     });
+    if (!user || user.deletedAt || user.suspendedAt) return fail(401, 'unauthenticated', 'Your session has ended. Log in again.');
 
-    if (!user) {
-      return NextResponse.json({ error: 'User not found' }, { status: 404 });
-    }
-
-    // Fetch passwordChangedAt separately to handle cases where schema migration hasn't run yet
-    let passwordChangedAt: any = null;
-    try {
-      const userWithPasswordChangedAt = await prisma.user.findUnique({
-        where: { id: parsed.userId },
-        select: { passwordChangedAt: true },
-      });
-      passwordChangedAt = userWithPasswordChangedAt?.passwordChangedAt;
-    } catch {
-      // Column doesn't exist in schema yet - migration not applied
-      passwordChangedAt = new Date(); // Default to changed, to allow password change
-    }
-
-    // If user has already changed password, they must provide current password
-    if (passwordChangedAt !== null && newPasswordOnly) {
-      return NextResponse.json({ error: 'Current password is required' }, { status: 400 });
-    }
-
-    // If changing password after first login, verify current password
-    if (passwordChangedAt !== null) {
-      const validCurrentPassword = await verifyPassword(currentPassword, user.passwordHash);
-      if (!validCurrentPassword) {
-        return NextResponse.json({ error: 'Current password is incorrect' }, { status: 400 });
+    // A temporary password from account creation may be replaced without it.
+    const temporary = user.passwordChangedAt === null;
+    if (!temporary) {
+      if (!currentPassword) return fail(400, 'current_required', 'Enter your current password.');
+      if (!(await verifyPassword(currentPassword, user.passwordHash))) {
+        logger.warn('Password change refused: wrong current password', 'auth', { userId: user.id });
+        return fail(400, 'wrong_current', 'That isn’t your current password.');
       }
     }
-
-    const newPasswordHash = await hashPassword(newPassword);
-
-    // Try to update with passwordChangedAt, fallback to just passwordHash if column doesn't exist
-    try {
-      await prisma.user.update({
-        where: { id: parsed.userId },
-        data: {
-          passwordHash: newPasswordHash,
-          passwordChangedAt: new Date(),
-        },
-      });
-    } catch {
-      // Column might not exist yet - fallback to just updating password
-      await prisma.user.update({
-        where: { id: parsed.userId },
-        data: {
-          passwordHash: newPasswordHash,
-        },
-      });
+    if (await verifyPassword(newPassword, user.passwordHash)) {
+      return fail(400, 'same_password', 'Choose a password different from your current one.');
     }
 
-    return NextResponse.json({ success: true }, { status: 200 });
-  } catch {
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    const changedAt = new Date();
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { passwordHash: await hashPassword(newPassword), passwordChangedAt: changedAt },
+    });
+    logger.info('Password changed', 'auth', { userId: user.id, firstChange: temporary });
+
+    return NextResponse.json({ success: true, passwordChangedAt: changedAt.toISOString() }, { status: 200 });
+  } catch (error) {
+    logger.error('Password change failed', 'auth', error);
+    return fail(500, 'error', 'We couldn’t change your password. Please try again.');
   }
 }
