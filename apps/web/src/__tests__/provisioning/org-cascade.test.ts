@@ -68,10 +68,10 @@ describe('applyOrgStatus', () => {
     const out = await applyOrgStatus(['down', 'up']);
     expect(out).toEqual({ suspended: 2, restored: 0, purgeFailed: 0 });
     expect(db.website.findMany.mock.calls[0][0].where).toEqual({ organizationId: { in: ['down'] }, mode: { not: 'SUSPENDED' } });
-    expect(db.website.updateMany).toHaveBeenCalledWith({ where: { id: { in: ['s1'] }, mode: 'NORMAL' }, data: { mode: 'SUSPENDED', modeBeforeSuspension: 'NORMAL' } });
+    expect(db.website.updateMany).toHaveBeenCalledWith({ where: { id: { in: ['s1'] }, mode: 'NORMAL' }, data: { mode: 'SUSPENDED', modeBeforeSuspension: 'NORMAL', modeChangedAt: expect.any(Date) } });
     expect(db.website.updateMany).toHaveBeenCalledWith({
       where: { id: { in: ['s2'] }, mode: 'MAINTENANCE' },
-      data: { mode: 'SUSPENDED', modeBeforeSuspension: 'MAINTENANCE' },
+      data: { mode: 'SUSPENDED', modeBeforeSuspension: 'MAINTENANCE', modeChangedAt: expect.any(Date) },
     });
     expect(revalidate).toHaveBeenCalledWith({ slug: 'jordan', hostnames: ['jordan.org'] }, { immediate: true });
   });
@@ -91,7 +91,7 @@ describe('applyOrgStatus', () => {
     });
     expect(db.website.updateMany).toHaveBeenCalledWith({
       where: { id: { in: ['s3'] }, mode: 'SUSPENDED', modeBeforeSuspension: 'NORMAL' },
-      data: { mode: 'NORMAL', modeBeforeSuspension: null },
+      data: { mode: 'NORMAL', modeBeforeSuspension: null, modeChangedAt: expect.any(Date) },
     });
   });
 

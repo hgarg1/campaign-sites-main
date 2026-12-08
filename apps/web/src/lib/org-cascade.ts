@@ -89,7 +89,7 @@ export async function applyOrgStatus(orgIds: string[]): Promise<CascadeBatchResu
       select: { id: true, mode: true },
     });
     for (const [mode, ids] of byMode(sites, (s) => s.mode)) {
-      await prisma.website.updateMany({ where: { id: { in: ids }, mode }, data: { mode: 'SUSPENDED', modeBeforeSuspension: mode } });
+      await prisma.website.updateMany({ where: { id: { in: ids }, mode }, data: { mode: 'SUSPENDED', modeBeforeSuspension: mode, modeChangedAt: new Date() } });
       changed.push(...ids);
     }
   }
@@ -103,7 +103,7 @@ export async function applyOrgStatus(orgIds: string[]): Promise<CascadeBatchResu
     for (const [mode, ids] of byMode(sites, (s) => s.modeBeforeSuspension)) {
       await prisma.website.updateMany({
         where: { id: { in: ids }, mode: 'SUSPENDED', modeBeforeSuspension: mode },
-        data: { mode, modeBeforeSuspension: null },
+        data: { mode, modeBeforeSuspension: null, modeChangedAt: new Date() },
       });
       changed.push(...ids);
     }

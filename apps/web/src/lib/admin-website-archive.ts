@@ -50,7 +50,7 @@ export async function archiveWebsite(input: {
   const archivedAt = new Date();
   const { count } = await prisma.website.updateMany({
     where: { id: site.id, mode: site.mode },
-    data: { mode: 'ARCHIVED', archivedAt },
+    data: { mode: 'ARCHIVED', archivedAt, modeChangedAt: archivedAt },
   });
   if (count === 0) return refuse(409, 'The website changed while archiving; reload and try again');
 

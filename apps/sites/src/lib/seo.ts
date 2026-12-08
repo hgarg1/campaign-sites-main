@@ -12,6 +12,7 @@ import { LEGAL_PAGES } from '@campaignsites/site-components';
 import type { Page, SiteSpec } from '@campaignsites/site-spec';
 import { sitesDomainFromEnv, type HostTarget } from './host';
 import type { LiveSite } from './site-data';
+import type { Decision } from './site-state';
 
 type FoundSite = Extract<LiveSite, { found: true }>;
 
@@ -61,13 +62,19 @@ export function isIndexableHost(target: HostTarget, production: boolean): boolea
 }
 
 const DISALLOW_ALL = 'User-agent: *\nDisallow: /\n';
+const ALLOW_ALL = 'User-agent: *\nAllow: /\n';
 
-export function robotsTxt(input: { target: HostTarget; production: boolean; site: LiveSite | null }): string {
-  const { target, production, site } = input;
+export function robotsTxt(input: { target: HostTarget; production: boolean; site: LiveSite | null; decision?: Decision | null }): string {
+  const { target, production, site, decision } = input;
   // SEO-41: an old address of a moved site lets crawlers in, so they see its pages redirect.
-  if (production && target.kind === 'legacy-site') return 'User-agent: *\nAllow: /\n';
-  if (!site || !isIndexableHost(target, production) || !isLive(site)) return DISALLOW_ALL;
+  if (production && target.kind === 'legacy-site') return ALLOW_ALL;
+  if (!isIndexableHost(target, production)) return DISALLOW_ALL;
+  // SEO-42: a site that moved, or was taken down, lets crawlers in to see the 308 or the 410.
+  // A "Disallow: /" would hide that, and leave its pages indexed with no snippet.
+  if (decision?.kind === 'redirect' || (decision?.kind === 'status' && decision.status !== 503 && decision.page !== 'none')) return ALLOW_ALL;
+  if (!site || !site.found) return DISALLOW_ALL;
   if (isTestSite(site)) return TEST_SITE_ROBOTS;
+  // Live, or in maintenance or a short suspension (503s): crawling carries on as normal.
   // Pages a sent form lands on are noindex already; keeping crawlers off them saves the crawl.
   return [
     'User-agent: *',

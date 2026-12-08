@@ -34,10 +34,23 @@ describe('robots.txt rules', () => {
     ['a site picked by the preview override', { kind: 'site', slug: 'jordan', via: 'override' }, false, live],
     ['any non-production deployment', sub, false, live],
     ['an unknown custom host', custom, true, { found: false }],
-    ['a site in maintenance', sub, true, { ...live, mode: 'MAINTENANCE' }],
-    ['a site with nothing published', sub, true, { ...live, release: null }],
   ])('disallows everything on %s', (_l, target, production, site) => {
     expect(robotsTxt({ target, production, site: site as never })).toBe('User-agent: *\nDisallow: /\n');
+  });
+
+  it('keeps its rules and sitemap while a site is in maintenance or newly suspended (SEO-42: its pages answer 503)', () => {
+    const down = { ...live, mode: 'MAINTENANCE' as const, release: null };
+    const txt = robotsTxt({ target: sub, production: true, site: down, decision: { kind: 'status', status: 503, page: 'maintenance', retryAfter: 3600 } });
+    expect(txt).toContain('Sitemap: https://jordan.campaign-sites.com/sitemap.xml');
+    expect(txt).not.toBe('User-agent: *\nDisallow: /\n');
+  });
+
+  it('lets crawlers in to see a takedown or a move (SEO-42), never Disallow: /', () => {
+    expect(robotsTxt({ target: sub, production: true, site: { found: false }, decision: { kind: 'status', status: 410, page: 'gone' } })).toBe('User-agent: *\nAllow: /\n');
+    expect(robotsTxt({ target: sub, production: true, site: { found: false }, decision: { kind: 'redirect', to: 'jordan2.campaign-sites.com' } })).toBe('User-agent: *\nAllow: /\n');
+    expect(robotsTxt({ target: sub, production: true, site: { ...live, mode: 'SUSPENDED', release: null }, decision: { kind: 'status', status: 404, page: 'unavailable' } })).toBe('User-agent: *\nAllow: /\n');
+    // Nothing was ever here: stay closed.
+    expect(robotsTxt({ target: sub, production: true, site: { found: false }, decision: { kind: 'status', status: 404, page: 'none' } })).toBe('User-agent: *\nDisallow: /\n');
   });
 
   it('treats only subdomain and custom hosts in production as indexable', () => {
@@ -131,7 +144,11 @@ describe('routes that resolve their own site', () => {
   const realFetch = globalThis.fetch;
   const site = (body: unknown) =>
     fetchMock.mockImplementation(async (url: unknown, init?: RequestInit) =>
-      String(url).startsWith('https://web.test/') ? new Response(JSON.stringify(body), { status: 200 }) : realFetch(url as string, init),
+      String(url).startsWith('https://web.test/api/render/state')
+        ? new Response(JSON.stringify({ state: 'live' }), { status: 200 })
+        : String(url).startsWith('https://web.test/')
+          ? new Response(JSON.stringify(body), { status: 200 })
+          : realFetch(url as string, init),
     );
 
   beforeEach(() => {
@@ -149,16 +166,18 @@ describe('routes that resolve their own site', () => {
   it('robots.txt allows a live site and never a preview host', async () => {
     site(live);
     expect(await (await robotsGET(req('jordan.campaign-sites.com', '/robots.txt'))).text()).toContain('Allow: /');
-    expect(fetchMock.mock.calls[0][0]).toBe('https://web.test/api/render/site?slug=jordan');
+    expect(fetchMock.mock.calls.map((c) => c[0])).toContain('https://web.test/api/render/site?slug=jordan');
+    const calls = fetchMock.mock.calls.length;
     const preview = await robotsGET(req('abcdefghijklmnopqrstu.preview.campaign-sites.com', '/robots.txt'));
     expect(await preview.text()).toBe('User-agent: *\nDisallow: /\n');
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(calls);
   });
 
-  it('robots.txt disallows everything when the site lookup fails', async () => {
+  it('robots.txt answers 503 when the site lookup fails, never a cacheable Disallow: / (SEO-42)', async () => {
     fetchMock.mockResolvedValue(new Response('down', { status: 502 }));
     const res = await robotsGET(req('jordan.campaign-sites.com', '/robots.txt'));
-    expect(await res.text()).toBe('User-agent: *\nDisallow: /\n');
+    expect(res.status).toBe(503);
+    expect(await res.text()).not.toContain('Disallow');
     expect(res.headers.get('cache-control')).toBe('no-store');
   });
 

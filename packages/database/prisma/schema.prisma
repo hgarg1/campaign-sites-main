@@ -231,6 +231,9 @@ model Website {
   activeRunId   String?
   /// Renderer mode, switched without a rebuild.
   mode          SiteMode  @default(NORMAL)
+  /// SEO-42: when `mode` last changed. A suspension answers 503 for its first
+  /// 14 days, then 404, so search engines keep a site through a short one.
+  modeChangedAt DateTime?
   /// PW-415: a site built to test the platform, not a real campaign's. The renderer shows a
   /// test-site banner and notice on every page, keeps it out of search engines, and the web app
   /// refuses its form submissions. Set by platform admins only.
@@ -808,6 +811,25 @@ model BlogPost {
   updatedAt   DateTime @updatedAt
   
   @@map("blog_posts")
+}
+
+/// SEO-42/43: an address that once served a live site and no longer does (the
+/// site was deleted, or its slug or domain changed). The renderer answers 410
+/// there, so search engines drop it quickly, and the slug cannot be claimed by
+/// another campaign until `holdUntil`. `key` is "slug:<slug>" or "host:<hostname>".
+model SiteTombstone {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  /// The site it belonged to. Not a relation: the site may be gone.
+  websiteId String
+  reason    String
+  /// Where the address should redirect instead of answering 410 (a renamed slug or a moved domain).
+  redirectTo String?
+  holdUntil DateTime
+  createdAt DateTime @default(now())
+
+  @@index([websiteId])
+  @@map("site_tombstones")
 }
 
 // Job Openings

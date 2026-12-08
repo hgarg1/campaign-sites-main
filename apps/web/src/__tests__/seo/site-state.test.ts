@@ -1,0 +1,83 @@
+/**
+ * @jest-environment node
+ *
+ * SEO-42: what each address of a campaign site tells the renderer, which turns
+ * it into a status before any cached page (apps/sites/src/lib/site-state.ts).
+ */
+const db = {
+  website: { findUnique: jest.fn() },
+  siteDomain: { findUnique: jest.fn() },
+  siteRelease: { count: jest.fn() },
+  siteTombstone: { findUnique: jest.fn() },
+};
+jest.mock('@/lib/database', () => ({ prisma: db }));
+jest.mock('@campaignsites/provisioning-core', () => ({ rendererSecret: () => 'x'.repeat(32), hasRendererAuth: (h: string | null) => h === 'Bearer ok' }));
+
+import { NextRequest } from 'next/server';
+import { GET } from '@/app/api/render/state/route';
+import { siteState } from '@/lib/site-state';
+
+const since = new Date('2026-12-01T00:00:00Z');
+const site = (over: Record<string, unknown> = {}) => ({ id: 'w1', mode: 'NORMAL', modeChangedAt: null, liveReleaseId: 'r1', ...over });
+
+beforeEach(() => {
+  jest.resetAllMocks();
+  db.website.findUnique.mockImplementation(async (q: { where: { slug?: string; id?: string } }) => (q.where.slug ? { id: 'w1' } : site()));
+  db.siteRelease.count.mockResolvedValue(0);
+  db.siteTombstone.findUnique.mockResolvedValue(null);
+});
+
+describe('siteState', () => {
+  it.each([
+    ['NORMAL', { state: 'live' }],
+    ['MAINTENANCE', { state: 'maintenance' }],
+    ['SUSPENDED', { state: 'suspended', since: since.toISOString() }],
+    ['ARCHIVED', { state: 'archived' }],
+  ])('a live release in %s mode', async (mode, want) => {
+    db.website.findUnique.mockImplementation(async (q: { where: { slug?: string } }) => (q.where.slug ? { id: 'w1' } : site({ mode, modeChangedAt: since })));
+    expect(await siteState({ slug: 'jordan' })).toEqual(want);
+  });
+
+  it('an unpublished site is gone if it was ever live, else nothing', async () => {
+    db.website.findUnique.mockImplementation(async (q: { where: { slug?: string } }) => (q.where.slug ? { id: 'w1' } : site({ liveReleaseId: null })));
+    expect(await siteState({ slug: 'jordan' })).toEqual({ state: 'none' });
+    db.siteRelease.count.mockResolvedValue(2);
+    expect(await siteState({ slug: 'jordan' })).toEqual({ state: 'gone' });
+    expect(db.siteRelease.count).toHaveBeenCalledWith({ where: { websiteId: 'w1', status: 'SUPERSEDED' } });
+  });
+
+  it('a deleted site leaves a tombstone: 410, or a redirect when it moved', async () => {
+    db.website.findUnique.mockResolvedValue(null);
+    expect(await siteState({ slug: 'jordan' })).toEqual({ state: 'none' });
+    db.siteTombstone.findUnique.mockResolvedValue({ redirectTo: null });
+    expect(await siteState({ slug: 'jordan' })).toEqual({ state: 'gone' });
+    expect(db.siteTombstone.findUnique).toHaveBeenLastCalledWith({ where: { key: 'slug:jordan' }, select: { redirectTo: true } });
+    db.siteTombstone.findUnique.mockResolvedValue({ redirectTo: 'jordan-ruiz.campaign-sites.com' });
+    expect(await siteState({ slug: 'jordan' })).toEqual({ state: 'redirect', to: 'jordan-ruiz.campaign-sites.com' });
+  });
+
+  it('a custom domain counts only while ACTIVE', async () => {
+    db.siteDomain.findUnique.mockResolvedValue({ websiteId: 'w1', status: 'ACTIVE' });
+    expect(await siteState({ host: 'jordanforcouncil.com' })).toEqual({ state: 'live' });
+    db.siteDomain.findUnique.mockResolvedValue({ websiteId: 'w1', status: 'REMOVING' });
+    expect(await siteState({ host: 'jordanforcouncil.com' })).toEqual({ state: 'none' });
+    expect(db.siteTombstone.findUnique).toHaveBeenLastCalledWith({ where: { key: 'host:jordanforcouncil.com' }, select: { redirectTo: true } });
+  });
+});
+
+describe('GET /api/render/state', () => {
+  const get = (q: string, auth = 'Bearer ok') => GET(new NextRequest(`https://web.test/api/render/state?${q}`, { headers: { authorization: auth } }));
+
+  it('answers the renderer only', async () => {
+    expect((await get('slug=jordan', 'Bearer no')).status).toBe(401);
+  });
+
+  it('takes exactly one valid slug or host', async () => {
+    expect((await get('slug=Bad_Slug')).status).toBe(400);
+    expect((await get('slug=a&host=b.com')).status).toBe(400);
+    const res = await get('slug=jordan');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ state: 'live' });
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+});

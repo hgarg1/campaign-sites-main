@@ -1,7 +1,8 @@
-import { NextResponse, type NextRequest } from 'next/server';
+import { NextResponse, type NextFetchEvent, type NextRequest } from 'next/server';
 import { domainsFromEnv, isServableSlug, resolveHost } from './lib/host';
 import { checkPreviewToken, PREVIEW_COOKIE } from './lib/preview-token';
 import { NO_SITE_PATH } from './lib/funnel';
+import { getSiteState, statusFor, type StateTarget } from './lib/site-state';
 
 /**
  * Every request is rewritten to an internal route by host, so no path can reach
@@ -22,7 +23,7 @@ import { NO_SITE_PATH } from './lib/funnel';
 const OVERRIDE_PARAM = '__site';
 const OVERRIDE_COOKIE = 'cs_preview_site';
 
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest, event?: NextFetchEvent) {
   const allowOverride = process.env.VERCEL_ENV !== 'production';
   const url = request.nextUrl;
 
@@ -59,6 +60,26 @@ export function proxy(request: NextRequest) {
 
   // PW-417: a platform subdomain with no site was sent here by its layout.
   if (url.pathname === NO_SITE_PATH) return rewrite('/no-site');
+
+  // SEO-42: maintenance, suspension, takedown and moves answer with their own
+  // status before any cached page (lib/site-state.ts). A failed lookup serves the page.
+  const stateTarget: StateTarget | null =
+    target.kind === 'site' ? { slug: target.slug } : target.kind === 'custom' ? { host: target.hostname } : null;
+  if (stateTarget) {
+    const decision = statusFor(await getSiteState(stateTarget, { background: (p) => event?.waitUntil(p) }));
+    if (decision.kind === 'redirect') return NextResponse.redirect(new URL(`https://${decision.to}${url.pathname}${url.search}`), 308);
+    if (decision.kind === 'status') {
+      // A platform subdomain with nothing on it gets the platform's own page (PW-417).
+      if (decision.page === 'none' && target.kind === 'site') return rewrite('/no-site');
+      const dest = url.clone();
+      dest.pathname = `/site-status/${decision.page}`;
+      const res = NextResponse.rewrite(dest, { status: decision.status });
+      if (decision.retryAfter) res.headers.set('Retry-After', String(decision.retryAfter));
+      if (decision.status !== 503 || allowOverride) res.headers.set('X-Robots-Tag', 'noindex, nofollow');
+      res.headers.set('Cache-Control', 'no-store');
+      return res;
+    }
+  }
 
   switch (target.kind) {
     case 'legacy-site':

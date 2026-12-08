@@ -42,18 +42,18 @@ describe('the page for an empty address', () => {
     expect(funnelLink('/', 'brand')).toBe('https://campaign-sites.com/?utm_source=campaign-sites&utm_medium=renderer&utm_campaign=no-site&utm_content=brand');
   });
 
-  it('is answered with 404 wherever the proxy sends an address with no site', () => {
+  it('is answered with 404 wherever the proxy sends an address with no site', async () => {
     for (const [host, path] of [
       ['nobody.campaign-sites.com', NO_SITE_PATH],
       ['www.campaign-sites.com', '/'],
       ['0123456789abcdefghijklmn.preview.campaign-sites.com', '/'],
       ['campaign-sites.com', '/'],
     ]) {
-      const res = proxy(request(host, path));
+      const res = await proxy(request(host, path));
       expect([host, rewrittenTo(res), res.status]).toEqual([host, '/no-site', 404]);
     }
     // A live site's pages are untouched.
-    const site = proxy(request('jordan.campaign-sites.com', '/issues'));
+    const site = await proxy(request('jordan.campaign-sites.com', '/issues'));
     expect([rewrittenTo(site), site.status]).toEqual(['/site/jordan/issues', 200]);
   });
 

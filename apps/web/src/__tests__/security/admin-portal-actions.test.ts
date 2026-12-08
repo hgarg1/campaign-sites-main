@@ -178,7 +178,7 @@ describe('website archive (the delete route)', () => {
     expect(can).toHaveBeenCalledWith('actor', 'system_admin_portal:websites:delete');
     expect(db.website.updateMany).toHaveBeenCalledWith({
       where: { id: 'w1', mode: 'NORMAL' },
-      data: { mode: 'ARCHIVED', archivedAt: expect.any(Date) },
+      data: { mode: 'ARCHIVED', archivedAt: expect.any(Date), modeChangedAt: expect.any(Date) },
     });
     expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: 'WEBSITE_ARCHIVED', justification: 'Campaign over', status: 'success' }));
     expect(purge).toHaveBeenCalledWith({ slug: 'jordan', hostnames: ['jordan.test'] }, { immediate: true });

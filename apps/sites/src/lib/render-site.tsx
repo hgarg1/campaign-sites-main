@@ -112,7 +112,13 @@ export function siteMetadata(site: LiveSite, path: string[] | undefined): Metada
 
 function baseMetadata(site: LiveSite, path: string[] | undefined): Metadata {
   if (!site.found) return { robots: { index: false } };
-  if (!site.release) return { title: MODE_NOTICE[site.mode as keyof typeof MODE_NOTICE]?.title, robots: { index: false } };
+  if (!site.release) {
+    // SEO-42: the proxy answers 503 (maintenance, a short suspension) or 404 before this page
+    // is reached. This is the fallback when its lookup failed: a noindex here would drop the
+    // site for an outage, so only a site that is meant to be out of search says so.
+    const title = MODE_NOTICE[site.mode as keyof typeof MODE_NOTICE]?.title;
+    return site.mode === 'MAINTENANCE' || site.mode === 'SUSPENDED' ? { title } : { title, robots: { index: false } };
+  }
   const spec = site.release.spec;
   const resolved = resolvePage(spec, path, { testSite: isTestSite(site) });
   if (!resolved) return { robots: { index: false } };
