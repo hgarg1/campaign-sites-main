@@ -59,15 +59,32 @@ function pageOf<T>(data: T[], total: number, paging: Paging): PageOf<T> {
   };
 }
 
-export async function listAuditLogs(params: URLSearchParams) {
-  const paging = readPaging(params);
+/** Actions that only record that someone looked (VIEW_HEALTH_STATUS…): most of the trail, and rarely what is sought. */
+export const VIEW_ACTION_PREFIX = 'VIEW_';
+
+/**
+ * The audit filters as a where clause. `kind` is changes (anything but a
+ * view), views, or everything (absent). `omit` leaves filters out, for facet
+ * counts that must not be narrowed by their own choice.
+ */
+export function auditWhere(
+  params: URLSearchParams,
+  omit: Array<'action' | 'resourceType' | 'performedBy' | 'kind'> = [],
+): Prisma.SystemAdminAuditLogWhereInput {
   const q = text(params, 'q');
   const status = text(params, 'status');
+  const kind = omit.includes('kind') ? undefined : text(params, 'kind');
   const range = readDateRange(params);
-  const where: Prisma.SystemAdminAuditLogWhereInput = {
-    ...(text(params, 'action') && { action: text(params, 'action') }),
-    ...(text(params, 'resourceType') && { resourceType: text(params, 'resourceType') }),
-    ...(text(params, 'performedBy') && { performedBy: text(params, 'performedBy') }),
+  const keep = (key: 'action' | 'resourceType' | 'performedBy') => (omit.includes(key) ? undefined : text(params, key));
+  return {
+    AND: [
+      ...(kind === 'changes' ? [{ NOT: { action: { startsWith: VIEW_ACTION_PREFIX } } }] : []),
+      ...(kind === 'views' ? [{ action: { startsWith: VIEW_ACTION_PREFIX } }] : []),
+    ],
+    ...(keep('action') && { action: keep('action') }),
+    ...(keep('resourceType') && { resourceType: keep('resourceType') }),
+    ...(keep('performedBy') && { performedBy: keep('performedBy') }),
+    ...(text(params, 'resourceId') && { resourceId: text(params, 'resourceId') }),
     ...(status === 'success' || status === 'failure' ? { status } : {}),
     ...(range && { performedAt: range }),
     ...(q && {
@@ -80,6 +97,20 @@ export async function listAuditLogs(params: URLSearchParams) {
       ],
     }),
   };
+}
+
+/** Who each user id was, for showing performers. */
+export async function performersById(ids: string[]) {
+  const unique = [...new Set(ids)];
+  const users = unique.length
+    ? await prisma.user.findMany({ where: { id: { in: unique } }, select: { id: true, email: true, name: true } })
+    : [];
+  return new Map(users.map((u) => [u.id, u]));
+}
+
+export async function listAuditLogs(params: URLSearchParams) {
+  const paging = readPaging(params);
+  const where = auditWhere(params);
 
   const [rows, total] = await Promise.all([
     prisma.systemAdminAuditLog.findMany({
@@ -92,11 +123,7 @@ export async function listAuditLogs(params: URLSearchParams) {
   ]);
 
   // performedBy is a user id; show who that was.
-  const ids = [...new Set(rows.map((r) => r.performedBy))];
-  const users = ids.length
-    ? await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, email: true, name: true } })
-    : [];
-  const byId = new Map(users.map((u) => [u.id, u]));
+  const byId = await performersById(rows.map((r) => r.performedBy));
 
   return pageOf(
     rows.map((r) => ({

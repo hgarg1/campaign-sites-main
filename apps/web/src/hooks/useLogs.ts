@@ -78,3 +78,93 @@ export function useLogs<K extends LogKind>(kind: K, filters: LogFilters, page: n
 
   return { rows, pagination, loading, error, reload: load };
 }
+
+export interface AuditActivityBucket {
+  start: string;
+  changes: number;
+  views: number;
+  failures: number;
+}
+
+export interface AuditFacet {
+  value: string;
+  count: number;
+  user?: { id: string; email: string; name: string | null } | null;
+}
+
+/** GET /api/admin/logs/audit/summary (lib/audit-trail). */
+export interface AuditSummary {
+  totals: { total: number; failures: number; changes: number; views: number; people: number };
+  latestAt: string | null;
+  activity: { from: string; to: string; bucket: 'day' | 'week'; truncated: boolean; buckets: AuditActivityBucket[] };
+  facets: { actions: AuditFacet[]; resourceTypes: AuditFacet[]; performers: AuditFacet[] };
+}
+
+/** GET /api/admin/logs/audit/[id]. */
+export interface AuditEntryDetail {
+  entry: AuditLogRow;
+  related: { sameResource: AuditLogRow[]; samePerson: AuditLogRow[]; resourceCount: number; aroundMinutes: number };
+}
+
+const queryOf = (filters: LogFilters) => new URLSearchParams(Object.entries(filters).filter(([, v]) => v !== '')).toString();
+
+/** The audit trail's totals, activity and filter choices, for the filters in force. */
+export function useAuditSummary(filters: LogFilters) {
+  const [data, setData] = useState<AuditSummary | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const query = queryOf(filters);
+
+  useEffect(() => {
+    let live = true;
+    setLoading(true);
+    fetch(`/api/admin/logs/audit/summary?${query}`)
+      .then(async (res) => {
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : `HTTP ${res.status}`);
+        if (live) {
+          setData(body as AuditSummary);
+          setError(null);
+        }
+      })
+      .catch((err) => live && setError(err instanceof Error ? err.message : 'Failed to load the summary'))
+      .finally(() => live && setLoading(false));
+    return () => {
+      live = false;
+    };
+  }, [query]);
+
+  return { data, error, loading };
+}
+
+/** One audit entry and what happened around it; null id loads nothing. */
+export function useAuditEntry(id: string | null) {
+  const [data, setData] = useState<AuditEntryDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!id) {
+      setData(null);
+      return;
+    }
+    let live = true;
+    setLoading(true);
+    setError(null);
+    fetch(`/api/admin/logs/audit/${encodeURIComponent(id)}`)
+      .then(async (res) => {
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : `HTTP ${res.status}`);
+        if (live) setData(body as AuditEntryDetail);
+      })
+      .catch((err) => live && setError(err instanceof Error ? err.message : 'Failed to load the entry'))
+      .finally(() => live && setLoading(false));
+    return () => {
+      live = false;
+    };
+  }, [id]);
+
+  return { data, error, loading };
+}
+
+export const auditExportUrl = (filters: LogFilters) => `/api/admin/logs/audit/export?${queryOf(filters)}`;
