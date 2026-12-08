@@ -4,8 +4,17 @@ import { hasSystemAdminPermission } from '@/lib/rbac';
 import { prisma } from '@/lib/database';
 import { GET as listPasskeys } from '../route';
 
-/** One admin's passkeys, for the security page. Had no GET, so it answered 405 and the list never loaded. */
+/**
+ * One admin's passkeys, for the security page. Had no GET, so it answered 405
+ * and the list never loaded. The list handler checks the same claim; it is
+ * checked here too, so the guard is visible.
+ */
 export async function GET(request: NextRequest, { params }: { params: { userId: string } }) {
+  const sessionToken = request.cookies.get('campaignsites_session')?.value;
+  const session = sessionToken ? await parseAndVerifySessionToken(sessionToken) : null;
+  if (!session?.userId || !(await hasSystemAdminPermission(session.userId, 'system_admin_portal:security:read'))) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  }
   return listPasskeys(request, { params: { slug: [params.userId] } });
 }
 
