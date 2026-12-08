@@ -42,13 +42,14 @@ export default function AdminPasskeyManagementPage() {
 
   const load = useCallback(() => {
     setLoading(true);
+    setError(null);
     fetch('/api/admin/passkeys')
       .then(async (r) => {
         const d = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(d.error);
+        if (!r.ok) throw new Error(typeof d.error === 'string' ? d.error : `The server answered ${r.status}.`);
         setUsers(d.data ?? []);
       })
-      .catch(() => setError('Failed to load admin users'))
+      .catch((e) => setError(`Couldn’t load the admin users. ${e instanceof Error ? e.message : ''}`.trim()))
       .finally(() => setLoading(false));
   }, []);
 
@@ -139,7 +140,6 @@ export default function AdminPasskeyManagementPage() {
   return (
     <AdminLayout title="Admin Passkey Management" subtitle="Manage passkeys for admin accounts">
       <div className="max-w-4xl mx-auto px-4 py-8">
-        <h1 className="text-2xl font-bold text-gray-900 mb-1">Admin Passkey Management</h1>
         <p className="text-sm text-gray-500 mb-6">
           Require passkeys for admin accounts and revoke their registered credentials.
           Changes need the security write permission and a reason, and are audited.
@@ -154,9 +154,15 @@ export default function AdminPasskeyManagementPage() {
           </div>
         )}
         {error && (
-          <div className="mb-4 px-4 py-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm flex justify-between">
-            <span>{error}</span>
-            <button type="button" onClick={() => setError(null)}>×</button>
+          <div role="alert" className="mb-4 flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <span aria-hidden>⚠️</span>
+            <span className="flex-1">{error}</span>
+            <button type="button" onClick={load} className="font-medium underline hover:text-red-900">
+              Try again
+            </button>
+            <button type="button" onClick={() => setError(null)} aria-label="Dismiss" className="text-red-400 hover:text-red-700">
+              ✕
+            </button>
           </div>
         )}
 

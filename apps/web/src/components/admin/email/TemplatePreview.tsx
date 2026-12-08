@@ -35,6 +35,7 @@ export function TemplatePreview({ templateKey, variables = {} }: TemplatePreview
   const [mobilePreview, setMobilePreview] = useState(false);
   // By value: a new `{}` each render (the default) would refetch on every render.
   const variablesKey = JSON.stringify(variables);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const fetchPreview = async () => {
@@ -51,7 +52,8 @@ export function TemplatePreview({ templateKey, variables = {} }: TemplatePreview
         });
 
         if (!response.ok) {
-          throw new Error(`Failed to fetch preview: ${response.status}`);
+          const body = await response.json().catch(() => ({}));
+          throw new Error(typeof body.error === 'string' ? body.error : `The server answered ${response.status}.`);
         }
 
         const data = await response.json();
@@ -65,7 +67,7 @@ export function TemplatePreview({ templateKey, variables = {} }: TemplatePreview
     };
 
     fetchPreview();
-  }, [templateKey, variablesKey]);
+  }, [templateKey, variablesKey, attempt]);
 
   const handleCopyHtml = async () => {
     if (!preview?.html) return;
@@ -109,10 +111,23 @@ export function TemplatePreview({ templateKey, variables = {} }: TemplatePreview
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        className="bg-red-50 border border-red-200 rounded-lg p-6"
+        className="flex items-start gap-4 rounded-xl border border-red-200 bg-red-50 p-5"
+        role="alert"
       >
-        <h3 className="text-red-900 font-semibold mb-2">Preview Error</h3>
-        <p className="text-red-700 text-sm">{error || 'Failed to load template preview'}</p>
+        <span aria-hidden className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-xl ring-1 ring-red-100">
+          🙈
+        </span>
+        <div className="min-w-0 flex-1">
+          <h3 className="font-semibold text-red-900">The preview didn’t load</h3>
+          <p className="mt-0.5 text-sm text-red-700">{error || 'The template could not be rendered.'}</p>
+          <button
+            type="button"
+            onClick={() => setAttempt((n) => n + 1)}
+            className="mt-3 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-sm font-medium text-red-800 hover:bg-red-100"
+          >
+            ↻ Try again
+          </button>
+        </div>
       </motion.div>
     );
   }
@@ -128,7 +143,7 @@ export function TemplatePreview({ templateKey, variables = {} }: TemplatePreview
         <div className="space-y-2">
           <div>
             <h3 className="text-sm font-semibold text-gray-900">{preview.metadata.name}</h3>
-            <p className="text-xs text-gray-600 mt-1">{preview.metadata.description}</p>
+            {preview.metadata.description && <p className="text-xs text-gray-600 mt-1">{preview.metadata.description}</p>}
           </div>
           <div className="flex flex-wrap gap-2 pt-2">
             <span className="inline-block bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded">
