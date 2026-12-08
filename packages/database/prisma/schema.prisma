@@ -1725,6 +1725,56 @@ model PushTicket {
   @@map("push_tickets")
 }
 
+// MOB-8: a build of the mobile app on EAS, as Expo's BUILD webhook reports it
+// (Expo has no API to list builds, so these rows are the history). Keyed by
+// Expo's build id; a later delivery for the same build overwrites an older one.
+model MobileBuild {
+  id               String    @id                // Expo's build id
+  platform         String                       // "ios" | "android"
+  status           String                       // "finished" | "errored" | "canceled"
+  profile          String?                      // eas.json build profile: development, preview, production
+  distribution     String?                      // "store" | "internal" | "simulator"
+  appVersion       String?
+  buildNumber      String?                      // appBuildVersion: iOS build number / Android version code
+  runtimeVersion   String?
+  channel          String?
+  gitCommitHash    String?
+  gitCommitMessage String?
+  detailsUrl       String?                      // the build's page on expo.dev
+  artifactUrl      String?                      // install / download link, successful builds only
+  errorCode        String?
+  errorMessage     String?
+  expoCreatedAt    DateTime
+  completedAt      DateTime?
+  expoUpdatedAt    DateTime                     // Expo's updatedAt: an older delivery never overwrites a newer one
+  receivedAt       DateTime  @default(now())
+
+  @@index([expoCreatedAt])
+  @@index([platform, profile, expoCreatedAt])
+  @@map("mobile_builds")
+}
+
+// MOB-8: a store submission (TestFlight / App Store, Play tracks), from Expo's
+// SUBMIT webhook.
+model MobileSubmission {
+  id            String    @id                   // Expo's submission id
+  platform      String
+  status        String
+  buildId       String?                         // the EAS build it submitted, when it came from one
+  detailsUrl    String?
+  logsUrl       String?
+  errorCode     String?
+  errorMessage  String?
+  expoCreatedAt DateTime
+  completedAt   DateTime?
+  expoUpdatedAt DateTime
+  receivedAt    DateTime  @default(now())
+
+  @@index([expoCreatedAt])
+  @@index([platform, expoCreatedAt])
+  @@map("mobile_submissions")
+}
+
 // Transient challenge storage for WebAuthn flows (when Redis unavailable)
 model WebauthnChallenge {
   userId    String   @id

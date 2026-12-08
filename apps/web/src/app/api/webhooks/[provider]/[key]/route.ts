@@ -6,16 +6,16 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { MAX_BODY_BYTES, receiveWebhook } from '@/lib/contribution-webhooks';
+import { readBodyLimited } from '@/lib/webhook-intake';
 
 export const dynamic = 'force-dynamic';
 
 type Params = { params: { provider: string; key: string } };
 
 export async function POST(req: NextRequest, { params }: Params) {
-  const declared = Number(req.headers.get('content-length') ?? 0);
-  if (declared > MAX_BODY_BYTES) return NextResponse.json({ error: 'Too large' }, { status: 413 });
   try {
-    const rawBody = await req.text();
+    const rawBody = await readBodyLimited(req, MAX_BODY_BYTES);
+    if (rawBody === null) return NextResponse.json({ error: 'Too large' }, { status: 413 });
     const result = await receiveWebhook({ provider: params.provider, key: params.key, headers: req.headers, rawBody, search: req.nextUrl.searchParams });
     return NextResponse.json(result.body, { status: result.status });
   } catch {

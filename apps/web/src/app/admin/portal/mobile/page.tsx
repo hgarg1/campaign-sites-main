@@ -2,16 +2,17 @@
 
 import { useEffect, useState } from 'react';
 import { AdminLayout } from '@/components/admin/shared/AdminLayout';
+import { MobileHistory } from '@/components/admin/mobile/MobileHistory';
 
 /**
  * Mobile App Operations (replaces the system-admin "Desktop App" download page).
  *
- * The mobile app is planned, not built: builds, store submissions and
- * over-the-air updates will run on Expo (EAS). This page says so plainly,
- * shows which parts of the pipeline this deployment has configured (yes/no
- * only, from /api/admin/mobile/status), and points to the plan. Build history
- * and release buttons arrive with the webhook and dispatch work in the plan's
- * phases 2 and 4; nothing here pretends they exist yet.
+ * Builds, store submissions and over-the-air updates run on Expo (EAS). This
+ * page shows which parts of the pipeline this deployment has configured
+ * (yes/no only, from /api/admin/mobile/status), the builds and submissions
+ * Expo's webhooks have reported (MOB-8, /api/admin/mobile/history), and points
+ * to the plan. Release buttons arrive in the plan's phase 4; nothing here
+ * pretends they exist yet.
  */
 
 const PLAN_URL = 'https://github.com/hgarg1/campaign-sites-main/blob/main/docs/MOBILE_APP_PLAN.md';
@@ -33,7 +34,7 @@ const PIPELINE: { name: string; when: string; does: string }[] = [
 
 const PHASES = [
   'Backend for mobile: one session helper for cookie or bearer tokens, devices, push, passkey domain files, shared theme',
-  'App and pipeline: personal Apple, Google and Expo accounts; internal builds to testers; build history on this page',
+  'App and pipeline: personal Apple, Google and Expo accounts; internal builds to testers; build history on this page (history is ready)',
   'Campaign workspace: websites, governance votes, notifications; light and dark themes; beta with campaign staff',
   'Store release: listings, privacy, review (Google first needs a 14-day closed test); release buttons on this page',
   'Platform-admin workspace: alerts, users, organizations, sites; passkey-only, with step-up for destructive actions',
@@ -57,18 +58,11 @@ export default function MobileAppOperationsPage() {
     <AdminLayout title="Mobile App Operations" subtitle="Builds and releases of the CampaignSites app (campaign staff and platform admins), through Expo">
       <div className="max-w-4xl space-y-6">
         <section className="bg-white rounded-xl border border-gray-200 p-6">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h2 className="text-lg font-semibold text-gray-900">The mobile app is planned, not built yet</h2>
-              <p className="mt-1 text-sm text-gray-600">
-                There are no builds or releases to show. When the app exists, its builds, store submissions and
-                over-the-air updates will run on Expo (EAS), and this page will list them and start releases.
-              </p>
-            </div>
-            <span className="shrink-0 inline-flex items-center rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-700">
-              Not started
-            </span>
-          </div>
+          <h2 className="text-lg font-semibold text-gray-900">Builds run on Expo, not here</h2>
+          <p className="mt-1 text-sm text-gray-600">
+            The app&rsquo;s builds, store submissions and over-the-air updates run on Expo (EAS). Expo reports each build and
+            submission to this deployment, and they are listed below. Starting a release from this page comes later.
+          </p>
           <a
             href={PLAN_URL}
             target="_blank"
@@ -78,6 +72,8 @@ export default function MobileAppOperationsPage() {
             Read the plan (docs/MOBILE_APP_PLAN.md) ↗
           </a>
         </section>
+
+        <MobileHistory />
 
         <section className="bg-white rounded-xl border border-gray-200 p-6">
           <h2 className="text-base font-semibold text-gray-900">Configuration on this deployment</h2>

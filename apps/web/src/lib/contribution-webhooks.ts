@@ -28,7 +28,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import type { Prisma } from '@prisma/client';
 import { aadFor, decryptConfig, orgAadFor } from '@campaignsites/provisioning-core';
 import { prisma } from '@/lib/database';
-import { logger } from '@/lib/logger';
+import { logWebhookRejection } from '@/lib/webhook-intake';
 import { platformDomain } from '@/lib/build-notifications';
 import { startContributionSync } from '@/lib/contribution-sync';
 
@@ -246,17 +246,8 @@ export interface Received {
   body: Record<string, unknown>;
 }
 
-const lastLogged = new Map<string, number>();
-/** One log row per provider and reason a minute, per instance: enough to see an attack or a misconfiguration, not enough to fill the log. */
-async function logRejection(provider: string, reason: string, now = Date.now()): Promise<void> {
-  const k = `${provider}:${reason}`;
-  if ((lastLogged.get(k) ?? 0) > now - 60_000) return;
-  lastLogged.set(k, now);
-  logger.warn(`Contribution webhook rejected: ${reason}`, 'webhooks', { provider });
-  await prisma.serverLog
-    .create({ data: { level: 'WARN', source: 'webhooks', message: `[webhooks] ${provider} request rejected: ${reason}`, metadata: { provider, reason } } })
-    .catch(() => undefined);
-}
+/** Throttled: see lib/webhook-intake. */
+const logRejection = (provider: string, reason: string) => logWebhookRejection(provider, reason, 'Contribution webhook');
 
 const reject = async (provider: string, reason: string, status = 401): Promise<Received> => {
   await logRejection(provider, reason);
