@@ -1,10 +1,14 @@
-import { Redirect, Tabs } from 'expo-router';
+import { Redirect, Stack } from 'expo-router';
 import { ActivityIndicator, View } from 'react-native';
-import { House, Menu } from 'lucide-react-native';
 import { useSession } from '@/lib/session';
+import { WorkspaceProvider } from '@/lib/workspace';
 import { useTheme } from '@/theme/ThemeProvider';
 
-/** Signed-in screens: a bottom tab bar (§5.2). Tabs appear as their screens are built, never as placeholders. */
+/**
+ * Signed-in screens: the tab bar, with detail screens (a proposal) pushed
+ * above it so they get a back button and swipe-back. Everything inside works
+ * on the open campaign workspace.
+ */
 export default function SignedInLayout() {
   const t = useTheme();
   const { state } = useSession();
@@ -19,17 +23,19 @@ export default function SignedInLayout() {
   if (state.status === 'signedOut') return <Redirect href="/sign-in" />;
 
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: t.colors.accent,
-        tabBarInactiveTintColor: t.colors.caption,
-        tabBarStyle: { backgroundColor: t.colors.surface, borderTopColor: t.colors.border },
-        sceneStyle: { backgroundColor: t.colors.background },
-      }}
-    >
-      <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: ({ color, size }) => <House color={color} size={size} /> }} />
-      <Tabs.Screen name="more" options={{ title: 'More', tabBarIcon: ({ color, size }) => <Menu color={color} size={size} /> }} />
-    </Tabs>
+    <WorkspaceProvider>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: t.colors.background },
+          headerStyle: { backgroundColor: t.colors.surface },
+          headerTintColor: t.colors.accent,
+          headerTitleStyle: { color: t.colors.text },
+        }}
+      >
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="proposal/[id]" options={{ headerShown: true, title: 'Proposal', headerBackTitle: 'Votes' }} />
+      </Stack>
+    </WorkspaceProvider>
   );
 }

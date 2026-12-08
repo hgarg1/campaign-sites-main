@@ -1,0 +1,123 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { ChevronRight } from 'lucide-react-native';
+import type { ProposalSummary } from '@campaignsites/api-types';
+import { Card, T } from '@/components/ui';
+import { StatusChip } from '@/components/status';
+import { AsOf } from '@/components/AsOf';
+import { ApiError } from '@/lib/api';
+import { actionLabel, closesIn } from '@/lib/proposals';
+import { useSession } from '@/lib/session';
+import { useWorkspace } from '@/lib/workspace';
+import { useTheme } from '@/theme/ThemeProvider';
+
+type List =
+  | { status: 'loading' }
+  | { status: 'ready'; items: ProposalSummary[]; loadedAt: number; offline?: boolean }
+  | { status: 'error'; message: string };
+
+/**
+ * Votes: proposals on organizations this campaign owns, waiting for its vote.
+ * Only its admins and owners cast that vote, so others see why the list is
+ * not theirs to act on.
+ */
+export default function Votes() {
+  const t = useTheme();
+  const router = useRouter();
+  const { api } = useSession();
+  const { current, overview, reload } = useWorkspace();
+  const canVote = overview.status === 'ready' && overview.data.votes.canVote;
+  const [list, setList] = useState<List>({ status: 'loading' });
+  const [refreshing, setRefreshing] = useState(false);
+  const orgId = current?.id;
+
+  const load = useCallback(async () => {
+    if (!orgId) return;
+    try {
+      const items = await api.get<ProposalSummary[]>(`/api/tenant/${encodeURIComponent(orgId)}/governance?tab=pending`);
+      setList({ status: 'ready', items, loadedAt: Date.now() });
+    } catch (e) {
+      setList((prev) =>
+        prev.status === 'ready' && e instanceof ApiError && e.status === 0
+          ? { ...prev, offline: true }
+          : { status: 'error', message: e instanceof Error ? e.message : 'Could not load votes.' },
+      );
+    }
+  }, [api, orgId]);
+
+  useEffect(() => {
+    setList({ status: 'loading' });
+  }, [orgId]);
+
+  // Coming back from a proposal after voting: the list and the badge move on.
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load]),
+  );
+
+  const refresh = async () => {
+    setRefreshing(true);
+    await Promise.all([load(), reload()]);
+    setRefreshing(false);
+  };
+
+  return (
+    <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: t.colors.background }}>
+      <ScrollView
+        contentContainerStyle={{ padding: t.screenMargin, gap: t.space(4) }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={t.colors.accent} />}
+      >
+        <T kind="largeTitle" role="header">
+          Votes
+        </T>
+        {!current ? (
+          <T tone="secondary">Your account isn’t part of a campaign yet.</T>
+        ) : list.status === 'loading' ? (
+          <T tone="secondary">Loading…</T>
+        ) : list.status === 'error' ? (
+          <T tone="danger" role="alert">
+            {list.message}
+          </T>
+        ) : (
+          <>
+            <AsOf loadedAt={list.loadedAt} offline={list.offline} />
+            {!canVote && list.items.length > 0 ? (
+              <Card>
+                <T tone="secondary">Only {current.name}’s admins and owners cast its vote. You can read these proposals.</T>
+              </Card>
+            ) : null}
+            {list.items.length === 0 ? (
+              <Card>
+                <StatusChip tone="success" label="Nothing waiting" />
+                <T tone="secondary">No proposals are waiting for {current.name}’s vote.</T>
+              </Card>
+            ) : (
+              list.items.map((p) => (
+                <Pressable
+                  key={p.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${actionLabel(p.actionType)}: ${p.childOrg.name}. ${closesIn(p.expiresAt)}`}
+                  onPress={() => router.push(`/proposal/${encodeURIComponent(p.id)}`)}
+                >
+                  <Card style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <View style={{ flex: 1, gap: t.space(1) }}>
+                      <T kind="headline">{actionLabel(p.actionType)}</T>
+                      <T tone="secondary">{p.childOrg.name}</T>
+                      <T kind="footnote" tone="caption">
+                        Proposed by {p.initiatorOrg.name} · {closesIn(p.expiresAt)}
+                      </T>
+                    </View>
+                    <ChevronRight color={t.colors.caption} size={20} />
+                  </Card>
+                </Pressable>
+              ))
+            )}
+          </>
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}

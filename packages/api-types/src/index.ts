@@ -75,3 +75,68 @@ export type Me = {
   signedInWith: SignInMethod | null;
   organizations: OrganizationSummary[];
 };
+
+export type WebsiteStatus = 'DRAFT' | 'BUILDING' | 'AUDITING' | 'DEPLOYING' | 'PUBLISHED' | 'FAILED';
+
+/** A campaign site as the app lists it: no site content, only what triage needs. */
+export type MobileSite = {
+  id: string;
+  name: string;
+  /** The build pipeline's status. A live site can be rebuilding, or have failed a rebuild, and stay live. */
+  status: WebsiteStatus;
+  /** Whether visitors see the site now. */
+  live: boolean;
+  /** The address visitors use: the primary custom domain, else the platform subdomain. */
+  url: string;
+  updatedAt: string;
+  /** The last build's failure, when the site's status is FAILED. */
+  lastFailure: { at: string; message: string } | null;
+};
+
+/** GET /api/tenant/[orgId]/mobile/overview: one call for a campaign workspace's Home and Sites. */
+export type MobileOverview = {
+  organization: { id: string; name: string; role: string | null };
+  /** The campaign's colour (party default, then its own branding), before the app's contrast rule. */
+  theme: { primaryColor: string; logoUrl: string | null };
+  /** Null when the person's role cannot see the campaign's sites. */
+  sites: MobileSite[] | null;
+  votes: {
+    /** Proposals on organizations this one owns, waiting for its vote. */
+    pending: number;
+    /** Whether this person can cast this organization's vote (an admin or owner). */
+    canVote: boolean;
+  };
+};
+
+/**
+ * A governance proposal as the governance routes return it (JSON of the row
+ * with its child and initiator organizations and votes). Only the fields the
+ * app reads are named.
+ */
+export type ProposalSummary = {
+  id: string;
+  actionType: string;
+  status: string;
+  createdAt: string;
+  expiresAt: string;
+  childOrg: { id: string; name: string };
+  initiatorOrg: { id: string; name: string };
+  votes: { id: string; voterOrgId: string; decision: 'APPROVE' | 'REJECT'; comment: string | null; votedAt: string }[];
+};
+
+/** GET /api/tenant/[orgId]/governance/[proposalId]: the proposal and how far it is from resolving. */
+export type ProposalDetail = ProposalSummary & {
+  progress: {
+    ruleSummary: string;
+    approvalPercent: number;
+    rejectionPercent: number;
+    thresholdPercent: number;
+    stillReachable: boolean;
+    votedCount: number;
+    totalCount: number;
+    outstandingOrgNames: string[];
+  };
+};
+
+/** POST /api/tenant/[orgId]/governance/[proposalId]?action=vote, body. */
+export type CastVote = { decision: 'APPROVE' | 'REJECT'; comment?: string };

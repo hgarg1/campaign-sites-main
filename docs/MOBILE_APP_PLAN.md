@@ -1,9 +1,10 @@
 # Mobile app plan: builds and releases through Expo
 
 Status, December 2026: phase 1 (backend for mobile) is built and deployed.
-Phase 2 is under way: the app's skeleton in `apps/mobile` signs in with a
-password or passkey, and Mobile App Operations lists the builds and store
-submissions Expo reports. The styling decision in §5.3 is made: a typed
+Phase 2 is under way: the app in `apps/mobile` signs in with a password or
+passkey, triages a campaign on Home (failed builds, votes waiting), lists its
+sites and casts a governance vote, and Mobile App Operations lists the builds
+and store submissions Expo reports. The styling decision in §5.3 is made: a typed
 `StyleSheet` theme (see `apps/mobile/README.md`).
 
 This replaces the system-admin desktop app's place in the admin portal. The
