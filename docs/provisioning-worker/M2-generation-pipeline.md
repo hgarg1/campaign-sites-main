@@ -1207,7 +1207,8 @@ caught "9 minutes" for "19" in 3 runs of 3, but nothing guarantees the next. A w
 campaign site is the claim most likely to be quoted back at the candidate.
 - [x] Every number in generated words, in digits or spelled out ("sixty-one"), must appear in the
       campaign's own words: the facts from ingest with their quotes, the campaign description,
-      or what staff wrote on the site. Spelled-out numbers under ten ("two kids") are ordinary
+      the site details the writer is given (district, election date), or what staff wrote on
+      the site. Spelled-out numbers under ten ("two kids") are ordinary
       language and are not checked.
 - [x] Otherwise the finding is critical and names the section, so the writer rewrites it (up to
       the usual two rewrites), then the build stops.

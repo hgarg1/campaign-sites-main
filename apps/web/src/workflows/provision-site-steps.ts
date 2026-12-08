@@ -402,17 +402,18 @@ export async function auditStep(input: ProvisionInput, runId: string, round: num
     const source = await loadAuditSource(input.websiteId, draft ?? null);
     if (!source) throw new FatalError('The website no longer exists');
     // PW-416: a test site needs no fundraising page; its renderer serves /donate (donations are off).
-    const flags = await prisma.website.findUnique({ where: { id: input.websiteId }, select: { testSite: true } });
-    // PW-225/PW-226: numbers and voting logistics in generated words must come from what the campaign gave.
+    const campaign = await prisma.website.findUnique({ where: { id: input.websiteId }, select: { testSite: true, campaignInfo: true } });
+    // PW-225/PW-226: numbers and voting logistics in generated words must come from what the campaign gave:
+    // the facts with their quotes, the description, and the site details the writer saw (district, election date).
     const ingestFacts = obj(out.ingest).facts as CampaignFacts | undefined;
-    const campaign = await prisma.website.findUnique({ where: { id: input.websiteId }, select: { campaignInfo: true } });
+    const siteDetails = Object.values(obj(source.spec?.site)).filter((v): v is string => typeof v === 'string');
     const rules = auditRules({
       spec: source.spec,
       schemaIssues: source.issues,
       before: source.before,
       origins: source.origins,
-      testSite: flags?.testSite === true,
-      sources: [ingestFacts ? factsText(ingestFacts, { sources: true }) : null, textOrNull(obj(campaign?.campaignInfo).description)],
+      testSite: campaign?.testSite === true,
+      sources: [ingestFacts ? factsText(ingestFacts, { sources: true }) : null, textOrNull(obj(campaign?.campaignInfo).description), ...siteDetails],
     });
 
     // The review reads only generated words, and only when the rules leave something a rewrite could fix.
