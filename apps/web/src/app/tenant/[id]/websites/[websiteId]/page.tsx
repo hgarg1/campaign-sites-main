@@ -11,6 +11,7 @@ import { CompliancePanel } from '@/components/tenant/CompliancePanel';
 import { BuildPanel } from '@/components/tenant/BuildPanel';
 import { HeroOptionsPanel } from '@/components/tenant/HeroOptionsPanel';
 import { LookOptionsPanel } from '@/components/tenant/LookOptionsPanel';
+import { useDialogs } from '@/components/ui/Dialogs';
 
 function StatusBadge({ status }: { status: string }) {
   const classes: Record<string, string> = {
@@ -29,6 +30,7 @@ function StatusBadge({ status }: { status: string }) {
 }
 
 export default function WebsiteDetailPage() {
+  const dialogs = useDialogs();
   const params = useParams();
   const router = useRouter();
   const orgId = params.id as string;
@@ -70,8 +72,7 @@ export default function WebsiteDetailPage() {
   }, [refetch]);
 
   const handleDelete = async () => {
-    if (!confirm('Delete this website? This cannot be undone.')) return;
-    if (prompt('Type DELETE to confirm:') !== 'DELETE') return;
+    if (!(await dialogs.confirm({ title: 'Delete this website?', body: 'Its pages, releases and form entries are deleted, and its address stops working. This cannot be undone.', emoji: '🗑️', tone: 'danger', confirmLabel: 'Delete website', requireText: 'DELETE' }))) return;
     await deleteWebsite();
     router.push(`/tenant/${orgId}/websites`);
   };

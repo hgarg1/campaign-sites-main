@@ -3,6 +3,7 @@ import { Analytics } from '@vercel/analytics/next';
 import './globals.css';
 import { ToastProvider } from '@/components/admin/shared/ToastContext';
 import { MotionProvider } from '@/components/ui/MotionProvider';
+import { DialogsProvider } from '@/components/ui/Dialogs';
 import { DEFAULT_DESCRIPTION, DEFAULT_OG_IMAGE, SITE_NAME, SITE_URL } from '@/lib/seo';
 
 /*
@@ -98,7 +99,7 @@ export default function RootLayout({
       <body>
         <MotionProvider>
           <ToastProvider>
-            {children}
+            <DialogsProvider>{children}</DialogsProvider>
           </ToastProvider>
         </MotionProvider>
         <Analytics />

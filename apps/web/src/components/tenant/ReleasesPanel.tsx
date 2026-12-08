@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { useDialogs } from '@/components/ui/Dialogs';
 
 /**
  * PW-108/109: whether the site is live (separate from pipeline status), the
@@ -58,6 +59,7 @@ export function ReleasesPanel({
   slug: string;
   onChanged?: () => void;
 }) {
+  const dialogs = useDialogs();
   const base = `/api/tenant/${orgId}/websites/${websiteId}`;
   const [releases, setReleases] = useState<Release[]>([]);
   const [liveId, setLiveId] = useState<string | null>(null);
@@ -174,8 +176,8 @@ export function ReleasesPanel({
             <button
               type="button"
               disabled={busy !== null}
-              onClick={() => {
-                if (!confirm('Take the site offline? Visitors will see a "not found" page until you publish again.')) return;
+              onClick={async () => {
+                if (!(await dialogs.confirm({ title: 'Take the site offline?', body: 'Visitors will see a “not found” page until you publish again. Your releases are kept.', emoji: '📴', tone: 'warning', confirmLabel: 'Take offline' }))) return;
                 run('unpublish', `${base}/unpublish`, {}, () => 'Unpublished. The site is offline.');
               }}
               className="bg-yellow-100 text-yellow-800 hover:bg-yellow-200 border border-yellow-200 rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50"
@@ -262,8 +264,8 @@ export function ReleasesPanel({
                       <button
                         type="button"
                         disabled={busy !== null}
-                        onClick={() => {
-                          const note = prompt('Why is it rejected? (optional, shown to the team)');
+                        onClick={async () => {
+                          const note = await dialogs.prompt({ title: 'Reject this release?', body: 'It will not go live. The team sees your note.', emoji: '✋', tone: 'warning', label: 'Why is it rejected? (optional)', multiline: true, confirmLabel: 'Reject release' });
                           if (note === null) return;
                           run(`reject:${r.id}`, `${base}/releases/${r.id}/approve`, { decision: 'reject', note }, () => 'Rejected.');
                         }}
@@ -277,8 +279,8 @@ export function ReleasesPanel({
                     <button
                       type="button"
                       disabled={busy !== null}
-                      onClick={() => {
-                        if (older && !confirm('Roll the live site back to this release?')) return;
+                      onClick={async () => {
+                        if (older && !(await dialogs.confirm({ title: 'Roll back to this release?', body: 'It replaces what is live now. You can publish the newer release again later.', emoji: '⏪', tone: 'warning', confirmLabel: 'Roll back' }))) return;
                         run(`release:${r.id}`, `${base}/publish`, { releaseId: r.id }, (d) =>
                           d.action === 'rollback' ? 'Rolled back. This release is live.' : 'Published. This release is live.',
                         );

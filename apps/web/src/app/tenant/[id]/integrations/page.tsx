@@ -7,6 +7,7 @@ import { useTenantIntegrations, TenantIntegration } from '@/hooks/useTenant';
 import { PageLoading } from '@/components/ui/Skeleton';
 import { IntegrationHealth } from '@/components/tenant/IntegrationHealth';
 import { ContributionWebhook } from '@/components/tenant/ContributionWebhook';
+import { useDialogs } from '@/components/ui/Dialogs';
 
 interface ProviderDef {
   id: string;
@@ -109,6 +110,7 @@ interface TestResult {
 }
 
 export default function OrgIntegrationsPage() {
+  const dialogs = useDialogs();
   const params = useParams();
   const orgId = params.id as string;
 
@@ -179,7 +181,7 @@ export default function OrgIntegrationsPage() {
   };
 
   const handleDelete = async (integrationId: string, providerName: string) => {
-    if (!confirm(`Remove ${providerName} integration?`)) return;
+    if (!(await dialogs.confirm({ title: `Disconnect ${providerName}?`, body: `Your sites stop sending to ${providerName} at once. You can connect it again later.`, emoji: '🔌', tone: 'danger', confirmLabel: 'Disconnect' }))) return;
     try {
       await deleteIntegration(integrationId);
       showMsg(`${providerName} integration removed.`);

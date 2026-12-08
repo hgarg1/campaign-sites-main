@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { AdminLayout } from '@/components/admin/shared';
+import { useDialogs } from '@/components/ui/Dialogs';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -289,6 +290,7 @@ function PolicyModal({
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function PoliciesPage() {
+  const dialogs = useDialogs();
   const [policies, setPolicies] = useState<Policy[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -308,7 +310,7 @@ export default function PoliciesPage() {
   useEffect(() => { load(); }, [load]);
 
   async function handleDelete(policyId: string) {
-    if (!confirm('Delete this policy? This cannot be undone.')) return;
+    if (!(await dialogs.confirm({ title: 'Delete this policy?', body: 'It stops applying at once, and it cannot be restored.', emoji: '📜', tone: 'danger', confirmLabel: 'Delete policy' }))) return;
     setDeleting(policyId);
     try {
       const res = await fetch(`/api/admin/policies/${policyId}`, { method: 'DELETE' });

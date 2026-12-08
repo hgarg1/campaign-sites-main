@@ -4,6 +4,7 @@ import { AdminLayout } from '@/components/admin/shared';
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { SectionLoading } from '@/components/ui/Skeleton';
+import { useDialogs } from '@/components/ui/Dialogs';
 
 interface Permission {
   id: string;
@@ -17,6 +18,7 @@ interface Permission {
 }
 
 export default function PermissionsPage() {
+  const dialogs = useDialogs();
   const [permissions, setPermissions] = useState<Permission[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterCategory, setFilterCategory] = useState('');
@@ -34,14 +36,14 @@ export default function PermissionsPage() {
         setPermissions(data);
       } catch (error) {
         console.error('Failed to load permissions:', error);
-        alert('Failed to load permissions');
+        void dialogs.alert({ title: "Permissions didn't load", body: 'Check your connection and reload the page. If it keeps happening, the permissions service may be down.', emoji: '🔐', tone: 'warning', okLabel: 'OK' });
       } finally {
         setLoading(false);
       }
     };
 
     loadPermissions();
-  }, []);
+  }, [dialogs]);
 
   const filteredPermissions = permissions.filter(p => {
     const matchesCategory = !filterCategory || p.category === filterCategory;

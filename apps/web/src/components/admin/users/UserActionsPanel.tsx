@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useUser } from '@/hooks/useUsers';
 import { useToast } from '../shared/ToastContext';
 import { useSystemAdminPermissions } from '@/hooks/use-system-admin-permissions';
+import { useDialogs } from '@/components/ui/Dialogs';
 
 interface UserActionsPanelProps {
   userId: string;
@@ -42,6 +43,7 @@ const COPY: Record<ReasonAction, { title: string; body: string; button: string; 
 };
 
 export function UserActionsPanel({ userId, userStatus, onRefresh }: UserActionsPanelProps) {
+  const dialogs = useDialogs();
   const { suspendUser, unsuspendUser, resetPassword, deleteUser } = useUser(userId);
   const { success, error } = useToast();
   const { hasPermission } = useSystemAdminPermissions();
@@ -97,7 +99,7 @@ export function UserActionsPanel({ userId, userStatus, onRefresh }: UserActionsP
           disabled={loadingAction === 'resetPassword' || !canResetPassword}
           title={!canResetPassword ? 'No permission to reset passwords' : ''}
           onClick={async () => {
-            if (confirm('Send password reset email to this user?')) {
+            if (await dialogs.confirm({ title: 'Send a password reset email?', body: 'They get a link to choose a new password. Their current password keeps working until they do.', emoji: '🔑', tone: 'info', confirmLabel: 'Send email' })) {
               setLoadingAction('resetPassword');
               try {
                 await resetPassword();

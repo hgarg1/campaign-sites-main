@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { useState, useEffect, useCallback } from 'react';
 import { useToast } from '../shared/ToastContext';
 import { useSystemAdminPermissions } from '@/hooks/use-system-admin-permissions';
+import { useDialogs } from '@/components/ui/Dialogs';
 
 /** As /api/admin/email/templates returns it (archived templates are not listed). */
 interface Template {
@@ -35,6 +36,7 @@ const categoryColors: Record<string, { bg: string; text: string; icon: string }>
  * Template browser component with search, filter, and quick actions
  */
 export function TemplateList({ onSelectTemplate, selectedKey }: TemplateListProps) {
+  const dialogs = useDialogs();
   const { showToast } = useToast();
   const { hasPermission } = useSystemAdminPermissions();
   const canWrite = hasPermission('system_admin_portal:templates:write');
@@ -78,7 +80,7 @@ export function TemplateList({ onSelectTemplate, selectedKey }: TemplateListProp
       const next = !template.isActive;
       if (
         !next &&
-        !window.confirm(`Deactivate “${template.name}”? Emails that use it will stop sending until it is turned back on.`)
+        !(await dialogs.confirm({ title: `Deactivate “${template.name}”?`, body: 'Emails that use it stop sending until it is turned back on.', emoji: '✉️', tone: 'warning', confirmLabel: 'Deactivate' }))
       ) {
         return;
       }
@@ -103,7 +105,7 @@ export function TemplateList({ onSelectTemplate, selectedKey }: TemplateListProp
         setUpdating(null);
       }
     },
-    [showToast],
+    [showToast, dialogs],
   );
 
   const filteredTemplates = templates.filter((template) => {

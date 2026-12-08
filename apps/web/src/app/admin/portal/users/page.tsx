@@ -7,6 +7,7 @@ import { UserFilters, UsersTable, BulkActionsToolbar } from '@/components/admin/
 import type { BulkResult } from '@/components/admin/users/BulkActionsToolbar';
 import { useUsers, type UserListFilters } from '@/hooks/useUsers';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useDialogs } from '@/components/ui/Dialogs';
 
 interface Role {
   id: string;
@@ -16,6 +17,7 @@ interface Role {
 }
 
 export default function UsersPage() {
+  const dialogs = useDialogs();
   const router = useRouter();
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -179,7 +181,7 @@ export default function UsersPage() {
 
   const handleCreateUser = async () => {
     if (!validateStep(3)) {
-      alert('Please fill in all required fields');
+      void dialogs.alert({ title: 'A few fields still need you', body: 'Fill in every required field before creating the user.', emoji: '✍️', tone: 'warning', okLabel: 'Back to the form' });
       return;
     }
 
@@ -203,7 +205,7 @@ export default function UsersPage() {
       // Refetch user list to show new user
       setTimeout(() => refetch(), 500);
     } catch (error) {
-      alert(error instanceof Error ? error.message : 'Failed to create user');
+      void dialogs.alert({ title: "The user wasn't created", body: error instanceof Error ? error.message : 'Something went wrong. Try again.', emoji: '🙅', tone: 'danger', okLabel: 'OK' });
     } finally {
       setIsSubmitting(false);
     }
@@ -501,7 +503,7 @@ export default function UsersPage() {
                       <button type="button"
                         onClick={() => {
                           navigator.clipboard.writeText(createdUser.tempPassword);
-                          alert('Password copied to clipboard');
+                          void dialogs.alert({ title: 'Password copied', body: 'Send it to them privately. They will be asked to change it when they first sign in.', emoji: '📋', tone: 'success', okLabel: 'Done' });
                         }}
                         className="mt-2 text-xs text-yellow-700 hover:text-yellow-900 underline"
                       >

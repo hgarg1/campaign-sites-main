@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { TenantLayout } from '@/components/tenant/shared';
 import { DataTable } from '@/components/admin/shared';
 import { useTenantWebsites, TenantWebsite } from '@/hooks/useTenantWebsites';
+import { useDialogs } from '@/components/ui/Dialogs';
 
 function StatusBadge({ status }: { status: string }) {
   const classes: Record<string, string> = {
@@ -24,6 +25,7 @@ function StatusBadge({ status }: { status: string }) {
 }
 
 export default function TenantWebsitesPage() {
+  const dialogs = useDialogs();
   const params = useParams();
   const router = useRouter();
   const orgId = params.id as string;
@@ -48,7 +50,7 @@ export default function TenantWebsitesPage() {
 
   const handleDelete = useCallback(async (websiteId: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!confirm('Delete this website? This cannot be undone.')) return;
+    if (!(await dialogs.confirm({ title: 'Delete this website?', body: 'Its pages, releases and form entries are deleted, and its address stops working. This cannot be undone.', emoji: '🗑️', tone: 'danger', confirmLabel: 'Delete website', requireText: 'DELETE' }))) return;
     setDeletingId(websiteId);
     try {
       await fetch(`/api/tenant/${orgId}/websites/${websiteId}`, { method: 'DELETE' });

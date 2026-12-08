@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useDialogs } from '@/components/ui/Dialogs';
 
 /**
  * PW-210: start a build, watch it stage by stage, cancel it. While a run is
@@ -76,6 +77,7 @@ export function AuditWarnings({ warnings }: { warnings: Array<{ where: string; m
 }
 
 export function BuildPanel({ orgId, websiteId, onFinished }: { orgId: string; websiteId: string; onFinished?: () => void }) {
+  const dialogs = useDialogs();
   const base = `/api/tenant/${orgId}/websites/${websiteId}/rebuild`;
   const [run, setRun] = useState<RunProgress | null>(null);
   const [budgetUsd, setBudgetUsd] = useState<number | null>(null);
@@ -128,7 +130,7 @@ export function BuildPanel({ orgId, websiteId, onFinished }: { orgId: string; we
   };
 
   const cancel = async () => {
-    if (!confirm('Cancel this build? The live site stays as it is.')) return;
+    if (!(await dialogs.confirm({ title: 'Cancel this build?', body: 'The live site stays as it is. You can start a new build at any time.', emoji: '🛠️', tone: 'warning', confirmLabel: 'Cancel build', cancelLabel: 'Keep building' }))) return;
     setBusy('cancel');
     setError(null);
     try {

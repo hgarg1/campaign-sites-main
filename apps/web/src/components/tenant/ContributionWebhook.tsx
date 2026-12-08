@@ -7,6 +7,7 @@
  * the old ones at once.
  */
 import { useState } from 'react';
+import { useDialogs } from '@/components/ui/Dialogs';
 
 interface Issued {
   provider: 'actblue' | 'anedot' | 'winred';
@@ -56,13 +57,14 @@ export function ContributionWebhook({
   lastEventAt?: string | null;
   onChanged?: () => void;
 }) {
+  const dialogs = useDialogs();
   const [issued, setIssued] = useState<Issued | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (!WEBHOOK_PROVIDERS.has(provider)) return null;
 
   const issue = async () => {
-    if (configured && !confirm('Replace the webhook credentials? The current URL stops working at once, so update it in the processor right away.')) return;
+    if (configured && !(await dialogs.confirm({ title: 'Replace the webhook credentials?', body: 'The current URL stops working at once, so update it in your payment processor right away.', emoji: '🔁', tone: 'warning', confirmLabel: 'Replace' }))) return;
     setBusy(true);
     setError(null);
     try {

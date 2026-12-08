@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { TenantLayout } from '@/components/tenant/shared';
 import { PageLoading } from '@/components/ui/Skeleton';
+import { useDialogs } from '@/components/ui/Dialogs';
 
 // Types
 interface OrgTreeNode {
@@ -85,6 +86,7 @@ function CoOwnersSection({
   ownerships: Ownership[];
   onRefresh: () => void;
 }) {
+  const dialogs = useDialogs();
   const [addLoading, setAddLoading] = useState(false);
   const [removeLoading, setRemoveLoading] = useState<string | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
@@ -128,12 +130,12 @@ function CoOwnersSection({
       });
       if (!res.ok) {
         const data = await res.json();
-        alert(data.error ?? 'Failed to remove co-parent');
+        void dialogs.alert({ title: "The co-owner wasn't removed", body: data.error ?? 'Something went wrong. Try again.', emoji: '🤝', tone: 'danger', okLabel: 'OK' });
         return;
       }
       onRefresh();
     } catch {
-      alert('Failed to remove co-parent');
+      void dialogs.alert({ title: "The co-owner wasn't removed", body: 'Check your connection and try again.', emoji: '🤝', tone: 'danger', okLabel: 'OK' });
     } finally {
       setRemoveLoading(null);
     }

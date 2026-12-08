@@ -5,6 +5,7 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import Link from 'next/link';
 import { SectionLoading } from '@/components/ui/Skeleton';
+import { useDialogs } from '@/components/ui/Dialogs';
 
 interface Role {
   id: string;
@@ -95,6 +96,7 @@ function PermissionCategory({
 }
 
 export default function RolesPage() {
+  const dialogs = useDialogs();
   const [roles, setRoles] = useState<Role[]>([]);
   const [permissions, setPermissions] = useState<Permission[]>([]);
   const [loading, setLoading] = useState(true);
@@ -254,7 +256,7 @@ export default function RolesPage() {
       return;
     }
 
-    if (!confirm(`Delete role "${role.name}"? This cannot be undone.`)) return;
+    if (!(await dialogs.confirm({ title: `Delete the “${role.name}” role?`, body: 'Anyone who has it loses its permissions at once. This cannot be undone.', emoji: '🎭', tone: 'danger', confirmLabel: 'Delete role' }))) return;
 
     try {
       const res = await fetch(`/api/admin/roles/${role.id}`, {

@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { AdminLayout } from '@/components/admin/shared';
 import { PageLoading } from '@/components/ui/Skeleton';
+import { useDialogs } from '@/components/ui/Dialogs';
 
 type PartyAffiliation = 'REPUBLICAN' | 'DEMOCRAT' | 'LIBERTARIAN' | 'GREEN' | 'INDEPENDENT' | 'NONPARTISAN' | 'OTHER';
 
@@ -60,6 +61,7 @@ const STATUS_META: Record<string, { color: string; bg: string; label: string }> 
 };
 
 export default function MasterTenantsPage() {
+  const dialogs = useDialogs();
   const [tenants, setTenants] = useState<MasterTenant[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -123,7 +125,7 @@ export default function MasterTenantsPage() {
   }
 
   async function clearTenant(party: PartyAffiliation) {
-    if (!confirm(`Remove master tenant for ${party}?`)) return;
+    if (!(await dialogs.confirm({ title: `Remove the ${party} master tenant?`, body: 'New sites for this party will no longer inherit its look and settings. Sites already built keep theirs.', emoji: '🏛️', tone: 'danger', confirmLabel: 'Remove' }))) return;
     setClearing(true);
     try {
       await fetch(`/api/admin/master-tenants/${party}`, { method: 'DELETE' });
