@@ -44,7 +44,7 @@ describe('test-site pages', () => {
     expect(homeMd.openGraph?.title).toMatch(/^Test site: /);
     expect(homeMd.twitter?.title).toMatch(/^Test site: /);
     expect(siteMetadata(test, ['thanks']).robots).toEqual({ index: false, follow: false });
-    expect(siteMetadata(live, undefined).robots).toBeUndefined();
+    expect(siteMetadata(live, undefined).robots).toEqual({ 'max-image-preview': 'large' }); // indexable (SEO-16)
   });
 
   it('let crawlers in to see the noindex, but name no sitemap', () => {

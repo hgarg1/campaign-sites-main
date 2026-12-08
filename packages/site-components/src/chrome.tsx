@@ -8,7 +8,7 @@ import { LEGAL_LINKS } from './legal';
 function Brand({ name, logo }: { name: string; logo?: Chrome['header']['logo'] }) {
   return (
     <a className="cs-brand" href="/">
-      {logo ? <Media media={logo} className="cs-brand__logo" fit="contain" /> : <span className="cs-brand__mark" aria-hidden="true" />}
+      {logo ? <Media media={logo} className="cs-brand__logo" fit="contain" eager sizes="2.5rem" /> : <span className="cs-brand__mark" aria-hidden="true" />}
       <span className="cs-brand__name">{name}</span>
     </a>
   );

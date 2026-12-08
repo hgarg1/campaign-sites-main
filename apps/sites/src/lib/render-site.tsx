@@ -140,6 +140,8 @@ function baseMetadata(site: LiveSite, path: string[] | undefined): Metadata {
     title,
     description: page.description,
     alternates: { canonical: url },
+    // SEO-16: large image previews in Discover and image results (test sites override robots).
+    robots: { 'max-image-preview': 'large' },
     openGraph: {
       title,
       description: page.description,

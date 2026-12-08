@@ -147,13 +147,17 @@ export function Media({
   className,
   fit = 'cover',
   priority,
+  eager,
   sizes,
 }: {
   media?: MediaRef;
   ratio?: string;
   className?: string;
   fit?: 'cover' | 'contain';
+  /** The page's main image: loaded first, at high priority. */
   priority?: boolean;
+  /** Loaded at once, at normal priority (SEO-16: the header logo, above the fold on every page). */
+  eager?: boolean;
   sizes?: string;
 }) {
   const site = useSite();
@@ -172,12 +176,13 @@ export function Media({
       {isPlaceholder(media.src) ? (
         <Placeholder src={media.src} />
       ) : assetIdOf(media.src) ? (
-        <AssetPicture media={media} id={assetIdOf(media.src)!} ratio={ratio} fit={fit} priority={priority} sizes={sizes} base={site.mediaBase} />
+        <AssetPicture media={media} id={assetIdOf(media.src)!} ratio={ratio} fit={fit} priority={priority} eager={eager} sizes={sizes} base={site.mediaBase} />
       ) : (
         <img
           src={site.resolveAsset(media.src)}
           alt={media.alt}
-          loading={priority ? 'eager' : 'lazy'}
+          {...(media.width && media.height ? { width: media.width, height: media.height } : {})}
+          loading={priority || eager ? 'eager' : 'lazy'}
           decoding="async"
           {...(priority ? { fetchPriority: 'high' } : {})}
           sizes={sizes}
@@ -198,6 +203,7 @@ function AssetPicture({
   ratio,
   fit,
   priority,
+  eager,
   sizes = '(max-width: 900px) 100vw, 50vw',
   base,
 }: {
@@ -206,6 +212,7 @@ function AssetPicture({
   ratio?: string;
   fit: 'cover' | 'contain';
   priority?: boolean;
+  eager?: boolean;
   sizes?: string;
   base: string;
 }) {
@@ -231,7 +238,7 @@ function AssetPicture({
         sizes={sizes}
         alt={media.alt}
         {...dims}
-        loading={priority ? 'eager' : 'lazy'}
+        loading={priority || eager ? 'eager' : 'lazy'}
         decoding="async"
         {...(priority ? { fetchPriority: 'high' } : {})}
       />

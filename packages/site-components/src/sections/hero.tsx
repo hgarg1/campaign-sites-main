@@ -81,7 +81,7 @@ function FullBleed({ s }: { s: Hero }) {
   return (
     <Section type="hero" variant="fullBleed" style={s.style} defaultBg="deep" id={s.id} bleed>
       <div className="cs-hero-bleed">
-        <Media media={c.media} priority className="cs-hero-bleed__bg" />
+        <Media media={c.media} priority sizes="100vw" className="cs-hero-bleed__bg" />
         <div className="cs-hero-bleed__scrim" aria-hidden="true" />
         <div className="cs-container cs-hero-bleed__copy">
           <Headline c={c} />
@@ -154,7 +154,7 @@ function Poster({ s }: { s: Hero }) {
   return (
     <Section type="hero" variant="poster" style={s.style} defaultBg="deep" id={s.id} bleed>
       <div className="cs-hero-poster">
-        <Media media={c.media} priority className="cs-hero-poster__bg" />
+        <Media media={c.media} priority sizes="100vw" className="cs-hero-poster__bg" />
         <div className="cs-hero-poster__tint" aria-hidden="true" />
         <div className="cs-container cs-hero-poster__copy">
           <Headline c={c} />

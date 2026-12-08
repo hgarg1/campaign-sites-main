@@ -1595,16 +1595,20 @@ li.cs-poll__opt { cursor: default; }
     to { opacity: 1; transform: none; }
   }
   @keyframes cs-fade { from { opacity: 0; } to { opacity: 1; } }
+  /* SEO-16: the headline and the hero photo move but never start transparent: Chrome counts
+     the largest paint (LCP) only once an element shows at non-zero opacity. */
+  @keyframes cs-settle { from { transform: translateY(var(--cs-rise)) scale(var(--cs-motion-scale)); } to { transform: none; } }
   @keyframes cs-drift { from { transform: scale(1.08); } to { transform: scale(1); } }
 
   /* The hero arrives on load, one line after another. */
   .cs-hero :is(.cs-eyebrow, .cs-h1, .cs-lede, .cs-actions, .cs-hero-statement__rule, .cs-hero-countdown__clock) {
     animation: cs-rise var(--cs-motion-dur) var(--cs-motion-ease) both;
   }
-  .cs-hero .cs-h1 { animation-delay: .08s; }
+  .cs-hero .cs-h1 { animation-name: cs-settle; animation-delay: .08s; }
   .cs-hero :is(.cs-lede, .cs-hero-statement__rule) { animation-delay: .18s; }
   .cs-hero :is(.cs-actions, .cs-hero-countdown__clock) { animation-delay: .28s; }
-  .cs-hero :is(.cs-hero-split__art, .cs-hero-collage__tiles, .cs-hero-ed__art, .cs-hero-ed__dateline) { animation: cs-fade 1.1s ease-out .15s both; }
+  .cs-hero :is(.cs-hero-split__art, .cs-hero-collage__tiles, .cs-hero-ed__art) { animation: cs-settle 1.1s ease-out both; }
+  .cs-hero .cs-hero-ed__dateline { animation: cs-fade 1.1s ease-out .15s both; }
   .cs-hero :is(.cs-hero-bleed__bg, .cs-hero-poster__bg) img { animation: cs-drift 2.4s var(--cs-motion-ease) both; }
 
   /* Sections rise as they come into view, where the browser can tie motion to scrolling. */

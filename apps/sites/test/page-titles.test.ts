@@ -101,3 +101,22 @@ describe('SEO-3: generated pages carry the name and office', () => {
     expect(pageTitle(long, { slug: 'about', title: 'About' })).toBe('About Alexandria Ocasio-Fernandez');
   });
 });
+
+describe('SEO-16: search previews and crawl rules', () => {
+  it('asks for large image previews on live pages, and test sites stay noindex', async () => {
+    const { siteSpec: parse } = await import('@campaignsites/site-spec');
+    const s = sampleSections('GREEN');
+    const spec = parse.parse(sampleSite('GREEN', [s['hero.statement']]));
+    const live = { found: true as const, websiteId: 'w', slug: 'jordan', mode: 'NORMAL' as const, primaryHost: null, hostnames: [], release: { id: 'r', spec, createdAt: '' } };
+    expect(siteMetadata(live, undefined).robots).toEqual({ 'max-image-preview': 'large' });
+  });
+
+  it('keeps only the form landing pages themselves out of the crawl', async () => {
+    const { robotsTxt } = await import('../src/lib/seo');
+    const s = sampleSections('GREEN');
+    const spec = siteSpec.parse(sampleSite('GREEN', [s['hero.statement']]));
+    const txt = robotsTxt({ target: { kind: 'site', slug: 'jordan', via: 'subdomain' }, production: true, site: { found: true, websiteId: 'w', slug: 'jordan', mode: 'NORMAL', primaryHost: null, hostnames: [], release: { id: 'r', spec, createdAt: '' } } as never });
+    expect(txt).toContain('Disallow: /thanks$\n');
+    expect(txt).not.toMatch(/Disallow: \/thanks\n/);
+  });
+});

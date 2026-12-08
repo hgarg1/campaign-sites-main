@@ -79,9 +79,10 @@ export function robotsTxt(input: { target: HostTarget; production: boolean; site
   return [
     'User-agent: *',
     'Allow: /',
-    'Disallow: /thanks',
-    'Disallow: /message-received',
-    'Disallow: /form-problem',
+    // SEO-16: `$` matches the page alone, so /thanksgiving-rally stays crawlable.
+    'Disallow: /thanks$',
+    'Disallow: /message-received$',
+    'Disallow: /form-problem$',
     'Disallow: /api/',
     '',
     `Sitemap: ${canonicalOrigin(site)}/sitemap.xml`,
