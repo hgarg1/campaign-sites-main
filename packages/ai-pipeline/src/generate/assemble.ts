@@ -39,7 +39,12 @@ export interface GeneratedDraft {
    * PW-233: what the plan changes in the chrome: the header's variant, and an
    * announcement bar for a draft without one. Absent, the chrome stays as it is.
    */
-  chrome?: { headerVariant: string; announcement: { text: string; tone: string } | null };
+  chrome?: {
+    headerVariant?: string;
+    announcement?: { text: string; tone: string } | null;
+    /** PW-249: links to pages the header has no room for. */
+    footerLinks?: Array<{ label: string; href: string }>;
+  };
   /** The alternatives for the home hero (the first is in place); null without a written hero. */
   heroOptions: HeroOption[] | null;
   /** PW-237: the look in place and the others the campaign may pick; empty when the plan leaves the look alone. */
@@ -61,6 +66,8 @@ export function assembleGenerated(input: {
   written: Record<string, WriteResult>;
   siteDraft: Obj;
   site: SiteFacts;
+  /** PW-249: links to built pages the header has no room for. */
+  footerLinks?: Array<{ label: string; href: string }>;
 }): AssembleResult {
   const { plan, written } = input;
   const notes: string[] = [];
@@ -129,8 +136,14 @@ export function assembleGenerated(input: {
     delete theme.ink;
     Object.assign(theme, { brand: look.brand, accent: look.accent, ...(look.ink ? { ink: look.ink } : {}), imageTreatment: look.imageTreatment, edge: look.edge, texture: look.texture });
   }
+  const built = new Set(pages.map((p) => `/${p.slug}`));
+  const footerLinks = (input.footerLinks ?? []).filter((l) => built.has(l.href));
+  const chrome = {
+    ...(look ? { headerVariant: look.header, announcement: look.announcement } : {}),
+    ...(footerLinks.length ? { footerLinks } : {}),
+  };
   return {
     ok: true,
-    draft: { site, theme, pages, ...(look ? { chrome: { headerVariant: look.header, announcement: look.announcement } } : {}), heroOptions, lookOptions: plan.lookOptions ?? [], notes },
+    draft: { site, theme, pages, ...(Object.keys(chrome).length ? { chrome } : {}), heroOptions, lookOptions: plan.lookOptions ?? [], notes },
   };
 }

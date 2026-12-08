@@ -39,6 +39,9 @@ const nothing: ExtractedFacts = {
   committeeName: none,
   bio: none,
   issues: [],
+  endorsements: [],
+  events: [],
+  keyDates: [],
 };
 
 beforeEach(() => {

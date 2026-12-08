@@ -36,6 +36,7 @@ import {
   artDirect,
   critiqueDesign,
   assembleGenerated,
+  factPages,
   factsText,
   planFactsFrom,
   sectionKey,
@@ -126,7 +127,17 @@ async function build(c: ShowcaseCase): Promise<ShowcaseResult> {
     accent: c.lock?.accent ?? c.ownColors?.accent,
   });
   const assets = assetsFor(c);
-  const pages = spec0.pages.map((p) => ({ slug: p.slug, title: p.title, sections: p.sections as PlanInput['pages'][number]['sections'] }));
+  const templatePages = spec0.pages.map((p) => ({ slug: p.slug, title: p.title, sections: p.sections as PlanInput['pages'][number]['sections'] }));
+  // PW-249: the pages the brief's endorsements, events and voting dates make, as a build adds them.
+  const brief = factPages({
+    facts,
+    pages: templatePages,
+    extraNav: spec0.chrome.header.nav.length,
+    who: facts.candidateName?.value ?? c.name,
+    electionDate: facts.electionDate?.value ?? null,
+    today: new Date().toISOString().slice(0, 10),
+  });
+  const pages = [...templatePages, ...brief.pages];
   const integrations = { donateUrl: donateUrlFor(c.party) };
   const volunteerHref = volunteerDestination(integrations as { volunteerHref?: unknown }, pages);
   const models = LIVE ? null : offlineModels(facts);
@@ -181,7 +192,7 @@ async function build(c: ShowcaseCase): Promise<ShowcaseResult> {
     }
   }
 
-  const assembled = assembleGenerated({ plan: art.plan, pages, written, siteDraft: { site: spec0.site, theme: spec0.theme }, site });
+  const assembled = assembleGenerated({ plan: art.plan, pages, written, siteDraft: { site: spec0.site, theme: spec0.theme }, site, footerLinks: brief.footerLinks });
   if (!assembled.ok) throw new Error(`${c.id}: ${assembled.error}`);
   const d = assembled.draft;
   const committee = facts.committeeName?.value ?? c.name;

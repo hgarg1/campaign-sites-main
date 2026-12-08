@@ -96,6 +96,16 @@ describe('the look a build starts from (PW-233)', () => {
     expect(withGeneratedChrome(own, patch)).toMatchObject({ announcement: own.announcement });
     expect(withGeneratedChrome(chrome, undefined)).toBe(chrome);
   });
+
+  it('PW-249: adds footer links to built pages after the footer\'s own, once each, ten at most', () => {
+    const footer = { variant: 'standard', paidForBy: 'Paid for by Jordan', links: [{ label: 'Press', href: '/press' }, { label: 'Events', href: '/events' }] };
+    const out = withGeneratedChrome({ ...chrome, footer }, { footerLinks: [{ label: 'Events', href: '/events' }, { label: 'How to vote', href: '/vote' }] }) as { footer: typeof footer; header: unknown };
+    expect(out.footer.links).toEqual([...footer.links, { label: 'How to vote', href: '/vote' }]);
+    expect(out.header).toEqual(chrome.header);
+    const many = Array.from({ length: 10 }, (_, i) => ({ label: `L${i}`, href: `/l${i}` }));
+    const full = withGeneratedChrome({ ...chrome, footer: { ...footer, links: many } }, { footerLinks: [{ label: 'Vote', href: '/vote' }] }) as { footer: typeof footer };
+    expect(full.footer.links).toEqual(many);
+  });
 });
 
 describe('checkGeneratedDraft (PW-206)', () => {

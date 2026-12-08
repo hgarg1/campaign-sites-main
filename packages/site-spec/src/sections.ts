@@ -255,6 +255,8 @@ export const events = section(
           kind: z.enum(EVENT_KINDS),
           start: isoDateTime,
           end: isoDateTime.optional(),
+          /** PW-249: the source gives the day but not the time, so no time is shown. */
+          allDay: z.boolean().optional(),
           venue: text(80),
           city: text(60).optional(),
           href: href.optional(),

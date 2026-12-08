@@ -1580,6 +1580,30 @@ key in the web project's environment.
 
 **Status 2026-12-08: built.** CSS only.
 
+### PW-249 · Endorsements, events and voting dates from the brief, with pages — M
+- [x] Ingest reads three lists from the brief: endorsements (name, person or organization, role,
+      their own words), events (title, kind, date, time, place) and key dates (primaries, the
+      general, registration deadlines). Code checks every item against its quote: the endorser's
+      name, the event's day, month and year, its place; a role or a time the quote does not give
+      is left off.
+- [x] Traps are refused by code, not only by the prompt: an endorsement whose sentence denies or
+      defers it ("do NOT list", "will consider", "still waiting on"), anything under a heading
+      marked internal, an event or date the brief says is not settled (TBA), and an election date
+      on a day no election is held.
+- [x] Code builds an Endorsements, an Events and a Vote page from them: a statement hero (the
+      page's h1 and a Donate button), then a logo wall, quote carousel or cards; an events list
+      of what is ahead; key dates, or a three-step plan with Vote.gov when only election day is
+      known. No model writes them; the plan keeps them as staff would have written them, and a
+      slug the site already has is never replaced. Pages the menu (six links) has no room for
+      are linked from the footer.
+- [x] The pages are built once, in art direction, and saved with the plan, so assembly cannot
+      differ from what was planned. The showcase builds them too, from the frozen facts.
+- [x] Events with no time show the day only (`allDay`), and events already held are listed after
+      the ones ahead, marked Past. A logo wall shorter than a row fills the row.
+
+**Status 2026-12-08: built.** Ingest version 5, so cached ingests are not reused. No migration.
+Facts saved earlier have no lists and make no pages; a rebuild re-reads the brief.
+
 ### PW-250 · The whole site in two languages — L
 - [ ] Every page in both languages, with a language switch on every page, when the brief asks for
       it; the candidate's own words in the other language are used as written, never translated.

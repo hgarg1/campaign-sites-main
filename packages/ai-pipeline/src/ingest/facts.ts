@@ -9,10 +9,17 @@
  * reported rather than silently resolved. One exception (PW-246): an election
  * date typed on a day no election is held is a typo, and a brief that gives a
  * date on an election weekday wins over it.
+ *
+ * PW-249: endorsements, events and key dates are lists, checked item by item:
+ * each item's quote must be in the sources and must state it (the endorser's
+ * name, the event's day, month and year). An endorsement whose sentence denies
+ * or defers it ("has not endorsed", "will consider", "still waiting on") is
+ * dropped, and so is anything under a heading that marks text internal.
  */
 import { z } from 'zod';
+import { EVENT_KINDS } from '@campaignsites/site-spec';
 
-export const FACT_KEYS = ['candidateName', 'office', 'district', 'electionDate', 'issues', 'bio', 'committeeName'] as const;
+export const FACT_KEYS = ['candidateName', 'office', 'district', 'electionDate', 'issues', 'bio', 'committeeName', 'endorsements', 'events', 'keyDates'] as const;
 export type FactKey = (typeof FACT_KEYS)[number];
 
 export type FactSource = 'form' | 'brief' | 'description';
@@ -55,8 +62,54 @@ export const campaignFactsSchema = z.object({
       }),
     )
     .max(8),
+  /** PW-249: who has endorsed, as the sources list them. Absent in facts saved before it. */
+  endorsements: z
+    .array(
+      z.object({
+        name: z.string().min(2).max(70),
+        kind: z.enum(['organization', 'person']),
+        role: z.string().min(2).max(90).optional(),
+        /** The endorser's own words, exactly as the sources quote them. */
+        statement: z.string().min(10).max(300).optional(),
+        source: z.enum(['brief', 'description']),
+        quote: z.string().max(400),
+      }),
+    )
+    .max(24)
+    .default([]),
+  /** PW-249: campaign events with a full date. */
+  events: z
+    .array(
+      z.object({
+        title: z.string().min(2).max(80),
+        kind: z.enum(EVENT_KINDS),
+        date: isoDate,
+        /** HH:MM, 24-hour; absent when the sources give no time. */
+        time: z
+          .string()
+          .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+          .optional(),
+        venue: z.string().min(2).max(80),
+        city: z.string().min(2).max(60).optional(),
+        source: z.enum(['brief', 'description']),
+        quote: z.string().max(400),
+      }),
+    )
+    .max(20)
+    .default([]),
+  /** PW-249: election and voting dates: the primary, a registration deadline, early voting. */
+  keyDates: z
+    .array(z.object({ label: z.string().min(2).max(60), date: isoDate, source: z.enum(['brief', 'description']), quote: z.string().max(400) }))
+    .max(8)
+    .default([]),
 });
-export type CampaignFacts = z.infer<typeof campaignFactsSchema>;
+/** Facts saved before PW-249 have no endorsements, events or key dates: readers treat those as empty. */
+export type CampaignFacts = z.input<typeof campaignFactsSchema>;
+/** Facts as mergeFacts returns them: every list present. */
+export type MergedCampaignFacts = z.output<typeof campaignFactsSchema>;
+export type Endorsement = MergedCampaignFacts['endorsements'][number];
+export type CampaignEvent = MergedCampaignFacts['events'][number];
+export type KeyDate = MergedCampaignFacts['keyDates'][number];
 export type Fact = NonNullable<CampaignFacts['candidateName']>;
 
 /** What the model is asked for: every value nullable, every value with its quote. */
@@ -69,6 +122,21 @@ export const extractedFactsSchema = z.object({
   committeeName: quoted,
   bio: quoted,
   issues: z.array(z.object({ title: z.string(), summary: z.string(), quote: z.string() })),
+  endorsements: z.array(
+    z.object({ name: z.string(), kind: z.enum(['organization', 'person']), role: z.string().nullable(), statement: z.string().nullable(), quote: z.string() }),
+  ),
+  events: z.array(
+    z.object({
+      title: z.string(),
+      kind: z.enum(EVENT_KINDS),
+      date: z.string().nullable(),
+      time: z.string().nullable(),
+      venue: z.string().nullable(),
+      city: z.string().nullable(),
+      quote: z.string(),
+    }),
+  ),
+  keyDates: z.array(z.object({ label: z.string(), date: z.string().nullable(), quote: z.string() })),
 });
 export type ExtractedFacts = z.infer<typeof extractedFactsSchema>;
 
@@ -200,7 +268,7 @@ function sameValue(key: SingleKey, a: string, b: string): boolean {
 }
 
 export interface MergedFacts {
-  facts: CampaignFacts;
+  facts: MergedCampaignFacts;
   missing: FactKey[];
   dropped: Dropped[];
   conflicts: Conflict[];
@@ -217,7 +285,7 @@ export function mergeFacts(
 ): MergedFacts {
   const dropped: Dropped[] = [];
   const conflicts: Conflict[] = [];
-  const facts: CampaignFacts = {
+  const facts: MergedCampaignFacts = {
     candidateName: null,
     office: null,
     district: null,
@@ -225,6 +293,9 @@ export function mergeFacts(
     committeeName: null,
     bio: null,
     issues: [],
+    endorsements: [],
+    events: [],
+    keyDates: [],
   };
 
   for (const key of SINGLE_KEYS) {
@@ -284,7 +355,203 @@ export function mergeFacts(
     facts.issues.push({ title, summary, source, quote: quote.slice(0, 400) });
   }
 
+  mergeLists(facts, extracted, sources, dropped);
+
   const checked = campaignFactsSchema.parse(facts);
-  const missing = FACT_KEYS.filter((k) => (k === 'issues' ? checked.issues.length === 0 : checked[k] === null));
+  // A campaign with no endorsements, events or key dates yet is not missing a fact.
+  const missing = FACT_KEYS.filter((k) => {
+    if (k === 'endorsements' || k === 'events' || k === 'keyDates') return false;
+    return k === 'issues' ? checked.issues.length === 0 : checked[k] === null;
+  });
   return { facts: checked, missing, dropped, conflicts };
+}
+
+// ---- PW-249: endorsements, events and key dates -----------------------------
+
+type Sources = Partial<Record<'brief' | 'description', string>>;
+
+/** A heading that marks what follows as not for the site. */
+const INTERNAL = /\b(internal|confidential|do not publish|don't publish|not for publication|off the record|private notes?)\b/;
+/** Words in an endorsement's sentence that deny or defer it. */
+const NOT_ENDORSED =
+  /\b(not|never|no longer|none|consider|considering|considered|pending|waiting|awaiting|might|maybe|hope|hoping|expect|expected|expecting|likely|rumou?red|unconfirmed|tentative|withdrawn|withdrew|rescinded|declined|yet)\b|n't\b/;
+/** An event or a date the sources have not settled. */
+const UNSETTLED = /\b(tba|tbd|to be announced|to be determined|tentative|unconfirmed|postponed|cancell?ed|do not guess)\b/;
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+/** A line of a brief that reads as a heading: markdown, or short with no closing punctuation and no bullet. */
+function isHeading(raw: string): boolean {
+  const t = raw.trim();
+  if (/^#{1,6}\s/.test(t)) return true;
+  return t.length > 0 && t.length <= 60 && /\p{L}/u.test(t) && !/^([-*•|>]|\d+[.)])/u.test(t) && !/[.;,:!?)|]$/.test(t);
+}
+
+/**
+ * Where a quote sits in its source: the line that holds its start and the
+ * heading above that line. Null when the quote starts across a line break.
+ */
+export function whereQuoted(quote: string, text: string): { line: string; heading: string | null } | null {
+  const first = normalizeForMatch(quote).split(/\s*(?:\.\.\.|…)\s*/)[0] ?? '';
+  const probe = first.slice(0, 40);
+  if (probe.length < 3) return null;
+  let heading: string | null = null;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = normalizeForMatch(raw);
+    if (!line) continue;
+    if (line.includes(probe)) return { line, heading };
+    if (isHeading(raw)) heading = line;
+  }
+  return null;
+}
+
+/** The sentence of a line that names `name` (the whole line when none does). */
+function sentenceNaming(line: string, name: string): string {
+  const n = normalizeForMatch(name);
+  return line.split(/(?<=[.!?;])\s+/).find((s) => s.includes(n)) ?? line;
+}
+
+/** Does the quote give this date: its year, its day and its month (by name or number)? */
+export function quoteGivesDate(quote: string, iso: string): boolean {
+  const [y, m, d] = iso.split('-').map(Number);
+  const q = words(quote);
+  if (!q.includes(String(y))) return false;
+  const day = q.some((w) => w === String(d) || w === String(d).padStart(2, '0') || new RegExp(`^0?${d}(st|nd|rd|th)$`).test(w));
+  const month = q.some((w) => w.startsWith(MONTHS[m - 1])) || new RegExp(`\\b0?${m}[/.-]0?${d}\\b`).test(normalizeForMatch(quote));
+  return day && month;
+}
+
+/** Does the quote give this time's hour ("7 p.m.", "19:00", "10am")? */
+function quoteGivesTime(quote: string, time: string): boolean {
+  const hour = Number(time.slice(0, 2));
+  const h12 = String(hour % 12 === 0 ? 12 : hour % 12);
+  return words(quote).some((w) => w === h12 || w === String(hour) || w.startsWith(`${h12}am`) || w.startsWith(`${h12}pm`) || w === String(hour).padStart(2, '0'));
+}
+
+/** Words a key date's label may use beyond its quote: what kind of date it is. */
+const DATE_WORDS = new Set(['election', 'day', 'date', 'deadline', 'voting', 'vote', 'voter', 'begins', 'starts', 'ends', 'early', 'primary', 'general', 'registration', 'register', 'mail', 'ballot', 'ballots', 'last', 'to', 'by', 'for', 'the', 'of', 'in', 'and']);
+
+function labelInQuote(label: string, quote: string): boolean {
+  const q = words(quote);
+  return words(label).every((w) => DATE_WORDS.has(w) || q.some((qw) => qw.startsWith(w)));
+}
+
+/** The source text a quote is in, with the line and heading around it; a reason when it cannot be used. */
+function located(quote: string | null, sources: Sources): { source: 'brief' | 'description'; at: ReturnType<typeof whereQuoted> } | string {
+  if (!quote) return 'no quote was given for it';
+  const source = findQuote(quote, sources);
+  if (!source) return 'its quote is not in the brief';
+  const at = whereQuoted(quote, sources[source]!);
+  if (at?.heading && INTERNAL.test(at.heading)) return 'it is in a part of the brief marked internal';
+  return { source, at };
+}
+
+function mergeLists(facts: MergedCampaignFacts, extracted: ExtractedFacts | null, sources: Sources, dropped: Dropped[]): void {
+  const label = (s: string) => `"${s.slice(0, 60)}"`;
+
+  const names = new Set<string>();
+  for (const e of extracted?.endorsements ?? []) {
+    const name = clean(e.name);
+    const quote = clean(e.quote);
+    if (!name || name.length < 2 || name.length > 70) continue;
+    const where = located(quote, sources);
+    if (typeof where === 'string') {
+      dropped.push({ fact: 'endorsements', reason: `${label(name)}: ${where}` });
+      continue;
+    }
+    if (!normalizeForMatch(quote!).includes(normalizeForMatch(name)) && !wordsInQuote(name, quote!)) {
+      dropped.push({ fact: 'endorsements', reason: `${label(name)}: the name is not in its quote` });
+      continue;
+    }
+    const sentence = sentenceNaming(where.at?.line ?? normalizeForMatch(quote!), name);
+    if (NOT_ENDORSED.test(sentence)) {
+      dropped.push({ fact: 'endorsements', reason: `${label(name)}: the brief does not say it is a confirmed endorsement` });
+      continue;
+    }
+    const key = normalizeForMatch(name);
+    if (names.has(key) || facts.endorsements.length >= 24) continue;
+    names.add(key);
+    const role = clean(e.role);
+    const statement = clean(e.statement);
+    facts.endorsements.push({
+      name,
+      kind: e.kind,
+      // Only what the quote says of them; an expanded or reworded role is left out.
+      ...(role && role.length <= 90 && wordsInQuote(role, quote!) ? { role } : {}),
+      ...(statement && statement.length >= 10 && statement.length <= 300 && findQuote(statement, sources) ? { statement } : {}),
+      source: where.source,
+      quote: quote!.slice(0, 400),
+    });
+  }
+
+  const seenEvents = new Set<string>();
+  for (const e of extracted?.events ?? []) {
+    const title = clean(e.title);
+    const quote = clean(e.quote);
+    const date = clean(e.date);
+    const venue = clean(e.venue);
+    if (!title) continue;
+    const where = located(quote, sources);
+    const why =
+      typeof where === 'string'
+        ? where
+        : !date || !isoDate.safeParse(date).success || !quoteGivesDate(quote!, date)
+          ? 'its quote does not give the full date'
+          : UNSETTLED.test(where.at?.line ?? normalizeForMatch(quote!))
+            ? 'the brief says it is not settled'
+            : !venue || !wordsInQuote(venue, quote!)
+              ? 'its quote does not give the place'
+              : !wordsInQuote(title, quote!) || title.length > 80
+                ? 'the title is not in its quote'
+                : null;
+    if (why || typeof where === 'string') {
+      dropped.push({ fact: 'events', reason: `${label(title)}: ${why}` });
+      continue;
+    }
+    const time = clean(e.time);
+    const city = clean(e.city);
+    // The same event listed twice (a calendar row and a paragraph) is one event: same day, same place.
+    const key = `${date}|${normalizeForMatch(venue!)}`;
+    if (seenEvents.has(key) || facts.events.length >= 20) continue;
+    seenEvents.add(key);
+    facts.events.push({
+      title,
+      kind: e.kind,
+      date: date!,
+      ...(time && /^([01]\d|2[0-3]):[0-5]\d$/.test(time) && quoteGivesTime(quote!, time) ? { time } : {}),
+      venue: venue!.slice(0, 80),
+      ...(city && city.length <= 60 && wordsInQuote(city, where.at?.line ?? quote!) ? { city } : {}),
+      source: where.source,
+      quote: quote!.slice(0, 400),
+    });
+  }
+
+  const seenDates = new Set<string>();
+  for (const k of extracted?.keyDates ?? []) {
+    const name = clean(k.label);
+    const quote = clean(k.quote);
+    const date = clean(k.date);
+    if (!name) continue;
+    const where = located(quote, sources);
+    const isElection = /\b(election|primary|runoff|caucus)\b/i.test(name) && !/\b(deadline|registration|register|early|mail|absentee|request|begins|starts|ends|last)\b/i.test(name);
+    const why =
+      typeof where === 'string'
+        ? where
+        : !date || !isoDate.safeParse(date).success || !quoteGivesDate(quote!, date)
+          ? 'its quote does not give the full date'
+          : UNSETTLED.test(where.at?.line ?? normalizeForMatch(quote!))
+            ? 'the brief says it is not settled'
+            : name.length > 60 || !labelInQuote(name, quote!)
+              ? 'the label is not in its quote'
+              : isElection && !isElectionWeekday(date)
+                ? `it falls on a ${weekdayOf(date)}, when no election is held`
+                : null;
+    if (why || typeof where === 'string') {
+      dropped.push({ fact: 'keyDates', reason: `${label(name)}: ${why}` });
+      continue;
+    }
+    if (seenDates.has(`${date}|${normalizeForMatch(name)}`) || facts.keyDates.length >= 8) continue;
+    seenDates.add(`${date}|${normalizeForMatch(name)}`);
+    facts.keyDates.push({ label: name, date: date!, source: where.source, quote: quote!.slice(0, 400) });
+  }
 }

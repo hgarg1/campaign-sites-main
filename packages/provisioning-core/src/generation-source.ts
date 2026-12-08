@@ -155,19 +155,31 @@ export interface GeneratedDraftIn {
   site: Obj;
   theme: Obj;
   /** PW-233: the header variant the plan chose, and an announcement for a draft without one. */
-  chrome?: { headerVariant?: string; announcement?: { text: string; tone: string } | null };
+  chrome?: {
+    headerVariant?: string;
+    announcement?: { text: string; tone: string } | null;
+    /** PW-249: links to built pages the header has no room for. */
+    footerLinks?: Array<{ label: string; href: string }>;
+  };
   pages: Array<{ slug: string; title: string; description?: string; navLabel?: string; hideFromNav?: boolean; sections: unknown[]; origins?: Array<string | null> }>;
 }
 
-/** PW-233: the draft's chrome with what the plan changed: the header's variant, and an announcement bar if it had none. */
+/**
+ * PW-233: the draft's chrome with what the plan changed: the header's variant, and an announcement bar if it had none.
+ * PW-249: footer links to built pages the menu has no room for, after the footer's own (at most 10 in all).
+ */
 export function withGeneratedChrome(chrome: unknown, patch: GeneratedDraftIn['chrome']): unknown {
   if (!patch || !chrome || typeof chrome !== 'object') return chrome;
   const c = chrome as Obj;
   const header = obj(c.header);
+  const footer = obj(c.footer);
+  const links = Array.isArray(footer.links) ? (footer.links as Array<{ href?: unknown }>) : [];
+  const added = (patch.footerLinks ?? []).filter((l) => !links.some((x) => x.href === l.href));
   return {
     ...c,
     ...(patch.headerVariant ? { header: { ...header, variant: patch.headerVariant } } : {}),
     ...(patch.announcement && !c.announcement ? { announcement: patch.announcement } : {}),
+    ...(added.length ? { footer: { ...footer, links: [...links, ...added].slice(0, 10) } } : {}),
   };
 }
 

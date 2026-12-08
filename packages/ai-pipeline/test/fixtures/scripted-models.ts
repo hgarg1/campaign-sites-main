@@ -33,6 +33,9 @@ export const JORDAN_INGEST = {
     { title: 'Water', summary: 'Replace lead pipes in every neighborhood.', quote: 'replace lead pipes in every neighborhood' },
     { title: 'Jobs', summary: 'Bring clean energy jobs to the valley.', quote: 'bring clean energy jobs to the valley' },
   ],
+  endorsements: [],
+  events: [],
+  keyDates: [],
 };
 
 /** The design critic: a good plan, nothing to change. */

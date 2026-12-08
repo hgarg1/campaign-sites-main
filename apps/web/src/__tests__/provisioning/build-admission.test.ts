@@ -128,6 +128,8 @@ jest.mock('@campaignsites/ai-pipeline', () => ({
   planFactsFrom: jest.fn(() => ({ electionDate: false, bio: false, issues: 0 })),
   recentLookOf: jest.requireActual('@campaignsites/ai-pipeline/src/generate/plan').recentLookOf,
   factsText: jest.fn(() => 'Candidate: Jordan Rivera'),
+  // PW-249: the brief pages are built by code, for real.
+  factPages: jest.requireActual('@campaignsites/ai-pipeline/src/generate/fact-pages').factPages,
   writeSection: jest.fn(),
   volunteerDestination: jest.fn(() => null),
   assembleGenerated: jest.fn(),
@@ -539,6 +541,34 @@ describe('PW-203 provisioning workflow', () => {
       await provisionSite(input);
       const [, planInput] = (artDirect as jest.Mock).mock.calls[0];
       expect(planInput.recentLooks).toEqual([{ direction: 'swiss', hero: 'statement', showpiece: 'layout.manifesto', palette: 'dem-sky' }]);
+    });
+
+    it('PW-249: adds pages for the endorsements and voting dates, plans them, and assembles the saved ones', async () => {
+      (loadGenerationSource as jest.Mock).mockResolvedValue(GENERATION_SOURCE(true));
+      const endorsement = { name: 'Tucson Firefighters Association', kind: 'organization', source: 'brief', quote: 'Tucson Firefighters Association' };
+      const facts = {
+        ...INGEST_RESULT.facts,
+        electionDate: { value: '2099-11-03', source: 'form' },
+        endorsements: [endorsement],
+        keyDates: [{ label: 'Voter registration deadline', date: '2099-10-06', source: 'brief', quote: 'Voter registration deadline: October 6, 2099' }],
+      };
+      (ingestBrief as jest.Mock).mockResolvedValue({ ok: true, result: { ...INGEST_RESULT, facts } });
+      const { input } = await admitted();
+      await provisionSite(input);
+
+      const [, planInput] = (artDirect as jest.Mock).mock.calls[0];
+      expect(planInput.pages.map((p: { slug: string }) => p.slug)).toEqual(['', 'endorsements', 'vote']);
+      const saved = jobs().BUILDER.output.artDirection.factPages;
+      expect(saved.pages.map((p: { slug: string; navLabel: string }) => [p.slug, p.navLabel])).toEqual([
+        ['endorsements', 'Endorsements'],
+        ['vote', 'Vote'],
+      ]);
+      expect(saved.pages[1].sections[1]).toMatchObject({ type: 'votingInfo', variant: 'keyDates', content: { dates: [{ date: '2099-10-06' }, { label: 'Election day', date: '2099-11-03' }] } });
+
+      const assembled = (assembleGenerated as jest.Mock).mock.calls[0][0];
+      expect(assembled.pages.map((p: { slug: string }) => p.slug)).toEqual(['', 'endorsements', 'vote']);
+      expect(assembled.pages[1]).toEqual(saved.pages[0]);
+      expect(assembled.footerLinks).toEqual([]);
     });
 
     it('reuses an earlier plan for the same inputs, and makes no second call on a retried step', async () => {

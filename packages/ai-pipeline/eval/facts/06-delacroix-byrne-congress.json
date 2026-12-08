@@ -59,6 +59,41 @@
         "source": "brief",
         "quote": "He wants military spouses' professional licenses recognized in every state (a federal law already covers this, the Military Spouse Licensing Relief Act of 2024; he wants it enforced)."
       }
+    ],
+    "endorsements": [],
+    "events": [
+      {
+        "title": "Meet Marcus, open house",
+        "kind": "meetup",
+        "date": "2028-01-20",
+        "venue": "High Plains Brewing Supply",
+        "source": "brief",
+        "quote": "| Jan 20, 2028 | Meet Marcus, open house | High Plains Brewing Supply |"
+      },
+      {
+        "title": "\"Licensed to Work\" panel with three small business owners",
+        "kind": "townhall",
+        "date": "2028-02-10",
+        "venue": "Pikes Peak Library, Library 21c, Community Room",
+        "source": "brief",
+        "quote": "| Feb 10, 2028 | \"Licensed to Work\" panel with three small business owners | Pikes Peak Library, Library 21c, Community Room |"
+      },
+      {
+        "title": "First Saturday block walk",
+        "kind": "canvass",
+        "date": "2028-03-04",
+        "venue": "High Plains Brewing Supply",
+        "source": "brief",
+        "quote": "| Mar 4, 2028 | First Saturday block walk | High Plains Brewing Supply |"
+      }
+    ],
+    "keyDates": [
+      {
+        "label": "General election",
+        "date": "2028-11-07",
+        "source": "brief",
+        "quote": "General election: Tuesday, November 7, 2028."
+      }
     ]
   }
 }

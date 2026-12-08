@@ -36,6 +36,7 @@ import {
   volunteerDestination,
   type AuditFinding,
   factsText,
+  factPages,
   ingestBrief,
   ingestInputHash,
   planFactsFrom,
@@ -43,6 +44,8 @@ import {
   writeSection,
   type ArtPlan,
   type CampaignFacts,
+  type DraftPageIn,
+  type FactPages,
   type PlanInput,
   type RecentLook,
   type SiteFacts,
@@ -273,10 +276,15 @@ export async function artDirectionStage(input: ProvisionInput, runId: string, in
         if (fromLogo) stated = { ...fromLogo, source: 'logo' };
       }
     }
+    // PW-249: the brief's endorsements, events and key dates make pages of their own, built by code.
+    const built = briefPages(source, facts);
     const planInput: PlanInput & { factsText: string } = {
       seed: input.websiteId,
       look: { ...look, stated },
-      pages: source.pages.map((p) => ({ slug: p.slug, title: p.title, sections: p.sections as PlanInput['pages'][number]['sections'] })),
+      pages: [
+        ...source.pages.map((p) => ({ slug: p.slug, title: p.title, sections: p.sections as PlanInput['pages'][number]['sections'] })),
+        ...built.pages.map((p) => ({ slug: p.slug, title: p.title, sections: p.sections })),
+      ],
       facts: planFactsFrom(facts),
       assets: source.assets,
       direction: source.direction,
@@ -285,7 +293,7 @@ export async function artDirectionStage(input: ProvisionInput, runId: string, in
     };
     const inputHash = await artDirectionInputHash(planInput);
     const previous = await reusable(input, 'artDirection', inputHash);
-    if (previous) artDirection = previous;
+    if (previous) artDirection = { ...previous, factPages: built };
     else {
       const ctx = { buildJobId: jobId, organizationId: input.organizationId };
       const r = await artDirect(ctx, planInput);
@@ -301,6 +309,7 @@ export async function artDirectionStage(input: ProvisionInput, runId: string, in
           reusedFrom: null,
         };
       }
+      artDirection.factPages = built;
     }
   }
   await saveBuilderPart(input, 'artDirection', artDirection);
@@ -326,6 +335,37 @@ function siteFacts(source: GenerationSource, facts: CampaignFacts): SiteFacts {
     electionDate: facts.electionDate?.value ?? textOrNull(site.electionDate),
     contactEmail: textOrNull(site.contactEmail),
     volunteerHref: volunteerDestination(obj(source.siteDraft.integrations), source.pages),
+  };
+}
+
+/**
+ * PW-249: the pages the brief's lists make (endorsements, events, voting dates), for the
+ * site as it stands. Built once, in art direction, and saved with the plan: assembly uses
+ * the saved pages, so a day turning over between the steps cannot change them.
+ */
+function briefPages(source: GenerationSource, facts: CampaignFacts): FactPages {
+  const site = siteFacts(source, facts);
+  const slugs = new Set(source.pages.map((p) => `/${p.slug}`));
+  const nav = obj(obj(obj(source.siteDraft).chrome).header).nav;
+  const extraNav = Array.isArray(nav) ? nav.filter((n) => !slugs.has(String(obj(n).href))).length : 0;
+  return factPages({
+    facts: { ...facts, endorsements: facts.endorsements ?? [], events: facts.events ?? [], keyDates: facts.keyDates ?? [] },
+    pages: source.pages,
+    extraNav,
+    who: site.candidateName ?? site.name,
+    electionDate: site.electionDate,
+    today: new Date().toISOString().slice(0, 10),
+  });
+}
+
+/** The saved brief pages of this build, less any slug the site has taken since. */
+function savedBriefPages(out: Record<string, unknown>, source: GenerationSource): { pages: DraftPageIn[]; footerLinks: FactPages['footerLinks']; notes: string[] } {
+  const saved = obj(obj(out.artDirection).factPages) as Partial<FactPages>;
+  const taken = new Set(source.pages.map((p) => p.slug));
+  return {
+    pages: (saved.pages ?? []).filter((p) => !taken.has(p.slug)),
+    footerLinks: saved.footerLinks ?? [],
+    notes: saved.notes ?? [],
   };
 }
 
@@ -402,9 +442,11 @@ export async function assembleGenerationStep(
   const facts = obj(out.ingest).facts as CampaignFacts;
   const source = await loadGenerationSource(input.websiteId);
   if (!source) throw new FatalError('The website no longer exists');
+  const brief = savedBriefPages(out, source);
+  const draftPages = [...source.pages, ...brief.pages];
 
   let current = { ...written };
-  let assembled = assembleGenerated({ plan, pages: source.pages, written: current, siteDraft: source.siteDraft, site: siteFacts(source, facts) });
+  let assembled = assembleGenerated({ plan, pages: draftPages, written: current, siteDraft: source.siteDraft, site: siteFacts(source, facts), footerLinks: brief.footerLinks });
   if (!assembled.ok) throw new FatalError(assembled.error);
   let check = await checkGeneratedDraft(input.websiteId, assembled.draft);
 
@@ -422,7 +464,7 @@ export async function assembleGenerationStep(
       });
       if (key && !key.endsWith('#0')) current = { ...current, [key]: { ok: false, error: `${issue.path}: ${issue.message}`, attempts: 0, logIds: [], models: [] } };
     }
-    assembled = assembleGenerated({ plan, pages: source.pages, written: current, siteDraft: source.siteDraft, site: siteFacts(source, facts) });
+    assembled = assembleGenerated({ plan, pages: draftPages, written: current, siteDraft: source.siteDraft, site: siteFacts(source, facts), footerLinks: brief.footerLinks });
     if (!assembled.ok) throw new FatalError(assembled.error);
     check = await checkGeneratedDraft(input.websiteId, assembled.draft);
     if (!check.ok) {
@@ -432,7 +474,7 @@ export async function assembleGenerationStep(
   }
 
   const generation = {
-    draft: assembled.draft,
+    draft: { ...assembled.draft, notes: [...brief.notes, ...assembled.draft.notes] },
     warnings: check.warnings,
     sections: Object.fromEntries(
       Object.entries(current).map(([k, w]) => [k, w.ok ? { ok: true, attempts: w.attempts, logIds: w.logIds } : { ok: false, error: w.error, attempts: w.attempts, logIds: w.logIds }]),

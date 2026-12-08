@@ -521,7 +521,7 @@
 .cs-signup-card { max-width: 46rem; margin-inline: auto; padding: clamp(1.75rem, 5vw, 3.5rem); border-radius: var(--cs-radius-lg); box-shadow: 0 30px 60px -30px rgb(0 0 0 / .45); }
 
 /* ---- Endorsements -------------------------------------------------------- */
-.cs-logowall { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+.cs-logowall { display: grid; grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
 .cs-logowall__item { display: grid; justify-items: center; align-content: start; gap: .6rem; padding: 1.75rem 1rem; text-align: center; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .cs-logowall__item .cs-logomark, .cs-logowall__item .cs-avatar { width: 4.5rem; height: 4.5rem; }
 .cs-logowall__name { font-weight: 700; font-size: .95rem; line-height: 1.25; }
@@ -688,6 +688,8 @@
 .cs-event__body .cs-h3 { margin-block: .25rem; font-size: 1.2rem; }
 .cs-event__where { display: flex; gap: .35rem; align-items: center; color: var(--muted); font-size: .92rem; }
 .cs-event__go { display: inline-flex; gap: .3rem; align-items: center; font-weight: 800; font-size: .9rem; color: var(--link); text-transform: uppercase; letter-spacing: .06em; }
+.cs-event[data-past] { color: var(--muted); background: transparent; }
+.cs-event[data-past] .cs-event__date { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px currentColor; }
 .cs-event-list--compact .cs-event { padding: .85rem 1rem; gap: 1rem; }
 .cs-event-list--compact .cs-event__go { display: none; }
 .cs-event-list--compact .cs-event__date { width: 3.25rem; height: 3.5rem; }

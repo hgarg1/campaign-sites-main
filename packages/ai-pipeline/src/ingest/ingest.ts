@@ -12,7 +12,7 @@ import { statedColors, type StatedColors } from './colors';
 import { extractedFactsSchema, mergeFacts, type Conflict, type Dropped, type FactKey, type FormFacts, type CampaignFacts } from './facts';
 
 /** Bump when the prompt or the merge rules change: cached results with another version are not reused. */
-export const INGEST_VERSION = 4;
+export const INGEST_VERSION = 5;
 
 export interface IngestSource {
   brief: BriefFile | null;
@@ -48,6 +48,11 @@ export const INGEST_INSTRUCTIONS = [
   'issues: up to 8 policy priorities the campaign states, in its order. title: up to 60 characters. summary: one or two neutral sentences. quote: the words that state it.',
   // PW-224: "the campaign cites a program" lost whose record it was, and the reviewer then refused the copy that said so.
   'When the documents present an item as something the candidate did, led or delivered (a record, a list of what they have done), the summary says so and names the candidate, with the year when the documents give one: "As sheriff, Pat Moreno started a drug court in 2018", not "the campaign cites a drug court". Never credit the candidate with anything the documents do not.',
+  // PW-249: the lists the site's endorsements, events and voting pages are built from.
+  'endorsements: only people and organizations the documents say have endorsed the candidate or the campaign. Leave out any endorsement that is pending, expected, being considered, asked for, rumored, or that the documents say has not happened or must not be listed. name: as written. kind: person or organization. role: the person\'s title or affiliation in the documents\' words, or null. statement: the endorser\'s own words of support exactly as the documents quote them, or null. quote: the words that list the endorsement.',
+  'events: campaign events the documents give a full date for (day, month and year). title: the event\'s name as written. kind: the closest of rally, townhall, canvass, fundraiser, debate, meetup. date: YYYY-MM-DD. time: HH:MM on a 24-hour clock when the documents give a start time, else null. venue: the place as written. city: when the documents give it, else null. Leave out an event whose date or place is not settled (TBA, to be determined). quote: the words that give the event.',
+  'keyDates: election and voting dates the documents give in full: primary and general election days, registration deadlines, early voting and mail ballot dates. label: what the date is, in a few words ("Primary election", "Voter registration deadline"). date: YYYY-MM-DD. quote: the words that give the date.',
+  'Nothing in a part of the documents marked internal, confidential or not for publication is a fact of any kind.',
 ].join('\n');
 
 const INGEST_TASK = 'Extract the campaign facts from the documents below.';

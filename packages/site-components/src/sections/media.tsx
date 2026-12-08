@@ -1,6 +1,7 @@
 import { VIDEO_HOSTS, videoEmbedUrl, videoWatchUrl, type SectionOf } from '@campaignsites/site-spec';
 import { Icon } from '../icons';
-import { formatDate, Media, parseLocal, Section, SectionHead } from '../primitives';
+import { useSite } from '#site-context';
+import { daysBetween, formatDate, Media, parseLocal, Section, SectionHead } from '../primitives';
 
 type News = SectionOf<'news'>;
 type Video = SectionOf<'video'>;
@@ -169,10 +170,10 @@ const KIND_LABEL: Record<Event['kind'], string> = {
   meetup: 'Meetup',
 };
 
-function EventRow({ e, n }: { e: Event; n?: number }) {
+function EventRow({ e, n, past }: { e: Event; n?: number; past?: boolean }) {
   const p = parseLocal(e.start);
   return (
-    <li className="cs-event">
+    <li className="cs-event" data-past={past || undefined}>
       <div className="cs-event__date" aria-hidden="true">
         {n !== undefined ? (
           <strong className="cs-event__pin">{n}</strong>
@@ -185,9 +186,11 @@ function EventRow({ e, n }: { e: Event; n?: number }) {
       </div>
       <div className="cs-event__body">
         <p className="cs-event__meta">
-          <span className="cs-badge">{KIND_LABEL[e.kind]}</span>
-          <time dateTime={e.start}>
-            {p.weekday}, {p.monthShort} {p.day} · {p.time}
+          <span className="cs-badge">{past ? 'Past' : KIND_LABEL[e.kind]}</span>
+          {/* PW-249: an event whose source gives no time shows the day only. The time is the local one shown, so no offset. */}
+          <time dateTime={e.start.slice(0, e.allDay ? 10 : 16)}>
+            {p.weekday}, {p.monthShort} {p.day}
+            {!e.allDay && ` · ${p.time}`}
           </time>
         </p>
         <h3 className="cs-h3">{e.href ? <a href={e.href} className="cs-stretch">{e.title}</a> : e.title}</h3>
@@ -197,7 +200,7 @@ function EventRow({ e, n }: { e: Event; n?: number }) {
           {e.city && `, ${e.city}`}
         </p>
       </div>
-      {e.href && (
+      {e.href && !past && (
         <span className="cs-event__go" aria-hidden="true">
           RSVP <Icon name="arrow" size={16} />
         </span>
@@ -252,15 +255,24 @@ function Calendar({ items }: { items: Event[] }) {
   );
 }
 
+/** PW-249: upcoming events first, soonest first; then the ones already held, latest first. */
+function byWhen(items: Event[], today: string): Array<{ e: Event; past: boolean }> {
+  const rows = items.map((e) => ({ e, past: daysBetween(today, (e.end ?? e.start).slice(0, 10)) < 0 }));
+  const upcoming = rows.filter((r) => !r.past).sort((a, b) => a.e.start.localeCompare(b.e.start));
+  const held = rows.filter((r) => r.past).sort((a, b) => b.e.start.localeCompare(a.e.start));
+  return [...upcoming, ...held];
+}
+
 export function EventsSection({ section: s }: { section: Events }) {
   const c = s.content;
+  const { today } = useSite();
   if (s.variant === 'list') {
     return (
       <Section type="events" variant="list" style={s.style} id={s.id}>
         <SectionHead heading={c.heading} intro={c.intro} />
         <ul className="cs-event-list">
-          {c.items.map((e, i) => (
-            <EventRow key={i} e={e} />
+          {byWhen(c.items, today).map(({ e, past }, i) => (
+            <EventRow key={i} e={e} past={past} />
           ))}
         </ul>
       </Section>

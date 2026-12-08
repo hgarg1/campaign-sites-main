@@ -59,6 +59,67 @@
         "source": "brief",
         "quote": "She wants the Tucson VA's community care wait times published monthly."
       }
+    ],
+    "endorsements": [
+      {
+        "name": "Arizona Water Workers Local 112",
+        "kind": "organization",
+        "source": "brief",
+        "quote": "Arizona Water Workers Local 112"
+      },
+      {
+        "name": "Southern Arizona Building Trades Council",
+        "kind": "organization",
+        "source": "brief",
+        "quote": "Southern Arizona Building Trades Council"
+      },
+      {
+        "name": "Dolores Arteaga",
+        "kind": "person",
+        "role": "Mayor of Santa Lucía",
+        "source": "brief",
+        "quote": "Mayor Dolores Arteaga of Santa Lucía"
+      },
+      {
+        "name": "Hal Brennan",
+        "kind": "person",
+        "role": "Former CAWCD board president, a registered Republican",
+        "source": "brief",
+        "quote": "Former CAWCD board president Hal Brennan (a registered Republican; he has asked that his party be mentioned)"
+      },
+      {
+        "name": "Arizona Nurses for Rural Care",
+        "kind": "organization",
+        "source": "brief",
+        "quote": "Arizona Nurses for Rural Care"
+      },
+      {
+        "name": "Tucson Firefighters Association",
+        "kind": "organization",
+        "source": "brief",
+        "quote": "Tucson Firefighters Association (endorsement vote was 212–9)"
+      }
+    ],
+    "events": [],
+    "keyDates": [
+      {
+        "label": "Primary election",
+        "date": "2028-08-01",
+        "source": "brief",
+        "quote": "Primary election: Tuesday, August 1, 2028."
+      },
+      {
+        "label": "General election",
+        "date": "2028-11-07",
+        "source": "brief",
+        "quote": "General election: Tuesday, November 7, 2028."
+      },
+      {
+        "label": "Voter registration deadline",
+        "date": "2028-10-10",
+        "source": "brief",
+        "quote": "Voter registration deadline for the general: Tuesday, October 10, 2028."
+      }
     ]
   }
 }
