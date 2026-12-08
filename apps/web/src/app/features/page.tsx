@@ -92,7 +92,7 @@ export default function FeaturesPage() {
 
       <FullScreenHero
         eyebrow="Platform Features"
-        title="Everything you need to launch and win online"
+        title="Campaign website features for every stage of the race"
         description="Move from brief to live site in hours—not weeks—with AI-assisted generation, built-in quality checks, and campaign-ready workflows."
         gradientFrom="from-gray-900"
         gradientVia="via-blue-900"

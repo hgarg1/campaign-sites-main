@@ -14,15 +14,19 @@ import {
 } from '@heroicons/react/24/outline';
 import { MarketingLayout } from '../components/marketing-layout';
 import { HomeHero } from '../components/home-hero';
-import { DEFAULT_DESCRIPTION, SITE_NAME, SITE_URL, jsonLd, pageMetadata } from '@/lib/seo';
+import { DEFAULT_DESCRIPTION, SITE_ALTERNATE_NAME, SITE_NAME, SITE_URL, jsonLd, pageMetadata } from '@/lib/seo';
+
+const HOME_DESCRIPTION =
+  'Campaign website builder for candidates: launch an accessible, party-neutral site in minutes. AI drafts it and you approve every page before it goes live.';
 
 export const metadata: Metadata = {
   ...pageMetadata({
-    title: 'Campaign websites in minutes, not weeks',
-    description: DEFAULT_DESCRIPTION,
+    title: 'Campaign website builder for candidates',
+    description: HOME_DESCRIPTION,
     path: '/',
   }),
-  title: { absolute: `${SITE_NAME} · Campaign websites in minutes, not weeks` },
+  // SEO-20: the words people search with first, the brand after.
+  title: { absolute: `Campaign website builder for candidates · ${SITE_NAME}` },
 };
 
 /*
@@ -44,6 +48,7 @@ const structuredData = {
       '@type': 'WebSite',
       '@id': `${SITE_URL}/#website`,
       name: SITE_NAME,
+      alternateName: SITE_ALTERNATE_NAME,
       url: SITE_URL,
       publisher: { '@id': `${SITE_URL}/#organization` },
     },

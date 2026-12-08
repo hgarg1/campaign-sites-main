@@ -189,7 +189,7 @@ export async function processIntake(intakeId: string, opts: { now?: Date } = {})
       type: 'ORG_ONBOARDING',
       organizationId: intake.organizationId,
       key: `intake:${intake.id}`,
-      title: `Welcome to Campaign Sites, ${intake.campaignName}`,
+      title: `Welcome to CampaignSites, ${intake.campaignName}`,
       body: lines.join(' '),
       actionPath: `/tenant/${intake.organizationId}/websites/${site.id}`,
       actionText: 'Open your site',

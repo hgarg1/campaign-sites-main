@@ -57,7 +57,7 @@ function Privacy({ spec }: { spec: SiteSpec }) {
   return (
     <>
       <p>
-        This site belongs to {name}. Campaign Sites hosts it for the campaign. This notice explains what the site
+        This site belongs to {name}. CampaignSites hosts it for the campaign. This notice explains what the site
         collects and what happens to it.
       </p>
       <H>What you give us</H>

@@ -199,7 +199,7 @@ function CheckInbox({ email, onChangeEmail }: { email: string; onChangeEmail: ()
 
       <ul className="mb-8 space-y-3 rounded-2xl border border-gray-200 bg-gray-50/70 p-5 text-sm text-gray-700">
         {[
-          'It comes from Campaign Sites, with the subject “Reset your password”.',
+          'It comes from CampaignSites, with the subject “Reset your password”.',
           'Nothing after a few minutes? Look in spam or promotions.',
         ].map((tip) => (
           <li key={tip} className="flex gap-2.5">

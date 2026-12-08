@@ -4,8 +4,8 @@ import { FullScreenHero } from '../../components/full-screen-hero';
 import { pageMetadata } from '@/lib/seo';
 
 export const metadata = pageMetadata({
-  title: "Product",
-  description: "How CampaignSites turns a campaign brief into a reviewed, published website: AI-assisted drafting, automated checks and publishing in one workflow.",
+  title: "AI campaign website builder: from brief to site",
+  description: "Our AI campaign website builder turns your brief into a site: drafted from designer-built sections, checked, and published when you approve.",
   path: "/product",
 });
 
@@ -14,7 +14,7 @@ export default function ProductPage() {
     <MarketingLayout>
       <FullScreenHero
         eyebrow="Product Overview"
-        title="Built on a multi-LLM campaign production system"
+        title="An AI campaign website builder, from brief to reviewed site"
         description="CampaignSites combines AI generation, validation, and deployment orchestration so your team can publish better campaign websites with less operational friction."
         gradientFrom="from-gray-900"
         gradientVia="via-indigo-900"

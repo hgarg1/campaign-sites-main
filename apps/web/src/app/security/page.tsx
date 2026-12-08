@@ -2,8 +2,8 @@ import { MarketingLayout } from '../../components/marketing-layout';
 import { pageMetadata } from '@/lib/seo';
 
 export const metadata = pageMetadata({
-  title: "Security",
-  description: "How CampaignSites protects campaign and supporter data with layered controls across identity, infrastructure, data and audit logging.",
+  title: "Campaign website security",
+  description: "Campaign website security at CampaignSites: passkey sign-in, role-based access and audit logs that protect your campaign's data and your supporters'.",
   path: "/security",
 });
 
@@ -15,7 +15,7 @@ export default function SecurityPage() {
           <div className="inline-flex items-center gap-2 rounded-full border border-red-200 bg-red-50 px-4 py-2 text-sm font-semibold text-red-700 mb-5">
             Security Overview
           </div>
-          <h1 className="text-4xl md:text-6xl font-bold tracking-tight mb-5">Layered security for high-trust campaign operations</h1>
+          <h1 className="text-4xl md:text-6xl font-bold tracking-tight mb-5">Campaign website security for high-trust campaign teams</h1>
           <p className="text-lg text-gray-600 max-w-3xl leading-relaxed mb-8">
             CampaignSites applies defense-in-depth controls across identity, infrastructure, data, and auditing so teams can move quickly without sacrificing security posture.
           </p>

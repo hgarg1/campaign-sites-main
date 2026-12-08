@@ -99,7 +99,7 @@ export async function issuePasswordReset(
         userName: user.name || user.email,
         resetLink: resetUrl(raw),
         expiresAt: RESET_TTL_TEXT,
-        companyName: 'Campaign Sites',
+        companyName: 'CampaignSites',
       },
       secretVariables: ['resetLink'],
     });

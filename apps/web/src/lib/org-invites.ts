@@ -46,7 +46,7 @@ export async function sendInviteEmail(invite: { email: string; organizationId: s
       recipient: invite.email,
       variables: {
         title: `You're invited to join ${orgName}`,
-        message: `${inviter?.name ? `${inviter.name} invited you` : 'You have been invited'} to join ${orgName} on Campaign Sites. The link works for 7 days.`,
+        message: `${inviter?.name ? `${inviter.name} invited you` : 'You have been invited'} to join ${orgName} on CampaignSites. The link works for 7 days.`,
         actionUrl: inviteUrl(rawToken),
         actionText: 'Accept the invite',
       },

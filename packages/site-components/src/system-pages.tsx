@@ -39,7 +39,7 @@ export const TEST_SITE_PAGES = {
     slug: 'donate',
     title: 'Donations are off',
     heading: 'Donations are off on this test site',
-    body: 'This site was made to test Campaign Sites and is not a real campaign, so it takes no donations and links to no donation page.',
+    body: 'This site was made to test CampaignSites and is not a real campaign, so it takes no donations and links to no donation page.',
   },
 } as const;
 export type TestSitePageKind = keyof typeof TEST_SITE_PAGES;

@@ -15,7 +15,7 @@ import { DEFAULT_DESCRIPTION, DEFAULT_OG_IMAGE, SITE_NAME, SITE_URL } from '@/li
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: `${SITE_NAME} · Campaign websites in minutes, not weeks`,
+    default: `Campaign website builder for candidates · ${SITE_NAME}`,
     template: `%s · ${SITE_NAME}`,
   },
   description: DEFAULT_DESCRIPTION,
@@ -44,7 +44,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
-    title: 'Campaign Sites',
+    title: 'CampaignSites',
   },
   formatDetection: {
     telephone: false,

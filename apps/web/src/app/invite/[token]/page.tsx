@@ -3,7 +3,7 @@ import { InviteClient } from './invite-client';
 
 // The token is in the URL: keep it out of search engines and other sites' Referer headers.
 export const metadata: Metadata = {
-  title: 'Join your team | Campaign Sites',
+  title: 'Join your team',
   robots: { index: false, follow: false },
   referrer: 'no-referrer',
 };

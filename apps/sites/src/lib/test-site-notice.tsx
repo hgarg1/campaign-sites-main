@@ -31,7 +31,7 @@ export function TestSiteDialog() {
           <h2 id="cs-test-notice-title">This is a test site</h2>
           <div id="cs-test-notice-body">
             <p>
-              It was made to test Campaign Sites, a website builder for political campaigns. It is not a real campaign: the candidate, the positions and everything else on it may be
+              It was made to test CampaignSites, a website builder for political campaigns. It is not a real campaign: the candidate, the positions and everything else on it may be
               made up, and no one named here has endorsed it.
             </p>
             <p>Its forms send and store nothing, and you cannot donate here. Please do not follow its donation links.</p>

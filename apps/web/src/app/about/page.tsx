@@ -10,7 +10,7 @@ export default function AboutPage() {
     <MarketingLayout>
       <FullScreenHero
         eyebrow="About CampaignSites"
-        title="Giving campaign teams superpowers"
+        title="Party-neutral campaign websites for every candidate"
         description="We believe every candidate and cause deserves a modern, secure campaign website. CampaignSites removes complexity so teams can focus on winning voters."
         gradientFrom="from-blue-900"
         gradientVia="via-cyan-900"

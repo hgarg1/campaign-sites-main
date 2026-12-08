@@ -28,14 +28,14 @@ export async function POST(request: NextRequest) {
   try {
     const { messageId } = await emailService.deliver({
       to,
-      subject: 'Email delivery test - Campaign Sites',
+      subject: 'Email delivery test - CampaignSites',
       html: `
           <h2>Email delivery test</h2>
-          <p>This is a test email to confirm that Campaign Sites can send email through Resend.</p>
-          <p><strong>Sent from:</strong> Campaign Sites Admin Portal</p>
+          <p>This is a test email to confirm that CampaignSites can send email through Resend.</p>
+          <p><strong>Sent from:</strong> CampaignSites Admin Portal</p>
           <p><strong>Timestamp:</strong> ${sentAt}</p>
         `,
-      text: `Email delivery test\n\nThis is a test email to confirm that Campaign Sites can send email through Resend.\n\nSent from: Campaign Sites Admin Portal\nTimestamp: ${sentAt}`,
+      text: `Email delivery test\n\nThis is a test email to confirm that CampaignSites can send email through Resend.\n\nSent from: CampaignSites Admin Portal\nTimestamp: ${sentAt}`,
     });
 
     return NextResponse.json({ success: true, message: `Test email sent to ${to}`, messageId });

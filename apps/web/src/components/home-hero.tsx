@@ -30,7 +30,7 @@ export function HomeHero() {
           </p>
 
           <h1 className="mb-6 text-5xl font-bold leading-[1.08] tracking-tight text-gray-900 md:text-6xl">
-            Campaign websites in minutes,{' '}
+            Build your campaign website in minutes,{' '}
             <span className="bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">not weeks</span>
           </h1>
 

@@ -3,8 +3,8 @@ import { pageMetadata } from '@/lib/seo';
 
 // The page is a client component and cannot export metadata, so it lives here.
 export const metadata = pageMetadata({
-  title: "Features",
-  description: "Everything a campaign needs online: AI-assisted drafting, built-in accessibility and quality checks, fundraising and CRM integrations, and team workflows.",
+  title: "Campaign website features for candidates",
+  description: "Campaign website features for candidates: AI drafting, accessibility and quality checks, ActBlue, WinRed and Anedot donations, CRM sync and team review.",
   path: "/features",
 });
 

@@ -1,0 +1,78 @@
+/**
+ * @jest-environment node
+ *
+ * SEO-20: each page that should rank for a product search carries the words
+ * people search with: a title of at most 60 characters (as shown, with the
+ * brand) naming a Tier 1 keyword, a description of 120 to 155 characters,
+ * and one h1.
+ */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Metadata } from 'next';
+import { SITE_NAME, TITLE_MAX } from '@/lib/seo';
+
+jest.mock('@/lib/database', () => ({ prisma: {} }));
+
+const APP = join(__dirname, '../../app');
+const read = (p: string) => readFileSync(join(APP, p), 'utf8');
+
+/** Where each page's metadata lives (client pages keep it in their layout), and its keyword. */
+const PAGES: Array<{ path: string; meta: string; page: string; keyword: RegExp }> = [
+  { path: '/', meta: 'page.tsx', page: 'page.tsx', keyword: /campaign website builder/i },
+  { path: '/features', meta: 'features/layout.tsx', page: 'features/page.tsx', keyword: /campaign website features/i },
+  { path: '/product', meta: 'product/page.tsx', page: 'product/page.tsx', keyword: /AI campaign website builder/i },
+  { path: '/pricing', meta: 'pricing/layout.tsx', page: 'pricing/page.tsx', keyword: /campaign website pricing/i },
+  { path: '/integrations', meta: 'integrations/page.tsx', page: 'integrations/page.tsx', keyword: /ActBlue|WinRed|Anedot/ },
+  { path: '/security', meta: 'security/page.tsx', page: 'security/page.tsx', keyword: /campaign website security/i },
+  { path: '/about', meta: 'about/layout.tsx', page: 'about/page.tsx', keyword: /nonpartisan campaign website/i },
+  { path: '/templates', meta: 'templates/page.tsx', page: 'templates/page.tsx', keyword: /campaign website templates/i },
+];
+
+/** The title as search results show it: the layout's template adds " · CampaignSites" unless absolute. */
+function shownTitle(m: Metadata): string {
+  const t = m.title;
+  if (typeof t === 'string') return `${t} · ${SITE_NAME}`;
+  if (t && typeof t === 'object' && 'absolute' in t) return String(t.absolute);
+  throw new Error(`no title: ${JSON.stringify(t)}`);
+}
+
+/** h1s a page renders: its own, plus the one its hero component renders. */
+function h1Count(page: string): number {
+  const src = read(page);
+  const own = (src.match(/<h1[\s>]/g) ?? []).length;
+  const hero = /<(FullScreenHero|HomeHero)\b/.test(src) ? 1 : 0;
+  return own + hero;
+}
+
+describe.each(PAGES)('$path', ({ meta, page, keyword }) => {
+  let m: Metadata;
+  beforeAll(async () => {
+    m = (await import(join(APP, meta))).metadata as Metadata;
+  });
+
+  it('has a title within 60 characters that names what people search for', () => {
+    const title = shownTitle(m);
+    expect(title.length).toBeLessThanOrEqual(TITLE_MAX);
+    expect(title).toMatch(keyword);
+    expect(m.openGraph?.title ?? title).toBeTruthy();
+  });
+
+  it('has a description of 120 to 155 characters', () => {
+    const d = String(m.description ?? '');
+    expect(d.length).toBeGreaterThanOrEqual(120);
+    expect(d.length).toBeLessThanOrEqual(155);
+  });
+
+  it('renders exactly one h1', () => {
+    expect(h1Count(page)).toBe(1);
+  });
+});
+
+describe('the brand', () => {
+  it('is written one way where people read it', () => {
+    for (const p of ['layout.tsx', 'invite/[token]/page.tsx', 'forgot-password/page.tsx']) {
+      expect(read(p)).not.toMatch(/Campaign Sites/);
+    }
+    expect(read('page.tsx')).toContain('alternateName: SITE_ALTERNATE_NAME');
+  });
+});

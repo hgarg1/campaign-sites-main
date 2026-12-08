@@ -8,7 +8,7 @@ import Handlebars from 'handlebars';
  * environment variables, both required:
  *
  *   RESEND_API_KEY  a Resend API key with sending access (a Vercel Secret)
- *   EMAIL_FROM      the sender, e.g. "Campaign Sites <noreply@campaign-sites.com>";
+ *   EMAIL_FROM      the sender, e.g. "CampaignSites <noreply@campaign-sites.com>";
  *                   its domain must be verified in Resend
  *
  * Nothing about delivery is stored in the database. Templates still are

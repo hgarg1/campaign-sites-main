@@ -37,7 +37,7 @@ export async function notifyPasswordChanged(user: { email: string; name: string 
         how: how === 'reset' ? 'reset' : 'changed',
         changedAt: `${at.toLocaleString('en-US', { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' })} UTC`,
         resetLink: `https://${platformDomain()}/forgot-password`,
-        companyName: 'Campaign Sites',
+        companyName: 'CampaignSites',
       },
     });
     return true;

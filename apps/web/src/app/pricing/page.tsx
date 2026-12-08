@@ -87,7 +87,7 @@ export default function PricingPage() {
     <MarketingLayout>
       <FullScreenHero
         eyebrow="Pricing"
-        title="Flexible plans for campaigns of every size"
+        title="Campaign website pricing for campaigns of every size"
         description="Start quickly with a self-serve plan, then scale to team and white-label options as your campaign operation grows."
         gradientFrom="from-cyan-600"
         gradientVia="via-blue-600"

@@ -10,6 +10,10 @@ import type { Metadata } from 'next';
  */
 export const SITE_URL = 'https://campaign-sites.com';
 export const SITE_NAME = 'CampaignSites';
+/** SEO-20: the brand is written one way, "CampaignSites"; this is how people also type it. */
+export const SITE_ALTERNATE_NAME = 'Campaign Sites';
+/** Search results show about 60 characters of a title. */
+export const TITLE_MAX = 60;
 export const DEFAULT_DESCRIPTION =
   'Launch an accessible, party-neutral campaign website in minutes. AI drafts it from designer-built sections, and you approve every page before it goes live.';
 
@@ -38,8 +42,11 @@ export function pageMetadata({ title, description, path, noindex }: PageMetadata
     return { title, description, robots: { index: false, follow: true } };
   }
 
+  // SEO-20: titles stay within 60 characters; the brand suffix is dropped before the title is cut.
+  const full = `${title} · ${SITE_NAME}`;
+  const shown = full.length <= TITLE_MAX ? full : title;
   return {
-    title,
+    title: full.length <= TITLE_MAX ? title : { absolute: title },
     description,
     alternates: { canonical: path },
     openGraph: {
@@ -47,13 +54,13 @@ export function pageMetadata({ title, description, path, noindex }: PageMetadata
       siteName: SITE_NAME,
       locale: 'en_US',
       url: path,
-      title: `${title} · ${SITE_NAME}`,
+      title: shown,
       description,
       images: [DEFAULT_OG_IMAGE],
     },
     twitter: {
       card: 'summary_large_image',
-      title: `${title} · ${SITE_NAME}`,
+      title: shown,
       description,
       images: [DEFAULT_OG_IMAGE.url],
     },
