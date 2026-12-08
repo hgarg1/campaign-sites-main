@@ -65,13 +65,14 @@ export async function chooseHeroOption(websiteId: string, index: number): Promis
     if (!page || !hero) return { ok: false, status: 409, error: 'The home page has no hero section any more' } as const;
 
     const section = hero.sections[hero.index];
-    const { eyebrow: _e, headline: _h, subhead: _s, ...rest } = obj(section.content);
+    const { eyebrow: _e, headline: _h, emphasis: _m, subhead: _s, ...rest } = obj(section.content);
     const next = {
       ...section,
       content: {
         ...rest,
         ...(option.eyebrow ? { eyebrow: option.eyebrow } : {}),
         headline: option.headline,
+        ...(option.emphasis ? { emphasis: option.emphasis } : {}),
         ...(option.subhead ? { subhead: option.subhead } : {}),
       },
     };

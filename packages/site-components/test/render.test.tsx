@@ -67,3 +67,20 @@ describe('rendering', () => {
     expect(html).toContain('<strong>54</strong>');
   });
 });
+
+describe('the marked words of the headline (PW-239)', () => {
+  const spec = siteSpec.parse(sampleSite('DEMOCRAT', [sampleSections('DEMOCRAT')['hero.statement']]));
+  const render = (node: React.ReactNode) => renderToStaticMarkup(<SiteRoot spec={spec} context={{ today: SAMPLE.today }}>{node}</SiteRoot>);
+  const hero = (content: Record<string, unknown>) =>
+    pageSection.parse({ ...sampleSections('DEMOCRAT')['hero.statement'], content: { ...(sampleSections('DEMOCRAT')['hero.statement'] as { content: object }).content, ...content } });
+
+  it('marks the words where they stand in the headline', () => {
+    const html = render(<SectionView section={hero({ headline: 'Clean water for every home', emphasis: 'every home' })} />);
+    expect(html).toContain('<h1 class="cs-h1">Clean water for <em class="cs-mark">every home</em></h1>');
+  });
+
+  it('shows the headline as it is when the words are not in it', () => {
+    const html = render(<SectionView section={hero({ headline: 'Clean water for every home', emphasis: 'schools' })} />);
+    expect(html).toContain('<h1 class="cs-h1">Clean water for every home</h1>');
+  });
+});

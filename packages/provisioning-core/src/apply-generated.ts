@@ -17,6 +17,7 @@ const json = (v: unknown) => v as Prisma.InputJsonValue;
 export interface HeroOptionIn {
   eyebrow?: string;
   headline: string;
+  emphasis?: string;
   subhead?: string;
 }
 

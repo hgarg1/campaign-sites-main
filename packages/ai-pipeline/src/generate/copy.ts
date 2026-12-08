@@ -33,7 +33,7 @@ import type { DraftSection, PlanAsset, PlannedSection } from './plan';
 
 export const MAX_ATTEMPTS = 3;
 /** Bump when the prompts or the builders change. */
-export const COPY_VERSION = 3;
+export const COPY_VERSION = 4;
 
 export interface SiteFacts {
   name: string;
@@ -82,7 +82,16 @@ export interface SectionBrief {
 export interface HeroOption {
   eyebrow?: string;
   headline: string;
+  /** PW-239: words of the headline the design marks. */
+  emphasis?: string;
   subhead?: string;
+}
+
+/** PW-239: the marked words, only when they are a part of the headline as written. */
+export function headlineEmphasis(headline: string, emphasis: unknown): string | undefined {
+  if (typeof emphasis !== 'string') return undefined;
+  const e = emphasis.trim();
+  return e && e.length <= 40 && e.length < headline.length && headline.includes(e) ? e : undefined;
 }
 
 export interface WrittenSection {
@@ -151,18 +160,23 @@ function jobFor(b: SectionBrief): CopyJob | null {
         t === 'donate'
           ? { label: 'Donate', target: t }
           : { label: 'Volunteer', target: t, ...(volunteer?.startsWith('/') && volunteer !== '/volunteer' ? { href: volunteer } : {}) };
-      const shape = z.object({ eyebrow: z.string().nullable(), headline: z.string(), subhead: z.string().nullable() });
+      const shape = z.object({ eyebrow: z.string().nullable(), headline: z.string(), emphasis: z.string().nullable(), subhead: z.string().nullable() });
       return {
         task: [
           `Write the hero for ${who}'s campaign site: three alternative versions for the campaign to choose from.`,
           `eyebrow: up to ${L('eyebrow', 40)} characters, for example the office sought. headline: up to ${L('headline', 90)} characters, why ${who} is running, in plain words. subhead: up to ${L('subhead', 220)} characters, one sentence on who the candidate is and what they will do.`,
+          'emphasis: one to three words of that headline, copied exactly, that carry its point; the design marks them. Or null.',
           'The three versions must differ in angle, not just wording.',
           ...(variant === 'countdown' ? [`countdownLabel: up to 40 characters, what the countdown is to (election day).`] : []),
           'pageDescription: up to 155 characters, a plain description of the site for search results and link previews.',
         ].join('\n'),
         schema: z.object({ options: z.array(shape).min(2).max(3), countdownLabel: z.string().nullable(), pageDescription: z.string() }),
         build: (a) => {
-          const options = (a.options as HeroOption[]).map((o) => ({ eyebrow: opt(o.eyebrow), headline: o.headline.trim(), subhead: opt(o.subhead) }));
+          const options = (a.options as HeroOption[]).map((o) => {
+            const headline = o.headline.trim();
+            const emphasis = headlineEmphasis(headline, o.emphasis);
+            return { eyebrow: opt(o.eyebrow), headline, ...(emphasis ? { emphasis } : {}), subhead: opt(o.subhead) };
+          });
           const fixed: Obj = {
             primaryCta: cta(primary),
             ...(primary === 'volunteer' ? { secondaryCta: cta('donate') } : volunteer ? { secondaryCta: cta('volunteer') } : {}),

@@ -4,6 +4,20 @@ import { Button, daysBetween, Eyebrow, formatDate, Media, Section } from '../pri
 
 type Hero = SectionOf<'hero'>;
 
+/** PW-239: the headline, with the words the writer chose marked; the direction decides how they look. */
+function Headline({ c }: { c: Hero['content'] }) {
+  const e = c.emphasis;
+  const at = e ? c.headline.indexOf(e) : -1;
+  if (!e || at < 0) return <h1 className="cs-h1">{c.headline}</h1>;
+  return (
+    <h1 className="cs-h1">
+      {c.headline.slice(0, at)}
+      <em className="cs-mark">{e}</em>
+      {c.headline.slice(at + e.length)}
+    </h1>
+  );
+}
+
 function Ctas({ c }: { c: Hero['content'] }) {
   return (
     <div className="cs-actions">
@@ -19,7 +33,7 @@ function Statement({ s }: { s: Hero }) {
     <Section type="hero" variant="statement" style={s.style} defaultBg="brand" id={s.id}>
       <div className="cs-hero-statement">
         <Eyebrow>{c.eyebrow}</Eyebrow>
-        <h1 className="cs-h1">{c.headline}</h1>
+        <Headline c={c} />
         <div className="cs-hero-statement__rule" aria-hidden="true" />
         {c.subhead && <p className="cs-lede">{c.subhead}</p>}
         <Ctas c={c} />
@@ -35,7 +49,7 @@ function SplitPortrait({ s }: { s: Hero }) {
       <div className="cs-hero-split">
         <div className="cs-hero-split__copy">
           <Eyebrow>{c.eyebrow}</Eyebrow>
-          <h1 className="cs-h1">{c.headline}</h1>
+          <Headline c={c} />
           {c.subhead && <p className="cs-lede">{c.subhead}</p>}
           <Ctas c={c} />
         </div>
@@ -57,7 +71,7 @@ function FullBleed({ s }: { s: Hero }) {
         <div className="cs-hero-bleed__scrim" aria-hidden="true" />
         <div className="cs-container cs-hero-bleed__copy">
           <Eyebrow>{c.eyebrow}</Eyebrow>
-          <h1 className="cs-h1">{c.headline}</h1>
+          <Headline c={c} />
           {c.subhead && <p className="cs-lede">{c.subhead}</p>}
           <Ctas c={c} />
         </div>
@@ -74,7 +88,7 @@ function Collage({ s }: { s: Hero }) {
       <div className="cs-hero-collage">
         <div className="cs-hero-collage__copy">
           <Eyebrow>{c.eyebrow}</Eyebrow>
-          <h1 className="cs-h1">{c.headline}</h1>
+          <Headline c={c} />
           {c.subhead && <p className="cs-lede">{c.subhead}</p>}
           <Ctas c={c} />
         </div>
@@ -98,7 +112,7 @@ function Countdown({ s }: { s: Hero }) {
       <div className="cs-hero-countdown">
         <div className="cs-hero-countdown__copy">
           <Eyebrow>{c.eyebrow}</Eyebrow>
-          <h1 className="cs-h1">{c.headline}</h1>
+          <Headline c={c} />
           {c.subhead && <p className="cs-lede">{c.subhead}</p>}
           <Ctas c={c} />
         </div>

@@ -100,6 +100,8 @@ async function shoot(dir: string, results: Result[]) {
       for (const mode of ['desktop', 'mobile'] as const) {
         const page = await browser.newPage();
         await page.setViewport(mode === 'desktop' ? { width: 1280, height: 860, deviceScaleFactor: 1 } : { width: 390, height: 844, deviceScaleFactor: 1, isMobile: true });
+        // Full-length shots show every section as it settles (motion waits for scrolling, PW-238).
+        await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
         await page.goto(pathToFileURL(join(dir, r.case.id, 'index.html')).href, { waitUntil: 'load' });
         await page.evaluate(async () => {
           await document.fonts.ready;

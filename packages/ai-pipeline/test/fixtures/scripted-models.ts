@@ -43,8 +43,8 @@ export const KEEP_LAYOUT = { direction: null, palette: null, imageTreatment: nul
 
 export const HERO_ANSWER = {
   options: [
-    { eyebrow: 'State Senate', headline: 'A teacher for District 14', subhead: 'Jordan Rivera will fund our schools.' },
-    { eyebrow: 'State Senate', headline: 'Clean water for every home', subhead: 'Lead pipes out, for good.' },
+    { eyebrow: 'State Senate', headline: 'A teacher for District 14', emphasis: 'A teacher', subhead: 'Jordan Rivera will fund our schools.' },
+    { eyebrow: 'State Senate', headline: 'Clean water for every home', emphasis: null, subhead: 'Lead pipes out, for good.' },
   ],
   countdownLabel: null,
   pageDescription: 'Jordan Rivera for State Senate in District 14: schools, clean water and good jobs.',

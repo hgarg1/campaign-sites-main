@@ -1422,3 +1422,22 @@ run does not exercise.
       choice): later builds keep it whole.
 
 **Status 2026-12-07: built.** No migration.
+
+### PW-238 · Motion without JavaScript — M
+- [x] `motion.css`: the hero arrives line by line on load; sections rise as they are scrolled to
+      (scroll-driven animations, where the browser has them); photos on strong bands drift; pages
+      cross-fade (`@view-transition`).
+- [x] A level per direction: civic classic barely moves, bold grassroots moves the most.
+- [x] Off for reduced motion (base.css) and in print. QA and the showcase shoot with reduced
+      motion, so pixel baselines and full-length shots show every section settled.
+
+**Status 2026-12-07: built.**
+
+### PW-239 · A marked word in the headline — S
+- [x] `hero.content.emphasis` (up to 40 characters): words of the headline the design marks. The
+      writer chooses them for each hero option; code keeps them only when they stand in the
+      headline as written (`headlineEmphasis`), and a picked headline option brings its own.
+- [x] Each direction marks them its way: civic classic italic, bold grassroots a stamped block,
+      modern minimal a gradient in the highlight color, hometown a highlighter stroke.
+
+**Status 2026-12-07: built.** `COPY_VERSION` 4.

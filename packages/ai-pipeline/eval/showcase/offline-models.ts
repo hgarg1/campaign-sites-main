@@ -66,8 +66,8 @@ export function offlineWriter(facts: CampaignFacts): MockLanguageModelV4 {
       const E = limitIn(prompt, 'eyebrow', 40);
       const lead = facts.bio ? sentences(facts.bio.value)[0] : `${who ?? 'The campaign'} is running for ${office}.`;
       const options = [
-        { eyebrow: fit(`${office}${district ? `, ${district}` : ''}`, E), headline: fit(first ? first.title : `${who ?? 'Yes'} for ${office}`, H), subhead: fit(lead, S) },
-        { eyebrow: fit(office, E), headline: fit(who ? `${who} for ${office}` : `Yes for ${district ?? 'our community'}`, H), subhead: fit(first?.summary ?? lead, S) },
+        { eyebrow: fit(`${office}${district ? `, ${district}` : ''}`, E), headline: fit(first ? first.title : `${who ?? 'Yes'} for ${office}`, H), emphasis: first ? first.title.split(' ').slice(-1)[0] : null, subhead: fit(lead, S) },
+        { eyebrow: fit(office, E), headline: fit(who ? `${who} for ${office}` : `Yes for ${district ?? 'our community'}`, H), emphasis: who ? who.split(' ')[0] : null, subhead: fit(first?.summary ?? lead, S) },
       ];
       return { options, countdownLabel: 'Until election day', pageDescription: fit(`${who ?? 'The campaign'} for ${office}${district ? ` in ${district}` : ''}. ${first?.title ?? ''}`, 150) };
     }

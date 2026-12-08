@@ -76,3 +76,20 @@
 [data-direction="hometown"] .cs-hero-collage__tile { border-radius: 4px; border-width: 10px 10px 36px; }
 [data-direction="hometown"] .cs-paidfor { border-radius: 6px; }
 [data-direction="hometown"] .cs-eyebrow { font-family: var(--cs-font-display); font-style: italic; font-size: 1.05rem; }
+
+/* ---- PW-239: the marked words of the headline, per direction -------------- */
+.cs-mark { font-style: inherit; color: var(--hl); }
+[data-direction="civic-classic"] .cs-mark { font-style: italic; font-weight: 560; color: inherit; }
+[data-direction="bold-grassroots"] .cs-mark {
+  color: var(--btn-fg); background: var(--btn-bg); padding: 0 .12em; box-decoration-break: clone; -webkit-box-decoration-break: clone;
+  display: inline; line-height: 1.1;
+}
+[data-direction="modern-minimal"] .cs-mark {
+  background: linear-gradient(100deg, var(--hl), color-mix(in oklab, var(--hl) 55%, var(--fg))); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+[data-bg="brand"] .cs-mark, [data-bg="deep"] .cs-mark, [data-bg="accent"] .cs-mark { color: var(--hl); }
+[data-direction="modern-minimal"] :is([data-bg="brand"], [data-bg="deep"], [data-bg="accent"]) .cs-mark { background: none; color: var(--hl); }
+[data-direction="hometown"] .cs-mark {
+  color: inherit; font-style: italic; font-variation-settings: "SOFT" 100, "WONK" 1;
+  background: linear-gradient(transparent 62%, color-mix(in oklab, var(--hl) 55%, transparent) 62% 92%, transparent 92%);
+}

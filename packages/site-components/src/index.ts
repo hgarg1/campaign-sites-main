@@ -31,4 +31,5 @@ export const STYLESHEETS = [
   'src/styles/layouts.css',
   'src/styles/chrome.css',
   'src/styles/directions.css',
+  'src/styles/motion.css',
 ] as const;

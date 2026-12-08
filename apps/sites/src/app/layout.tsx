@@ -15,6 +15,7 @@ import '@campaignsites/site-components/src/styles/cards.css';
 import '@campaignsites/site-components/src/styles/layouts.css';
 import '@campaignsites/site-components/src/styles/chrome.css';
 import '@campaignsites/site-components/src/styles/directions.css';
+import '@campaignsites/site-components/src/styles/motion.css';
 import './notice.css';
 
 export default function RootLayout({ children }: { children: ReactNode }) {

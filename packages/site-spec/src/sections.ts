@@ -26,6 +26,8 @@ export const hero = section(
   z.object({
     eyebrow: text(40).optional(),
     headline: text(90),
+    /** PW-239: a few words of the headline the design marks (italic, highlight, underline by direction). */
+    emphasis: text(40).optional(),
     subhead: text(220).optional(),
     media: mediaRef.optional(),
     gallery: z.array(mediaRef).max(5).optional(),

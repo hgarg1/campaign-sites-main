@@ -1276,3 +1276,85 @@ li.cs-poll__opt { cursor: default; }
 [data-direction="hometown"] .cs-hero-collage__tile { border-radius: 4px; border-width: 10px 10px 36px; }
 [data-direction="hometown"] .cs-paidfor { border-radius: 6px; }
 [data-direction="hometown"] .cs-eyebrow { font-family: var(--cs-font-display); font-style: italic; font-size: 1.05rem; }
+
+/* ---- PW-239: the marked words of the headline, per direction -------------- */
+.cs-mark { font-style: inherit; color: var(--hl); }
+[data-direction="civic-classic"] .cs-mark { font-style: italic; font-weight: 560; color: inherit; }
+[data-direction="bold-grassroots"] .cs-mark {
+  color: var(--btn-fg); background: var(--btn-bg); padding: 0 .12em; box-decoration-break: clone; -webkit-box-decoration-break: clone;
+  display: inline; line-height: 1.1;
+}
+[data-direction="modern-minimal"] .cs-mark {
+  background: linear-gradient(100deg, var(--hl), color-mix(in oklab, var(--hl) 55%, var(--fg))); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+[data-bg="brand"] .cs-mark, [data-bg="deep"] .cs-mark, [data-bg="accent"] .cs-mark { color: var(--hl); }
+[data-direction="modern-minimal"] :is([data-bg="brand"], [data-bg="deep"], [data-bg="accent"]) .cs-mark { background: none; color: var(--hl); }
+[data-direction="hometown"] .cs-mark {
+  color: inherit; font-style: italic; font-variation-settings: "SOFT" 100, "WONK" 1;
+  background: linear-gradient(transparent 62%, color-mix(in oklab, var(--hl) 55%, transparent) 62% 92%, transparent 92%);
+}
+
+
+/* ==========================================================================
+   PW-238: motion without JavaScript. The hero arrives, sections rise into
+   view as they are scrolled to, numbers settle, and pages cross-fade between
+   each other. Each direction has its own level: civic classic barely moves,
+   bold grassroots moves the most. Everything here is off for visitors who
+   ask for reduced motion (base.css), and in print.
+   ========================================================================== */
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+
+  .cs-site {
+    --cs-rise: 18px;
+    --cs-motion-dur: .8s;
+    --cs-motion-ease: cubic-bezier(.2, .7, .2, 1);
+    --cs-motion-scale: 1;
+  }
+  .cs-site[data-direction="civic-classic"] { --cs-rise: 8px; --cs-motion-dur: .9s; --cs-motion-ease: ease-out; }
+  .cs-site[data-direction="bold-grassroots"] { --cs-rise: 36px; --cs-motion-dur: .55s; --cs-motion-ease: cubic-bezier(.3, 1.4, .5, 1); --cs-motion-scale: .96; }
+  .cs-site[data-direction="modern-minimal"] { --cs-rise: 22px; --cs-motion-dur: .9s; }
+  .cs-site[data-direction="hometown"] { --cs-rise: 14px; --cs-motion-dur: 1s; }
+
+  @keyframes cs-rise {
+    from { opacity: 0; transform: translateY(var(--cs-rise)) scale(var(--cs-motion-scale)); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes cs-fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes cs-drift { from { transform: scale(1.08); } to { transform: scale(1); } }
+
+  /* The hero arrives on load, one line after another. */
+  .cs-hero :is(.cs-eyebrow, .cs-h1, .cs-lede, .cs-actions, .cs-hero-statement__rule, .cs-hero-countdown__clock) {
+    animation: cs-rise var(--cs-motion-dur) var(--cs-motion-ease) both;
+  }
+  .cs-hero .cs-h1 { animation-delay: .08s; }
+  .cs-hero :is(.cs-lede, .cs-hero-statement__rule) { animation-delay: .18s; }
+  .cs-hero :is(.cs-actions, .cs-hero-countdown__clock) { animation-delay: .28s; }
+  .cs-hero :is(.cs-hero-split__art, .cs-hero-collage__tiles) { animation: cs-fade 1.1s ease-out .15s both; }
+  .cs-hero-bleed__bg img { animation: cs-drift 2.4s var(--cs-motion-ease) both; }
+
+  /* Sections rise as they come into view, where the browser can tie motion to scrolling. */
+  @supports (animation-timeline: view()) {
+    .cs-section:not(.cs-hero) :is(.cs-head, .cs-card, .cs-issue-card, .cs-story, .cs-steps__item, .cs-quote-card, .cs-stat-card, .cs-cell, .cs-ladder) {
+      animation: cs-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 70%;
+    }
+    /* Photos on a strong band drift as the page moves past them. */
+    .cs-section[data-bg="deep"] .cs-media img, .cs-section[data-bg="brand"] .cs-media img {
+      animation: cs-drift linear both;
+      animation-timeline: view();
+      animation-range: cover 0% cover 100%;
+    }
+  }
+
+  /* Buttons answer the pointer. */
+  .cs-btn { transition: transform .18s var(--cs-motion-ease), box-shadow .18s var(--cs-motion-ease), background-color .18s; }
+  .cs-site[data-direction="modern-minimal"] .cs-btn:hover { transform: translateY(-1px); }
+  .cs-site[data-direction="hometown"] .cs-btn:hover { transform: rotate(-1deg); }
+}
+
+@media print {
+  .cs-site *, .cs-site *::before, .cs-site *::after { animation: none !important; transition: none !important; }
+}

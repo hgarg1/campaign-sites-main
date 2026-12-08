@@ -20,6 +20,7 @@ import {
   auditRules,
   draftProposal,
   finalizePlan,
+  headlineEmphasis,
   sectionKey,
   volunteerDestination,
   writeSection,
@@ -162,14 +163,14 @@ describe('writeSection', () => {
   });
 
   it('checks every hero option, since the campaign may pick any', async () => {
-    const model = answering({ ...HERO, options: [HERO.options[0], { eyebrow: null, headline: 'y'.repeat(95), subhead: null }] }, HERO);
+    const model = answering({ ...HERO, options: [HERO.options[0], { eyebrow: null, headline: 'y'.repeat(95), emphasis: null, subhead: null }] }, HERO);
     const r = await writeSection(ctx, brief(planned({})), { model });
     expect(r).toMatchObject({ ok: true, attempts: 2 });
     expect(sent(model, 1)).toContain('option 2: headline');
   });
 
   it('gives up after three tries, naming the section and the problem', async () => {
-    const model = answering({ ...HERO, options: [{ eyebrow: null, headline: 'x'.repeat(200), subhead: null }, { eyebrow: null, headline: 'y'.repeat(200), subhead: null }] });
+    const model = answering({ ...HERO, options: [{ eyebrow: null, headline: 'x'.repeat(200), emphasis: null, subhead: null }, { eyebrow: null, headline: 'y'.repeat(200), emphasis: null, subhead: null }] });
     const r = await writeSection(ctx, brief(planned({})), { model });
     expect(r).toMatchObject({ ok: false, attempts: 3 });
     if (r.ok) throw new Error('unreachable');
@@ -314,5 +315,15 @@ describe('a whole site, from each template', () => {
     expect(parsed.spec.site).toMatchObject({ candidateName: 'Jordan Rivera', office: 'State Senate', jurisdiction: 'District 14' });
     expect(a.draft.heroOptions).toHaveLength(2);
     expect(a.draft.pages[0].description).toContain('Jordan Rivera');
+  });
+});
+
+describe('headlineEmphasis (PW-239)', () => {
+  it('keeps only words that stand in the headline as written', () => {
+    expect(headlineEmphasis('Clean water for every home', ' every home ')).toBe('every home');
+    expect(headlineEmphasis('Clean water for every home', 'Every Home')).toBeUndefined();
+    expect(headlineEmphasis('Clean water for every home', 'Clean water for every home')).toBeUndefined();
+    expect(headlineEmphasis('Clean water for every home', null)).toBeUndefined();
+    expect(headlineEmphasis('x'.repeat(80), 'x'.repeat(41))).toBeUndefined();
   });
 });
