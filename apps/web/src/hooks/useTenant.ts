@@ -106,7 +106,8 @@ export interface TenantSettings {
   name: string;
   slug: string;
   description: string | null;
-  primaryColor: string;
+  /** The organization's own primary, or null when it has none (the portal then uses its party's, or the platform blue). */
+  primaryColor: string | null;
   logoUrl: string | null;
   faviconUrl: string | null;
   customDomain: string | null;

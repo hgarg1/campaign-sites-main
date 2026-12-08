@@ -5,7 +5,7 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { TenantLayout } from '@/components/tenant/shared';
 import { useTenantSettings } from '@/hooks/useTenant';
-import { DEFAULT_THEME, PARTY_THEMES, TenantTheme } from '@/lib/tenant-theme';
+import { DEFAULT_THEME, PARTY_THEMES, TenantTheme, portalPrimary } from '@/lib/tenant-theme';
 import { PageLoading } from '@/components/ui/Skeleton';
 import { SiteDesignLockCard } from '@/components/tenant/SiteDesignLockCard';
 
@@ -70,6 +70,9 @@ export default function BrandingPage() {
   const [inheritedTheme, setInheritedTheme] = useState<TenantTheme | null>(null);
   const [inheritedFrom, setInheritedFrom] = useState<string | null>(null);
   const [partyAffiliation, setPartyAffiliation] = useState<string | null>(null);
+
+  // What the portal (and the app) actually paints for the primary: the contrast rule may darken it.
+  const painted = portalPrimary(primaryColor);
 
   // Populate from settings data
   useEffect(() => {
@@ -183,6 +186,15 @@ export default function BrandingPage() {
             )}
 
             <ColorField label="Primary Color" value={primaryColor} onChange={setPrimaryColor} inherited={isInherited('primaryColor')} />
+            {painted.adjusted && (
+              <p role="status" className="-mt-3 flex items-start gap-2 text-xs text-gray-600 bg-gray-50 border border-gray-200 rounded px-3 py-2">
+                <span aria-hidden="true" className="mt-0.5 w-4 h-4 rounded flex-shrink-0 border border-gray-300" style={{ backgroundColor: painted.accent }} />
+                <span>
+                  This colour is too light to read as text on white, so buttons and links use a darker step of it,{' '}
+                  <span className="font-mono">{painted.accent}</span>. Your colour is saved as chosen.
+                </span>
+              </p>
+            )}
             <ColorField label="Secondary Color" value={secondaryColor} onChange={setSecondaryColor} inherited={isInherited('secondaryColor')} />
             <ColorField label="Accent Color" value={accentColor} onChange={setAccentColor} inherited={isInherited('accentColor')} />
             <ColorField label="Sidebar Start" value={sidebarFrom} onChange={setSidebarFrom} inherited={isInherited('sidebarFrom')} />
@@ -242,15 +254,15 @@ export default function BrandingPage() {
               {['Websites', 'Team', 'Analytics'].map(label => (
                 <div key={label} className="text-xs rounded px-2 py-0.5 mb-1 text-white/70">{label}</div>
               ))}
-              <div className="text-xs rounded px-2 py-0.5 mb-1 text-white font-medium" style={{ backgroundColor: primaryColor }}>
+              <div className="text-xs rounded px-2 py-0.5 mb-1 font-medium" style={{ backgroundColor: painted.accent, color: painted.onAccent }}>
                 Dashboard
               </div>
             </div>
             <div className="h-8 flex items-center px-3 text-xs font-medium border-b border-gray-100" style={{ backgroundColor: topbarBg }}>
-              <span style={{ color: primaryColor }}>Page Title</span>
+              <span style={{ color: painted.accent }}>Page Title</span>
             </div>
             <div className="p-2 bg-gray-50">
-              <div className="h-2 rounded-full mb-1.5" style={{ backgroundColor: primaryColor, width: '60%' }} />
+              <div className="h-2 rounded-full mb-1.5" style={{ backgroundColor: painted.accent, width: '60%' }} />
               <div className="h-2 rounded-full mb-1.5 bg-gray-200" style={{ width: '80%' }} />
               <div className="h-2 rounded-full" style={{ backgroundColor: accentColor, width: '45%' }} />
             </div>

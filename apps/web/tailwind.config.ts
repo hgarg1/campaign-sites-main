@@ -1,4 +1,5 @@
 import type { Config } from 'tailwindcss';
+import { web } from '@campaignsites/design-tokens';
 
 /**
  * Design tokens.
@@ -10,7 +11,9 @@ import type { Config } from 'tailwindcss';
  * stayed blue for a Republican tenant.
  *
  * Tokens here are additive — nothing existing changes meaning. They give new and
- * migrated code one place to agree with.
+ * migrated code one place to agree with. The values live in
+ * packages/design-tokens (src/web.ts, with the reasons for each), which the
+ * mobile app's theme is built from too.
  */
 
 /**
@@ -42,28 +45,7 @@ const config: Config = {
          * so these classes are safe on pages that never set a tenant theme.
          * `bg-brand` is what `bg-blue-600` should have been.
          */
-        brand: {
-          DEFAULT: 'var(--t-primary, #2563eb)',
-          fg: 'var(--t-primary-fg, #ffffff)',
-          hover: 'var(--t-primary-hover, #1d4ed8)',
-          ring: 'var(--t-primary-ring, #93c5fd)',
-          soft: 'var(--t-accent, #93c5fd)',
-          secondary: 'var(--t-secondary, #7c3aed)',
-          /*
-           * The tint ramp, numbered to match the Tailwind palette it replaces:
-           * `bg-blue-50` becomes `bg-brand-50` and keeps reading the same way.
-           * Fallbacks are the platform blues, so these are safe on untenanted
-           * surfaces.
-           */
-          50: 'var(--t-primary-50, #eff6ff)',
-          100: 'var(--t-primary-100, #dbeafe)',
-          200: 'var(--t-primary-200, #bfdbfe)',
-          300: 'var(--t-primary-300, #93c5fd)',
-          600: 'var(--t-primary, #2563eb)',
-          700: 'var(--t-primary-hover, #1d4ed8)',
-          800: 'var(--t-primary-800, #1e40af)',
-          900: 'var(--t-primary-900, #1e3a8a)',
-        },
+        brand: web.brandColors,
       },
 
       /**
@@ -80,12 +62,7 @@ const config: Config = {
        * separates dense from cramped at those sizes. `2xs` and `md` fill the gaps
        * above and below.
        */
-      fontSize: {
-        '2xs': ['0.6875rem', { lineHeight: '1rem', letterSpacing: '0.02em' }], // 11px
-        xs: ['0.75rem', { lineHeight: '1rem', letterSpacing: '0.01em' }], // 12px
-        sm: ['0.875rem', { lineHeight: '1.35rem', letterSpacing: '0.005em' }], // 14px
-        md: ['0.9375rem', { lineHeight: '1.45rem' }], // 15px — the missing step
-      },
+      fontSize: web.fontSize,
 
       /**
        * One elevation ladder instead of four unrelated shadows.
@@ -95,12 +72,7 @@ const config: Config = {
        * card, `overlay` for a popover, `modal` for a dialog — the name says where
        * it belongs, which `shadow-xl` never did.
        */
-      boxShadow: {
-        raised: '0 1px 2px 0 rgb(15 23 42 / 0.04), 0 1px 3px 0 rgb(15 23 42 / 0.06)',
-        floating: '0 2px 4px -1px rgb(15 23 42 / 0.05), 0 6px 16px -4px rgb(15 23 42 / 0.10)',
-        overlay: '0 4px 8px -2px rgb(15 23 42 / 0.06), 0 16px 32px -8px rgb(15 23 42 / 0.14)',
-        modal: '0 8px 16px -4px rgb(15 23 42 / 0.08), 0 32px 64px -16px rgb(15 23 42 / 0.20)',
-      },
+      boxShadow: web.boxShadow,
 
       /**
        * Three durations, chosen by distance travelled.
@@ -109,11 +81,7 @@ const config: Config = {
        * moves should finish before they are noticed; long ones need time to be
        * followed.
        */
-      transitionDuration: {
-        fast: '120ms', // hover, focus, colour — imperceptible by design
-        base: '200ms', // the default for anything that moves a small distance
-        slow: '320ms', // dialogs, drawers, anything crossing the viewport
-      },
+      transitionDuration: web.transitionDuration,
 
       /**
        * Two curves with opposite jobs.
@@ -122,18 +90,7 @@ const config: Config = {
        * overshoots slightly and is reserved for a state change worth noticing —
        * a proposal resolving, not a dropdown opening.
        */
-      transitionTimingFunction: {
-        /*
-         * Overriding DEFAULT is what gives the app one feel without touching
-         * ~370 call sites: every `transition-*` utility that does not name a
-         * curve inherits this one. Tailwind's own default is a symmetric
-         * ease-in-out, which makes short UI moves feel sluggish at the start.
-         */
-        DEFAULT: 'cubic-bezier(0.16, 1, 0.3, 1)',
-        enter: 'cubic-bezier(0.16, 1, 0.3, 1)',
-        exit: 'cubic-bezier(0.4, 0, 1, 1)',
-        emphasis: 'cubic-bezier(0.34, 1.4, 0.64, 1)',
-      },
+      transitionTimingFunction: web.easing,
 
       keyframes: {
         'fade-in': {

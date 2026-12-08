@@ -1,3 +1,5 @@
+import { campaignAccent, readableForeground, shade } from '@campaignsites/design-tokens';
+
 export interface TenantTheme {
   primaryColor: string;
   secondaryColor: string;
@@ -61,54 +63,31 @@ export function themeFromBranding(branding: Record<string, any> | null | undefin
   return result;
 }
 
-/** Parse `#rgb` or `#rrggbb` into channels. Returns null for anything else. */
-function parseHex(hex: string): [number, number, number] | null {
-  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim());
-  if (!m) return null;
-  const h = m[1];
-  const full = h.length === 3 ? h[0] + h[0] + h[1] + h[1] + h[2] + h[2] : h;
-  return [
-    parseInt(full.slice(0, 2), 16),
-    parseInt(full.slice(2, 4), 16),
-    parseInt(full.slice(4, 6), 16),
-  ];
-}
+/*
+ * The colour maths (WCAG luminance, contrast, shading) lives in
+ * @campaignsites/design-tokens, shared with the mobile app. Re-exported here
+ * for the portal's existing callers.
+ */
+export { readableForeground, shade };
 
-const toHex = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+/** The surface tenant colours sit on in the portal. */
+const PORTAL_SURFACE = '#ffffff';
 
 /**
- * Relative luminance, per WCAG 2.1.
- *
- * Needed because a tenant may pick any primary colour. Libertarian amber
- * (#b45309) and Green (#15803d) sit far enough apart that a fixed white label
- * fails contrast on one of them — the text colour has to follow the background.
+ * The primary colour the portal actually paints, and whether it differs from
+ * the tenant's own: a colour that cannot reach 4.5:1 against white (as link
+ * text, and under a button label) is replaced by the nearest darker step of it.
+ * Every party default passes unchanged.
  */
-function luminance([r, g, b]: [number, number, number]): number {
-  const channel = (c: number) => {
-    const s = c / 255;
-    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
-}
-
-/** White or near-black, whichever has more contrast against `hex`. */
-export function readableForeground(hex: string): string {
-  const rgb = parseHex(hex);
-  if (!rgb) return '#ffffff';
-  // 0.179 is the luminance at which white and #111827 contrast equally.
-  return luminance(rgb) > 0.179 ? '#111827' : '#ffffff';
-}
-
-/** Scale each channel toward black (`amount` < 1) or white (> 1). */
-export function shade(hex: string, amount: number): string {
-  const rgb = parseHex(hex);
-  if (!rgb) return hex;
-  const adjust = (c: number) => (amount <= 1 ? c * amount : c + (255 - c) * (amount - 1));
-  return `#${toHex(adjust(rgb[0]))}${toHex(adjust(rgb[1]))}${toHex(adjust(rgb[2]))}`;
+export function portalPrimary(color: string) {
+  return campaignAccent(color, PORTAL_SURFACE);
 }
 
 /**
  * Convert a TenantTheme into CSS custom property key-value pairs.
+ *
+ * `--t-primary` is the tenant's primary after the contrast rule (portalPrimary),
+ * so `text-brand` links and `bg-brand` buttons are readable whatever was chosen.
  *
  * The derived entries (`-fg`, `-hover`, `-ring`) exist so a component can render
  * a themed button without knowing anything about the tenant's palette. Without
@@ -117,10 +96,10 @@ export function shade(hex: string, amount: number): string {
  * blue while the sidebar beside them turned red.
  */
 export function buildCssVars(theme: TenantTheme): Record<string, string> {
-  const p = theme.primaryColor;
+  const { accent: p, onAccent } = portalPrimary(theme.primaryColor);
   return {
     '--t-primary': p,
-    '--t-primary-fg': readableForeground(p),
+    '--t-primary-fg': onAccent,
     '--t-primary-hover': shade(p, 0.86),
     '--t-primary-ring': shade(p, 1.55),
     /*

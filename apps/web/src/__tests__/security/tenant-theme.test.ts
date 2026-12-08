@@ -11,6 +11,7 @@ import {
   DEFAULT_THEME,
   buildCssVars,
   mergeTheme,
+  portalPrimary,
   readableForeground,
   shade,
 } from '@/lib/tenant-theme';
@@ -124,6 +125,11 @@ describe('buildCssVars', () => {
   it('derives the foreground from the tenant override, not the default', () => {
     const amber = mergeTheme(DEFAULT_THEME, PARTY_THEMES.LIBERTARIAN);
     const vars = buildCssVars(mergeTheme(amber, { primaryColor: '#fcd34d' }));
-    expect(vars['--t-primary-fg']).toBe('#111827');
+    // Pale yellow cannot be link text on white, so the portal paints a darker
+    // step of the tenant's yellow (not the Libertarian amber it overrides),
+    // labelled readably (MOB-7).
+    expect(vars['--t-primary']).not.toBe('#b45309');
+    expect(vars['--t-primary']).toBe(portalPrimary('#fcd34d').accent);
+    expect(contrastRatio(vars['--t-primary'], vars['--t-primary-fg'])).toBeGreaterThanOrEqual(4.5);
   });
 });
