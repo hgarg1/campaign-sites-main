@@ -1454,10 +1454,10 @@ li.cs-poll__opt { cursor: default; }
 [data-direction="newsprint"] .cs-quote-card blockquote p, [data-direction="newsprint"] .cs-pullquote p { font-family: var(--cs-font-display); font-style: italic; font-size: 1.35em; }
 
 /* ---- PW-240 Cinematic: a dark page, film-still photos, glass and grain --- */
-.cs-site[data-direction="cinematic"] { position: relative; isolation: isolate; }
-.cs-site[data-direction="cinematic"]::after {
-  content: ""; position: fixed; inset: 0; z-index: 50; pointer-events: none; opacity: .06; mix-blend-mode: overlay;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+/* Film grain in each section's own background: a fixed, blended layer over the page cost every
+   scroll a repaint on phones and composited wrongly in element screenshots. A band texture wins. */
+[data-direction="cinematic"] .cs-section {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.05'/%3E%3C/svg%3E");
 }
 [data-direction="cinematic"] .cs-eyebrow { color: var(--hl); }
 [data-direction="cinematic"] .cs-media img { filter: contrast(1.08) saturate(.88); }
