@@ -5,7 +5,9 @@ Phase 2 is under way: the app in `apps/mobile` signs in with a password or
 passkey, triages a campaign on Home (failed builds, votes waiting), lists its
 sites and casts a governance vote, lists the person's notifications on
 Activity (where it asks for push, which opens each item), and Mobile App
-Operations lists the builds and store submissions Expo reports. The styling decision in §5.3 is made: a typed
+Operations lists the builds and store submissions Expo reports. `eas.json`
+and the four workflows (§6) are in `apps/mobile`; internal builds to testers
+wait on the Apple, Google and Expo accounts (§11). The styling decision in §5.3 is made: a typed
 `StyleSheet` theme (see `apps/mobile/README.md`).
 
 This replaces the system-admin desktop app's place in the admin portal. The

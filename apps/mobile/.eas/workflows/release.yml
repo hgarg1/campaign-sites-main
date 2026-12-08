@@ -1,0 +1,71 @@
+# A store release: production builds for iOS and Android, sent to TestFlight
+# and the Play internal track once a release manager approves. Releasing to the
+# public stays a manual step in App Store Connect and the Play Console.
+#
+# Started by a tag mobile-vX.Y.Z, or by hand. The guard refuses a commit that
+# is not on main, and a tag that does not match the app's version. One release
+# at a time; only a release manager can start one.
+name: Store release
+
+on:
+  push:
+    tags: ['mobile-v*.*.*']
+  workflow_dispatch:
+    inputs:
+      notes:
+        type: string
+        description: Why this release is being made by hand (for the run's record)
+        required: true
+
+run_name: ${{ github.ref_type == 'tag' && github.ref_name || inputs.notes }}
+
+permissions:
+  account:
+    role: release_manager
+
+concurrency:
+  group: store-release
+  cancel_in_progress: false
+
+jobs:
+  guard:
+    name: Release guard
+    steps:
+      - uses: eas/checkout
+      - name: Commit on main, tag matches the version
+        env:
+          RELEASE_SHA: ${{ github.sha }}
+          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: bash "$(git rev-parse --show-toplevel)/apps/mobile/scripts/check-release-ref.sh"
+
+  build_android:
+    type: build
+    needs: [guard]
+    params:
+      platform: android
+      profile: production
+
+  build_ios:
+    type: build
+    needs: [guard]
+    params:
+      platform: ios
+      profile: production
+
+  approve:
+    type: require-approval
+    needs: [build_android, build_ios]
+
+  submit_android:
+    type: submit
+    needs: [approve, build_android]
+    params:
+      build_id: ${{ needs.build_android.outputs.build_id }}
+      profile: production
+
+  submit_ios:
+    type: submit
+    needs: [approve, build_ios]
+    params:
+      build_id: ${{ needs.build_ios.outputs.build_id }}
+      profile: production

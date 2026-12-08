@@ -25,16 +25,16 @@ const SETTINGS: { key: keyof Status['configured']; env: string; what: string }[]
   { key: 'webhookSecret', env: 'EXPO_WEBHOOK_SECRET', what: 'Verifies Expo’s build and submission webhooks' },
 ];
 
-const PIPELINE: { name: string; when: string; does: string }[] = [
-  { name: 'Pull request', when: 'A PR changes the app', does: 'Preview build, or an over-the-air update when native code is unchanged; link posted on the PR' },
-  { name: 'Main', when: 'A merge to main', does: 'Testers’ preview channel always has main' },
-  { name: 'Release', when: 'A mobile-v* tag on main', does: 'Production builds → TestFlight and Play internal → approval → store review' },
-  { name: 'Hotfix', when: 'Started by an approver', does: 'Over-the-air update to production at a chosen rollout percentage → approval → 100%' },
+const PIPELINE: { name: string; file: string; when: string; does: string }[] = [
+  { name: 'Pull request', file: 'pr.yml', when: 'A PR changes the app, or the types and theme it shares', does: 'Preview build, or an over-the-air update on the PR’s own branch when the native code is unchanged; links posted on the PR' },
+  { name: 'Main', file: 'main.yml', when: 'The same changes reach main', does: 'Same, on the preview channel: testers always have main' },
+  { name: 'Release', file: 'release.yml', when: 'A mobile-vX.Y.Z tag, or started by hand', does: 'Guard (on main, tag matches the app version) → production builds → approval → TestFlight and the Play internal track. Releasing to the public stays a step in App Store Connect and the Play Console' },
+  { name: 'Hotfix', file: 'hotfix.yml', when: 'Started by hand', does: 'Guard (on main) → over-the-air update to production for a chosen share of phones → approval → everyone' },
 ];
 
 const PHASES = [
   'Backend for mobile: one session helper for cookie or bearer tokens, devices, push, passkey domain files, shared theme',
-  'App and pipeline: personal Apple, Google and Expo accounts; internal builds to testers; build history on this page (history is ready)',
+  'App and pipeline: personal Apple, Google and Expo accounts; internal builds to testers; build history on this page (history and workflows are ready; builds wait on the accounts)',
   'Campaign workspace: websites, governance votes, notifications; light and dark themes; beta with campaign staff',
   'Store release: listings, privacy, review (Google first needs a 14-day closed test); release buttons on this page',
   'Platform-admin workspace: alerts, users, organizations, sites; passkey-only, with step-up for destructive actions',
@@ -105,10 +105,12 @@ export default function MobileAppOperationsPage() {
         </section>
 
         <section className="bg-white rounded-xl border border-gray-200 p-6">
-          <h2 className="text-base font-semibold text-gray-900">How builds and releases will run</h2>
+          <h2 className="text-base font-semibold text-gray-900">How builds and releases run</h2>
           <p className="mt-1 text-sm text-gray-600">
-            EAS Workflows in the repository’s <code className="font-mono text-xs">.eas/workflows</code>. Production steps need an
-            approver in Expo; store credentials are held by Expo, never in the repository.
+            EAS Workflows in <code className="font-mono text-xs">apps/mobile/.eas/workflows</code>, with the build profiles in{' '}
+            <code className="font-mono text-xs">apps/mobile/eas.json</code>. A release or hotfix can only be started by an Expo
+            release manager, runs one at a time, and waits for an approval in Expo. Store credentials are held by Expo, never in
+            the repository. They run once the Expo project is connected to the repository.
           </p>
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-sm">
@@ -122,7 +124,10 @@ export default function MobileAppOperationsPage() {
               <tbody className="divide-y divide-gray-100">
                 {PIPELINE.map((p) => (
                   <tr key={p.name}>
-                    <td className="py-2.5 pr-4 font-medium text-gray-900 whitespace-nowrap">{p.name}</td>
+                    <td className="py-2.5 pr-4 whitespace-nowrap">
+                      <span className="font-medium text-gray-900">{p.name}</span>
+                      <span className="block font-mono text-xs text-gray-500">{p.file}</span>
+                    </td>
                     <td className="py-2.5 pr-4 text-gray-700">{p.when}</td>
                     <td className="py-2.5 text-gray-700">{p.does}</td>
                   </tr>

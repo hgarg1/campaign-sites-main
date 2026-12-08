@@ -57,6 +57,30 @@ on EAS, never in GitHub Actions.
 - **Web build:** only a preview of the screens for development. It calls the
   API on its own origin and stores the session in `sessionStorage`.
 
+## Builds and releases
+
+On Expo (EAS), not GitHub Actions; GitHub only runs the checks above.
+
+- `eas.json`: `development` (dev client), `preview` (testers, internal
+  distribution, `preview` channel) and `production` (stores, `production`
+  channel). EAS owns build numbers (`appVersionSource: remote`).
+- `.eas/workflows/`: `pr.yml` and `main.yml` give testers each change (an
+  over-the-air update when the native fingerprint is unchanged, else a
+  preview build); `release.yml` (tag `mobile-vX.Y.Z`) builds for the stores
+  and, after an approval, sends the builds to TestFlight and the Play
+  internal track; `hotfix.yml` publishes an over-the-air update to a share of
+  production phones, then to all after an approval.
+- `scripts/check-release-ref.sh` guards both release workflows: the commit
+  must be on main and the tag must match `version` in `app.config.ts`. It
+  refuses anything it can't check.
+- To release: bump `version` in `app.config.ts`, merge, tag that commit on
+  main `mobile-vX.Y.Z`, push the tag, approve the run in Expo.
+
+None of this runs until the Expo project exists and is linked to the
+repository (with `EAS_PROJECT_ID`), and the Apple and Google accounts and
+their credentials are in Expo. `ascAppId` for iOS submissions is added to
+`eas.json` once the App Store Connect app exists.
+
 ## Known gaps (tracked for later phases)
 
 - **iOS keeps keychain items after the app is deleted**, so a reinstall can

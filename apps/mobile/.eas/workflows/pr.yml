@@ -1,0 +1,80 @@
+# A pull request that changes the app: testers get it on their phones.
+# If a preview build with the same native code (fingerprint) exists, the change
+# ships as an over-the-air update on the pull request's own branch; otherwise a
+# new preview build is made. The pull request gets a comment with the links.
+name: Pull request preview
+
+on:
+  pull_request:
+    branches: ['main']
+    paths:
+      - 'apps/mobile/**'
+      - 'packages/api-types/**'
+      - 'packages/design-tokens/**'
+
+concurrency:
+  group: pr-${{ github.ref_name }}
+  cancel_in_progress: true
+
+jobs:
+  fingerprint:
+    type: fingerprint
+    environment: preview
+
+  get_android_build:
+    type: get-build
+    needs: [fingerprint]
+    params:
+      fingerprint_hash: ${{ needs.fingerprint.outputs.android_fingerprint_hash }}
+      profile: preview
+      platform: android
+      wait_for_in_progress: true
+
+  get_ios_build:
+    type: get-build
+    needs: [fingerprint]
+    params:
+      fingerprint_hash: ${{ needs.fingerprint.outputs.ios_fingerprint_hash }}
+      profile: preview
+      platform: ios
+      wait_for_in_progress: true
+
+  build_android:
+    type: build
+    needs: [get_android_build]
+    if: ${{ !needs.get_android_build.outputs.build_id }}
+    params:
+      platform: android
+      profile: preview
+
+  build_ios:
+    type: build
+    needs: [get_ios_build]
+    if: ${{ !needs.get_ios_build.outputs.build_id }}
+    params:
+      platform: ios
+      profile: preview
+
+  update_android:
+    type: update
+    needs: [get_android_build]
+    if: ${{ needs.get_android_build.outputs.build_id }}
+    environment: preview
+    params:
+      platform: android
+      branch: pr-${{ github.ref_name }}
+
+  update_ios:
+    type: update
+    needs: [get_ios_build]
+    if: ${{ needs.get_ios_build.outputs.build_id }}
+    environment: preview
+    params:
+      platform: ios
+      branch: pr-${{ github.ref_name }}
+
+  comment:
+    type: github-comment
+    after: [build_android, build_ios, update_android, update_ios]
+    params:
+      message: 'The app with this change, for testers:'
