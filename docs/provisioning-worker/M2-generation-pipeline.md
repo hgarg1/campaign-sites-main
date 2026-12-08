@@ -1285,7 +1285,7 @@ Tests: the eval itself. The unit tests are unchanged.
 
 ---
 
-## Epic: sites that impress (PW-230 to PW-245)
+## Epic: sites that impress (PW-230 to PW-250)
 
 **Why.** Every generated site was correct and none was memorable. The art director chose from 7
 section types and never from the layout formats; every section after the hero sat on a pale band;
@@ -1318,6 +1318,11 @@ decide. A parent org's lock always wins, then the campaign's own colors, then th
 | PW-243 | One grade for every photo | 4 | S |
 | PW-244 | Photo guidance: what a photo unlocks | 4 | S |
 | PW-245 | Two more complex briefs, built live | — | S |
+| PW-246 | An election date on a day no election is held loses to the brief's | — | S |
+| PW-247 | The art director sees how recent sites look | — | S |
+| PW-248 | No bare page in the corners of a slanted or curved band | — | S |
+| PW-249 | Endorsements, events and voting dates from the brief, with pages | — | M |
+| PW-250 | The whole site in two languages | — | L |
 
 ### PW-230 · The showcase: measure before changing — M
 - [x] Every eval brief builds through the real stages (art direction, copy, assembly, validation)
@@ -1551,4 +1556,32 @@ key in the web project's environment.
 - Ruiz is thin: no About, endorsements or events page, although the brief has material for each.
 - Bilingual support is partial: some sections are translated, not the whole site.
 
-**Status 2026-12-08: done.** The findings above are the next work for this epic.
+**Status 2026-12-08: done.** The findings above are the next work for this epic: PW-246 to PW-250.
+
+### PW-246 · An election date on a day no election is held loses to the brief's — S
+- [x] Form facts still win over the brief, with one exception: a form election date that falls on
+      a day no election is held (anything but a Tuesday, or a Saturday) loses to a brief date that
+      falls on one. Ruiz-Halvorsen's banner read "Sunday, November 5, 2028", the form's typo.
+- [x] Every conflict records which value the site uses, and why when it is the brief's.
+
+**Status 2026-12-08: built.** Ingest version 4.
+
+### PW-247 · The art director sees how recent sites look — S
+- [x] The build tells the art director how the sites last built for other campaigns look, by name
+      only (direction, hero, showpiece, palette id), one per site, newest eight.
+- [x] It is asked not to make a twin; without photos it sets the site apart by direction, palette
+      and showpiece. The looks are left out of the plan's cache key, so a rebuild reuses its plan.
+
+**Status 2026-12-08: built.** Art direction version 4.
+
+### PW-248 · No bare page in the corners of a slanted or curved band — S
+- [x] A strong band that is a page's first or last section has a straight edge on that side.
+- [x] Where two strong bands meet on a curved site, the upper one ends straight.
+
+**Status 2026-12-08: built.** CSS only.
+
+### PW-250 · The whole site in two languages — L
+- [ ] Every page in both languages, with a language switch on every page, when the brief asks for
+      it; the candidate's own words in the other language are used as written, never translated.
+
+**Status 2026-12-08: not started.**
