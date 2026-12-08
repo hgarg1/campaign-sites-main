@@ -1,0 +1,33 @@
+{
+  "ingestVersion": 2,
+  "model": "anthropic/claude-sonnet-5.5",
+  "frozenAt": "2026-12-08",
+  "facts": {
+    "candidateName": {
+      "value": "Margaret Okonkwo-Reyes",
+      "source": "form"
+    },
+    "office": {
+      "value": "Wisconsin Supreme Court",
+      "source": "form"
+    },
+    "district": {
+      "value": "Wisconsin",
+      "source": "form"
+    },
+    "electionDate": {
+      "value": "2027-04-06",
+      "source": "form"
+    },
+    "committeeName": {
+      "value": "Citizens for Judge Okonkwo-Reyes",
+      "source": "form"
+    },
+    "bio": {
+      "value": "Margaret Okonkwo-Reyes has served on the Wisconsin Court of Appeals, District II (Waukesha), since August 2017, after being appointed by the Governor in 2017 and elected without opposition in 2018 and 2024. Before that she was a Milwaukee County Circuit Court judge (2009–2017) and, earlier, an Assistant District Attorney in Racine County and a partner in a Racine general practice firm. She graduated from Marquette University and the University of Wisconsin Law School.",
+      "source": "brief",
+      "quote": "Margaret Okonkwo-Reyes has served on the Wisconsin Court of Appeals, District II (Waukesha), since August 2017. She was appointed by the Governor in 2017 and elected without opposition in 2018 and 2024."
+    },
+    "issues": []
+  }
+}

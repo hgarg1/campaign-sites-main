@@ -1,0 +1,57 @@
+{
+  "ingestVersion": 2,
+  "model": "anthropic/claude-sonnet-5.5",
+  "frozenAt": "2026-12-08",
+  "facts": {
+    "candidateName": null,
+    "office": {
+      "value": "Measure K",
+      "source": "form"
+    },
+    "district": {
+      "value": "Alder Valley Water District",
+      "source": "form"
+    },
+    "electionDate": {
+      "value": "2028-11-07",
+      "source": "form"
+    },
+    "committeeName": {
+      "value": "Alder Valley Families for Clean Water, Yes on Measure K",
+      "source": "form"
+    },
+    "bio": null,
+    "issues": [
+      {
+        "title": "Remove PFAS from drinking water",
+        "summary": "Measure K would put $71 million toward PFAS treatment at the Lake Corwin and Mill Road plants, per the district's project list.",
+        "source": "brief",
+        "quote": "PFAS treatment at the Lake Corwin and Mill Road plants | $71 million"
+      },
+      {
+        "title": "Replace aging cast-iron pipes",
+        "summary": "Measure K would put $64 million toward replacing 38 miles of cast-iron pipe installed before 1960. The brief cites 61 main breaks in 2025, up from 22 in 2018.",
+        "source": "brief",
+        "quote": "Replace 38 miles of cast-iron pipe installed before 1960 | $64 million | 61 main breaks in 2025, up from 22 in 2018"
+      },
+      {
+        "title": "Protect water supplies during drought",
+        "summary": "Measure K would put $33 million toward groundwater recharge basins at Corwin Flats to store wet-year water for drought years.",
+        "source": "brief",
+        "quote": "Groundwater recharge basins at Corwin Flats | $33 million | Store wet-year water for drought years"
+      },
+      {
+        "title": "Seismic upgrade of Ferndale Heights reservoir",
+        "summary": "Measure K would put $18 million toward a seismic upgrade of the reservoir, which was built in 1958 and rated \"high risk\" in a 2023 engineering study.",
+        "source": "brief",
+        "quote": "Seismic upgrade of the Ferndale Heights reservoir | $18 million | Built in 1958; the 2023 engineering study rated it \"high risk\""
+      },
+      {
+        "title": "Audits and oversight of bond spending",
+        "summary": "The measure includes annual independent audits posted online, a seven-member Citizens' Oversight Committee, and a bar on using bond money for salaries or pensions.",
+        "source": "brief",
+        "quote": "Annual independent financial and performance audits, posted online."
+      }
+    ]
+  }
+}

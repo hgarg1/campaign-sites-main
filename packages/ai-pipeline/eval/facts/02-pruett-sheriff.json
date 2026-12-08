@@ -1,0 +1,82 @@
+{
+  "ingestVersion": 2,
+  "model": "anthropic/claude-sonnet-5.5",
+  "frozenAt": "2026-12-08",
+  "facts": {
+    "candidateName": {
+      "value": "Wade Pruett",
+      "source": "form"
+    },
+    "office": {
+      "value": "Sheriff",
+      "source": "form"
+    },
+    "district": {
+      "value": "Calloway County",
+      "source": "form"
+    },
+    "electionDate": {
+      "value": "2028-03-07",
+      "source": "form"
+    },
+    "committeeName": {
+      "value": "Wade Pruett Campaign",
+      "source": "form"
+    },
+    "bio": {
+      "value": "Wade Pruett has been Sheriff of Calloway County, Texas since January 2017 and is running for a 4th term as a Republican. He served in the Army from 1986 to 1994 as a military police officer and left as a Staff Sergeant. He joined the Calloway County Sheriff's Office as a patrol deputy in 1995 and rose to chief deputy in 2013.",
+      "source": "brief",
+      "quote": "Joined the Army right after, served 1986-1994, military police, got out as a Staff Sergeant. Came home and joined the Calloway County Sheriff's Office as a patrol deputy in 1995, made sergeant 2003, lieutenant 2009, chief deputy 2013."
+    },
+    "issues": [
+      {
+        "title": "Body cameras for every patrol deputy",
+        "summary": "As sheriff, Wade Pruett equipped every patrol deputy with body cameras in 2017, paid for with a $186,000 state grant.",
+        "source": "brief",
+        "quote": "Body cameras for every patrol deputy"
+      },
+      {
+        "title": "Drug court",
+        "summary": "As sheriff, Wade Pruett opened the county's first drug court with Judge Ames in 2018. The documents report 140 graduates as of October 2026.",
+        "source": "brief",
+        "quote": "Opened the county's first drug court with Judge Ames"
+      },
+      {
+        "title": "Rural response times",
+        "summary": "As sheriff, Wade Pruett added 2 deputies on the north end in 2019. The county says average response time there went from 31 minutes to 19 minutes (2018 vs 2020).",
+        "source": "brief",
+        "quote": "Rural response: added 2 deputies on the north end so response times there dropped"
+      },
+      {
+        "title": "Untested rape kit backlog cleared",
+        "summary": "As sheriff, Wade Pruett cleared the backlog of all 61 untested rape kits in 2023.",
+        "source": "brief",
+        "quote": "Cleared the backlog of untested rape kits (all 61)"
+      },
+      {
+        "title": "School safety",
+        "summary": "As sheriff, Wade Pruett placed a deputy at every county school campus in 2024, covering 7 campuses.",
+        "source": "brief",
+        "quote": "School safety: a deputy at every county school campus"
+      },
+      {
+        "title": "Livestock and equipment theft task force",
+        "summary": "As sheriff, Wade Pruett formed a livestock and equipment theft task force with 3 neighboring counties in 2025. It recovered about $1.2 million in cattle and equipment.",
+        "source": "brief",
+        "quote": "Livestock and equipment theft task force with 3 neighboring counties"
+      },
+      {
+        "title": "Competitive deputy pay",
+        "summary": "Wade Pruett wants deputies paid enough that they do not leave for Midland and Odessa. Per the county budget, starting deputy pay went from $38,500 in 2017 to $52,000 in 2025.",
+        "source": "brief",
+        "quote": "He wants deputies paid enough that they don't leave for Midland and Odessa. Starting deputy pay went from $38,500 (2017) to $52,000 (2025)"
+      },
+      {
+        "title": "Second Amendment and enforcing the law as written",
+        "summary": "Wade Pruett says he believes in the Second Amendment and in enforcing the law as it is written.",
+        "source": "brief",
+        "quote": "He believes in the Second Amendment and in \"enforcing the law as it's written, not as somebody wishes it was.\""
+      }
+    ]
+  }
+}

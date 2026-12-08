@@ -9,7 +9,8 @@
     "build": "tsc",
     "clean": "rm -rf dist",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "eval:reviewer": "vitest run --config vitest.eval.config.ts"
   },
   "dependencies": {
     "@campaignsites/database": "workspace:*",

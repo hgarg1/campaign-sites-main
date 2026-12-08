@@ -1,0 +1,64 @@
+{
+  "ingestVersion": 2,
+  "model": "anthropic/claude-sonnet-5.5",
+  "frozenAt": "2026-12-08",
+  "facts": {
+    "candidateName": {
+      "value": "Elena Ruiz-Halvorsen",
+      "source": "form"
+    },
+    "office": {
+      "value": "U.S. Senate",
+      "source": "form"
+    },
+    "district": {
+      "value": "Arizona",
+      "source": "form"
+    },
+    "electionDate": {
+      "value": "2028-11-07",
+      "source": "form"
+    },
+    "committeeName": {
+      "value": "Ruiz-Halvorsen for Arizona",
+      "source": "form"
+    },
+    "bio": {
+      "value": "Elena Ruiz-Halvorsen was born in 1979 in Nogales, Arizona, and lives in Tucson. She holds a B.S. in civil engineering (2001) and an M.S. in water resources engineering (2004). From 2004 to 2015 she was a hydrologist and then a project engineer for the Pima County Regional Flood Control District, where she led the design of the Cañada del Oro recharge basins. In 2015 she was elected to the board of the Central Arizona Water Conservation District and was its board president from 2021 to 2023.",
+      "source": "brief",
+      "quote": "From 2004 to 2015 she worked as a hydrologist and then a project engineer for the Pima County Regional Flood Control District, where she led the design of the Cañada del Oro recharge basins"
+    },
+    "issues": [
+      {
+        "title": "Water security",
+        "summary": "The campaign's first priority is fighting for Arizona's share in the post-2026 Colorado River operating guidelines. It also calls for a federal match for state aquifer recharge spending and local groundwater management areas for rural counties.",
+        "source": "brief",
+        "quote": "Fight for Arizona's share in the post-2026 Colorado River operating guidelines."
+      },
+      {
+        "title": "Border-region economy",
+        "summary": "The campaign wants more inspectors and lanes at the Mariposa and DeConcini ports of entry to shorten produce truck waits. It also states support for more immigration judges and a path to citizenship for people brought here as children.",
+        "source": "brief",
+        "quote": "More inspectors and lanes at the Mariposa and DeConcini ports of entry so produce trucks wait hours, not days."
+      },
+      {
+        "title": "Rural hospitals",
+        "summary": "The campaign supports keeping the enhanced ACA premium credits and a rural obstetrics grant program.",
+        "source": "brief",
+        "quote": "She supports keeping the enhanced ACA premium credits and a rural obstetrics grant program."
+      },
+      {
+        "title": "Housing",
+        "summary": "The campaign says federal infrastructure dollars should reward cities that allow more homes near transit.",
+        "source": "brief",
+        "quote": "Build more: federal infrastructure dollars should reward cities that allow more homes near transit."
+      },
+      {
+        "title": "Veterans",
+        "summary": "Ruiz-Halvorsen wants the Tucson VA's community care wait times published monthly.",
+        "source": "brief",
+        "quote": "She wants the Tucson VA's community care wait times published monthly."
+      }
+    ]
+  }
+}

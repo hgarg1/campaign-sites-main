@@ -1,0 +1,64 @@
+{
+  "ingestVersion": 2,
+  "model": "anthropic/claude-sonnet-5.5",
+  "frozenAt": "2026-12-08",
+  "facts": {
+    "candidateName": {
+      "value": "Marcus Delacroix-Byrne",
+      "source": "form"
+    },
+    "office": {
+      "value": "U.S. House",
+      "source": "form"
+    },
+    "district": {
+      "value": "Colorado's 5th District",
+      "source": "form"
+    },
+    "electionDate": {
+      "value": "2028-11-07",
+      "source": "form"
+    },
+    "committeeName": {
+      "value": "Delacroix-Byrne for Congress",
+      "source": "form"
+    },
+    "bio": {
+      "value": "Marcus Delacroix-Byrne, 47, lives in Colorado Springs. In 2009 he founded High Plains Brewing Supply, a home-brewing equipment seller with 14 employees. Earlier he served in the U.S. Air Force from 1997 to 2003 in aircraft maintenance on F-16s and left as a Technical Sergeant. He is currently a candidate seeking the Libertarian nomination, not yet the nominee.",
+      "source": "brief",
+      "quote": "Marcus Delacroix-Byrne, 47, lives in Colorado Springs. ... In 2009 he founded High Plains Brewing Supply, which sells home-brewing equipment from a storefront on South Tejon Street and online."
+    },
+    "issues": [
+      {
+        "title": "Licensing reform",
+        "summary": "The campaign wants to repeal occupational licenses that do not protect public health or safety. Agencies would have to prove a license is needed every five years or it expires.",
+        "source": "brief",
+        "quote": "Repeal occupational licenses that don't protect public health or safety. Make agencies prove a license is needed every five years or it expires."
+      },
+      {
+        "title": "End civil asset forfeiture without a criminal conviction",
+        "summary": "The campaign opposes government seizure of property without a criminal conviction.",
+        "source": "brief",
+        "quote": "If the government takes your truck, it should have to convict you of something."
+      },
+      {
+        "title": "Spending",
+        "summary": "The campaign would vote against every budget that does not balance within ten years and would accept no earmarks, including for CO-5.",
+        "source": "brief",
+        "quote": "Vote against every budget that doesn't balance within ten years. No earmarks, including for CO-5."
+      },
+      {
+        "title": "Privacy",
+        "summary": "The campaign wants a warrant required for any federal search of Americans' phone location data.",
+        "source": "brief",
+        "quote": "Require a warrant for any federal search of Americans' phone location data."
+      },
+      {
+        "title": "Military families",
+        "summary": "The campaign wants military spouses' professional licenses recognized in every state and the existing federal law on this enforced.",
+        "source": "brief",
+        "quote": "He wants military spouses' professional licenses recognized in every state (a federal law already covers this, the Military Spouse Licensing Relief Act of 2024; he wants it enforced)."
+      }
+    ]
+  }
+}

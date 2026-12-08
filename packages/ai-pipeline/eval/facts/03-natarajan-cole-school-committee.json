@@ -1,0 +1,59 @@
+{
+  "ingestVersion": 2,
+  "model": "anthropic/claude-sonnet-5.5",
+  "frozenAt": "2026-12-08",
+  "facts": {
+    "candidateName": {
+      "value": "Priya Natarajan-Cole",
+      "source": "form"
+    },
+    "office": {
+      "value": "School Committee",
+      "source": "form"
+    },
+    "district": {
+      "value": "Harrow Falls",
+      "source": "form"
+    },
+    "electionDate": {
+      "value": "2027-06-08",
+      "source": "form"
+    },
+    "committeeName": {
+      "value": "Priya Natarajan-Cole",
+      "source": "brief",
+      "quote": "Paid for and authorized by Priya Natarajan-Cole, 18 Larch Lane, Harrow Falls, ME 04298."
+    },
+    "bio": {
+      "value": "Priya Natarajan-Cole has lived in Harrow Falls, Maine, since 2011. She taught high-school chemistry for fourteen years, at Lewiston High School and then Harrow Falls High School. In 2022 she became the science curriculum coordinator for the Androscoggin Valley Education Collaborative, a nonprofit that trains teachers in eleven districts. She has two children in Harrow Falls public schools.",
+      "source": "brief",
+      "quote": "She taught high-school chemistry for fourteen years: at Lewiston High School (2008–2014), then at Harrow Falls High School (2014–2022). In 2022 she left the classroom to become the science curriculum coordinator for the Androscoggin Valley Education Collaborative"
+    },
+    "issues": [
+      {
+        "title": "Reading by third grade",
+        "summary": "The campaign notes that only 54% of Harrow Falls third graders met the state reading standard in 2025. Priya Natarajan-Cole wants a reading specialist in each of the three elementary schools.",
+        "source": "brief",
+        "quote": "She wants a reading specialist in each of the three elementary schools."
+      },
+      {
+        "title": "Keep teachers",
+        "summary": "The campaign wants anonymized exit interviews published every year and a mentoring stipend for second-year teachers.",
+        "source": "brief",
+        "quote": "She wants exit interviews published every year (anonymized), and a mentoring stipend for second-year teachers."
+      },
+      {
+        "title": "The Harrow Falls High School roof",
+        "summary": "The campaign says the 1974 roof leaks over the library and two science labs, and that there is a $4.2 million repair estimate. She supports putting a bond on the November 2027 ballot so voters decide.",
+        "source": "brief",
+        "quote": "She supports putting a bond on the November 2027 ballot so voters decide."
+      },
+      {
+        "title": "Open meetings",
+        "summary": "The campaign wants the full agenda packet posted one week before every meeting and every meeting streamed with captions.",
+        "source": "brief",
+        "quote": "Post the full agenda packet one week before every meeting, and stream every meeting with captions."
+      }
+    ]
+  }
+}

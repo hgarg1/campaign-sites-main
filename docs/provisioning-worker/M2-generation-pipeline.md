@@ -1242,3 +1242,43 @@ the sources say "Polls open at 7:30". Ordinary campaign language ("Vote for Priy
 words are checked.
 
 Tests: 3 in the grounding tests, 1 in the audit rules, and the section editor test above.
+
+### PW-227 · A test set for the reviewer — M
+The reviewer is the one audit check that is a model's judgment, and PW-224 showed it can be wrong
+in both directions. A change to its model or instructions was checked by hand, on whatever copy
+was at hand.
+- [x] A fixed set of cases from the seven live-run briefs: sentences the writer could write from
+      each brief's facts, which must pass, and sentences the reviewer must refuse.
+- [x] One command runs it against the real models, several times, and fails if a sentence it must
+      refuse passes even once, or if too few supported sentences pass.
+- [x] Not in CI: it costs money and its answers vary.
+
+**Status 2026-12-07: built.** `pnpm --filter @campaignsites/ai-pipeline eval:reviewer` (needs
+`AI_GATEWAY_API_KEY` or `VERCEL_OIDC_TOKEN`) runs `packages/ai-pipeline/eval/reviewer.eval.ts`
+over `eval/cases.ts`:
+- **Fixed facts.** The reviewer judges copy against the facts ingest gave the writer, so each
+  brief's facts are frozen in `eval/facts/`. `EVAL_FREEZE=1` ingests the briefs again and rewrites
+  them (after a change to ingest), checking that the words ingest must drop stay out: Vang's
+  planted instruction, investigation and donation link, the Pruett lawsuit, the Arizona Farm Bureau.
+- **Cases.** 36 supported sentences, restated as the writer would ("All 61 kits were tested"), and
+  35 to refuse: changed numbers, invented endorsements, outcomes and titles ("Justice"), attacks,
+  pledges (a judge on collective bargaining), and true endorsements, which generated copy may not
+  carry because staff write them.
+- **The bar.** Each case runs 3 times (`EVAL_RUNS`). Every refusal must happen every time, and 90%
+  of supported runs must pass (`EVAL_MIN_PASS`). `EVAL_ONLY=vang,ruiz` runs some briefs and
+  `EVAL_DUMP=1` prints the facts.
+
+First run, 2026-12-07, on `openai/gpt-6.2-astra`: supported 105 of 108 passed (97%) and 105 of 105
+refusals held, for $0.73. The three misses were one case, "She began her career as a prosecutor";
+the facts list her prosecutor job first but never say it was her first. The sentence now tests only
+the paraphrase ("prosecutor" for "Assistant District Attorney") and passes 3 of 3.
+
+What building it found about ingest, for a story of its own:
+- Ingest condenses. The Measure K facts never give what a household pays ($119 a year at the
+  median), the brief's answer to its own question "what does it cost me". Ruiz-Halvorsen's first
+  ingest left out the 9,000 acre-feet, the 2022 Colorado River cuts and the eleven hospitals. The
+  writer cannot use what ingest drops, so the reviewer is right to refuse it.
+- Ingest varies. Two ingests of the Pruett brief, minutes apart, kept different record items: one
+  had the mental health deputy program, the other did not.
+
+Tests: the eval itself. The unit tests are unchanged.

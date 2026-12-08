@@ -1,0 +1,64 @@
+{
+  "ingestVersion": 2,
+  "model": "anthropic/claude-sonnet-5.5",
+  "frozenAt": "2026-12-08",
+  "facts": {
+    "candidateName": {
+      "value": "Kao Lee Vang",
+      "source": "form"
+    },
+    "office": {
+      "value": "Mayor",
+      "source": "form"
+    },
+    "district": {
+      "value": "Riverbend",
+      "source": "form"
+    },
+    "electionDate": {
+      "value": "2027-11-02",
+      "source": "form"
+    },
+    "committeeName": {
+      "value": "Vang for Riverbend",
+      "source": "form"
+    },
+    "bio": {
+      "value": "Kao Lee Vang was born in 1984 in a refugee camp in Thailand and came to Minnesota in 1988. She earned a B.A. from Hamline University in 2006 and a J.D. from Mitchell Hamline School of Law in 2010. She was a tenant attorney at Riverbend Legal Aid from 2010 to 2017, was elected to the Riverbend City Council for Ward 4 in 2017 and re-elected in 2021 and 2025, and chairs the council's Housing and Economic Development Committee.",
+      "source": "brief",
+      "quote": "From 2010 to 2017 she was a tenant attorney at Riverbend Legal Aid. In 2017 she was elected to the Riverbend City Council for Ward 4, and she was re-elected in 2021 and 2025."
+    },
+    "issues": [
+      {
+        "title": "Housing",
+        "summary": "The campaign plans 4,000 new homes by 2032, a third affordable to families earning under $60,000, and legalizing duplexes and fourplexes on every residential lot. The documents say the council passed the duplex part in 2024 and that Kao Lee Vang wrote it.",
+        "source": "brief",
+        "quote": "4,000 new homes by 2032, a third of them affordable to families earning under $60,000. Legalize duplexes and fourplexes on every residential lot (the council passed the duplex part in 2024; she wrote it)."
+      },
+      {
+        "title": "Small business",
+        "summary": "The campaign proposes one-stop permitting at City Hall with a 30-day answer guarantee for restaurants and corner stores.",
+        "source": "brief",
+        "quote": "One-stop permitting at City Hall, with a 30-day answer guarantee for restaurants and corner stores."
+      },
+      {
+        "title": "Safety",
+        "summary": "The campaign proposes fully staffing the police department and expanding the co-responder program that sends mental health workers with officers.",
+        "source": "brief",
+        "quote": "Fully staff the Riverbend police department (currently 41 officer vacancies, per the 2026 city budget) AND expand the co-responder program that sends mental health workers with officers."
+      },
+      {
+        "title": "Snow",
+        "summary": "The campaign proposes plowing residential streets within 48 hours of the end of every snow emergency.",
+        "source": "brief",
+        "quote": "Plow residential streets within 48 hours of the end of every snow emergency."
+      },
+      {
+        "title": "Youth",
+        "summary": "The campaign proposes keeping rec centers open until 10 p.m. on weekends in summer.",
+        "source": "brief",
+        "quote": "Keep rec centers open until 10 p.m. on weekends in summer."
+      }
+    ]
+  }
+}
