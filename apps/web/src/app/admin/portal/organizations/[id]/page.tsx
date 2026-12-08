@@ -16,7 +16,7 @@ import {
   useOrganizationWebsites,
   useOrganizationUsage,
 } from '@/hooks/useOrganizations';
-import { HierarchyGraph } from '@/components/shared/HierarchyGraph';
+import { HierarchyGraph, type HierarchyRelative } from '@/components/shared/HierarchyGraph';
 import { ConfirmationModal } from '@/components/shared/ConfirmationModal';
 import { changeOrgStatus, ORG_STATUS_DONE, type OrgStatusAction } from '@/lib/org-status-action';
 import { useToast } from '@/components/admin/shared/ToastContext';
@@ -39,15 +39,14 @@ interface HierarchyOrgNode {
   children: HierarchyOrgNode[];
 }
 
-interface AncestorNode {
-  id: string;
-  name: string;
-  slug: string;
-}
+type AncestorNode = HierarchyRelative;
 
 interface HierarchyData {
   tree: HierarchyOrgNode;
+  /** Closest first: ancestors[0] is the parent. */
   ancestors: AncestorNode[];
+  /** Other orgs that co-own this one. */
+  owners?: HierarchyRelative[];
 }
 
 const STATUS_COLORS: Record<string, string> = {
@@ -120,8 +119,10 @@ function HierarchyTab({ orgId }: { orgId: string }) {
     );
   }
 
-  const { tree: org, ancestors } = hierarchyData;
-  const parent = ancestors.length > 0 ? ancestors[ancestors.length - 1] : null;
+  const { tree: org, ancestors, owners = [] } = hierarchyData;
+  // The API lists ancestors closest first: the parent is the first, the path reads from the root.
+  const parent = ancestors[0] ?? null;
+  const path = [...ancestors].reverse();
 
   function countDescendants(node: HierarchyOrgNode): number {
     return node.children.reduce((sum, c) => sum + 1 + countDescendants(c), 0);
@@ -137,7 +138,7 @@ function HierarchyTab({ orgId }: { orgId: string }) {
             Ancestor Path
           </p>
           <div className="flex items-center gap-1 text-sm flex-wrap">
-            {ancestors.map((a, i) => (
+            {path.map((a, i) => (
               <span key={a.id} className="flex items-center gap-1">
                 {i > 0 && <span className="text-gray-300">→</span>}
                 <button
@@ -295,7 +296,14 @@ function HierarchyTab({ orgId }: { orgId: string }) {
       <div className="bg-white rounded-xl border border-gray-200 p-6">
         <h3 className="text-lg font-semibold text-gray-900 mb-4">Organization Hierarchy</h3>
         <div style={{ height: '500px', width: '100%' }}>
-          <HierarchyGraph org={org} editable={false} onHierarchyChange={() => {}} />
+          <HierarchyGraph
+            org={org}
+            ancestors={ancestors}
+            owners={owners}
+            onOpenRelative={(id) => router.push(`/admin/portal/organizations/${id}`)}
+            editable={false}
+            onHierarchyChange={() => {}}
+          />
         </div>
       </div>
 

@@ -398,8 +398,14 @@ export async function GET(request: NextRequest, { params }: { params: { slug: st
   if (first === 'organizations' && second && third === 'hierarchy') {
     const tree = await buildOrgTree(second);
     if (!tree) return NextResponse.json({ error: 'Organization not found' }, { status: 404 });
+    // Ancestors along parentId, closest first; owners are the other orgs that co-own it (drawn with a dashed line).
     const ancestors = await getAncestors(second);
-    return NextResponse.json({ tree, ancestors });
+    const ownerships = await prisma.organizationOwnership.findMany({
+      where: { childOrgId: second, status: 'ACTIVE', parentOrgId: { not: ancestors[0]?.id ?? '' } },
+      select: { isPrimary: true, parentOrg: { select: { id: true, name: true, slug: true, partyAffiliation: true, ownStatus: true } } },
+    });
+    const owners = ownerships.map((o) => ({ ...o.parentOrg, isPrimary: o.isPrimary }));
+    return NextResponse.json({ tree, ancestors, owners });
   }
 
   // ─── Master tenant mappings ──────────────────────────────────────────────────

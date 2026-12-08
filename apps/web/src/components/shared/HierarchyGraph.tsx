@@ -28,8 +28,23 @@ export interface HierarchyOrgNode {
   primaryParentId?: string | null;
 }
 
+/** An org above the one in view: an ancestor along parentId, or a co-owner. */
+export interface HierarchyRelative {
+  id: string;
+  name: string;
+  slug: string;
+  ownStatus: 'ACTIVE' | 'SUSPENDED' | 'DEACTIVATED';
+  partyAffiliation?: string | null;
+}
+
 export interface HierarchyGraphProps {
   org: HierarchyOrgNode;
+  /** The org's ancestors, closest first (as the hierarchy API returns them): drawn above it. */
+  ancestors?: HierarchyRelative[];
+  /** Other orgs that co-own it: drawn beside its parent, with a dashed line. */
+  owners?: HierarchyRelative[];
+  /** Opens an org above this one (its own page). */
+  onOpenRelative?: (id: string) => void;
   onHierarchyChange?: () => Promise<void> | void;
   editable?: boolean;
 }
@@ -38,6 +53,8 @@ interface OrgNodeData {
   label: string;
   status: string;
   org: HierarchyOrgNode;
+  /** above: an ancestor or owner; focus: the org this view is about. */
+  role: 'above' | 'focus' | 'below';
 }
 
 const nodeStyle = {
@@ -65,18 +82,23 @@ const getNodeColor = (status: string) => {
 
 function OrganizationNode({ data }: { data: OrgNodeData }) {
   const colors = getNodeColor(data.status);
+  // Orgs above the one in view are outlined, so the eye lands on it and what is under it.
+  const above = data.role === 'above';
   return (
     <div
       style={{
         ...nodeStyle,
-        backgroundColor: colors.bg,
+        backgroundColor: above ? 'white' : colors.bg,
         borderColor: colors.border,
-        color: colors.text,
+        color: above ? '#111827' : colors.text,
+        ...(data.role === 'focus' ? { outline: '3px solid #2563eb', outlineOffset: '3px' } : {}),
       }}
       // Elevation rather than scale — these nodes carry an org name and two
       // counts, and scaling resampled all of it on hover.
       className="shadow-floating transition-shadow duration-base ease-enter hover:shadow-overlay"
     >
+      {above && <div className="text-[10px] font-semibold uppercase tracking-wide text-gray-500">{data.org.primaryParentId === 'owner' ? 'Co-owner' : data.org.primaryParentId === 'ancestor' ? 'Ancestor' : 'Parent'}</div>}
+      {data.role === 'focus' && <div className="text-[10px] font-semibold uppercase tracking-wide opacity-90">This organization</div>}
       <div className="font-bold">{data.label}</div>
       {(data.org.memberCount !== undefined || data.org.websiteCount !== undefined) && (
         <div className="text-xs opacity-90 mt-1">
@@ -87,7 +109,7 @@ function OrganizationNode({ data }: { data: OrgNodeData }) {
   );
 }
 
-interface GraphLink {
+export interface GraphLink {
   parentId: string;
   childId: string;
   /** The child's main parent is another org: this parent co-owns it. */
@@ -99,7 +121,7 @@ interface GraphLink {
  * and one link per parent and child. An org with several owners appears under
  * each of them in the tree, but is one box here with a line from each owner.
  */
-function graphOf(root: HierarchyOrgNode): { nodes: Array<HierarchyOrgNode & { level: number }>; links: GraphLink[] } {
+export function graphOf(root: HierarchyOrgNode): { nodes: Array<HierarchyOrgNode & { level: number }>; links: GraphLink[] } {
   const nodes = new Map<string, HierarchyOrgNode & { level: number }>();
   const links = new Map<string, GraphLink>();
   const queue: Array<{ node: HierarchyOrgNode; level: number }> = [{ node: root, level: 0 }];
@@ -132,14 +154,56 @@ function layoutNodes(nodes: Array<HierarchyOrgNode & { level: number }>): Record
   return positions;
 }
 
-export function HierarchyGraph({ org, onHierarchyChange, editable = false }: HierarchyGraphProps) {
+/** Ancestors in a column above the org, root at the top; owners beside the parent. */
+export function withRelatives(
+  below: Array<HierarchyOrgNode & { level: number }>,
+  links: GraphLink[],
+  org: HierarchyOrgNode,
+  ancestors: HierarchyRelative[],
+  owners: HierarchyRelative[],
+): { nodes: Array<HierarchyOrgNode & { level: number; above?: boolean }>; links: GraphLink[] } {
+  const shown = new Set(below.map((n) => n.id));
+  const nodes: Array<HierarchyOrgNode & { level: number; above?: boolean }> = [];
+  const out = [...links];
+  // primaryParentId carries how the org relates to the one in view, for its caption.
+  const asNode = (r: HierarchyRelative, level: number, kind: 'parent' | 'ancestor' | 'owner') => ({
+    id: r.id,
+    name: r.name,
+    slug: r.slug,
+    ownStatus: r.ownStatus,
+    effectiveStatus: r.ownStatus,
+    partyAffiliation: r.partyAffiliation ?? null,
+    children: [],
+    primaryParentId: kind,
+    level,
+    above: true,
+  });
+  ancestors.forEach((a, i) => {
+    if (shown.has(a.id)) return;
+    shown.add(a.id);
+    nodes.push(asNode(a, -(i + 1), i === 0 ? 'parent' : 'ancestor'));
+    out.push({ parentId: a.id, childId: i === 0 ? org.id : ancestors[i - 1].id, coOwned: false });
+  });
+  for (const o of owners) {
+    if (shown.has(o.id)) continue;
+    shown.add(o.id);
+    nodes.push(asNode(o, -1, 'owner'));
+    out.push({ parentId: o.id, childId: org.id, coOwned: true });
+  }
+  // Rows from the top: the root first.
+  nodes.sort((a, b) => a.level - b.level);
+  return { nodes: [...nodes, ...below], links: out };
+}
+
+export function HierarchyGraph({ org, ancestors = [], owners = [], onOpenRelative, onHierarchyChange, editable = false }: HierarchyGraphProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const [selectedNode, setSelectedNode] = useState<HierarchyOrgNode | null>(null);
   const [showNodeModal, setShowNodeModal] = useState(false);
 
   useEffect(() => {
-    const { nodes: flatOrgs, links } = graphOf(org);
+    const tree = graphOf(org);
+    const { nodes: flatOrgs, links } = withRelatives(tree.nodes, tree.links, org, ancestors, owners);
     const positions = layoutNodes(flatOrgs);
 
     const newNodes: Node<OrgNodeData>[] = flatOrgs.map((orgNode) => ({
@@ -148,6 +212,7 @@ export function HierarchyGraph({ org, onHierarchyChange, editable = false }: Hie
         label: orgNode.name,
         status: orgNode.ownStatus,
         org: orgNode,
+        role: 'above' in orgNode && orgNode.above ? 'above' : orgNode.id === org.id ? 'focus' : 'below',
       },
       position: positions[orgNode.id],
       type: 'default',
@@ -171,14 +236,18 @@ export function HierarchyGraph({ org, onHierarchyChange, editable = false }: Hie
 
     setNodes(newNodes);
     setEdges(newEdges);
-  }, [org, setNodes, setEdges]);
+  }, [org, ancestors, owners, setNodes, setEdges]);
 
   const handleNodeClick = useCallback(
     (_: any, node: Node<OrgNodeData>) => {
+      if (node.data.role === 'above' && onOpenRelative) {
+        onOpenRelative(node.data.org.id);
+        return;
+      }
       setSelectedNode(node.data.org);
       setShowNodeModal(true);
     },
-    []
+    [onOpenRelative]
   );
 
   return (

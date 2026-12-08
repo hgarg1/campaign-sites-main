@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { AdminLayout } from '@/components/admin/shared';
-import { HierarchyGraph } from '@/components/shared/HierarchyGraph';
+import { HierarchyGraph, type HierarchyRelative } from '@/components/shared/HierarchyGraph';
 import { PageLoading } from '@/components/ui/Skeleton';
 import { ConfirmationModal } from '@/components/shared/ConfirmationModal';
 import { useToast } from '@/components/admin/shared/ToastContext';
@@ -29,15 +29,14 @@ interface OrgTreeNode {
   children: OrgTreeNode[];
 }
 
-interface AncestorNode {
-  id: string;
-  name: string;
-  slug: string;
-}
+type AncestorNode = HierarchyRelative;
 
 interface HierarchyData {
   tree: OrgTreeNode;
+  /** Closest first: ancestors[0] is the parent. */
   ancestors: AncestorNode[];
+  /** Other orgs that co-own this one. */
+  owners?: HierarchyRelative[];
 }
 
 interface FlatOrg {
@@ -221,7 +220,9 @@ export default function HierarchyOrgDetailPage() {
 
   const org = data.tree;
   const ancestors = data.ancestors;
-  const parent = ancestors.length > 0 ? ancestors[ancestors.length - 1] : null;
+  // The API lists ancestors closest first: the parent is the first, the path reads from the root.
+  const parent = ancestors[0] ?? null;
+  const path = [...ancestors].reverse();
 
   function countDescendants(node: OrgTreeNode): number {
     return node.children.reduce((sum, c) => sum + 1 + countDescendants(c), 0);
@@ -236,9 +237,9 @@ export default function HierarchyOrgDetailPage() {
       </button>
 
       {/* Ancestor breadcrumb */}
-      {ancestors.length > 0 && (
+      {path.length > 0 && (
         <div className="flex items-center gap-1 text-sm text-gray-500 mb-6 flex-wrap">
-          {ancestors.map((a, i) => (
+          {path.map((a, i) => (
             <span key={a.id} className="flex items-center gap-1">
               {i > 0 && <span>→</span>}
               <button type="button" onClick={() => router.push(`/admin/portal/hierarchy/${a.id}`)} className="hover:text-blue-600 hover:underline">
@@ -425,8 +426,11 @@ export default function HierarchyOrgDetailPage() {
         <div className="bg-white rounded-xl border border-gray-200 p-6">
           <h2 className="text-lg font-semibold text-gray-900 mb-4">Organization Hierarchy</h2>
           <div style={{ height: '500px', width: '100%' }}>
-            <HierarchyGraph 
+            <HierarchyGraph
               org={org}
+              ancestors={ancestors}
+              owners={data.owners ?? []}
+              onOpenRelative={(id) => router.push(`/admin/portal/hierarchy/${id}`)}
               editable={true}
               onHierarchyChange={() => fetchHierarchy()}
             />
