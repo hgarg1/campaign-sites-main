@@ -156,9 +156,14 @@ function newLayoutAnswer(prompt: string, facts: CampaignFacts): Obj {
   };
 }
 
+/** The critic that changes nothing: an offline run measures what code alone does. */
+export function offlineCritic(): MockLanguageModelV4 {
+  return model(() => ({ score: 6, problems: [], changes: [], palette: null, imageTreatment: null, header: null }));
+}
+
 /** Answers the art director, the writer and the critic get in an offline run, per task. */
 export function offlineModels(facts: CampaignFacts) {
-  return { art_direction: offlineArtDirector(), generate: offlineWriter(facts) };
+  return { art_direction: offlineArtDirector(), design_critic: offlineCritic(), generate: offlineWriter(facts) };
 }
 
 export type { Obj };

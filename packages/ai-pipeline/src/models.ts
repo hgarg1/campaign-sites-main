@@ -17,7 +17,8 @@ import { z } from 'zod';
 import { prisma } from '@campaignsites/database';
 
 /** `edit`: the editor's per-section AI actions (PW-215). */
-export const MODEL_TASKS = ['ingest', 'art_direction', 'generate', 'audit', 'verify', 'edit'] as const;
+/** `design_critic`: reviews the art director's plan (PW-236), on another model family. */
+export const MODEL_TASKS = ['ingest', 'art_direction', 'design_critic', 'generate', 'audit', 'verify', 'edit'] as const;
 export type ModelTask = (typeof MODEL_TASKS)[number];
 
 export const MODELS_CONFIG_KEY = 'ai.models';
@@ -70,6 +71,7 @@ export type TaskModel = z.infer<typeof taskModelSchema>;
 export const DEFAULT_MODELS: Record<ModelTask, TaskModel> = {
   ingest: { model: 'anthropic/claude-sonnet-5.5', fallbacks: ['openai/gpt-6.2-sol', 'google/gemini-4-neon'], maxOutputTokens: 4000 },
   art_direction: { model: 'anthropic/claude-opus-5.5', fallbacks: ['openai/gpt-6.2-astra', 'google/gemini-4-carbon'], maxOutputTokens: 4000 },
+  design_critic: { model: 'openai/gpt-6.2-astra', fallbacks: ['google/gemini-4-carbon', 'anthropic/claude-opus-5.5'], maxOutputTokens: 3000 },
   generate: { model: 'anthropic/claude-opus-5.5', fallbacks: ['openai/gpt-6.2-astra', 'google/gemini-4-carbon'], maxOutputTokens: 16000 },
   audit: { model: 'openai/gpt-6.2-astra', fallbacks: ['google/gemini-4-carbon'], maxOutputTokens: 8000 },
   verify: { model: 'anthropic/claude-sonnet-5.5', fallbacks: ['openai/gpt-6.2-sol', 'google/gemini-4-neon'], maxOutputTokens: 4000 },

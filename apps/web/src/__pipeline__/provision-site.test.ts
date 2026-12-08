@@ -100,12 +100,12 @@ describe('the provisioning run (PW-213)', () => {
     // One LLMLog row per call: the facts, the plan, each section once, one review.
     const n = sectionCount();
     expect(n).toBeGreaterThan(3);
-    expect(callsByTask()).toEqual({ ingest: 1, art_direction: 1, generate: n, audit: 1 });
+    expect(callsByTask()).toEqual({ ingest: 1, art_direction: 1, design_critic: 1, generate: n, audit: 1 });
     for (const row of fakeDb.rows('lLMLog')) {
       expect(row).toMatchObject({ organizationId: ORG, error: null, buildJobId: row.stage === 'audit' ? jobs.AUDITOR_1.id : jobs.BUILDER.id });
     }
     // Each call's cost lands on its stage, which is what the budgets read.
-    expect(jobs.BUILDER.costUsd).toBeCloseTo((n + 2) * COST_PER_CALL, 6);
+    expect(jobs.BUILDER.costUsd).toBeCloseTo((n + 3) * COST_PER_CALL, 6);
     expect(jobs.AUDITOR_1.costUsd).toBeCloseTo(COST_PER_CALL, 6);
 
     // The facts came from the description; the plan from the draft.
@@ -150,7 +150,7 @@ describe('the provisioning run (PW-213)', () => {
       expect(rounds[0].review).toEqual([expect.objectContaining({ source: 'review', severity: 'critical', section: 'home#0', path: 'content.headline' })]);
       expect(rounds[1].review).toEqual([]);
       // The hero was written twice; nothing else was.
-      expect(callsByTask()).toEqual({ ingest: 1, art_direction: 1, generate: sectionCount() + 1, audit: 2 });
+      expect(callsByTask()).toEqual({ ingest: 1, art_direction: 1, design_critic: 1, generate: sectionCount() + 1, audit: 2 });
       const rewrite = fakeDb.rows('lLMLog').filter((r) => r.stage === 'generate').at(-1)!;
       expect(rewrite.prompt).toContain('The facts do not say Jordan teaches now.');
       expect(homeHero(releases()[0].spec).content.headline).toBe(REWRITTEN_HEADLINE);
@@ -174,9 +174,9 @@ describe('the provisioning run (PW-213)', () => {
     // The facts and the plan cost two calls; the budget is less than that.
     fakeDb.seed('systemConfig', { key: LIMITS_CONFIG_KEY, value: { buildBudgetUsd: 1.5 * COST_PER_CALL } });
     const input = await admitted();
-    await expect(provisionSite(input)).rejects.toThrow(/reached its \$0\.01 model budget \(\$0\.02 spent\) before the site was written/);
+    await expect(provisionSite(input)).rejects.toThrow(/reached its \$0\.01 model budget \(\$0\.03 spent\) before the site was written/);
 
-    expect(callsByTask()).toEqual({ ingest: 1, art_direction: 1 });
+    expect(callsByTask()).toEqual({ ingest: 1, art_direction: 1, design_critic: 1 });
     const jobs = jobsByStage(RUN);
     expect(jobs.BUILDER).toMatchObject({ status: 'FAILED', error: expect.stringContaining('model budget') });
     expect([jobs.AUDITOR_1.status, jobs.CICD_BUILDER.status, jobs.AUDITOR_2.status, jobs.DEPLOYMENT.status]).toEqual(['CANCELLED', 'CANCELLED', 'CANCELLED', 'CANCELLED']);
@@ -196,7 +196,7 @@ describe('the provisioning run (PW-213)', () => {
     expect(runtime.cancelled).toEqual([RUN]);
     // The batch of sections was already queued: each one checked first, so no section was written.
     expect(runtime.executed.filter((s) => s === 'writeSectionStep').length).toBeGreaterThan(1);
-    expect(callsByTask()).toEqual({ ingest: 1, art_direction: 1 });
+    expect(callsByTask()).toEqual({ ingest: 1, art_direction: 1, design_critic: 1 });
     expect(Object.values(jobsByStage(RUN)).map((j) => j.status)).toEqual(['CANCELLED', 'CANCELLED', 'CANCELLED', 'CANCELLED', 'CANCELLED']);
     expect(releases()).toEqual([]);
     // The cancel set the site back to DRAFT; the run's last step did not mark it FAILED.
@@ -274,7 +274,7 @@ describe('the provisioning run (PW-213)', () => {
     ])('%s: the resumed run makes no duplicate LLMLog rows or releases', async (_label, at) => {
       await expect(crashThenResume(at)).resolves.toMatchObject({ ok: true, live: true });
 
-      expect(callsByTask()).toEqual({ ingest: 1, art_direction: 1, generate: sectionCount(), audit: 1 });
+      expect(callsByTask()).toEqual({ ingest: 1, art_direction: 1, design_critic: 1, generate: sectionCount(), audit: 1 });
       expect(releases()).toHaveLength(1);
       expect(releases()[0].status).toBe('LIVE');
       expect(Object.values(jobsByStage(RUN)).every((j) => j.status === 'COMPLETED')).toBe(true);
@@ -284,7 +284,7 @@ describe('the provisioning run (PW-213)', () => {
 
     it('a section cut off after its model call is written again: that one call is repeated, nothing else', async () => {
       await expect(crashThenResume({ step: 'writeSectionStep', nth: 2, when: 'after' })).resolves.toMatchObject({ ok: true, live: true });
-      expect(callsByTask()).toEqual({ ingest: 1, art_direction: 1, generate: sectionCount() + 1, audit: 1 });
+      expect(callsByTask()).toEqual({ ingest: 1, art_direction: 1, design_critic: 1, generate: sectionCount() + 1, audit: 1 });
       expect(releases()).toHaveLength(1);
     });
   });

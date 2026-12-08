@@ -32,6 +32,11 @@ beforeEach(() => {
   db.$transaction.mockImplementation((fn: (tx: unknown) => unknown) => fn(db));
 });
 
+const LOOKS = [
+  { label: 'Sunflower blue, hometown, natural photos', direction: 'hometown', brand: '#1d4fd8', accent: '#ffc53d', palette: 'dem-sunflower', imageTreatment: 'natural', header: 'solid' },
+  { label: 'Harbor, hometown, warm photos', direction: 'hometown', brand: '#123b8c', accent: '#ff6f59', palette: 'dem-harbor', imageTreatment: 'warm', header: 'solid' },
+];
+
 describe('applyGeneratedDraft (PW-208)', () => {
   const generated = {
     site: { name: 'Jordan', candidateName: 'Jordan Rivera' },
@@ -41,6 +46,7 @@ describe('applyGeneratedDraft (PW-208)', () => {
       { slug: 'about', title: 'About', navLabel: 'About', sections: [staff] },
     ],
     heroOptions: OPTIONS,
+    lookOptions: LOOKS,
   };
 
   it('writes the site facts, theme and pages, keeps the rest of the draft, and keeps the hero alternatives', async () => {
@@ -59,7 +65,7 @@ describe('applyGeneratedDraft (PW-208)', () => {
       where: { id: 'w1' },
       data: {
         siteDraft: { site: generated.site, theme: generated.theme, chrome: { header: { variant: 'solid' } }, integrations: { donateUrl: 'x' } },
-        campaignInfo: { templateKey: 'grassroots', heroOptions: { runId: 'run_1', options: OPTIONS } },
+        campaignInfo: { templateKey: 'grassroots', heroOptions: { runId: 'run_1', options: OPTIONS }, lookOptions: { runId: 'run_1', options: LOOKS } },
       },
     });
     expect(db.page.upsert).toHaveBeenCalledTimes(2);
@@ -75,8 +81,8 @@ describe('applyGeneratedDraft (PW-208)', () => {
 
   it('clears old alternatives when the build wrote none', async () => {
     db.website.findUnique.mockResolvedValue({ siteDraft: {}, campaignInfo: { heroOptions: { runId: 'old', options: OPTIONS } }, pages: [] });
-    await applyGeneratedDraft('w1', { ...generated, heroOptions: null }, { runId: 'run_2' });
-    expect(db.website.update.mock.calls[0][0].data.campaignInfo).toEqual({ heroOptions: null });
+    await applyGeneratedDraft('w1', { ...generated, heroOptions: null, lookOptions: [] }, { runId: 'run_2' });
+    expect(db.website.update.mock.calls[0][0].data.campaignInfo).toEqual({ heroOptions: null, lookOptions: null });
     expect(db.page.deleteMany).not.toHaveBeenCalled();
   });
 });

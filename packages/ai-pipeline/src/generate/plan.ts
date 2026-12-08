@@ -87,6 +87,8 @@ export interface LookInput {
   ownColors: boolean;
   /** PW-234: colors the brief states or the logo carries, used when the campaign has not picked any. */
   stated: { brand: string; accent?: string; source: 'brief' | 'logo'; words?: string } | null;
+  /** PW-237: the campaign picked this look from the options: its colors, treatment and header are kept whole. */
+  picked?: boolean;
   /** The draft's header and whether it has an announcement bar (staff's are kept). */
   header: HeaderVariant;
   hasAnnouncement: boolean;
@@ -150,6 +152,20 @@ export interface ArtPlan {
   issues: CompositionIssue[];
   /** PW-233: the site's look beyond the direction; null when the plan leaves the theme alone. */
   look: PlannedLook | null;
+  /** PW-237: the look in place first, then up to three others the campaign may pick; empty without a look. */
+  lookOptions: LookOption[];
+}
+
+/** PW-237: one whole look: direction, colors, photo treatment and header. */
+export interface LookOption {
+  label: string;
+  direction: Direction;
+  brand: string;
+  accent: string;
+  ink?: string;
+  palette: string | null;
+  imageTreatment: ImageTreatment;
+  header: HeaderVariant;
 }
 
 export interface PlannedLook {
@@ -587,6 +603,7 @@ function chooseLook(look: LookInput, proposal: Proposal, pages: PlannedPage[], d
   const proposed = paletteById(proposal.palette ?? null);
   const kept = { brand: look.current.brand, accent: look.current.accent, ...(look.current.ink ? { ink: look.current.ink } : {}) };
   if (look.colorsLocked) colors = { ...kept, palette: paletteOf(look.party, look.current)?.id ?? null, colorSource: 'lock' };
+  else if (look.picked) colors = { ...kept, palette: paletteOf(look.party, look.current)?.id ?? null, colorSource: 'campaign' };
   else if (look.ownColors) colors = { ...kept, palette: null, colorSource: 'campaign' };
   else if (look.stated) {
     // One stated color takes the party palette's accent, or the next one's if the two are alike.
@@ -602,15 +619,16 @@ function chooseLook(look: LookInput, proposal: Proposal, pages: PlannedPage[], d
   }
 
   const suits = DIRECTION_TREATMENTS[direction] ?? ['natural'];
-  const imageTreatment: ImageTreatment =
-    proposal.imageTreatment && (IMAGE_TREATMENTS as readonly string[]).includes(proposal.imageTreatment)
+  const imageTreatment: ImageTreatment = look.picked
+    ? look.current.imageTreatment
+    : proposal.imageTreatment && (IMAGE_TREATMENTS as readonly string[]).includes(proposal.imageTreatment)
       ? proposal.imageTreatment
       : suits[seededIndex(seed, 'treatment', suits.length)];
 
   const hero = pages.find((p) => p.slug === '')?.sections[0];
   const overPhoto = hero?.type === 'hero' && (hero.variant === 'fullBleed' || hero.variant === 'poster');
   let header: HeaderVariant;
-  if (look.header !== 'solid') header = look.header;
+  if (look.header !== 'solid' || look.picked) header = look.header;
   else if (proposal.header && (HEADER_VARIANTS as readonly string[]).includes(proposal.header)) header = proposal.header;
   else header = overPhoto ? 'transparent' : direction === 'civic-classic' && seededIndex(seed, 'header', 2) === 0 ? 'centered' : 'solid';
   if (header === 'transparent' && !overPhoto) {
@@ -781,10 +799,222 @@ export function finalizePlan(input: PlanInput, proposal: Proposal): ArtPlan {
   return {
     version: PLAN_VERSION,
     ...direction,
-    look: input.look ? chooseLook(input.look, proposal, pages, direction.direction, seed, notes) : null,
+    ...withLookOptions(input, direction.direction, input.look ? chooseLook(input.look, proposal, pages, direction.direction, seed, notes) : null, pages, seed),
     pages,
     rationale: proposal.rationale,
     notes,
     issues: checkComposition(compositionWithDraft(pages, input.pages)),
+  };
+}
+
+const DIRECTION_LABELS: Record<Direction, string> = {
+  'civic-classic': 'classic',
+  hometown: 'hometown',
+  'bold-grassroots': 'bold',
+  'modern-minimal': 'modern',
+};
+
+function lookLabel(o: Omit<LookOption, 'label'>): string {
+  const colors = paletteById(o.palette)?.label ?? 'Your colors';
+  return `${colors}, ${DIRECTION_LABELS[o.direction] ?? o.direction}, ${o.imageTreatment} photos`;
+}
+
+/**
+ * PW-237: the look in place and up to three others built from the same menu,
+ * for the campaign to pick from: another palette of the party (unless the
+ * colors are fixed), another direction (unless one was locked or chosen), and
+ * a photo treatment and header to suit. Each differs from the rest.
+ */
+function withLookOptions(input: PlanInput, direction: Direction, look: PlannedLook | null, pages: PlannedPage[], seed: string): Pick<ArtPlan, 'look' | 'lookOptions'> {
+  if (!look || !input.look) return { look, lookOptions: [] };
+  const fixedColors = look.colorSource !== 'model' && look.colorSource !== 'seed';
+  const fixedDirection = !!(input.direction.locked || input.direction.chosen);
+  const hero = pages.find((p) => p.slug === '')?.sections[0];
+  const overPhoto = hero?.type === 'hero' && (hero.variant === 'fullBleed' || hero.variant === 'poster');
+  const family = palettesFor(input.look.party).filter((p) => p.id !== look.palette);
+  const start = seededIndex(seed, 'options', Math.max(1, family.length));
+  const palettes = fixedColors ? [] : [...family.slice(start), ...family.slice(0, start)];
+  const others = fixedDirection ? [] : DIRECTIONS.filter((d) => d !== direction);
+  const dStart = seededIndex(seed, 'option-directions', Math.max(1, others.length));
+  const directions = [...others.slice(dStart), ...others.slice(0, dStart)];
+
+  const current: Omit<LookOption, 'label'> = {
+    direction,
+    brand: look.brand,
+    accent: look.accent,
+    ...(look.ink ? { ink: look.ink } : {}),
+    palette: look.palette,
+    imageTreatment: look.imageTreatment,
+    header: look.header,
+  };
+  const options: Array<Omit<LookOption, 'label'>> = [current];
+  const key = (o: Omit<LookOption, 'label'>) => [o.direction, o.brand, o.accent, o.imageTreatment, o.header].join('|');
+  for (let k = 0; options.length < 4 && k < 6; k++) {
+    const palette = palettes.length ? palettes[k % palettes.length] : null;
+    // The second option keeps the direction and changes the colors; the others change both, when they may.
+    const d = directions.length && (k !== 0 || !palettes.length) ? directions[k % directions.length] : direction;
+    const suits = DIRECTION_TREATMENTS[d] ?? ['natural'];
+    const treatment = suits.find((t) => t !== look.imageTreatment || suits.length === 1) ?? suits[0];
+    const keepHeader = input.look.header !== 'solid';
+    const header: HeaderVariant = keepHeader ? input.look.header : overPhoto && k % 2 === 0 ? 'transparent' : d === 'civic-classic' ? 'centered' : 'solid';
+    const option: Omit<LookOption, 'label'> = {
+      direction: d,
+      brand: palette?.brand ?? look.brand,
+      accent: palette?.accent ?? look.accent,
+      ...((palette ? palette.ink : look.ink) ? { ink: (palette ? palette.ink : look.ink)! } : {}),
+      palette: palette?.id ?? look.palette,
+      imageTreatment: k % 2 === 1 ? suits[0] : treatment,
+      header,
+    };
+    if (!options.some((o) => key(o) === key(option))) options.push(option);
+  }
+  const lookOptions = options.length > 1 ? options.map((o) => ({ ...o, label: lookLabel(o) })) : [];
+  return { look, lookOptions };
+}
+
+/** PW-237: the options again after the critic changed the look (the plan's own function, exported for applyCritique). */
+export function lookOptionsFor(input: PlanInput, plan: Pick<ArtPlan, 'direction' | 'look' | 'pages'>): LookOption[] {
+  const seed = input.seed ?? JSON.stringify([input.pages.map((p) => p.slug), input.facts]);
+  return withLookOptions(input, plan.direction, plan.look, plan.pages, seed).lookOptions;
+}
+
+/**
+ * PW-236: what the design critic may change, all from the same menu the art
+ * director had: a section's variant or background, the palette within the
+ * party's family, the photo treatment and the header.
+ */
+export interface Critique {
+  /** 1 (forgettable) to 10 (striking), the critic's own score of the plan as it stood. */
+  score: number;
+  problems: string[];
+  changes: Array<{ page: string; index: number; variant: string | null; background: Background | null }>;
+  palette: string | null;
+  imageTreatment: ImageTreatment | null;
+  header: HeaderVariant | null;
+}
+
+export interface CritiqueOutcome {
+  plan: ArtPlan;
+  applied: string[];
+  refused: string[];
+}
+
+const issueKeys = (issues: CompositionIssue[]) => issues.map((i) => `${i.rule}@${i.path}`);
+
+/**
+ * PW-236: applies a critique to a plan. Each change is checked as the art
+ * director's proposal is: a variant the campaign can fill, a strong color
+ * only on a section designed for one, and no change that breaks a rule the
+ * plan kept. What is refused is said, and the plan is otherwise unchanged.
+ */
+export function applyCritique(input: PlanInput, plan: ArtPlan, critique: Critique): CritiqueOutcome {
+  const inv = mediaInventory(input.assets);
+  const applied: string[] = [];
+  const refused: string[] = [];
+  let pages: PlannedPage[] = plan.pages.map((p) => ({ ...p, sections: p.sections.map((s) => ({ ...s, media: [...s.media] })) }));
+  const broken = () => new Set(issueKeys(checkComposition(compositionWithDraft(pages, input.pages))));
+  const before = broken();
+
+  for (const c of critique.changes.slice(0, 4)) {
+    const page = pages.find((p) => p.slug === c.page);
+    const s = page?.sections[c.index];
+    const where = `${c.page === '' ? 'home' : c.page} #${c.index}`;
+    if (!page || !s) {
+      refused.push(`${where}: no such section.`);
+      continue;
+    }
+    if (s.mode !== 'fill') {
+      refused.push(`${where}: staff wrote this section.`);
+      continue;
+    }
+    const next = { ...s };
+    if (c.variant && c.variant !== s.variant) {
+      const generated = s.type !== 'layout' || s.from === null;
+      const ok = generated && plannableVariants(s.type).includes(c.variant) && variantEligibility(s.type, c.variant, inv, input.facts).ok;
+      if (!ok) {
+        refused.push(`${where}: ${s.type}.${c.variant} is not on offer for this campaign.`);
+        continue;
+      }
+      next.variant = c.variant;
+      if (s.type === 'layout') next.role = layoutRole(c.variant) ?? undefined;
+      next.media = [];
+    }
+    if (c.background && c.background !== s.background) {
+      if (s.type === 'hero') {
+        refused.push(`${where}: the hero keeps its own background.`);
+        continue;
+      }
+      if (isStrong(c.background) && !isBandable(next.type, next.variant)) {
+        refused.push(`${where}: ${next.type}.${next.variant} is not designed for a ${c.background} band.`);
+        continue;
+      }
+      next.background = c.background;
+    }
+    if (next.variant === s.variant && next.background === s.background) continue;
+    const trial = pages.map((p) => (p === page ? { ...p, sections: p.sections.map((x, i) => (i === c.index ? next : x)) } : p));
+    const exotic = trial[pages.indexOf(page)].sections.filter((x) => x.type === 'layout' && (EXOTIC_LAYOUTS as readonly string[]).includes(x.variant)).length;
+    const prev = pages;
+    pages = trial;
+    const added = [...broken()].filter((k) => !before.has(k));
+    if (added.length || exotic > 2) {
+      pages = prev;
+      refused.push(`${where}: ${added.length ? `it would break ${added.map((k) => k.split('@')[0]).join(', ')}` : 'too many unusual layouts on one page'}.`);
+      continue;
+    }
+    applied.push(`${where}: ${s.type}.${s.variant} on ${s.background} → ${next.type}.${next.variant} on ${next.background}.`);
+  }
+
+  // Photos again for what changed: the same choice as the plan made, so unchanged sections keep theirs.
+  for (const p of pages) for (const s of p.sections) if (s.mode === 'fill' && !(s.type === 'layout' && s.from !== null)) s.media = [];
+  assignMedia(pages, input.assets);
+
+  let look = plan.look;
+  if (look && input.look) {
+    look = { ...look };
+    if (critique.palette && critique.palette !== look.palette) {
+      const p = paletteById(critique.palette);
+      if (look.colorSource !== 'model' && look.colorSource !== 'seed') refused.push(`palette: the colors are fixed (${look.colorSource}).`);
+      else if (!p || !palettesFor(input.look.party).includes(p)) refused.push(`palette: ${critique.palette} is not one of the party's.`);
+      else {
+        Object.assign(look, { brand: p.brand, accent: p.accent, palette: p.id, colorSource: 'model' as const });
+        if (p.ink) look.ink = p.ink;
+        else delete look.ink;
+        applied.push(`palette → ${p.id}.`);
+      }
+    }
+    if (critique.imageTreatment && critique.imageTreatment !== look.imageTreatment) {
+      look.imageTreatment = critique.imageTreatment;
+      applied.push(`photo treatment → ${critique.imageTreatment}.`);
+    }
+    const hero = pages.find((p) => p.slug === '')?.sections[0];
+    const overPhoto = hero?.type === 'hero' && (hero.variant === 'fullBleed' || hero.variant === 'poster');
+    if (critique.header && critique.header !== look.header) {
+      if (input.look.header !== 'solid') refused.push(`header: staff chose ${input.look.header}.`);
+      else if (critique.header === 'transparent' && !overPhoto) refused.push('header: a transparent header needs a full-bleed photo hero.');
+      else {
+        look.header = critique.header;
+        applied.push(`header → ${critique.header}.`);
+      }
+    }
+    if (look.header === 'transparent' && !overPhoto) look.header = 'solid';
+  }
+
+  const notes = [
+    ...plan.notes,
+    `The design critic scored the plan ${critique.score}/10${critique.problems.length ? `: ${critique.problems.join(' ')}` : '.'}`,
+    ...applied.map((a) => `The design critic changed ${a}`),
+    ...refused.map((r) => `The design critic's change was refused: ${r}`),
+  ];
+  return {
+    plan: {
+      ...plan,
+      pages,
+      look,
+      lookOptions: lookOptionsFor(input, { direction: plan.direction, look, pages }),
+      notes,
+      issues: checkComposition(compositionWithDraft(pages, input.pages)),
+    },
+    applied,
+    refused,
   };
 }

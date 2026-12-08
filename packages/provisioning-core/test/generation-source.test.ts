@@ -72,6 +72,7 @@ describe('the look a build starts from (PW-233)', () => {
       current: { brand: '#1d4fd8', accent: '#ffc53d', imageTreatment: 'warm' },
       colorsLocked: false,
       ownColors: false,
+      picked: false,
       header: 'solid',
       hasAnnouncement: false,
       electionDate: '2028-11-07',

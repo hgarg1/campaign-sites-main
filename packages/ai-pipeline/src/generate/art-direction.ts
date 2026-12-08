@@ -32,16 +32,17 @@ import { getTaskModel } from '../models';
 import { draftProposal, finalizePlan, isKept, PLAN_VERSION, type ArtPlan, type PlanInput, type Proposal } from './plan';
 
 /** Bump when the prompt or the plan rules change: cached plans with another version are not reused. */
-export const ART_DIRECTION_VERSION = 2;
+/** 3: the design critic (PW-236) reviews the plan in the same step. */
+export const ART_DIRECTION_VERSION = 3;
 
-const DIRECTION_NOTES: Record<Direction, string> = {
+export const DIRECTION_NOTES: Record<Direction, string> = {
   'civic-classic': 'traditional and trustworthy: serif headings, rules and double rules',
   'bold-grassroots': 'loud and people-powered: stamped eyebrows, hard shadows, heavy type',
   'modern-minimal': 'clean and confident: soft depth, generous space, a quiet sans',
   hometown: 'warm and local: paper texture, hand-drawn underlines',
 };
 
-const VARIANT_NOTES: Record<string, string> = {
+export const VARIANT_NOTES: Record<string, string> = {
   'hero.statement': 'a big headline on a color band, no photo',
   'hero.splitPortrait': 'headline beside a portrait of the candidate',
   'hero.fullBleed': 'headline over a wide photo',
@@ -72,7 +73,7 @@ const VARIANT_NOTES: Record<string, string> = {
   'layout.zigzag': 'the priorities as numbered steps along a zigzag path',
 };
 
-const HEADER_NOTES: Record<(typeof HEADER_VARIANTS)[number], string> = {
+export const HEADER_NOTES: Record<(typeof HEADER_VARIANTS)[number], string> = {
   solid: 'a plain bar on the page color',
   transparent: 'over the hero photo; only with a full-bleed hero',
   centered: "a masthead with the campaign's name centered, for a classic look",

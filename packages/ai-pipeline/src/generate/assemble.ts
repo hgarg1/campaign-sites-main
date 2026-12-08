@@ -6,7 +6,7 @@
  * page), so PW-208 can write it to Website.siteDraft and the Page rows.
  */
 import { PLACEHOLDER_TEXT } from '@campaignsites/site-spec';
-import type { ArtPlan, DraftSection } from './plan';
+import type { ArtPlan, DraftSection, LookOption } from './plan';
 import type { HeroOption, SiteFacts, WriteResult } from './copy';
 
 type Obj = Record<string, unknown>;
@@ -42,6 +42,8 @@ export interface GeneratedDraft {
   chrome?: { headerVariant: string; announcement: { text: string; tone: string } | null };
   /** The alternatives for the home hero (the first is in place); null without a written hero. */
   heroOptions: HeroOption[] | null;
+  /** PW-237: the look in place and the others the campaign may pick; empty when the plan leaves the look alone. */
+  lookOptions: LookOption[];
   /** Sections left out because they never fitted, and other changes, for the build timeline. */
   notes: string[];
 }
@@ -129,6 +131,6 @@ export function assembleGenerated(input: {
   }
   return {
     ok: true,
-    draft: { site, theme, pages, ...(look ? { chrome: { headerVariant: look.header, announcement: look.announcement } } : {}), heroOptions, notes },
+    draft: { site, theme, pages, ...(look ? { chrome: { headerVariant: look.header, announcement: look.announcement } } : {}), heroOptions, lookOptions: plan.lookOptions ?? [], notes },
   };
 }

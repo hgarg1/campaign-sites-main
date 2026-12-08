@@ -34,6 +34,8 @@ function updateAll(table: Map<string, Row>, where: Row, data: Row) {
 }
 
 const db = {
+  // PW-234: the newest logo, whose colors stand in when the brief names none. These sites have none.
+  siteAsset: { findFirst: jest.fn(async () => null) },
   website: {
     findFirst: jest.fn(async ({ where }: Row) => [...state.websites.values()].find((w) => matches(w, where)) ?? null),
     findUnique: jest.fn(async ({ where }: Row) => state.websites.get(where.id) ?? null),
@@ -121,6 +123,8 @@ jest.mock('@campaignsites/ai-pipeline', () => ({
   ingestInputHash: jest.fn(async () => 'hash_1'),
   artDirect: jest.fn(),
   artDirectionInputHash: jest.fn(async () => 'art_hash_1'),
+  // PW-236: the critic finds nothing to change.
+  critiqueDesign: jest.fn(async (_ctx: unknown, _input: unknown, plan: unknown) => ({ plan, critique: null, applied: [], refused: [] })),
   planFactsFrom: jest.fn(() => ({ electionDate: false, bio: false, issues: 0 })),
   factsText: jest.fn(() => 'Candidate: Jordan Rivera'),
   writeSection: jest.fn(),
@@ -280,6 +284,17 @@ const GENERATION_SOURCE = (needsGeneration: boolean) => ({
   direction: { locked: null, chosen: 'hometown', current: 'hometown' },
   needsGeneration,
   siteDraft: {},
+  // PW-233: the look the draft holds, as draftLook gives it.
+  look: {
+    party: 'DEMOCRAT',
+    current: { brand: '#1d4ed8', accent: '#f59e0b', imageTreatment: 'natural' },
+    colorsLocked: false,
+    ownColors: false,
+    picked: false,
+    header: 'solid',
+    hasAnnouncement: false,
+    electionDate: null,
+  },
 });
 const ART_RESULT = {
   plan: { version: 1, direction: 'hometown', directionSource: 'user', pages: [], rationale: 'Warm.', notes: [], issues: [] },

@@ -25,9 +25,21 @@ export interface AppliedDraft {
   removed: string[];
 }
 
+/** PW-237: one whole look the campaign may pick (ai-pipeline's LookOption). */
+export interface LookOptionIn {
+  label: string;
+  direction: string;
+  brand: string;
+  accent: string;
+  ink?: string;
+  palette: string | null;
+  imageTreatment: string;
+  header: string;
+}
+
 export async function applyGeneratedDraft(
   websiteId: string,
-  generated: GeneratedDraftIn & { heroOptions?: HeroOptionIn[] | null },
+  generated: GeneratedDraftIn & { heroOptions?: HeroOptionIn[] | null; lookOptions?: LookOptionIn[] | null },
   meta: { runId: string },
 ): Promise<AppliedDraft> {
   return prisma.$transaction(async (tx) => {
@@ -46,6 +58,8 @@ export async function applyGeneratedDraft(
         campaignInfo: json({
           ...info,
           heroOptions: generated.heroOptions?.length ? { runId: meta.runId, options: generated.heroOptions } : null,
+          // PW-237: the looks to pick from, the one in place first.
+          lookOptions: (generated.lookOptions?.length ?? 0) > 1 ? { runId: meta.runId, options: generated.lookOptions } : null,
         }),
       },
     });

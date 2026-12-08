@@ -39,8 +39,8 @@ interface Result {
   notes: string[];
   warnings: string[];
   rationale: string | null;
+  critique?: { score: number; problems: string[]; applied: string[]; refused: string[] } | null;
   metrics: Record<string, unknown>;
-  critique?: { score: number; summary: string; scores?: Record<string, number> };
 }
 
 function copyFonts(dir: string): string {
@@ -140,7 +140,7 @@ function sheet(label: string, results: Result[], compare: Result[]): string {
       <p class="seq">${(m.home as string[]).map(esc).join(' → ')}</p>
       <p class="meta">bands ${esc(m.colorBands)} · showpieces ${esc(m.showpieces)} · photos ${esc(m.photosUsed)}/${esc(m.photosAvailable)} · header ${esc(m.header)}${m.motion ? ` · motion ${esc(m.motion)}` : ''}</p>
       ${r.rationale ? `<p class="why">${esc(r.rationale)}</p>` : ''}
-      ${r.critique ? `<p class="why">Critic: ${esc(r.critique.summary)}</p>` : ''}
+      ${r.critique ? `<p class="why"><b>Critic ${r.critique.score}/10.</b> ${esc([...r.critique.problems, ...r.critique.applied.map((a) => `Changed ${a}`)].join(' '))}</p>` : ''}
       ${r.notes.length ? `<details><summary>${r.notes.length} plan notes</summary><ul>${r.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></details>` : ''}</figure>`;
   };
   const rows = results

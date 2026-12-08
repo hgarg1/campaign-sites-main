@@ -56,6 +56,8 @@ export interface GenerationSource {
     current: { brand: string; accent: string; ink?: string; imageTreatment: ImageTreatment };
     colorsLocked: boolean;
     ownColors: boolean;
+    /** PW-237: the campaign picked its look from the options. */
+    picked: boolean;
     header: (typeof HEADER_VARIANTS)[number];
     hasAnnouncement: boolean;
     electionDate: string | null;
@@ -71,6 +73,7 @@ export function draftLook(
   partyAffiliation: string | null,
   lock: SiteDesignLock | null,
   electionDate: Date | null,
+  picked = false,
 ): GenerationSource['look'] {
   const party = asParty(obj(draft.site).party) ?? asParty(partyAffiliation);
   const fallback = PARTY_LOOKS[party ?? 'NONPARTISAN'].theme as Obj;
@@ -93,6 +96,7 @@ export function draftLook(
     },
     colorsLocked: !!(lock?.brand || lock?.accent),
     ownColors: !paletteOf(party, { brand, accent }),
+    picked,
     header: typeof variant === 'string' && (HEADER_VARIANTS as readonly string[]).includes(variant) ? (variant as GenerationSource['look']['header']) : 'solid',
     hasAnnouncement: !!chrome.announcement,
     electionDate: typeof siteDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(siteDate) ? siteDate : electionDate ? electionDate.toISOString().slice(0, 10) : null,
@@ -142,7 +146,7 @@ export async function loadGenerationSource(websiteId: string): Promise<Generatio
     },
     needsGeneration: pages.some((p) => hasPlaceholders(p.sections) || hasPlaceholders({ title: p.title })) || hasPlaceholders(obj(draft.site)),
     siteDraft: draft,
-    look: draftLook(draft, site.organization?.partyAffiliation ?? null, lock, site.electionDate),
+    look: draftLook(draft, site.organization?.partyAffiliation ?? null, lock, site.electionDate, obj(site.campaignInfo).lookPicked === true),
   };
 }
 

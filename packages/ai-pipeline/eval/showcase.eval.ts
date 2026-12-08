@@ -34,6 +34,7 @@ import { getTemplate, instantiateTemplate } from '../../site-components/src/temp
 import { donateUrlFor } from '../../site-components/src/fixtures';
 import {
   artDirect,
+  critiqueDesign,
   assembleGenerated,
   factsText,
   planFactsFrom,
@@ -99,6 +100,8 @@ export interface ShowcaseResult {
   warnings: string[];
   notes: string[];
   rationale: string | null;
+  /** PW-236: the critic's score and problems, and what it changed. */
+  critique: { score: number; problems: string[]; applied: string[]; refused: string[] } | null;
   plan: unknown;
   metrics: SiteMetrics;
   live: boolean;
@@ -151,7 +154,10 @@ async function build(c: ShowcaseCase): Promise<ShowcaseResult> {
     direction: { locked: c.lock?.direction ?? null, chosen: null, current: spec0.theme.direction },
     factsText: factsText(facts),
   };
-  const art = await artDirect(ctx, planInput, models ? { model: models.art_direction } : {});
+  const directed = await artDirect(ctx, planInput, models ? { model: models.art_direction } : {});
+  // PW-236: the critic reviews the plan, as the build does (not a plan from the draft alone).
+  const critic = directed.fallback ? null : await critiqueDesign(ctx, planInput, directed.plan, models ? { model: models.design_critic } : {});
+  const art = { ...directed, plan: critic?.plan ?? directed.plan };
 
   const site = {
     name: c.name,
@@ -196,6 +202,7 @@ async function build(c: ShowcaseCase): Promise<ShowcaseResult> {
     warnings: parsed.warnings.map((w) => `${w.path}: ${w.message}`),
     notes: [...art.plan.notes, ...d.notes, ...left],
     rationale: art.plan.rationale,
+    critique: critic?.critique ? { score: critic.critique.score, problems: critic.critique.problems, applied: critic.applied, refused: critic.refused } : null,
     plan: art.plan,
     metrics: siteMetrics(c.id, parsed.spec, assets.length),
     live: LIVE,

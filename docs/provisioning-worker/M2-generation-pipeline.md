@@ -1393,3 +1393,32 @@ Phase 1 (offline, the draft's own layout as before): 6 palettes and 3 treatments
 no look-alike pair, 1.0 color bands and 1.29 showpieces per home page, every home page with a
 showpiece, 74% of photos used. Directions and heroes are left to the art director, which an offline
 run does not exercise.
+
+### PW-236 · A design critic looks at the page — M
+- [x] After art direction, in the same step, a critic on another model family (task
+      `design_critic`, default GPT-6.2 Astra) reviews the plan before a word is written: the first
+      screen, rhythm, a moment to remember, the race, and whether it looks like every campaign site.
+- [x] It reads each page top to bottom as a designer's description (section, what it looks like,
+      its band, its photos) with what each section may become. No browser runs during a build, so
+      it does not see screenshots.
+- [x] It may change at most four sections, the palette within the family, the treatment and the
+      header, in one round. `applyCritique` refuses anything off the menu, a strong color on a
+      section not designed for one, a change to staff's sections, and any change that breaks a rule
+      the plan kept; what it refused is in the plan notes.
+- [x] A plan from the draft alone (the art director's answer was unusable) is not reviewed.
+
+**Status 2026-12-07: built.** `ART_DIRECTION_VERSION` 3. One more model call per build.
+
+### PW-237 · Other looks to choose from — M
+- [x] The plan offers the look in place and up to three others, built by code from the same menu:
+      another palette of the party (unless the colors are fixed), another direction (unless one was
+      locked or chosen), a treatment and a header to suit. They are stored like the headline
+      alternatives (`campaignInfo.lookOptions`).
+- [x] The site page shows them with their colors (`LookOptionsPanel`;
+      `GET/POST /api/tenant/[orgId]/websites/[websiteId]/look-options`). A picked look goes on the
+      draft, live with the next publish; a parent org's lock is checked again, and a header over
+      the photo needs a full-width photo hero.
+- [x] A picked look is the campaign's own (`campaignInfo.lookPicked`, and the direction as its
+      choice): later builds keep it whole.
+
+**Status 2026-12-07: built.** No migration.

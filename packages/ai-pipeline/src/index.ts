@@ -7,6 +7,7 @@ export * from './ingest/facts';
 export * from './ingest/ingest';
 export * from './generate/plan';
 export * from './generate/art-direction';
+export * from './generate/critic';
 export * from './generate/copy';
 export * from './generate/assemble';
 export * from './audit/rules';

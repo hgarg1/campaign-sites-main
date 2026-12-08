@@ -27,6 +27,7 @@ import {
   artDirect,
   artDirectionInputHash,
   assembleGenerated,
+  critiqueDesign,
   auditRules,
   describeFinding,
   reviewProse,
@@ -258,8 +259,20 @@ export async function artDirectionStage(input: ProvisionInput, runId: string, in
     const previous = await reusable(input, 'artDirection', inputHash);
     if (previous) artDirection = previous;
     else {
-      const r = await artDirect({ buildJobId: jobId, organizationId: input.organizationId }, planInput);
-      artDirection = { ...r, inputHash, reusedFrom: null };
+      const ctx = { buildJobId: jobId, organizationId: input.organizationId };
+      const r = await artDirect(ctx, planInput);
+      // PW-236: a critic on another model family reviews the plan; a plan from the draft alone is not reviewed.
+      if (r.fallback) artDirection = { ...r, critique: null, inputHash, reusedFrom: null };
+      else {
+        const c = await critiqueDesign(ctx, planInput, r.plan);
+        artDirection = {
+          ...r,
+          plan: c.plan,
+          critique: c.critique ? { score: c.critique.score, problems: c.critique.problems, applied: c.applied, refused: c.refused, model: c.model, logId: c.logId } : null,
+          inputHash,
+          reusedFrom: null,
+        };
+      }
     }
   }
   await saveBuilderPart(input, 'artDirection', artDirection);

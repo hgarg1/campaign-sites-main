@@ -35,6 +35,9 @@ export const JORDAN_INGEST = {
   ],
 };
 
+/** The design critic: a good plan, nothing to change. */
+export const CRITIC_KEEPS = { score: 8, problems: [], changes: [], palette: null, imageTreatment: null, header: null };
+
 /** Art direction: keep the draft's own layout (an empty proposal plans each page from the draft). */
 export const KEEP_LAYOUT = { direction: null, palette: null, imageTreatment: null, header: null, pages: [], rationale: 'The draft layout already fits the campaign.' };
 
@@ -108,6 +111,8 @@ export type Answer = (prompt: string, call: number) => unknown;
 export interface Script {
   ingest?: Answer;
   art_direction?: Answer;
+  /** The design critic (PW-236). Default: a plan it would not change. */
+  design_critic?: Answer;
   generate?: Answer;
   /** The prose review (PW-207). Default: nothing to report. */
   audit?: Answer;
@@ -117,6 +122,7 @@ export interface Script {
 export const DEFAULT_SCRIPT: Required<Script> = {
   ingest: () => JORDAN_INGEST,
   art_direction: () => KEEP_LAYOUT,
+  design_critic: () => CRITIC_KEEPS,
   generate: (prompt) => copyAnswer(prompt),
   audit: () => ({ findings: [] }),
   verify: () => ({}),
