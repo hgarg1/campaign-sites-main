@@ -55,7 +55,7 @@ async function list() {
 /** The Global_Admin role with the wildcard claim, and every claim the portal defines. */
 async function ensureGlobalAdminRole() {
   const role = await prisma.systemAdminRole.findUnique({ where: { name: 'Global_Admin' } });
-  const claimsFile = JSON.parse(readFileSync(join(process.cwd(), 'public', 'system-admin-portal-claims.json'), 'utf8'));
+  const claimsFile = JSON.parse(readFileSync(join(process.cwd(), 'config', 'system-admin-portal-claims.json'), 'utf8'));
   const claims: Array<{ claim: string; description: string; type: string; category: string }> = [];
   for (const [category, value] of Object.entries<{ claims?: Array<{ claim: string; description: string; type: string }> }>(claimsFile.claims.system_admin_portal.categories)) {
     for (const c of value.claims ?? []) claims.push({ ...c, category });

@@ -71,8 +71,15 @@ describe('sitemap.xml', () => {
   it('still serves the static routes when the database returns nothing', async () => {
     const urls = (await sitemap()).map((entry) => entry.url);
 
-    expect(urls).toEqual(expect.arrayContaining(['https://campaign-sites.com', 'https://campaign-sites.com/pricing', 'https://campaign-sites.com/blog']));
+    expect(urls).toEqual(expect.arrayContaining(['https://campaign-sites.com', 'https://campaign-sites.com/pricing']));
     expect(urls.some((url) => url.includes('/blog/'))).toBe(false);
+  });
+
+  it('leaves out an empty blog or careers index, which is noindex (SEO-40)', async () => {
+    const urls = (await sitemap()).map((entry) => entry.url);
+
+    expect(urls).not.toContain('https://campaign-sites.com/blog');
+    expect(urls).not.toContain('https://campaign-sites.com/careers');
   });
 
   it('never lists private or noindex pages', async () => {

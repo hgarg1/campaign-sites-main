@@ -51,24 +51,25 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   return [
     ...staticEntries,
-    {
+    // SEO-40: the indexes are listed only when they have something (they are noindex when empty).
+    ...(posts.length === 0 ? [] : [{
       url: `${SITE_URL}/blog`,
       lastModified: latest(posts.map((p) => p.updatedAt)),
       changeFrequency: 'weekly',
       priority: 0.7,
-    },
+    } as const]),
     ...posts.map((post) => ({
       url: `${SITE_URL}/blog/${encodeURIComponent(post.slug)}`,
       lastModified: new Date(post.updatedAt),
       changeFrequency: 'monthly' as const,
       priority: 0.6,
     })),
-    {
+    ...(jobs.length === 0 ? [] : [{
       url: `${SITE_URL}/careers`,
       lastModified: latest(jobs.map((j) => j.updatedAt)),
       changeFrequency: 'weekly',
       priority: 0.5,
-    },
+    } as const]),
     ...jobs.map((job) => ({
       url: `${SITE_URL}/careers/${encodeURIComponent(job.slug)}`,
       lastModified: new Date(job.updatedAt),

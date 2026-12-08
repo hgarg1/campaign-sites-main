@@ -94,7 +94,7 @@ Teams using CampaignSites have reduced their website build cycles from 4-6 weeks
 We're expanding our integration library and adding more AI-assisted features. If you want to be part of shaping the future of campaign digital infrastructure, reach out.
         `,
         tags: ['product', 'case-study'],
-        published: true,
+        published: false,
         publishedAt: new Date('2025-08-15'),
       },
     }),
@@ -156,7 +156,7 @@ If you're evaluating website platforms for your campaign, ask:
 If they can't answer clearly, that's a red flag.
         `,
         tags: ['security', 'compliance'],
-        published: true,
+        published: false,
         publishedAt: new Date('2025-09-10'),
       },
     }),
@@ -215,7 +215,7 @@ The platform grows with your needs.
 Ready to stop data entry and start winning donors? Let's talk about your stack.
         `,
         tags: ['integrations', 'fundraising'],
-        published: true,
+        published: false,
         publishedAt: new Date('2025-10-05'),
       },
     }),
@@ -274,7 +274,7 @@ Even with a platform that prioritizes accessibility, you have responsibilities:
 Saying your campaign is for everyone means your website needs to work for everyone.
         `,
         tags: ['accessibility', 'best-practices'],
-        published: true,
+        published: false,
         publishedAt: new Date('2025-11-02'),
       },
     }),
@@ -317,7 +317,7 @@ This is a high-impact role where you'll:
         salary: '$160K - $220K + equity',
         applyUrl: 'mailto:jobs@campaign-sites.com?subject=Senior Full-Stack Engineer',
         featured: true,
-        active: true,
+        active: false,
       },
     }),
     prisma.jobOpening.create({
@@ -349,7 +349,7 @@ You'll shape the future of campaign digital infrastructure through user research
         salary: '$130K - $170K + equity',
         applyUrl: 'mailto:jobs@campaign-sites.com?subject=Product Manager',
         featured: true,
-        active: true,
+        active: false,
       },
     }),
     prisma.jobOpening.create({
@@ -381,7 +381,7 @@ You'll design and implement security systems that protect campaign data while ke
         salary: '$140K - $190K + equity',
         applyUrl: 'mailto:jobs@campaign-sites.com?subject=Security Engineer',
         featured: false,
-        active: true,
+        active: false,
       },
     }),
     prisma.jobOpening.create({
@@ -413,7 +413,7 @@ You'll be the voice of the customer internally and drive improvements based on w
         salary: '$80K - $120K + equity',
         applyUrl: 'mailto:jobs@campaign-sites.com?subject=Customer Success Manager',
         featured: false,
-        active: true,
+        active: false,
       },
     }),
     prisma.jobOpening.create({
@@ -443,7 +443,7 @@ You'll be the voice of the customer internally and drive improvements based on w
         salary: '$130K - $180K + equity',
         applyUrl: 'mailto:jobs@campaign-sites.com?subject=DevOps Engineer',
         featured: false,
-        active: true,
+        active: false,
       },
     }),
   ]);

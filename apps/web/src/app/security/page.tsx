@@ -23,9 +23,9 @@ export default function SecurityPage() {
           <div className="grid md:grid-cols-4 gap-4">
             {[
               { label: 'Encryption', value: 'In transit + at rest' },
-              { label: 'Authentication', value: 'OAuth + role controls' },
+              { label: 'Sign-in', value: 'Passkeys + role controls' },
               { label: 'Monitoring', value: 'Continuous logs + alerts' },
-              { label: 'Incident SLA', value: 'Priority triage' },
+              { label: 'Vulnerability reports', value: 'Triaged first' },
             ].map((item) => (
               <div key={item.label} className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
                 <p className="text-xs text-gray-500 mb-1">{item.label}</p>

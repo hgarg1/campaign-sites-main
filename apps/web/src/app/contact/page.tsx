@@ -49,9 +49,9 @@ export default function ContactPage() {
 
               <div className="grid sm:grid-cols-3 gap-4 mb-8">
                 {[
-                  { label: 'Avg. first response', value: '< 4 hours' },
-                  { label: 'Onboarding kickoff', value: '24-48 hours' },
-                  { label: 'Platform uptime', value: '99.99%' },
+                  { label: 'Who answers', value: 'Our product team' },
+                  { label: 'Party-neutral', value: 'Every party, every race' },
+                  { label: 'Before you sign', value: 'A draft of your site' },
                 ].map((item) => (
                   <div key={item.label} className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
                     <p className="text-xs text-gray-500 mb-1">{item.label}</p>

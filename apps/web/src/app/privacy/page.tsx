@@ -23,7 +23,7 @@ export default function PrivacyPage() {
           <div className="grid md:grid-cols-3 gap-4 mb-10">
             {[
               { label: 'Last updated', value: 'March 2, 2026' },
-              { label: 'Response SLA', value: '< 72 hours' },
+              { label: 'Response target', value: '< 72 hours' },
               { label: 'Data requests', value: 'privacy@campaign-sites.com' },
             ].map((item) => (
               <div key={item.label} className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">

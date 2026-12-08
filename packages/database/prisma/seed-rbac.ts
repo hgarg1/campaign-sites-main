@@ -8,7 +8,7 @@ const prisma = new PrismaClient();
 
 // Load claims from the JSON file
 function loadClaims() {
-  const claimsPath = path.join(__dirname, '../../../apps/web/public/system-admin-portal-claims.json');
+  const claimsPath = path.join(__dirname, '../../../apps/web/config/system-admin-portal-claims.json');
   const claimsContent = fs.readFileSync(claimsPath, 'utf-8');
   const claimsData = JSON.parse(claimsContent);
   return claimsData;
