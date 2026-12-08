@@ -152,7 +152,7 @@ export const DIRECTION_SPECS: Record<Direction, DirectionSpec> = {
     label: 'Newsprint',
     description: 'A broadsheet: high-contrast serif headlines, hairline rules, columns and datelines. Feels serious and informed.',
     fonts: { display: "'Newsreader Variable', 'Newsreader Variable Fallback', Georgia, serif", body: "'Libre Franklin Variable', 'Libre Franklin Variable Fallback', system-ui, sans-serif" },
-    fontPackages: ['@fontsource-variable/newsreader/opsz.css', '@fontsource-variable/newsreader/opsz-italic.css', '@fontsource-variable/libre-franklin'],
+    fontPackages: ['@fontsource-variable/newsreader/wght.css', '@fontsource-variable/newsreader/wght-italic.css', '@fontsource-variable/libre-franklin'],
     surface: { l: 0.975, c: 0.01, altL: 0.945, altC: 0.016, hue: 90 },
     vars: {
       '--cs-display-weight': '560',
