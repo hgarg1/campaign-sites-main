@@ -28,8 +28,13 @@ scenario(G, 'An outage alerts once, a wrong release is flagged, recovery is anno
   let status = 200;
   let served = release.id;
   const fetchFn = (async (url: string) => {
-    if (!url.includes(slug)) return new Response(`<meta name="cs-release" content="other">${footer}`, { status: 200 });
-    return new Response(`<html><head><meta name="cs-release" content="${served}"></head><body>${footer}</body></html>`, { status });
+    const { host, pathname } = new URL(url);
+    // SEO-46: what search engines see: robots.txt, the sitemap and the canonical link.
+    if (pathname === '/robots.txt') return new Response('User-agent: *\nAllow: /\n', { status: 200 });
+    if (pathname === '/sitemap.xml') return new Response('<urlset/>', { status: 200 });
+    const canonical = `<link rel="canonical" href="https://${host}/">`;
+    if (!url.includes(slug)) return new Response(`<meta name="cs-release" content="other">${canonical}${footer}`, { status: 200 });
+    return new Response(`<html><head><meta name="cs-release" content="${served}">${canonical}</head><body>${footer}</body></html>`, { status });
   }) as unknown as typeof fetch;
   let clock = Date.now();
   const run = () => {

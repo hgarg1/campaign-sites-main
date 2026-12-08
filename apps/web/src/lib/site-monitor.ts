@@ -10,7 +10,11 @@
  *   disappears after it has been seen, means the site is not serving what we
  *   published (defacement, or a cache that did not purge);
  * - the "Paid for by" line from the live release in the page;
- * - a TLS certificate valid for at least 14 more days.
+ * - a TLS certificate valid for at least 14 more days;
+ * - SEO-46: what search engines see. The home page answers 200 itself (no
+ *   redirect), is not noindex (a test site must be), names the canonical host;
+ *   robots.txt does not block the site and sitemap.xml answers. A site in
+ *   maintenance or suspended is checked against the status SEO-42 gives it.
  *
  * A failed check is retried once a few seconds later before it counts. An
  * incident opens on the first confirmed failure, so an outage alerts within
@@ -42,6 +46,63 @@ export interface Expectation {
   paidForBy: string | null;
   /** The marker was present last time, so its absence now is a problem. */
   markerSeen: boolean;
+  /** SEO-46: the site's mode, and when it last changed (for the 14-day suspension rule). */
+  mode?: 'NORMAL' | 'MAINTENANCE' | 'SUSPENDED';
+  modeSince?: number | null;
+  /** SEO-46: check what search engines see. Absent, only the page itself is checked. */
+  search?: { canonicalHost: string; testSite: boolean };
+}
+
+/** SEO-42: the status the home page should answer in each mode. */
+export function expectedStatus(e: Pick<Expectation, 'mode' | 'modeSince'>, now: number): 200 | 503 | 404 {
+  if (e.mode === 'MAINTENANCE') return 503;
+  if (e.mode === 'SUSPENDED') return e.modeSince != null && now - e.modeSince >= SUSPENSION_GRACE_MS ? 404 : 503;
+  return 200;
+}
+export const SUSPENSION_GRACE_MS = 14 * 86_400_000;
+
+const tagAttr = (tag: string, name: string) => new RegExp(`\\b${name}=["']([^"']*)["']`, 'i').exec(tag)?.[1] ?? null;
+
+/** Does the page or its headers tell search engines not to index it? */
+export function isNoindex(html: string, headers: Headers): boolean {
+  if (/noindex/i.test(headers.get('x-robots-tag') ?? '')) return true;
+  return (html.match(/<meta\b[^>]*>/gi) ?? []).some((t) => /^(robots|googlebot)$/i.test(tagAttr(t, 'name') ?? '') && /noindex/i.test(tagAttr(t, 'content') ?? ''));
+}
+
+/** The host of the page's canonical link, or null. */
+export function canonicalHostOf(html: string): string | null {
+  for (const tag of html.match(/<link\b[^>]*>/gi) ?? []) {
+    if (!/^canonical$/i.test(tagAttr(tag, 'rel') ?? '')) continue;
+    try {
+      return new URL(tagAttr(tag, 'href') ?? '').host;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+/** SEO-46: robots.txt and sitemap.xml of a live, indexable site. */
+async function crawlProblems(host: string, fetchFn: typeof fetch): Promise<string[]> {
+  const problems: string[] = [];
+  const get = (path: string) =>
+    fetchFn(`https://${host}${path}`, { headers: { 'User-Agent': USER_AGENT }, redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS), cache: 'no-store' });
+  try {
+    const robots = await get('/robots.txt');
+    const text = await robots.text();
+    if (robots.status !== 200) problems.push(`robots.txt answered HTTP ${robots.status}`);
+    else if (/^\s*Disallow:\s*\/\s*$/m.test(text)) problems.push('robots.txt blocks search engines from the whole site');
+  } catch {
+    problems.push('robots.txt did not respond');
+  }
+  try {
+    const sitemap = await get('/sitemap.xml');
+    await sitemap.arrayBuffer();
+    if (sitemap.status !== 200) problems.push(`sitemap.xml answered HTTP ${sitemap.status}`);
+  } catch {
+    problems.push('sitemap.xml did not respond');
+  }
+  return problems;
 }
 
 export interface Probe {
@@ -105,21 +166,40 @@ export async function probeSite(host: string, expect: Expectation, deps: Monitor
   const started = clock();
   let statusCode: number | null = null;
   let html = '';
+  let headers = new Headers();
+  const want = expectedStatus(expect, started);
   try {
-    const res = await fetchFn(`https://${host}/`, { headers: { 'User-Agent': USER_AGENT, Accept: 'text/html' }, signal: AbortSignal.timeout(TIMEOUT_MS), cache: 'no-store' });
+    // SEO-46: redirects are not followed: a home page that redirects is a problem in itself.
+    const res = await fetchFn(`https://${host}/`, { headers: { 'User-Agent': USER_AGENT, Accept: 'text/html' }, redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS), cache: 'no-store' });
     statusCode = res.status;
+    headers = res.headers;
     html = await res.text();
-    if (res.status !== 200) problems.push(`the home page answered HTTP ${res.status}`);
+    if (res.status >= 300 && res.status < 400) problems.push(`the home page redirects (HTTP ${res.status} to ${res.headers.get('location') ?? 'nowhere'})`);
+    else if (res.status !== want) {
+      problems.push(want === 200 ? `the home page answered HTTP ${res.status}` : `the home page answered HTTP ${res.status}, not the ${want} a site in ${expect.mode?.toLowerCase()} should`);
+    } else if (want === 503 && !res.headers.get('retry-after')) problems.push('the 503 carries no Retry-After, so search engines do not know to come back');
   } catch {
     problems.push('the site did not respond within 15 seconds');
   }
   const latencyMs = statusCode === null ? null : clock() - started;
 
   const served = html ? releaseMarker(html) : null;
-  if (statusCode === 200) {
+  if (statusCode === 200 && want === 200) {
     if (served && served !== expect.releaseId) problems.push(`the site is serving release ${served}, not the live release ${expect.releaseId}`);
     else if (!served && expect.markerSeen) problems.push('the page no longer carries the release marker: it may not be the page we published');
     if (expect.paidForBy && !decode(html).includes(decode(expect.paidForBy).trim())) problems.push('the "Paid for by" disclaimer is missing from the home page');
+    if (expect.search) {
+      const noindex = isNoindex(html, headers);
+      if (expect.search.testSite) {
+        if (!noindex) problems.push('this test site is not marked noindex, so search engines may list it');
+      } else {
+        if (noindex) problems.push('the home page tells search engines not to index it (noindex)');
+        const canonical = canonicalHostOf(html);
+        if (!canonical) problems.push('the home page names no canonical address');
+        else if (canonical !== expect.search.canonicalHost) problems.push(`the canonical address is on ${canonical}, not ${expect.search.canonicalHost}`);
+        problems.push(...(await crawlProblems(host, fetchFn)));
+      }
+    }
   }
 
   const tlsExpiresAt = await (deps.tlsExpiry ?? tlsExpiry)(host);
@@ -134,11 +214,15 @@ type LiveSite = { id: string; name: string; slug: string; organizationId: string
 
 async function liveSites(now: Date, limit: number): Promise<{ due: LiveSite[]; liveIds: string[] }> {
   const sites = await prisma.website.findMany({
-    where: { liveReleaseId: { not: null }, mode: 'NORMAL' },
+    // SEO-46: sites in maintenance or suspended are checked against their SEO-42 status.
+    where: { liveReleaseId: { not: null }, mode: { in: ['NORMAL', 'MAINTENANCE', 'SUSPENDED'] } },
     select: {
       id: true,
       name: true,
       slug: true,
+      mode: true,
+      modeChangedAt: true,
+      testSite: true,
       organizationId: true,
       liveReleaseId: true,
       liveRelease: { select: { spec: true } },
@@ -159,7 +243,14 @@ async function liveSites(now: Date, limit: number): Promise<{ due: LiveSite[]; l
         slug: s.slug,
         organizationId: s.organizationId,
         host: s.domains[0]?.hostname ?? platformSiteHost(s.slug),
-        expect: { releaseId: s.liveReleaseId as string, paidForBy: spec?.chrome?.footer?.paidForBy?.trim() || null, markerSeen: Boolean(s.monitor?.servedReleaseId) },
+        expect: {
+          releaseId: s.liveReleaseId as string,
+          paidForBy: spec?.chrome?.footer?.paidForBy?.trim() || null,
+          markerSeen: Boolean(s.monitor?.servedReleaseId),
+          mode: s.mode as Expectation['mode'],
+          modeSince: s.modeChangedAt?.getTime() ?? null,
+          search: { canonicalHost: s.domains[0]?.hostname ?? platformSiteHost(s.slug), testSite: s.testSite },
+        },
         monitor: s.monitor ? { status: s.monitor.status, incidentStartedAt: s.monitor.incidentStartedAt } : null,
       };
     });

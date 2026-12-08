@@ -153,11 +153,16 @@ describe('retryPurges', () => {
 describe('the site monitor', () => {
   it('purges a site that serves an old release, then checks again', async () => {
     db.website.findMany.mockResolvedValue([
-      { id: 'w1', name: 'Jordan', slug: 'jordan', organizationId: 'o1', liveReleaseId: 'rel_new', liveRelease: { spec: {} }, domains: [], monitor: null },
+      { id: 'w1', name: 'Jordan', slug: 'jordan', organizationId: 'o1', mode: 'NORMAL', modeChangedAt: null, testSite: false, liveReleaseId: 'rel_new', liveRelease: { spec: {} }, domains: [], monitor: null },
     ]);
     db.siteMonitor.updateMany.mockResolvedValue({ count: 0 });
     const served = ['rel_old', 'rel_new'];
-    const fetchFn = jest.fn(async () => new Response(`<meta name="cs-release" content="${served.shift()}"/>`, { status: 200 }));
+    const fetchFn = jest.fn(async (url: string) => {
+      const path = new URL(url).pathname;
+      if (path === '/robots.txt') return new Response('User-agent: *\nAllow: /\n', { status: 200 });
+      if (path === '/sitemap.xml') return new Response('<urlset/>', { status: 200 });
+      return new Response(`<meta name="cs-release" content="${served.shift()}"/><link rel="canonical" href="https://jordan.campaign-sites.com/"/>`, { status: 200 });
+    });
     const purge = jest.fn(async () => true);
     const out = await runSiteMonitor({ now: NOW, fetchFn: fetchFn as unknown as typeof fetch, tlsExpiry: async () => null, sleep: async () => undefined, purge });
     expect(purge).toHaveBeenCalledWith({ id: 'w1', slug: 'jordan', hostnames: ['jordan.campaign-sites.com'] });
