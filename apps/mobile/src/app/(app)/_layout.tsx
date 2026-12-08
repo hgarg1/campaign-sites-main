@@ -37,6 +37,7 @@ export default function SignedInLayout() {
       >
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="proposal/[id]" options={{ headerShown: true, title: 'Proposal', headerBackTitle: 'Votes' }} />
+        <Stack.Screen name="site/[id]" options={{ headerShown: true, title: 'Site', headerBackTitle: 'Back' }} />
       </Stack>
     </WorkspaceProvider>
   );

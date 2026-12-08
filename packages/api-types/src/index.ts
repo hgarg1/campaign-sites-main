@@ -91,6 +91,11 @@ export type MobileSite = {
   updatedAt: string;
   /** The last build's failure, when the site's status is FAILED. */
   lastFailure: { at: string; message: string } | null;
+  /**
+   * A version waiting on this person (MOB-14): an approval they may decide, or a
+   * verified version newer than the live one that they may publish.
+   */
+  waiting: 'approval' | 'publish' | null;
 };
 
 /** GET /api/tenant/[orgId]/mobile/overview: one call for a campaign workspace's Home and Sites. */
@@ -107,6 +112,33 @@ export type MobileOverview = {
     canVote: boolean;
   };
 };
+
+export type ReleaseStatus = 'READY' | 'LIVE' | 'SUPERSEDED' | 'REJECTED';
+
+/** A built version of a site (GET …/websites/{id}/releases). Only the fields the app reads are named. */
+export type SiteRelease = {
+  id: string;
+  status: ReleaseStatus;
+  createdAt: string;
+  publishedAt: string | null;
+  /** Why it may not go live, when its verification failed. */
+  failedChecks: string[] | null;
+  /** The approval request, when publishing it needs one. */
+  approval: { status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED' | 'CANCELLED'; requestedAt: string; expiresAt: string; note: string | null } | null;
+};
+
+/** GET /api/tenant/{orgId}/websites/{id}/releases: newest first, at most 50. */
+export type SiteReleases = {
+  liveReleaseId: string | null;
+  /** Whether the caller may decide on an approval request. */
+  canApprove: boolean;
+  /** Whether the caller may put a release live (MOB-14). */
+  canPublish: boolean;
+  releases: SiteRelease[];
+};
+
+/** POST …/releases/{id}/preview: a signed link that works until expiresAt. */
+export type PreviewLink = { url: string; expiresAt: string };
 
 /**
  * A governance proposal as the governance routes return it (JSON of the row

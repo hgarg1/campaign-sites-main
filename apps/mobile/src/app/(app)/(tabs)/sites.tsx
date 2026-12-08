@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Linking, RefreshControl, ScrollView, Share, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { MobileSite } from '@campaignsites/api-types';
 import { Button, Card, T } from '@/components/ui';
@@ -12,7 +12,8 @@ import { useTheme } from '@/theme/ThemeProvider';
 
 /**
  * Sites: each site's status, whether it is live, its address (open or share
- * it), and why a build failed. Fixing a build stays on the web for now.
+ * it), why a build failed, and a version waiting on this person. Details
+ * (site/[id]) has previews, publishing and approvals. Editing stays on the web.
  */
 export default function Sites() {
   const t = useTheme();
@@ -75,6 +76,8 @@ function SiteCard({ site, orgId }: { site: MobileSite; orgId: string }) {
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.space(2) }}>
         {site.live ? <StatusChip tone="success" label="Live" /> : <StatusChip tone="neutral" label="Not live" />}
         {site.status !== 'PUBLISHED' || !site.live ? <SiteStatus status={site.status} /> : null}
+        {site.waiting === 'approval' ? <StatusChip tone="warning" label="Approval needed" /> : null}
+        {site.waiting === 'publish' ? <StatusChip tone="warning" label="Ready to publish" /> : null}
       </View>
       <T kind="headline">{site.name}</T>
       <T kind="subhead" tone="secondary">
@@ -89,6 +92,12 @@ function SiteCard({ site, orgId }: { site: MobileSite; orgId: string }) {
         </View>
       ) : null}
       <View style={{ gap: t.space(2), marginTop: t.space(1) }}>
+        <Button
+          label={site.waiting === 'approval' ? 'Review and approve' : site.waiting === 'publish' ? 'Preview and publish' : 'Details and preview'}
+          track="sites.details"
+          kind={site.waiting ? 'primary' : 'secondary'}
+          onPress={() => router.push(`/site/${encodeURIComponent(site.id)}`)}
+        />
         {site.live ? (
           <>
             <Button label="Open site" track="sites.open" kind="secondary" onPress={() => void Linking.openURL(site.url)} hint={`Opens ${host}`} />

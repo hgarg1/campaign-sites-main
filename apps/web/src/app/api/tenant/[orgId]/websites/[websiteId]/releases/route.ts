@@ -11,7 +11,9 @@ type Params = { params: { orgId: string; websiteId: string } };
 /**
  * Release history, newest first. Spec bodies are not included. PW-209: each
  * release carries its approval request, if any, and `canApprove` says whether
- * the caller may decide on one.
+ * the caller may decide on one. MOB-14: `canPublish` says whether the publish
+ * route would let the caller put a release live (role, policies, org active),
+ * so the app offers the button only to those it would work for.
  */
 export async function GET(_req: NextRequest, { params }: Params) {
   const access = await authorizeWebsiteRequest({
@@ -23,7 +25,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
 
   try {
     const website = access.website!;
-    const [releases, approver] = await Promise.all([
+    const [releases, approver, publisher] = await Promise.all([
       prisma.siteRelease.findMany({
         where: { websiteId: website.id },
         orderBy: { createdAt: 'desc' },
@@ -33,10 +35,12 @@ export async function GET(_req: NextRequest, { params }: Params) {
         },
       }),
       canApprove(params.orgId, access.userId),
+      authorizeWebsiteRequest({ orgId: params.orgId, websiteId: params.websiteId, permission: { resource: 'websites', action: 'publish' } }),
     ]);
     return NextResponse.json({
       liveReleaseId: website.liveReleaseId,
       canApprove: approver,
+      canPublish: publisher.ok,
       releases: releases.map((r) => ({ ...releaseSummary(r), approval: r.approval ?? null })),
     });
   } catch {

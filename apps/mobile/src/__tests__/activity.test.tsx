@@ -101,13 +101,13 @@ beforeEach(() => {
 describe('where a notification leads', () => {
   it('opens the proposal or the site, in the notification’s campaign', () => {
     expect(targetFor('GOVERNANCE_VOTE_REQUESTED', { proposalId: 'cl1abc' }, 'o2')).toEqual({ orgId: 'o2', path: '/proposal/cl1abc' });
-    expect(targetFor(undefined, { type: 'WEBSITE_BUILD_FAILED', websiteId: 'w-1', orgId: 'o1' })).toEqual({ orgId: 'o1', path: '/sites?focus=w-1' });
+    expect(targetFor(undefined, { type: 'WEBSITE_BUILD_FAILED', websiteId: 'w-1', orgId: 'o1' })).toEqual({ orgId: 'o1', path: '/site/w-1' });
     expect(targetFor('GOVERNANCE_PROPOSAL_APPROVED', {}, null)).toEqual({ orgId: null, path: '/votes' });
   });
 
   it('never routes on something that is not an id, and ignores other types', () => {
     expect(targetFor('GOVERNANCE_VOTE_REQUESTED', { proposalId: '../../sign-in?x=1' }, 'o1')).toEqual({ orgId: 'o1', path: '/votes' });
-    expect(targetFor('WEBSITE_PUBLISHED', { websiteId: 'w1' }, 'o1/../x')).toEqual({ orgId: null, path: '/sites?focus=w1' });
+    expect(targetFor('WEBSITE_PUBLISHED', { websiteId: 'w1' }, 'o1/../x')).toEqual({ orgId: null, path: '/site/w1' });
     expect(targetFor('USER_CREATED', { proposalId: 'p1' }, 'o1')).toBeNull();
     expect(targetFor(42, null)).toBeNull();
   });

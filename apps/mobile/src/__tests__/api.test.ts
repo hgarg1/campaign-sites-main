@@ -58,6 +58,19 @@ describe('the API client', () => {
   it('gives a generic message when the error body is not JSON', async () => {
     const fetchImpl = jest.fn().mockResolvedValue(new Response('<html>oops</html>', { status: 502 }));
     const api = createApi({ baseUrl: 'https://x.test', getToken: () => null, fetchImpl });
-    await expect(api.get('/api/auth/me')).rejects.toMatchObject({ status: 502, message: 'Something went wrong (502). Try again.' });
+    await expect(api.get('/api/auth/me')).rejects.toMatchObject({ status: 502, message: 'Something went wrong on our side. Try again in a moment.' });
+  });
+
+  it('says a bare "Internal server error" in words a person can act on, and keeps a route’s own message', async () => {
+    const reply = (status: number, error: string) => new Response(JSON.stringify({ error }), { status, headers: { 'content-type': 'application/json' } });
+    const fetchImpl = jest
+      .fn()
+      .mockResolvedValueOnce(reply(500, 'Internal server error'))
+      .mockResolvedValueOnce(reply(422, 'Replace the template text and placeholder images before publishing'))
+      .mockResolvedValueOnce(reply(400, 'Internal server error'));
+    const api = createApi({ baseUrl: 'https://x.test', getToken: () => null, fetchImpl });
+    await expect(api.post('/api/x/publish')).rejects.toMatchObject({ status: 500, message: 'Something went wrong on our side. Try again in a moment.' });
+    await expect(api.post('/api/x/publish')).rejects.toMatchObject({ status: 422, message: 'Replace the template text and placeholder images before publishing' });
+    await expect(api.post('/api/x/publish')).rejects.toMatchObject({ status: 400, message: 'Something went wrong (400). Try again.' });
   });
 });

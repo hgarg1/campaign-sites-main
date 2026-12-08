@@ -68,7 +68,9 @@ export function createApi(options: ApiOptions): Api {
     const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
     if (!res.ok) {
       if (res.status === 401 && token) options.onSessionEnded?.(token);
-      const message = typeof data?.error === 'string' ? data.error : `Something went wrong (${res.status}). Try again.`;
+      // Many routes answer a server fault with the bare "Internal server error": say it in words a person can act on.
+      const said = typeof data?.error === 'string' && !/^internal server error\.?$/i.test(data.error) ? data.error : null;
+      const message = said ?? (res.status >= 500 ? 'Something went wrong on our side. Try again in a moment.' : `Something went wrong (${res.status}). Try again.`);
       const retry = Number(res.headers.get('retry-after'));
       throw new ApiError(message, res.status, typeof data?.code === 'string' ? data.code : undefined, Number.isFinite(retry) && retry > 0 ? retry : undefined);
     }

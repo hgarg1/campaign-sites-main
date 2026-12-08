@@ -28,7 +28,7 @@ export function targetFor(type: unknown, data: unknown, orgId?: unknown): Notifi
   }
   if (kind.startsWith('WEBSITE_')) {
     const site = id(d.websiteId);
-    return { orgId: org, path: site ? `/sites?focus=${site}` : '/sites' };
+    return { orgId: org, path: site ? `/site/${site}` : '/sites' };
   }
   return null;
 }

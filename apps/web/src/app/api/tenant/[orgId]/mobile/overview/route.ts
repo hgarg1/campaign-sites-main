@@ -7,6 +7,9 @@
  * with access); the sites only for a role that may read websites; the vote
  * count for everyone who can see the workspace, and whether this person may
  * cast the organization's vote (admin or owner, as the vote route checks).
+ * MOB-14: each site says when a version waits on this person: an approval
+ * they may decide, or a verified version newer than the live one that they
+ * may publish (the same checks as the approve and publish routes).
  * Works with an app session (allowMobile, through the tenant auth helper).
  */
 import { NextRequest, NextResponse } from 'next/server';
@@ -16,6 +19,8 @@ import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { resolveEffectiveTheme } from '@/lib/tenant-theme-server';
 import { platformDomain } from '@/lib/build-notifications';
+import { canApprove } from '@/lib/release-approvals';
+import { verificationBlocks } from '@campaignsites/provisioning-core';
 import { getAuthUserId, verifyOrgAccess, verifyOrgAdmin } from '@/app/api/tenant/auth-utils';
 import { logger } from '@/lib/logger';
 
@@ -30,7 +35,37 @@ function firstLine(text: string | null | undefined): string {
   return trimmed.length > FAILURE_CHARS ? `${trimmed.slice(0, FAILURE_CHARS - 1)}…` : trimmed || 'The build failed.';
 }
 
-async function sitesFor(orgId: string): Promise<MobileSite[]> {
+type Waits = { canPublish: boolean; canApprove: boolean };
+
+/** Per site, what a READY version waits for from this person, if anything. */
+async function waitingOn(sites: { id: string; liveReleaseId: string | null }[], can: Waits): Promise<Map<string, MobileSite['waiting']>> {
+  const out = new Map<string, MobileSite['waiting']>();
+  if (!sites.length || (!can.canPublish && !can.canApprove)) return out;
+  const liveIds = sites.map((s) => s.liveReleaseId).filter((id): id is string => id !== null);
+  const [ready, live] = await Promise.all([
+    prisma.siteRelease.findMany({
+      where: { websiteId: { in: sites.map((s) => s.id) }, status: 'READY' },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+      select: { websiteId: true, createdAt: true, verification: true, approval: { select: { status: true } } },
+    }),
+    liveIds.length ? prisma.siteRelease.findMany({ where: { id: { in: liveIds } }, select: { websiteId: true, createdAt: true } }) : Promise.resolve([]),
+  ]);
+  const liveAt = new Map(live.map((r) => [r.websiteId, r.createdAt.getTime()]));
+  for (const r of ready) {
+    if (out.get(r.websiteId) === 'approval') continue;
+    if (can.canApprove && r.approval?.status === 'PENDING') {
+      out.set(r.websiteId, 'approval');
+      continue;
+    }
+    const newer = r.createdAt.getTime() > (liveAt.get(r.websiteId) ?? 0);
+    const held = r.approval && r.approval.status !== 'APPROVED';
+    if (can.canPublish && newer && !held && !verificationBlocks(r.verification)) out.set(r.websiteId, 'publish');
+  }
+  return out;
+}
+
+async function sitesFor(orgId: string, can: Waits): Promise<MobileSite[]> {
   const sites = await prisma.website.findMany({
     where: { organizationId: orgId, archivedAt: null },
     orderBy: { updatedAt: 'desc' },
@@ -52,6 +87,7 @@ async function sitesFor(orgId: string): Promise<MobileSite[]> {
       },
     },
   });
+  const waits = await waitingOn(sites, can);
   return sites.map((s) => {
     const failed = s.status === 'FAILED' ? s.buildJobs[0] : undefined;
     return {
@@ -65,6 +101,7 @@ async function sitesFor(orgId: string): Promise<MobileSite[]> {
         s.status === 'FAILED'
           ? { at: (failed?.completedAt ?? failed?.createdAt ?? s.updatedAt).toISOString(), message: firstLine(failed?.error) }
           : null,
+      waiting: waits.get(s.id) ?? null,
     };
   });
 }
@@ -92,9 +129,18 @@ export async function GET(_req: NextRequest, { params }: { params: { orgId: stri
     if (!org) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
     const sitesAccess = await authorizeWebsiteRequest({ orgId: org.id, permission: { resource: 'websites', action: 'read' } });
+    const can: Waits = { canPublish: false, canApprove: false };
+    if (sitesAccess.ok) {
+      const [publish, approve] = await Promise.all([
+        authorizeWebsiteRequest({ orgId: org.id, permission: { resource: 'websites', action: 'publish' } }),
+        canApprove(org.id, userId),
+      ]);
+      can.canPublish = publish.ok;
+      can.canApprove = approve;
+    }
     const [theme, sites, pending, admin] = await Promise.all([
       resolveEffectiveTheme(org.id),
-      sitesAccess.ok ? sitesFor(org.id) : Promise.resolve(null),
+      sitesAccess.ok ? sitesFor(org.id, can) : Promise.resolve(null),
       pendingVotes(org.id),
       verifyOrgAdmin(userId, org.id),
     ]);

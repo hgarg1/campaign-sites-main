@@ -134,8 +134,10 @@ for one user.
 - **Deep links never carry tokens or trigger actions.** The
   `campaignsites://` scheme can be claimed by other apps; use universal links /
   App Links for anything that matters.
-- **Fixing a failed build happens on the web.** Sites shows the failure's
-  first line and opens the site's page at campaign-sites.com.
+- **Fixing a failed build happens on the web.** A site's page shows the
+  failure's first line and opens the site at campaign-sites.com. Publishing a
+  ready version, approving one and sharing a preview happen in the app;
+  editing, rebuilding and rolling back stay on the web.
 - **iOS push needs an APNs key** in the Expo project's credentials, and
   Android push an FCM key: both come with the Apple and Google accounts.
 - **Store privacy forms** must declare the device name the app sends at

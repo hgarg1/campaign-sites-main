@@ -33,7 +33,9 @@ export default function Home() {
   const data = overview.status === 'ready' ? overview.data : null;
   const failed = data?.sites?.filter((s) => s.status === 'FAILED') ?? [];
   const votes = data && data.votes.canVote ? data.votes.pending : 0;
-  const nothing = data && failed.length === 0 && votes === 0;
+  const approvals = data?.sites?.filter((s) => s.waiting === 'approval') ?? [];
+  const publishable = data?.sites?.filter((s) => s.waiting === 'publish') ?? [];
+  const nothing = data && failed.length === 0 && votes === 0 && approvals.length === 0 && publishable.length === 0;
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: t.colors.background }}>
@@ -73,11 +75,11 @@ export default function Home() {
             {nothing ? (
               <Card>
                 <StatusChip tone="success" label="All clear" />
-                <T tone="secondary">No failed builds and no votes waiting.</T>
+                <T tone="secondary">No failed builds, approvals or votes waiting.</T>
               </Card>
             ) : null}
             {failed.map((s) => (
-              <Row key={s.id} track="home.failed_site" onPress={() => router.push(`/sites?focus=${encodeURIComponent(s.id)}`)} label={`${s.name}: build failed. ${s.lastFailure?.message ?? ''}`}>
+              <Row key={s.id} track="home.failed_site" onPress={() => router.push(`/site/${encodeURIComponent(s.id)}`)} label={`${s.name}: build failed. ${s.lastFailure?.message ?? ''}`}>
                 <SiteStatus status={s.status} />
                 <T kind="headline">{s.name}</T>
                 {s.lastFailure ? (
@@ -85,6 +87,20 @@ export default function Home() {
                     {s.lastFailure.message}
                   </T>
                 ) : null}
+              </Row>
+            ))}
+            {approvals.map((s) => (
+              <Row key={s.id} track="home.approval" onPress={() => router.push(`/site/${encodeURIComponent(s.id)}`)} label={`${s.name}: a version is waiting for your approval`}>
+                <StatusChip tone="warning" label="Approval needed" />
+                <T kind="headline">{s.name}</T>
+                <T tone="secondary">A new version is waiting for your approval.</T>
+              </Row>
+            ))}
+            {publishable.map((s) => (
+              <Row key={s.id} track="home.ready" onPress={() => router.push(`/site/${encodeURIComponent(s.id)}`)} label={`${s.name}: a new version is ready to publish`}>
+                <StatusChip tone="warning" label="Ready to publish" />
+                <T kind="headline">{s.name}</T>
+                <T tone="secondary">A new version is built and isn’t live yet.</T>
               </Row>
             ))}
             {votes > 0 ? (

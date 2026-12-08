@@ -10,6 +10,7 @@ jest.mock('@/lib/database', () => ({
   prisma: {
     organization: { findUnique: jest.fn() },
     website: { findMany: jest.fn() },
+    siteRelease: { findMany: jest.fn() },
     organizationOwnership: { findMany: jest.fn() },
     governanceProposal: { findMany: jest.fn() },
   },
@@ -20,15 +21,21 @@ jest.mock('@/lib/tenant-theme-server', () => ({ resolveEffectiveTheme: jest.fn(a
 jest.mock('@/lib/build-notifications', () => ({ platformDomain: () => 'campaign-sites.com' }));
 jest.mock('@/app/api/tenant/auth-utils', () => ({ getAuthUserId: jest.fn(), verifyOrgAccess: jest.fn(), verifyOrgAdmin: jest.fn() }));
 jest.mock('@/lib/logger', () => ({ logger: { error: jest.fn() } }));
+jest.mock('@/lib/release-approvals', () => ({ canApprove: jest.fn() }));
+jest.mock('@campaignsites/provisioning-core', () => ({
+  verificationBlocks: (v: { ok?: boolean } | null) => (v && v.ok === false ? ['Broken link'] : null),
+}));
 
 import { GET } from '@/app/api/tenant/[orgId]/mobile/overview/route';
 import { prisma } from '@/lib/database';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { getAuthUserId, verifyOrgAccess, verifyOrgAdmin } from '@/app/api/tenant/auth-utils';
+import { canApprove } from '@/lib/release-approvals';
 
 const db = prisma as unknown as {
   organization: { findUnique: jest.Mock };
   website: { findMany: jest.Mock };
+  siteRelease: { findMany: jest.Mock };
   organizationOwnership: { findMany: jest.Mock };
   governanceProposal: { findMany: jest.Mock };
 };
@@ -47,6 +54,8 @@ beforeEach(() => {
   (authorizeWebsiteRequest as jest.Mock).mockResolvedValue({ ok: true, userId: 'u1' });
   db.organization.findUnique.mockResolvedValue({ id: 'o1', name: 'Jane for Senate' });
   db.website.findMany.mockResolvedValue([]);
+  db.siteRelease.findMany.mockResolvedValue([]);
+  (canApprove as jest.Mock).mockResolvedValue(false);
   db.organizationOwnership.findMany.mockResolvedValue([]);
   db.governanceProposal.findMany.mockResolvedValue([]);
 });
@@ -115,5 +124,42 @@ describe('MOB-10 mobile overview', () => {
     const res = await call();
     expect(res.status).toBe(500);
     expect(JSON.stringify(await res.json())).not.toContain('10.0.0.4');
+  });
+  it('MOB-14: flags a version waiting on this person, and only on someone who may act on it', async () => {
+    const at = (d: string) => new Date(`2026-12-0${d}T10:00:00Z`);
+    db.website.findMany.mockResolvedValue([
+      site({ id: 'w1', liveReleaseId: 'live1' }),
+      site({ id: 'w2', liveReleaseId: 'live2' }),
+      site({ id: 'w3', liveReleaseId: 'live3' }),
+      site({ id: 'w4', liveReleaseId: null, mode: 'NORMAL' }),
+    ]);
+    db.siteRelease.findMany.mockImplementation(async ({ where }: { where: { status?: string } }) =>
+      where.status === 'READY'
+        ? [
+            { websiteId: 'w1', createdAt: at('5'), verification: null, approval: { status: 'PENDING' } },
+            { websiteId: 'w2', createdAt: at('5'), verification: null, approval: null },
+            { websiteId: 'w3', createdAt: at('1'), verification: null, approval: null }, // older than the live one
+            { websiteId: 'w4', createdAt: at('5'), verification: { ok: false }, approval: null }, // failed verification
+          ]
+        : [
+            { websiteId: 'w1', createdAt: at('2') },
+            { websiteId: 'w2', createdAt: at('2') },
+            { websiteId: 'w3', createdAt: at('2') },
+          ],
+    );
+    (canApprove as jest.Mock).mockResolvedValue(true);
+    let sites = (await (await call()).json()).sites;
+    expect(sites.map((s: { waiting: unknown }) => s.waiting)).toEqual(['approval', 'publish', null, null]);
+    expect(authorizeWebsiteRequest).toHaveBeenCalledWith({ orgId: 'o1', permission: { resource: 'websites', action: 'publish' } });
+
+    // A member who may neither publish nor approve sees no flags, and nothing is looked up.
+    (authorizeWebsiteRequest as jest.Mock).mockImplementation(async (req: { permission: { action: string } }) =>
+      req.permission.action === 'read' ? { ok: true, userId: 'u1' } : { ok: false, response: NextResponse.json({}, { status: 403 }) },
+    );
+    (canApprove as jest.Mock).mockResolvedValue(false);
+    db.siteRelease.findMany.mockClear();
+    sites = (await (await call()).json()).sites;
+    expect(sites.map((s: { waiting: unknown }) => s.waiting)).toEqual([null, null, null, null]);
+    expect(db.siteRelease.findMany).not.toHaveBeenCalled();
   });
 });
