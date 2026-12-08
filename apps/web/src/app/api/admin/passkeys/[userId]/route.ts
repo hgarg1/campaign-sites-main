@@ -2,6 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { parseAndVerifySessionToken } from '@/lib/session-auth';
 import { hasSystemAdminPermission } from '@/lib/rbac';
 import { prisma } from '@/lib/database';
+import { GET as listPasskeys } from '../route';
+
+/** One admin's passkeys, for the security page. Had no GET, so it answered 405 and the list never loaded. */
+export async function GET(request: NextRequest, { params }: { params: { userId: string } }) {
+  return listPasskeys(request, { params: { slug: [params.userId] } });
+}
 
 export async function PATCH(
   request: NextRequest,

@@ -3,6 +3,17 @@ import { parseAndVerifySessionToken } from '@/lib/session-auth';
 import { hasSystemAdminPermission } from '@/lib/rbac';
 import { prisma } from '@/lib/database';
 import { logSystemAdminAction } from '@/lib/audit-log';
+import { GET as adminGet } from '../../[...slug]/route';
+
+/**
+ * The website detail the admin portal shows. The catch-all admin route has
+ * always answered it, but this route takes precedence for /websites/:id and
+ * had only DELETE, so every detail page answered 405 and showed "Website not
+ * found". Same auth and data as the catch-all.
+ */
+export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
+  return adminGet(request, { params: { slug: ['websites', params.id] } });
+}
 
 export async function DELETE(
   request: NextRequest,
