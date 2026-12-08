@@ -15,6 +15,9 @@ import { getRequestSession } from '@/lib/request-session';
 import { hasSystemAdminPermission } from '@/lib/rbac';
 import { logger } from '@/lib/logger';
 
+// Per-request: it reads the session. Left to Next, a build-time render attempt was caught below and logged as a failure.
+export const dynamic = 'force-dynamic';
+
 async function getAdminSession(request: NextRequest) {
   return getRequestSession(request);
 }
