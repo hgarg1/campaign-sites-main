@@ -1,3 +1,4 @@
+import { officeAndPlace } from '../../../../lib/page-titles';
 import { ImageResponse } from 'next/og';
 import { buildTheme } from '@campaignsites/site-components';
 import { canonicalHost, isLive, slugFromOgFile } from '../../../../lib/seo';
@@ -42,7 +43,7 @@ export async function GET(req: Request, { params }: Params) {
   const band = onSurface ? theme.contexts.surface : theme.contexts.brand;
   const loud = direction === 'bold-grassroots' || direction === 'swiss';
   const headline = slug ? page.title : spec.site.candidateName;
-  const kicker = slug ? spec.site.name : `${spec.site.office}${spec.site.jurisdiction ? ` · ${spec.site.jurisdiction}` : ''}`;
+  const kicker = slug ? spec.site.name : officeAndPlace(spec.site);
   const footer = slug ? `${spec.site.candidateName} for ${spec.site.office}` : spec.site.name;
 
   return new ImageResponse(

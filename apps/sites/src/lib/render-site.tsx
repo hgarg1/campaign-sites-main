@@ -1,3 +1,4 @@
+import { pageTitle, withSiteName } from './page-titles';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import {
@@ -126,16 +127,19 @@ function baseMetadata(site: LiveSite, path: string[] | undefined): Metadata {
   const origin = canonicalOrigin(site);
   const url = pageUrl(origin, page.slug);
   if (resolved.kind === 'system') {
-    return { title: `${page.title} | ${spec.site.name}`, alternates: { canonical: url }, robots: { index: false }, other: { [RELEASE_META]: site.release.id } };
+    return { title: withSiteName(page.title, spec.site), alternates: { canonical: url }, robots: { index: false }, other: { [RELEASE_META]: site.release.id } };
   }
+  // SEO-1: the home page is "{Name} for {Office}, {Place}", never "Home"; link previews
+  // carry the same title, so a shared link names the candidate.
+  const title = resolved.kind === 'legal' ? withSiteName(page.title, spec.site) : pageTitle(spec, page);
   // PW-217: a branded image per page, on the canonical origin, keyed by release.
-  const image = { url: `${origin}${ogImagePath(site.release.id, page.slug)}`, width: 1200, height: 630, alt: `${page.title} | ${spec.site.name}` };
+  const image = { url: `${origin}${ogImagePath(site.release.id, page.slug)}`, width: 1200, height: 630, alt: title };
   return {
-    title: page.slug ? `${page.title} | ${spec.site.name}` : page.title,
+    title,
     description: page.description,
     alternates: { canonical: url },
     openGraph: {
-      title: page.title,
+      title,
       description: page.description,
       url,
       siteName: spec.site.name,
@@ -143,7 +147,7 @@ function baseMetadata(site: LiveSite, path: string[] | undefined): Metadata {
       locale: spec.site.locale.replace('-', '_'),
       images: [image],
     },
-    twitter: { card: 'summary_large_image', title: page.title, description: page.description, images: [image.url] },
+    twitter: { card: 'summary_large_image', title, description: page.description, images: [image.url] },
     // PW-407: lets the monitor check that the live site serves the release the web app says is live.
     other: { [RELEASE_META]: site.release.id },
   };
