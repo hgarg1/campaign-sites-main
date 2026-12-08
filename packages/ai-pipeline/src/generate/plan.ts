@@ -98,9 +98,37 @@ export interface LookInput {
   electionDate: string | null;
 }
 
+/** PW-247: how another site built on the platform looks, by name only: no content of it. */
+export interface RecentLook {
+  direction: Direction;
+  /** The home page hero's variant. */
+  hero: string | null;
+  /** The home page's first showpiece, as type.variant. */
+  showpiece: string | null;
+  palette: string | null;
+}
+
+/** The look a plan gives its site, as other builds are told of it. */
+export function recentLookOf(plan: ArtPlan): RecentLook {
+  const home = plan.pages[0]?.sections ?? [];
+  const hero = home.find((s) => s.type === 'hero');
+  const showpiece = home.find((s) => s.type !== 'hero' && isShowpiece(s.type, s.variant));
+  return {
+    direction: plan.direction,
+    hero: hero?.variant ?? null,
+    showpiece: showpiece ? `${showpiece.type}.${showpiece.variant}` : null,
+    palette: plan.look?.palette ?? null,
+  };
+}
+
 export interface PlanInput {
   /** PW-231: makes the code's own choices differ between campaigns and repeat for one. Defaults to the facts. */
   seed?: string;
+  /**
+   * PW-247: the looks of sites built recently for other campaigns, newest first, so
+   * this one is not their twin. Not part of what decides a rebuild's reuse.
+   */
+  recentLooks?: RecentLook[];
   /** PW-233: absent, the plan leaves the theme's colors, treatment and chrome as they are. */
   look?: LookInput;
   /** The site's current pages, home first. */

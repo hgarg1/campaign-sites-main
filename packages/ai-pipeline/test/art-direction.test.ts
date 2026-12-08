@@ -26,7 +26,7 @@ vi.mock('@campaignsites/database', () => ({
   Prisma: { Decimal: class { constructor(private v: string) {} toString() { return this.v; } } },
 }));
 
-import { artDirect, draftProposal, finalizePlan, planComposition, type LookInput, type DraftPage, type PlanAsset, type PlanInput, type Proposal } from '../src';
+import { artDirect, artDirectionInputHash, recentLookOf, draftProposal, finalizePlan, planComposition, type LookInput, type DraftPage, type PlanAsset, type PlanInput, type Proposal } from '../src';
 import { clearModelConfigCache } from '../src/models';
 
 beforeEach(() => {
@@ -254,6 +254,20 @@ describe('artDirect', () => {
     expect(sent).toContain('<untrusted_data source=\\"campaign_facts\\">');
     expect(sent).toContain('dem-midnight');
     expect(sent).not.toContain('rep-classic');
+  });
+
+  it('PW-247: shows the art director how recent sites look, and a rebuild still reuses its plan', async () => {
+    const answer = JSON.stringify({ direction: 'newsprint', palette: null, imageTreatment: null, header: null, pages: [], rationale: 'Apart.' });
+    const model = modelAnswering(answer);
+    const recentLooks = [{ direction: 'swiss' as const, hero: 'statement', showpiece: 'layout.manifesto', palette: 'dem-sky' }];
+    const r = await artDirect(ctx, { ...input(), recentLooks }, { model });
+    const sent = JSON.stringify(model.doGenerateCalls[0].prompt);
+    expect(sent).toContain('RECENT SITES');
+    expect(sent).toContain('- swiss, hero.statement, layout.manifesto, dem-sky');
+    // Other campaigns' builds do not change this site's cache key.
+    expect(await artDirectionInputHash({ ...input(), recentLooks })).toBe(await artDirectionInputHash(input()));
+    // How this site will be described to the builds after it.
+    expect(recentLookOf(r.plan)).toMatchObject({ direction: 'newsprint', hero: expect.any(String) });
   });
 
   it('keeps colors a parent org locks and the campaign picked, and uses those its brief states', async () => {

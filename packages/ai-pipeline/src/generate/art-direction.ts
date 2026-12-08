@@ -33,7 +33,7 @@ import { draftProposal, finalizePlan, isKept, PLAN_VERSION, type ArtPlan, type P
 
 /** Bump when the prompt or the plan rules change: cached plans with another version are not reused. */
 /** 3: the design critic (PW-236) reviews the plan in the same step. */
-export const ART_DIRECTION_VERSION = 3;
+export const ART_DIRECTION_VERSION = 4;
 
 export const DIRECTION_NOTES: Record<Direction, string> = {
   'civic-classic': 'traditional and trustworthy: serif headings, rules and double rules',
@@ -124,6 +124,8 @@ export const ART_DIRECTION_INSTRUCTIONS = [
   'The first screen must be striking: with a wide photo, the full-bleed hero is usually strongest; with a portrait or cut-out, the split portrait; with neither, the statement hero, or the countdown close to an election.',
   'Give the home page one signature section after the hero, marked SHOWPIECE in the menu, chosen for what this campaign has to say: priorities, a plan, a story or its people. One is enough; two at most.',
   'Read the race in the facts: a judicial, school or nonpartisan race wants a quiet, serious look; a statewide or federal race wants confidence and polish; a grassroots challenger can be loud; a local race can be warm.',
+  // PW-247: two federal races without photos both came out swiss with a statement hero.
+  'RECENT SITES lists how sites built lately for other campaigns look. This site must not be their twin: when more than one direction suits the race, choose one that none of them uses; never repeat a recent site’s direction together with its hero and showpiece; and with no photos, set it apart by the direction, the palette and the showpiece, since the hero choices are few.',
   'When a palette is offered, choose the one that suits this place and race, not simply the first. Choose a photo treatment and a header too, or null to leave them to the designers\' defaults.',
   'rationale: two or three sentences on the choices, in plain words.',
 ].join('\n');
@@ -150,6 +152,10 @@ function menu(input: PlanInput): string {
     for (const d of DIRECTIONS) lines.push(`- ${d}: ${DIRECTION_NOTES[d]}`);
   } else {
     lines.push(`DESIGN DIRECTION: ${input.direction.locked ?? input.direction.chosen} (fixed; answer null for direction).`);
+  }
+  if (input.recentLooks?.length) {
+    lines.push('', 'RECENT SITES (other campaigns, newest first: direction, hero, showpiece, palette):');
+    for (const r of input.recentLooks) lines.push(`- ${r.direction}, hero.${r.hero ?? 'none'}, ${r.showpiece ?? 'no showpiece'}, ${r.palette ?? 'own colors'}`);
   }
   lines.push('', `PHOTOS: ${inv.photos} (${inv.portrait} portrait, ${inv.cutout} cut-out, ${inv.landscape} landscape, ${inv.square} square).`);
   lines.push(`FACTS KNOWN: election date ${input.facts.electionDate ? 'yes' : 'no'}; biography ${input.facts.bio ? 'yes' : 'no'}; stated priorities ${input.facts.issues}.`);
@@ -187,7 +193,9 @@ function sha256(s: string): string {
 /** Everything that decides the plan, so an identical rebuild can reuse it. */
 export async function artDirectionInputHash(input: PlanInput & { factsText?: string }): Promise<string> {
   const model = (await getTaskModel('art_direction')).model;
-  return sha256(JSON.stringify({ v: ART_DIRECTION_VERSION, plan: PLAN_VERSION, model, input }));
+  // Other campaigns' looks change with every build anywhere; a rebuild of this site may still reuse its plan.
+  const { recentLooks: _recent, ...own } = input;
+  return sha256(JSON.stringify({ v: ART_DIRECTION_VERSION, plan: PLAN_VERSION, model, input: own }));
 }
 
 export async function artDirect(

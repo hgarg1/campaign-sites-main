@@ -126,6 +126,7 @@ jest.mock('@campaignsites/ai-pipeline', () => ({
   // PW-236: the critic finds nothing to change.
   critiqueDesign: jest.fn(async (_ctx: unknown, _input: unknown, plan: unknown) => ({ plan, critique: null, applied: [], refused: [] })),
   planFactsFrom: jest.fn(() => ({ electionDate: false, bio: false, issues: 0 })),
+  recentLookOf: jest.requireActual('@campaignsites/ai-pipeline/src/generate/plan').recentLookOf,
   factsText: jest.fn(() => 'Candidate: Jordan Rivera'),
   writeSection: jest.fn(),
   volunteerDestination: jest.fn(() => null),
@@ -518,6 +519,26 @@ describe('PW-203 provisioning workflow', () => {
         ingest: { inputHash: 'hash_1' },
         artDirection: { ...ART_RESULT, inputHash: 'art_hash_1', reusedFrom: null },
       });
+    });
+
+    it('PW-247: tells the art director how the sites last built for other campaigns look', async () => {
+      (loadGenerationSource as jest.Mock).mockResolvedValue(GENERATION_SOURCE(true));
+      const otherPlan = {
+        ...ART_RESULT.plan,
+        direction: 'swiss',
+        look: { palette: 'dem-sky' },
+        pages: [{ slug: '', title: 'Home', sections: [
+          { mode: 'fill', from: 0, type: 'hero', variant: 'statement', background: 'brand', media: [] },
+          { mode: 'fill', from: null, type: 'layout', variant: 'manifesto', background: 'deep', media: [] },
+        ] }],
+      };
+      state.jobs.set('job_other', { id: 'job_other', websiteId: 'w_other', stage: 'BUILDER', status: 'COMPLETED', output: { artDirection: { plan: otherPlan } } });
+      // A build of this same site is not "another campaign".
+      state.jobs.set('job_self', { id: 'job_self', websiteId: 'w1', stage: 'BUILDER', status: 'COMPLETED', output: { artDirection: { plan: { ...otherPlan, direction: 'newsprint' } } } });
+      const { input } = await admitted();
+      await provisionSite(input);
+      const [, planInput] = (artDirect as jest.Mock).mock.calls[0];
+      expect(planInput.recentLooks).toEqual([{ direction: 'swiss', hero: 'statement', showpiece: 'layout.manifesto', palette: 'dem-sky' }]);
     });
 
     it('reuses an earlier plan for the same inputs, and makes no second call on a retried step', async () => {

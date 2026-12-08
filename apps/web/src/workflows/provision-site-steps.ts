@@ -39,10 +39,12 @@ import {
   ingestBrief,
   ingestInputHash,
   planFactsFrom,
+  recentLookOf,
   writeSection,
   type ArtPlan,
   type CampaignFacts,
   type PlanInput,
+  type RecentLook,
   type SiteFacts,
   type StatedColors,
   type WriteResult,
@@ -202,6 +204,31 @@ async function reusable(input: ProvisionInput, key: string, inputHash: string): 
   return previous && found.inputHash === inputHash ? { ...found, reusedFrom: previous.id } : null;
 }
 
+/**
+ * PW-247: how the sites last built for other campaigns look (names only: a
+ * direction, a hero, a showpiece, a palette id), so the art director can keep
+ * this one from being their twin. One per site, newest first.
+ */
+async function recentLooks(websiteId: string, limit = 8): Promise<RecentLook[]> {
+  const rows = await prisma.buildJob.findMany({
+    where: { stage: 'BUILDER', status: 'COMPLETED', websiteId: { not: websiteId } },
+    orderBy: { completedAt: 'desc' },
+    take: 40,
+    select: { websiteId: true, output: true },
+  });
+  const seen = new Set<string>();
+  const looks: RecentLook[] = [];
+  for (const row of rows) {
+    if (seen.has(row.websiteId)) continue;
+    const plan = obj(obj(row.output).artDirection).plan as ArtPlan | undefined;
+    if (!plan?.direction || !Array.isArray(plan.pages)) continue;
+    seen.add(row.websiteId);
+    looks.push(recentLookOf(plan));
+    if (looks.length >= limit) break;
+  }
+  return looks;
+}
+
 /** Adds one key to the BUILDER row's output, keeping what earlier parts of the stage wrote. */
 async function saveBuilderPart(input: ProvisionInput, key: string, value: unknown): Promise<void> {
   const jobId = input.jobIds.BUILDER;
@@ -254,6 +281,7 @@ export async function artDirectionStage(input: ProvisionInput, runId: string, in
       assets: source.assets,
       direction: source.direction,
       factsText: factsText(facts),
+      recentLooks: await recentLooks(input.websiteId),
     };
     const inputHash = await artDirectionInputHash(planInput);
     const previous = await reusable(input, 'artDirection', inputHash);
