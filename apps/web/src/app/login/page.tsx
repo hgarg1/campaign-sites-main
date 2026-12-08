@@ -7,9 +7,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { MarketingLayout } from '../../components/marketing-layout';
 import { safeNext } from '@/lib/safe-next';
 import { recallAuthEmail, rememberAuthEmail } from '@/lib/auth-email-handoff';
-
-/** An email complete enough to ask about: something@domain.tld. */
-const LOOKS_COMPLETE = /^[^s@]+@[^s@]+.[^s@]{2,}$/;
+import { looksLikeCompleteEmail } from '@/lib/email-shape';
 
 /**
  * Whether this device has signed in with a passkey for the email being typed
@@ -20,7 +18,7 @@ function usePasskeyHint(email: string): boolean {
   const [hint, setHint] = useState(false);
   useEffect(() => {
     const value = email.trim();
-    if (!LOOKS_COMPLETE.test(value)) {
+    if (!looksLikeCompleteEmail(value)) {
       setHint(false);
       return;
     }

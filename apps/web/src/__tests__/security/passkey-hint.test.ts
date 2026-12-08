@@ -17,6 +17,7 @@ jest.mock('@/lib/database', () => ({ prisma: db }));
 
 import { deviceKnowsPasskey, emailKey, PASSKEY_DEVICE_COOKIE, rememberPasskeyDevice } from '@/lib/passkey-device';
 import { POST as hint } from '@/app/api/auth/passkey/hint/route';
+import { looksLikeCompleteEmail } from '@/lib/email-shape';
 
 const CHROME_WIN = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const CHROME_WIN_NEWER = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36';
@@ -34,6 +35,14 @@ function hintRequest(email: string, ua: string, cookie?: string): NextRequest {
 beforeEach(() => {
   db.user.findFirst.mockReset();
   db.user.findFirst.mockResolvedValue({ _count: { passkeyCredentials: 1 } });
+});
+
+describe('when the sign-in page asks', () => {
+  it('asks once an address is complete, whatever letters it has', () => {
+    // The first version dropped its backslashes and refused every address with an "s" in it.
+    for (const ok of ['sam.harris@example.com', 'jo@campaign-sites.com', ' pat@x.us ']) expect(looksLikeCompleteEmail(ok)).toBe(true);
+    for (const no of ['sam', 'sam@', 'sam@example', 'sam@example.c', 'sam @example.com', 'a@b@c.com']) expect(looksLikeCompleteEmail(no)).toBe(false);
+  });
 });
 
 describe('the device cookie', () => {
