@@ -10,6 +10,8 @@ import {
 import Link from 'next/link';
 import { useUser } from '@/hooks/useUsers';
 import { SectionLoading } from '@/components/ui/Skeleton';
+import { MobileDevicesCard } from '@/components/admin/devices/MobileDevicesCard';
+import { useSystemAdminPermissions } from '@/hooks/use-system-admin-permissions';
 
 interface PageProps {
   params: {
@@ -20,6 +22,7 @@ interface PageProps {
 export default function UserDetailPage({ params }: PageProps) {
   const userId = params.id;
   const { data: user, loading, error, refetch } = useUser(userId);
+  const { hasPermission } = useSystemAdminPermissions();
 
   if (loading) {
     return (
@@ -76,6 +79,18 @@ export default function UserDetailPage({ params }: PageProps) {
           />
 
           <UserActionsPanel userId={user.id} userStatus={user.status} onRefresh={refetch} />
+
+          <MobileDevicesCard
+            mode="admin"
+            userId={user.id}
+            userName={user.name || user.email}
+            canSignOut={user.role !== 'GLOBAL_ADMIN' && hasPermission('system_admin_portal:security:manage_sessions')}
+            signOutNote={
+              user.role === 'GLOBAL_ADMIN'
+                ? 'Global Admins sign out their own phones, from their profile.'
+                : undefined
+            }
+          />
         </div>
       </div>
     </AdminLayout>

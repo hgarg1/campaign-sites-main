@@ -65,6 +65,7 @@ describe('one session reader', () => {
       /^app\/api\/tenant\//,
       /^app\/api\/notifications\//,
       /^app\/api\/auth\/me\/route\.ts$/,
+      /^app\/api\/auth\/devices\//,
       /^app\/api\/mobile\//,
       /^lib\/request-session\.ts$/,
     ];

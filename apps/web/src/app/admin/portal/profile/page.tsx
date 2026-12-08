@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AdminLayout } from '@/components/admin/shared';
 import { NotificationPreferences } from '@/components/admin/notifications/NotificationPreferences';
+import { MobileDevicesCard } from '@/components/admin/devices/MobileDevicesCard';
 import { startRegistration } from '@simplewebauthn/browser';
 
 type SessionUser = {
@@ -283,7 +284,7 @@ export default function ProfilePage() {
   };
 
   return (
-    <AdminLayout title="Profile Settings" subtitle="Manage your account profile and passkeys">
+    <AdminLayout title="Profile Settings" subtitle="Manage your account profile, passkeys and signed-in phones">
       <div className="max-w-4xl w-full space-y-6">
         {/* Profile row */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -400,6 +401,9 @@ export default function ProfilePage() {
 
         {/* Passkeys section — always visible for admin users */}
         <PasskeySection requirePasskey={user?.requirePasskey ?? false} />
+
+        {/* Phones signed in to the mobile app, each with Sign out (MOB-4) */}
+        <MobileDevicesCard mode="self" />
 
         {/* Notification preferences */}
         <NotificationPreferences />
