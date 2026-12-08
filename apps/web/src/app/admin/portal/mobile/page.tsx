@@ -32,11 +32,10 @@ const PIPELINE: { name: string; when: string; does: string }[] = [
 ];
 
 const PHASES = [
-  'Accounts and design: Expo, Apple Developer (organization), Google Play Console; prototypes tested with campaign staff',
   'Backend for mobile: one session helper for cookie or bearer tokens, devices, push, passkey domain files, shared theme',
-  'App and pipeline: internal builds to testers; build history on this page',
-  'Campaign workspace: websites, governance votes, notifications, contributions; light and dark themes',
-  'Store release: listings, privacy, review; release buttons on this page',
+  'App and pipeline: personal Apple, Google and Expo accounts; internal builds to testers; build history on this page',
+  'Campaign workspace: websites, governance votes, notifications; light and dark themes; beta with campaign staff',
+  'Store release: listings, privacy, review (Google first needs a 14-day closed test); release buttons on this page',
   'Platform-admin workspace: alerts, users, organizations, sites; passkey-only, with step-up for destructive actions',
 ];
 

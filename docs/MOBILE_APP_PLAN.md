@@ -28,7 +28,10 @@ mostly triage-shaped slice of the admin portal (§3.2).
 
 **Decisions needed from you:** confirm the two audiences and their order, and
 whether contributions appear in the first version (it raises the privacy and
-store-review bar; see §10).
+store-review bar; see §10 and §11).
+
+The app ships from **personal** Apple, Google and Expo accounts until the
+business is incorporated; §11 covers what that changes.
 
 ## 2. One app, two workspaces
 
@@ -210,7 +213,68 @@ Out of both versions: site editing, AI generation, billing, hierarchy editing.
 - **App identity.** One app icon and splash screen (CampaignSites). Campaign
   identity shows inside the app (logo, colour), not on the home screen.
 
-### 5.4 Interaction patterns
+### 5.4 Proposed theme values
+
+Contrast ratios are WCAG 2.1, computed for these exact pairs.
+
+**Base (every workspace)**
+
+| Role | Light | Dark |
+| --- | --- | --- |
+| Background | `#F8FAFC` | `#020617` |
+| Surface (cards) | `#FFFFFF`, border `#E2E8F0` | `#0F172A` |
+| Raised surface | white + soft shadow | `#1E293B` (lighter, not shadowed) |
+| Primary text | `#0F172A` | `#F1F5F9` |
+| Secondary text | `#475569` (7.2:1) | `#94A3B8` (7.0:1) |
+| Captions | `#64748B` (4.8:1 on white) | `#94A3B8` |
+| Platform accent (no campaign: sign-in, settings) | `#2563EB` | `#60A5FA` (7.0:1) |
+
+The slate greys and platform blue are the web portal's, so the two read as
+one product.
+
+**Campaign accent.** From the organization's effective theme (party default,
+then the organization's own branding). Used for primary buttons, the selected
+tab, links, progress and the header logo strip; never for large areas, never
+for status. Every party default passes in light mode and fails as text on the
+dark background, so dark mode uses a lighter step:
+
+| Party | Light (white text on it) | Dark-mode step (on `#0F172A`) |
+| --- | --- | --- |
+| Democrat | `#1D4ED8` (6.7:1) | `#60A5FA` (7.0:1) |
+| Republican | `#DC2626` (4.8:1) | `#F87171` (6.5:1) |
+| Libertarian | `#B45309` (5.0:1) | `#FBBF24` (10.7:1) |
+| Green | `#15803D` (5.0:1) | `#4ADE80` (10.3:1) |
+| Independent | `#475569` (7.6:1) | `#94A3B8` (7.0:1) |
+| Nonpartisan | `#1E40AF` (8.7:1) | `#60A5FA` (7.0:1) |
+| Other | `#7C3AED` (5.7:1) | `#A78BFA` (6.6:1) |
+
+An organization's own colours go through the same rule automatically.
+
+**Status colours are fixed:** success green, warning amber, danger red, the
+same in every campaign, always with an icon and a word, never colour alone.
+Otherwise a Republican campaign's red buttons would read as errors. For the
+same reason destructive actions are an outlined danger style with an icon and
+a label, not a filled accent button.
+
+**Platform admin:** fixed dark navy chrome (`#0F172A` → `#1E293B`, the portal
+sidebar), blue accent, and a persistent amber "Platform admin" band
+(`#F59E0B` with navy text, 8.3:1).
+
+**Type:** system fonts (SF Pro, Roboto) at the platform text styles: large
+title 34 pt, title 22, headline and body 17, subhead 15, footnote 13,
+caption 12. Dynamic Type up to 200%. Totals and counts use tabular figures so
+they do not jitter as they update.
+
+**Shape and motion:** 12 pt corners on cards, 10 on buttons, 20 on sheets,
+pill chips; a 4-point spacing grid with 16 pt screen margins; 150 ms for small
+feedback, 250 ms for screen changes, springs for sheets; all motion off under
+Reduce Motion.
+
+**Icons and identity:** Lucide on both platforms (matching the web); one
+CampaignSites app icon and splash on platform blue; a campaign's logo appears
+inside the app, never on the home screen.
+
+### 5.5 Interaction patterns
 
 - **Destructive and admin actions:** a confirmation sheet that names the
   target, a required reason, then biometrics or a passkey (§2.3). No
@@ -224,7 +288,7 @@ Out of both versions: site editing, AI generation, billing, hierarchy editing.
 - **Haptics:** light feedback on success and on reaching a step-up prompt;
   none for routine navigation.
 
-### 5.5 Accessibility
+### 5.6 Accessibility
 
 - VoiceOver and TalkBack labels on every control; 44 × 44 pt minimum targets;
   WCAG AA contrast in both themes; Reduce Motion respected; layouts hold at
@@ -233,13 +297,14 @@ Out of both versions: site editing, AI generation, billing, hierarchy editing.
   the Maestro flows (§9) select by accessibility label, so an unlabeled
   control fails a test.
 
-### 5.6 Design process
+### 5.7 Design process
 
-- Prototype the five main flows first: sign in, triage Home, a vote, a failed
-  build, an admin suspend with step-up.
-- Usability-test them with three to five campaign staff before building
-  beyond the skeleton; repeat with two or three admins before the admin
-  workspace.
+- There is no separate up-front design phase. The five main flows (sign in,
+  triage Home, a vote, a failed build, an admin suspend with step-up) are
+  built first in phase 2 and kept deliberately rough until tested.
+- Usability-test them with three to five campaign staff in the first week of
+  the beta (phase 3), before polishing; repeat with two or three admins before
+  the admin workspace.
 
 ## 6. Builds and releases through Expo (EAS)
 
@@ -278,9 +343,10 @@ Guards, as for the desktop release: release tags must be reachable from
 
 ### 6.3 Credentials (held by EAS, never in the repo)
 
-- Apple: Apple Developer **organization** account; App Store Connect API
-  **team** key (issuer ID, key ID, .p8) assigned to the project in EAS;
-  `ascAppId` in the submit profile.
+- Apple: Apple Developer account (personal for now, §11; you are its Account
+  Holder, so you can create the App Store Connect API **team** key: issuer
+  ID, key ID, .p8) assigned to the project in EAS; `ascAppId` in the submit
+  profile.
 - Google: Play Console app; a Google service account key uploaded to EAS for
   submissions.
 - Signing: EAS-managed iOS certificates / profiles and Android upload key.
@@ -323,11 +389,10 @@ Server secrets (Vercel, production only): `EXPO_PROJECT_ID`, `EXPO_TOKEN`
 
 | Phase | Delivers | Needs from you |
 | --- | --- | --- |
-| 0. Accounts and design | Expo organization + plan; Apple Developer org account; Play Console; bundle ID / package name; app name and icon; prototypes of the five main flows, tested with campaign staff | the accounts, a decision on paid Expo plan (scheduled triggers and custom environments need one), three to five staff for testing |
 | 1. Backend for mobile | shared session helper (cookie or bearer), `MobileDevice`, mobile auth routes, `.well-known` files, push sending, shared theme and contrast package, tests | — |
-| 2. App skeleton + pipeline | `apps/mobile`, design tokens, `eas.json`, the four workflows, internal builds reaching testers; webhook ingestion + history on the ops page | Expo project ID, robot token, webhook secret in Vercel |
-| 3. Campaign workspace | §3.1, light and dark themes, accessibility pass, crash reporting | tester list |
-| 4. Store release | privacy labels / data safety, review notes, TestFlight + Play internal → production; release buttons on the ops page | store listing copy, privacy policy URL, approver(s) |
+| 2. App skeleton + pipeline | `apps/mobile`, design tokens, the five main flows (rough), `eas.json`, the four workflows, internal builds reaching testers; webhook ingestion + history on the ops page | personal Apple Developer ($99/year) and Google Play ($25 once) accounts and an Expo account; bundle ID / package name, app name and icon; Expo project ID, robot token, webhook secret in Vercel |
+| 3. Campaign workspace | §3.1, light and dark themes, accessibility pass, crash reporting; beta on TestFlight and a Google Play **closed** test; usability test of the five flows in the beta's first week | 15 or more testers with Android and iPhone (Google needs 12 opted in for 14 days, §11), three to five of them for the usability test |
+| 4. Store release | privacy labels / data safety, review notes, App Store review; Google production-access application once the closed test has run 14 days, then Play review; release buttons on the ops page | store listing copy, privacy policy URL, approver(s) |
 | 5. Admin workspace | §3.2, `mobile:admin_access` claim, passkey-only admin sessions, step-up confirmation, device sign-out | which roles get mobile admin access |
 
 ## 9. Testing
@@ -344,9 +409,9 @@ Server secrets (Vercel, production only): `EXPO_PROJECT_ID`, `EXPO_TOKEN`
 
 ## 10. Risks and open questions
 
-- **Store review of a political-campaign app:** expect closer review. Publish
-  under an organization account, keep a clear privacy policy, and give
-  reviewers a demo account on a test organization.
+- **Store review of a political-campaign app:** expect closer review. Keep a
+  clear privacy policy and give reviewers a demo account on a test
+  organization. A personal seller account adds risk here (§11).
 - **Contributions data on a phone:** donor details are sensitive; the first
   version should show totals and recent entries without full donor PII, with
   the app locking behind device biometrics after inactivity.
@@ -360,7 +425,90 @@ Server secrets (Vercel, production only): `EXPO_PROJECT_ID`, `EXPO_TOKEN`
 - **Desktop system-admin app:** removed from the portal nav; its code and the
   desktop release workflow are untouched. Decide whether to retire it.
 
-Sources: Expo docs — EAS Workflows syntax and pre-packaged jobs, Workflows REST
+## 11. Personal developer accounts (until the business is incorporated)
+
+- **The store listing shows your name as the seller,** not the company's.
+- **Google Play:** personal accounts created after 13 November 2023 must run
+  a closed test with at least 12 testers, opted in continuously for 14 days,
+  before they can apply for production access. Open tests do not count, and a
+  rejected application restarts the clock. Plan the beta around it: start the
+  closed test the day the beta starts, recruit 15 or more so a few dropping
+  out does not reset it, and apply on day 14. Organization accounts are
+  exempt, which is a reason to incorporate before Android launch if timing
+  allows.
+- **Apple:** an individual account is enough for TestFlight and the App
+  Store. Apple's guidelines ask that apps requiring sensitive user
+  information be submitted by a legal entity; donor details could draw that,
+  so keep contributions out of anything submitted for App Review from the
+  personal account (TestFlight internal testing is not affected). Check the
+  current guideline before the first submission.
+- **Moving to the company later:**
+  - Apple: App Transfer moves the app (and its bundle ID, reviews and
+    ratings) to the company's account; the company's Account Holder has 60
+    days to accept. Reports say only an approved app can be transferred, so
+    either transfer after the first approval or incorporate before it. The
+    team ID changes, so the `apple-app-site-association` file, the APNs push
+    key and the EAS credentials are redone; existing passkeys keep working
+    because they belong to the web domain.
+  - Google: Play supports transferring an app between developer accounts; the
+    package name, ratings and users carry over.
+  - Expo: create the project under the personal account; move it to an Expo
+    organization when incorporated (confirm Expo's current transfer steps
+    then). Robot tokens and webhooks are recreated, and the three Vercel
+    settings updated.
+- **Use names that outlive the personal account:** bundle ID and package
+  name `com.campaignsites.app` (not your name), support and privacy URLs on
+  `campaign-sites.com`, and a shared support email, so nothing user-facing
+  changes at transfer.
+
+## 12. Timeline to the first version
+
+About **6 to 9 weeks** to both stores, with a beta for campaign staff at weeks
+4 to 6, assuming one engineer working with Claude and someone for review and
+testing. Most of the calendar is fixed by things that do not speed up: store
+review, Google's 14-day closed test, and real people using the beta.
+
+| Phase | Estimate | Notes |
+| --- | --- | --- |
+| 1. Backend for mobile | 1–1.5 weeks | the same kind of work as the web hardening: low risk |
+| 2. App skeleton + pipeline | 1–1.5 weeks | the technical risk: native passkeys and the domain association files on both platforms; personal accounts are set up at the start (Apple individual enrollment usually takes a day or two) |
+| 3. Campaign workspace | 2–3 weeks | Home needs a new aggregated "needs attention" endpoint; the beta and Google's closed test start at the end |
+| 4. Store release | 1–2 weeks (iOS); Android when the 14 days are up | budget one rejection and resubmission for a first political-campaign app |
+
+Leaving contributions out of the first version saves about half a week and
+lowers review risk.
+
+## 13. After the first version
+
+In rough order of value; each is re-ranked by what beta usage shows.
+
+1. **Beta fixes and polish** (2–3 weeks), with privacy-respecting usage
+   measurement (which screens are opened, no individual tracking).
+2. **Platform-admin workspace** (phase 5, about 2–3 weeks): the backend
+   groundwork is done in phase 1.
+3. **Photos from the phone into the site** (about 2 weeks): staff shoot at an
+   event and send photos straight to the site's media, with the site
+   builder's photo grading and guidance ("strong hero photo", "too dark") and
+   cut-outs. Something the phone does better than the web portal.
+4. **Team management** (about 1 week): invite and remove members, change
+   roles.
+5. **Contributions in depth** (1–2 weeks, once an organization account
+   exists): donor detail behind a biometric lock, daily totals, goal
+   progress.
+6. **Quick site updates** (about 2 weeks): post an announcement or event,
+   change the donate link; small edits, not the full editor.
+7. **Later:** home-screen widgets and Live Activities (contribution totals,
+   election-day countdown), tablet layouts, acting on a notification without
+   opening the app (vote with Face ID).
+
+Not planned: a voter-facing app. Campaign websites already reach voters; a
+public app would be a different product with different store and privacy
+obligations.
+
+Sources: Google Play Console Help, app testing requirements for new personal
+developer accounts (support.google.com/googleplay/android-developer/answer/14151465);
+App Store Connect Help, app transfer overview and criteria
+(developer.apple.com/help/app-store-connect/transfer-an-app). Expo docs — EAS Workflows syntax and pre-packaged jobs, Workflows REST
 API, webhooks, EAS Update runtime versions and rollouts, app versions, iOS and
 Android submit, environment variables, SDK 58 versions page (docs.expo.dev,
 read December 2026).
