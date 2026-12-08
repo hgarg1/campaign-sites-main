@@ -1,5 +1,10 @@
 import { prisma } from './database';
 import { Prisma, NotificationEventType } from '@prisma/client';
+import { logger } from './logger';
+import { PUSH_TYPES, pushToUsers } from './push';
+
+/** How long a notification waits on Expo before carrying on; the push itself still finishes. */
+const PUSH_WAIT_MS = 8000;
 
 const SYSTEM_TYPES = new Set<NotificationEventType>([
   NotificationEventType.USER_CREATED,
@@ -24,7 +29,14 @@ export interface CreateNotificationOpts {
 
 /**
  * Creates notifications for eligible recipients, respecting RBAC rules and
- * per-user disabled-type preferences.
+ * per-user preferences:
+ *   - a type the user turned off is neither recorded nor pushed;
+ *   - in-app off: the notification is recorded already read, so it is listed
+ *     but never raises the unread count. It is still recorded, because it is
+ *     what senders check so a notice is not sent twice, and what a push opens;
+ *   - push on (the default), for the types in PUSH_TYPES: it is also pushed to
+ *     the user's phones signed in to the app (lib/push). Pushing never fails
+ *     the notification, and never holds it up for more than PUSH_WAIT_MS.
  */
 export async function createNotification(opts: CreateNotificationOpts): Promise<void> {
   if (opts.recipientIds.length === 0) return;
@@ -41,12 +53,12 @@ export async function createNotification(opts: CreateNotificationOpts): Promise<
         ? { where: { organizationId: opts.orgId }, select: { id: true } }
         : false,
       notificationSettings: {
-        select: { disabledTypes: true },
+        select: { disabledTypes: true, inApp: true, push: true },
       },
     },
   });
 
-  const eligible: string[] = [];
+  const eligible: { id: string; inApp: boolean; push: boolean }[] = [];
   for (const user of users) {
     // RBAC: system types only go to admins
     if (isSystemType && user.role !== 'ADMIN' && user.role !== 'GLOBAL_ADMIN') continue;
@@ -61,13 +73,18 @@ export async function createNotification(opts: CreateNotificationOpts): Promise<
     const disabled = user.notificationSettings?.disabledTypes ?? [];
     if (disabled.includes(opts.type)) continue;
 
-    eligible.push(user.id);
+    eligible.push({
+      id: user.id,
+      inApp: user.notificationSettings?.inApp ?? true,
+      push: user.notificationSettings?.push ?? true,
+    });
   }
 
   if (eligible.length === 0) return;
 
+  const now = new Date();
   await prisma.notification.createMany({
-    data: eligible.map((recipientId) => ({
+    data: eligible.map(({ id: recipientId, inApp }) => ({
       type: opts.type,
       title: opts.title,
       body: opts.body,
@@ -75,9 +92,25 @@ export async function createNotification(opts: CreateNotificationOpts): Promise<
       recipientId,
       orgId: opts.orgId,
       actorId: opts.actorId,
+      readAt: inApp ? null : now,
     })),
     skipDuplicates: true,
   });
+
+  if (!PUSH_TYPES.has(opts.type)) return;
+  const pushTo = eligible.filter((r) => r.push).map((r) => r.id);
+  if (pushTo.length === 0) return;
+  const pushing = pushToUsers(pushTo, {
+    title: opts.title,
+    body: opts.body,
+    // What the app needs to open the item the notification is about.
+    data: { ...(opts.data ?? {}), type: opts.type, ...(opts.orgId ? { orgId: opts.orgId } : {}) },
+  }).catch((error) => {
+    logger.warn('Could not push a notification', 'push', { type: opts.type, error: error instanceof Error ? error.message : String(error) });
+  });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([pushing, new Promise<void>((resolve) => (timer = setTimeout(resolve, PUSH_WAIT_MS)))]);
+  clearTimeout(timer);
 }
 
 /**

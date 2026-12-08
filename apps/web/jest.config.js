@@ -27,6 +27,7 @@ module.exports = {
     '^workflow$': '<rootDir>/jest-stubs/workflow.js',
     '^workflow/api$': '<rootDir>/jest-stubs/workflow-api.js',
     '^server-only$': '<rootDir>/jest-stubs/server-only.js',
+    '^expo-server-sdk$': '<rootDir>/jest-stubs/expo-server-sdk.js',
     '\\.(css|less|scss|sass)$': 'identity-obj-proxy',
   },
 

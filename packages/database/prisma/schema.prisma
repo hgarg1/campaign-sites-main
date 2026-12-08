@@ -1454,7 +1454,8 @@ model Notification {
 model UserNotificationSettings {
   id            String                  @id @default(cuid())
   userId        String                  @unique
-  inApp         Boolean                 @default(true)
+  inApp         Boolean                 @default(true)   // off: notifications arrive already read (listed, never counted)
+  push          Boolean                 @default(true)   // MOB-6: sent to the user's phones signed in to the app
   disabledTypes NotificationEventType[]
   createdAt     DateTime                @default(now())
   updatedAt     DateTime                @updatedAt
@@ -1696,15 +1697,32 @@ model MobileDevice {
   name            String?                      // the phone's own name, as the app reports it
   appVersion      String?
   pushToken       String?   @unique            // Expo push token (MOB-6)
+  signInMethod    String?                      // "password" | "passkey": how its session signed in (MOB-6)
   createdAt       DateTime  @default(now())
   lastSeenAt      DateTime?
   revokedAt       DateTime?
   revokedByUserId String?                      // who signed it out (the user, or an admin)
 
   user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pushTickets     PushTicket[]
 
   @@index([userId])
   @@map("mobile_devices")
+}
+
+// MOB-6: a push Expo accepted. Expo's receipt for it is ready after about 15
+// minutes; the hourly hygiene sweep reads it, clears the device's token if the
+// app was uninstalled (DeviceNotRegistered), and deletes the ticket.
+model PushTicket {
+  id        String       @id                   // Expo's ticket id, which is the receipt id
+  deviceId  String
+  pushToken String                             // the token it went to, so a newer token is never cleared
+  createdAt DateTime     @default(now())
+
+  device    MobileDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+  @@map("push_tickets")
 }
 
 // Transient challenge storage for WebAuthn flows (when Redis unavailable)

@@ -22,6 +22,12 @@ jest.mock('@/lib/database', () => ({
   },
 }));
 
+const mockPush = jest.fn();
+jest.mock('@/lib/push', () => ({
+  PUSH_TYPES: jest.requireActual('@/lib/push').PUSH_TYPES,
+  pushToUsers: (...args: unknown[]) => mockPush(...args),
+}));
+
 import { createNotification, notifyAdmins, notifyOrgMembers } from '@/lib/notifications';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -30,20 +36,96 @@ function makeUser(overrides: {
   role: 'USER' | 'ADMIN' | 'GLOBAL_ADMIN';
   orgMember?: boolean;
   disabledTypes?: NotificationEventType[];
+  inApp?: boolean;
+  push?: boolean;
 }) {
   return {
     id: overrides.id,
     role: overrides.role,
     organizations: overrides.orgMember ? [{ id: 'member-record' }] : [],
-    notificationSettings: overrides.disabledTypes
-      ? { disabledTypes: overrides.disabledTypes }
-      : null,
+    notificationSettings:
+      overrides.disabledTypes || overrides.inApp !== undefined || overrides.push !== undefined
+        ? { disabledTypes: overrides.disabledTypes ?? [], inApp: overrides.inApp ?? true, push: overrides.push ?? true }
+        : null,
   };
 }
 
 beforeEach(() => {
   jest.clearAllMocks();
   mockCreateMany.mockResolvedValue({ count: 0 });
+  mockPush.mockResolvedValue({ sent: 0, failed: 0, cleared: 0 });
+});
+
+// ── Channels: in-app and push (MOB-6) ───────────────────────────────────────
+
+describe('createNotification channels', () => {
+  const announce = (recipientIds: string[], type: NotificationEventType = NotificationEventType.WEBSITE_PUBLISHED) =>
+    createNotification({
+      type,
+      title: 'Maintenance',
+      body: 'Tonight at ten.',
+      data: { link: '/admin/portal' },
+      recipientIds,
+    });
+
+  it('records a notification already read for someone who turned in-app off, so it never counts as unread', async () => {
+    mockFindMany.mockResolvedValueOnce([
+      makeUser({ id: 'quiet', role: 'ADMIN', inApp: false }),
+      makeUser({ id: 'loud', role: 'ADMIN' }),
+    ]);
+    await announce(['quiet', 'loud']);
+    const rows = mockCreateMany.mock.calls[0][0].data;
+    expect(rows.find((r: { recipientId: string }) => r.recipientId === 'quiet').readAt).toBeInstanceOf(Date);
+    expect(rows.find((r: { recipientId: string }) => r.recipientId === 'loud').readAt).toBeNull();
+  });
+
+  it('pushes to everyone who did not turn push off, with what the app needs to open it', async () => {
+    mockFindMany.mockResolvedValueOnce([
+      makeUser({ id: 'a1', role: 'ADMIN' }),
+      makeUser({ id: 'a2', role: 'ADMIN', push: false }),
+      makeUser({ id: 'a3', role: 'ADMIN', inApp: false }),
+    ]);
+    await announce(['a1', 'a2', 'a3']);
+    expect(mockPush).toHaveBeenCalledWith(['a1', 'a3'], {
+      title: 'Maintenance',
+      body: 'Tonight at ten.',
+      data: { link: '/admin/portal', type: 'WEBSITE_PUBLISHED' },
+    });
+  });
+
+  it('pushes only website and governance notifications; account and admin notices stay off lock screens', async () => {
+    mockFindMany.mockResolvedValueOnce([makeUser({ id: 'a1', role: 'ADMIN' })]);
+    await announce(['a1'], NotificationEventType.SYSTEM_ANNOUNCEMENT);
+    expect(mockCreateMany).toHaveBeenCalled();
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('does not hold the notification up waiting on Expo', async () => {
+    jest.useFakeTimers();
+    try {
+      mockFindMany.mockResolvedValueOnce([makeUser({ id: 'a1', role: 'ADMIN' })]);
+      mockPush.mockReturnValueOnce(new Promise(() => undefined));
+      const done = announce(['a1']);
+      await jest.advanceTimersByTimeAsync(8000);
+      await expect(done).resolves.toBeUndefined();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('pushes nothing for a type the user turned off', async () => {
+    mockFindMany.mockResolvedValueOnce([makeUser({ id: 'a1', role: 'ADMIN', disabledTypes: [NotificationEventType.WEBSITE_PUBLISHED] })]);
+    await announce(['a1']);
+    expect(mockCreateMany).not.toHaveBeenCalled();
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('still records the notification when pushing fails', async () => {
+    mockFindMany.mockResolvedValueOnce([makeUser({ id: 'a1', role: 'ADMIN' })]);
+    mockPush.mockRejectedValueOnce(new Error('expo down'));
+    await expect(announce(['a1'])).resolves.toBeUndefined();
+    expect(mockCreateMany).toHaveBeenCalled();
+  });
 });
 
 // ── createNotification ────────────────────────────────────────────────────────

@@ -69,6 +69,7 @@ export async function issueMobileSession(input: {
     platform: input.device.platform,
     name: input.device.name,
     appVersion: input.device.appVersion,
+    signInMethod: input.method,
   });
   return {
     token: createSessionToken(input.user.id, input.method, { deviceId: device.id }),

@@ -1,6 +1,19 @@
+/**
+ * The signed-in user's notification preferences (web or app):
+ *   inApp          off: notifications arrive already read (lib/notifications)
+ *   push           off: nothing is pushed to their phones (MOB-6)
+ *   disabledTypes  types neither recorded nor pushed
+ */
+
 import { NextRequest, NextResponse } from 'next/server';
+import { NotificationEventType } from '@prisma/client';
 import { prisma } from '@/lib/database';
 import { getRequestSession } from '@/lib/request-session';
+
+export const dynamic = 'force-dynamic';
+
+const DEFAULTS = { inApp: true, push: true, disabledTypes: [] as NotificationEventType[] };
+const TYPES = new Set<string>(Object.values(NotificationEventType));
 
 export async function GET(request: NextRequest) {
   const session = await getRequestSession(request, { allowMobile: true });
@@ -9,12 +22,12 @@ export async function GET(request: NextRequest) {
   try {
     const settings = await prisma.userNotificationSettings.upsert({
       where: { userId: session.userId },
-      create: { userId: session.userId, inApp: true, disabledTypes: [] },
+      create: { userId: session.userId, ...DEFAULTS },
       update: {},
     });
     return NextResponse.json(settings);
   } catch {
-    return NextResponse.json({ userId: session.userId, inApp: true, disabledTypes: [] });
+    return NextResponse.json({ error: 'Notification settings could not be loaded.' }, { status: 500 });
   }
 }
 
@@ -22,23 +35,29 @@ export async function PATCH(request: NextRequest) {
   const session = await getRequestSession(request, { allowMobile: true });
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const body = await request.json().catch(() => ({})) as { inApp?: boolean; disabledTypes?: string[] };
+  const body = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+  const change: { inApp?: boolean; push?: boolean; disabledTypes?: NotificationEventType[] } = {};
+  for (const key of ['inApp', 'push'] as const) {
+    if (body[key] === undefined) continue;
+    if (typeof body[key] !== 'boolean') return NextResponse.json({ error: `${key} must be true or false.` }, { status: 400 });
+    change[key] = body[key] as boolean;
+  }
+  if (body.disabledTypes !== undefined) {
+    const types = body.disabledTypes;
+    if (!Array.isArray(types) || types.some((t) => typeof t !== 'string' || !TYPES.has(t))) {
+      return NextResponse.json({ error: 'disabledTypes must list notification types.' }, { status: 400 });
+    }
+    change.disabledTypes = Array.from(new Set(types)) as NotificationEventType[];
+  }
 
   try {
     const settings = await prisma.userNotificationSettings.upsert({
       where: { userId: session.userId },
-      create: {
-        userId: session.userId,
-        inApp: body.inApp ?? true,
-        disabledTypes: (body.disabledTypes ?? []) as any,
-      },
-      update: {
-        ...(body.inApp !== undefined ? { inApp: body.inApp } : {}),
-        ...(body.disabledTypes !== undefined ? { disabledTypes: body.disabledTypes as any } : {}),
-      },
+      create: { userId: session.userId, ...DEFAULTS, ...change },
+      update: change,
     });
     return NextResponse.json(settings);
-  } catch (err) {
+  } catch {
     return NextResponse.json({ error: 'Failed to update settings' }, { status: 500 });
   }
 }

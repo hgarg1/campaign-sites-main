@@ -4,9 +4,41 @@ import { useCallback, useEffect, useState } from 'react';
 
 /**
  * The signed-in user's notification preferences, stored in
- * UserNotificationSettings.disabledTypes through /api/notifications/settings.
- * Shown on the Notifications page and in the profile.
+ * UserNotificationSettings through /api/notifications/settings: where they are
+ * told (the unread count here and in the app, and push to their phones), and
+ * which types. Shown on the Notifications page and in the profile.
  */
+
+type Settings = { inApp: boolean; push: boolean; disabledTypes: string[] };
+
+const CHANNELS = [
+  {
+    key: 'inApp',
+    label: 'Count as unread',
+    help: 'New notifications show in the bell’s count, here and in the app. Off: they are still listed, already read.',
+  },
+  {
+    key: 'push',
+    label: 'Push to my phones',
+    help: 'Website and governance notifications, sent to phones signed in to the CampaignSites app that allow them.',
+  },
+] as const;
+
+function Toggle({ checked, onChange, disabled, label }: { checked: boolean; onChange: (on: boolean) => void; disabled: boolean; label: string }) {
+  return (
+    <label className="relative inline-flex items-center cursor-pointer flex-shrink-0">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="sr-only peer"
+        disabled={disabled}
+        aria-label={label}
+      />
+      <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-500 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-0.5 after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-colors peer-checked:bg-blue-600" />
+    </label>
+  );
+}
 
 /** Notification types; every sender skips users who turned a type off (disabledTypes). */
 const NOTIFICATION_CATEGORIES = [
@@ -61,7 +93,8 @@ const NOTIFICATION_CATEGORIES = [
 ] as const;
 
 export function NotificationPreferences() {
-  const [disabledTypes, setDisabledTypes] = useState<string[]>([]);
+  const [settings, setSettings] = useState<Settings>({ inApp: true, push: true, disabledTypes: [] });
+  const { disabledTypes } = settings;
   const [loading, setLoading] = useState(true);
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -74,7 +107,7 @@ export function NotificationPreferences() {
       .then(async (r) => {
         const d = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(d.error);
-        setDisabledTypes(d.disabledTypes ?? []);
+        setSettings({ inApp: d.inApp ?? true, push: d.push ?? true, disabledTypes: d.disabledTypes ?? [] });
         setLoaded(true);
       })
       .catch(() => setError('Failed to load notification settings'))
@@ -82,7 +115,7 @@ export function NotificationPreferences() {
   }, []);
 
   const save = useCallback(
-    async (newDisabled: string[], previous: string[]) => {
+    async (change: Partial<Settings>, previous: Settings) => {
       setSaving(true);
       setSuccess(null);
       setError(null);
@@ -91,13 +124,13 @@ export function NotificationPreferences() {
           method: 'PATCH',
           credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ disabledTypes: newDisabled }),
+          body: JSON.stringify(change),
         });
         if (!res.ok) throw new Error('Failed to save');
         setSuccess('Preferences saved.');
         setTimeout(() => setSuccess(null), 3000);
       } catch {
-        setDisabledTypes(previous);
+        setSettings(previous);
         setError('Failed to save notification preferences; the change was undone.');
       } finally {
         setSaving(false);
@@ -110,8 +143,13 @@ export function NotificationPreferences() {
     const newDisabled = enabled
       ? disabledTypes.filter((t) => t !== type)
       : [...disabledTypes, type];
-    setDisabledTypes(newDisabled);
-    save(newDisabled, disabledTypes);
+    setSettings({ ...settings, disabledTypes: newDisabled });
+    save({ disabledTypes: newDisabled }, settings);
+  };
+
+  const handleChannelToggle = (key: 'inApp' | 'push', on: boolean) => {
+    setSettings({ ...settings, [key]: on });
+    save({ [key]: on }, settings);
   };
 
   return (
@@ -119,7 +157,7 @@ export function NotificationPreferences() {
       <div className="flex items-center justify-between mb-4">
         <div>
           <h2 className="text-lg font-bold text-gray-900">Notification Preferences</h2>
-          <p className="text-sm text-gray-500">Choose which notifications are sent to you. Saved to your account, so it applies on every device.</p>
+          <p className="text-sm text-gray-500">Choose where you are told, and about what. Saved to your account, so it applies on every device.</p>
         </div>
         {saving && <span className="text-xs text-gray-400">Saving…</span>}
       </div>
@@ -141,6 +179,23 @@ export function NotificationPreferences() {
         </div>
       ) : !loaded ? null : (
         <div className="space-y-4">
+          <div className="bg-white border border-gray-200 rounded-xl shadow-raised overflow-hidden">
+            <div className="px-5 py-3 bg-gray-50 border-b border-gray-100">
+              <h3 className="text-sm font-semibold text-gray-700">Where you’re notified</h3>
+            </div>
+            <ul className="divide-y divide-gray-100">
+              {CHANNELS.map(({ key, label, help }) => (
+                <li key={key} className="flex items-center justify-between gap-4 px-5 py-3">
+                  <div className="min-w-0">
+                    <p className="text-sm text-gray-700">{label}</p>
+                    <p className="text-xs text-gray-500">{help}</p>
+                  </div>
+                  <Toggle checked={settings[key]} onChange={(on) => handleChannelToggle(key, on)} disabled={saving} label={label} />
+                </li>
+              ))}
+            </ul>
+          </div>
+
           {/* Per-type toggles by category */}
           {NOTIFICATION_CATEGORIES.map((cat) => (
             <div key={cat.label} className="bg-white border border-gray-200 rounded-xl shadow-raised overflow-hidden">
@@ -153,16 +208,7 @@ export function NotificationPreferences() {
                   return (
                     <li key={key} className="flex items-center justify-between px-5 py-3">
                       <span className="text-sm text-gray-700">{label}</span>
-                      <label className="relative inline-flex items-center cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={enabled}
-                          onChange={(e) => handleTypeToggle(key, e.target.checked)}
-                          className="sr-only peer"
-                          disabled={saving}
-                        />
-                        <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-500 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-0.5 after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-colors peer-checked:bg-blue-600" />
-                      </label>
+                      <Toggle checked={enabled} onChange={(on) => handleTypeToggle(key, on)} disabled={saving} label={label} />
                     </li>
                   );
                 })}
