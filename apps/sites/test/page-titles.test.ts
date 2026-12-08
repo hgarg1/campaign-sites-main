@@ -44,6 +44,7 @@ describe('pageTitle', () => {
 
   it('adds the site name to other pages, unless it is there already', () => {
     expect(pageTitle(spec, { slug: 'about', title: 'Meet Maria' })).toBe('Meet Maria | Maria Ruiz for Sheriff');
+    expect(pageTitle(spec, { slug: 'volunteer', title: 'Volunteer' })).toBe('Volunteer | Maria Ruiz for Sheriff');
     expect(withSiteName('Why Maria Ruiz is running', site())).toBe('Why Maria Ruiz is running');
   });
 });
@@ -63,5 +64,40 @@ describe('page metadata', () => {
     }
     const aboutMeta = siteMetadata(live, ['about']);
     expect(aboutMeta.openGraph?.title).toBe(aboutMeta.title);
+  });
+});
+
+describe('SEO-3: generated pages carry the name and office', () => {
+  const spec = { site: site({ electionDate: '2026-11-03' }) };
+  const issues = (titles: string[]) =>
+    [{ type: 'issues', variant: 'detail', content: { heading: 'The plan', items: titles.map((title) => ({ title, summary: '…' })) } }] as never;
+
+  it.each([
+    ['about', 'About', 'About Maria Ruiz, candidate for Sheriff'],
+    ['endorsements', 'Endorsements', 'Maria Ruiz endorsements'],
+    ['events', 'Events', 'Meet Maria Ruiz: campaign events'],
+    ['vote', 'How to vote', 'How to vote in Calloway County, 2026'],
+    ['contact', 'Contact', 'Contact the Maria Ruiz campaign'],
+  ])('/%s titled %s becomes "%s"', (slug, title, want) => {
+    expect(pageTitle(spec, { slug, title })).toBe(want);
+  });
+
+  it('names the first two issues when they fit', () => {
+    expect(pageTitle(spec, { slug: 'issues', title: 'Issues', sections: issues(['Jail overcrowding', 'Response times', 'Drugs']) })).toBe(
+      'Maria Ruiz on the issues: Jail overcrowding, Response times',
+    );
+    expect(pageTitle(spec, { slug: 'issues', title: 'Issues', sections: issues(['Cutting the backlog of untested evidence kits']) })).toBe('Maria Ruiz on the issues');
+    expect(pageTitle(spec, { slug: 'issues', title: 'Issues' })).toBe('Maria Ruiz on the issues');
+  });
+
+  it('keeps a title staff changed, and keeps Spanish titles as written', () => {
+    expect(pageTitle(spec, { slug: 'about', title: 'Why I am running' })).toBe('Why I am running | Maria Ruiz for Sheriff');
+    expect(pageTitle({ site: site({ locale: 'es-US' }) }, { slug: 'about', title: 'About' })).toBe('About | Maria Ruiz for Sheriff');
+  });
+
+  it('falls back to the site name when the pattern lacks a fact or runs long', () => {
+    expect(pageTitle({ site: site({ jurisdiction: undefined }) }, { slug: 'vote', title: 'How to vote' })).toBe('How to vote | Maria Ruiz for Sheriff');
+    const long = { site: site({ candidateName: 'Alexandria Ocasio-Fernandez', office: 'Superintendent of Public Instruction' }) };
+    expect(pageTitle(long, { slug: 'about', title: 'About' })).toBe('About Alexandria Ocasio-Fernandez');
   });
 });

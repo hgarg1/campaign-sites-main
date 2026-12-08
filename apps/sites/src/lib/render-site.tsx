@@ -131,7 +131,7 @@ function baseMetadata(site: LiveSite, path: string[] | undefined): Metadata {
   }
   // SEO-1: the home page is "{Name} for {Office}, {Place}", never "Home"; link previews
   // carry the same title, so a shared link names the candidate.
-  const title = resolved.kind === 'legal' ? withSiteName(page.title, spec.site) : pageTitle(spec, page);
+  const title = resolved.kind === 'page' ? pageTitle(spec, resolved.page) : withSiteName(page.title, spec.site);
   // PW-217: a branded image per page, on the canonical origin, keyed by release.
   const image = { url: `${origin}${ogImagePath(site.release.id, page.slug)}`, width: 1200, height: 630, alt: title };
   return {

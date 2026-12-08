@@ -9,7 +9,7 @@ import type { SiteSpec } from '@campaignsites/site-spec';
 export const TITLE_MAX = 60;
 
 type Site = SiteSpec['site'];
-type TitlePage = { slug: string; title: string };
+type TitlePage = { slug: string; title: string; sections?: SiteSpec['pages'][number]['sections'] };
 
 const clean = (s: string | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
 const fits = (s: string) => s.length > 0 && s.length <= TITLE_MAX;
@@ -45,9 +45,55 @@ export function officeAndPlace(site: Site, sep = ' · '): string {
 /** Generated home pages are titled "Home" (or "Inicio"); anything else was written by hand. */
 const GENERIC_HOME = new Set(['home', 'inicio', 'home page', 'welcome']);
 
+/**
+ * SEO-3: the generated pages, by slug, and the titles they are generated with.
+ * A page still carrying one of these gets the pattern from the plan's A2 table;
+ * any other title was written by hand and is kept (with the site name).
+ */
+const PATTERNS: Record<string, { generic: string[]; titles: (site: Site, page: TitlePage) => string[] }> = {
+  about: {
+    generic: ['about', 'about me', 'about us', 'my story', 'meet the candidate', 'biography', 'bio'],
+    titles: (site) => [`About ${name(site)}, candidate for ${clean(site.office)}`, `About ${name(site)}`],
+  },
+  issues: {
+    generic: ['issues', 'the issues', 'priorities', 'my priorities', 'our priorities', 'platform', 'the plan', 'plan'],
+    titles: (site, page) => {
+      const [a, b] = issueTitles(page);
+      const base = `${name(site)} on the issues`;
+      return [a && b ? `${base}: ${a}, ${b}` : '', a ? `${base}: ${a}` : '', base];
+    },
+  },
+  endorsements: { generic: ['endorsements'], titles: (site) => [`${name(site)} endorsements`] },
+  events: { generic: ['events', 'campaign events', 'upcoming events'], titles: (site) => [`Meet ${name(site)}: campaign events`, `${name(site)} campaign events`] },
+  vote: {
+    generic: ['how to vote', 'vote', 'voting', 'voter information'],
+    titles: (site) => {
+      const place = clean(site.jurisdiction);
+      const year = site.electionDate?.slice(0, 4) ?? '';
+      if (!place) return [];
+      return [year ? `How to vote in ${place}, ${year}` : '', `How to vote in ${place}`];
+    },
+  },
+  contact: { generic: ['contact', 'contact us', 'get in touch'], titles: (site) => [`Contact the ${name(site)} campaign`] },
+};
+
+const name = (site: Site) => clean(site.candidateName) || clean(site.name);
+
+function issueTitles(page: TitlePage): string[] {
+  for (const s of page.sections ?? []) {
+    if (s.type === 'issues') return s.content.items.map((i) => clean(i.title)).filter(Boolean);
+  }
+  return [];
+}
+
 export function pageTitle(spec: Pick<SiteSpec, 'site'>, page: TitlePage): string {
   const title = clean(page.title);
   if (page.slug === '') return title && !GENERIC_HOME.has(title.toLowerCase()) ? title : homeTitle(spec.site);
+  const pattern = spec.site.locale === 'en-US' ? PATTERNS[page.slug] : undefined;
+  if (pattern && pattern.generic.includes(title.toLowerCase())) {
+    const fit = pattern.titles(spec.site, page).map(clean).find(fits);
+    if (fit) return fit;
+  }
   return withSiteName(title, spec.site);
 }
 
