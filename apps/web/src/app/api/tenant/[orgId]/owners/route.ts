@@ -138,6 +138,11 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
   });
 
   await insertAncestry(params.orgId, parentOrgId);
+  // The first owner of an org without a parent is its parent: the trees, policy
+  // inheritance and status cascade all read parentId.
+  if (!thisOrg?.parentId) {
+    await prisma.organization.update({ where: { id: params.orgId }, data: { parentId: parentOrgId } });
+  }
   await emitDomainEvent('org.reparented', { orgId: params.orgId, actorUserId: userId, source: 'tenant.add_owner' });
 
   return NextResponse.json({ data: ownership }, { status: 201 });

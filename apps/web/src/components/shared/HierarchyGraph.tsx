@@ -24,6 +24,8 @@ export interface HierarchyOrgNode {
   websiteCount?: number;
   setupCompletedAt?: string | null;
   partyAffiliation?: string | null;
+  /** The org's main parent; under any other parent it is a co-owned child. */
+  primaryParentId?: string | null;
 }
 
 export interface HierarchyGraphProps {
@@ -85,50 +87,48 @@ function OrganizationNode({ data }: { data: OrgNodeData }) {
   );
 }
 
-// Flatten tree into flat list with parent tracking
-function flattenTree(
-  node: HierarchyOrgNode,
-  parentId: string | null = null,
-  result: Array<HierarchyOrgNode & { parentId: string | null }> = []
-): Array<HierarchyOrgNode & { parentId: string | null }> {
-  result.push({ ...node, parentId });
-  node.children.forEach((child) => flattenTree(child, node.id, result));
-  return result;
+interface GraphLink {
+  parentId: string;
+  childId: string;
+  /** The child's main parent is another org: this parent co-owns it. */
+  coOwned: boolean;
 }
 
-// Layout nodes in a hierarchical tree
-function layoutNodes(
-  nodes: Array<HierarchyOrgNode & { parentId: string | null }>
-): Record<string, { x: number; y: number }> {
-  const positions: Record<string, { x: number; y: number }> = {};
-  const levels: Record<string, number> = {};
-  const levelCounts: Record<number, number> = {};
-
-  const calculateLevel = (nodeId: string, parentId: string | null = null): number => {
-    if (levels[nodeId] !== undefined) return levels[nodeId];
-
-    let level = 0;
-    if (parentId) {
-      const parent = nodes.find((n) => n.id === parentId);
-      if (parent) {
-        level = calculateLevel(parent.id, parent.parentId) + 1;
+/**
+ * The tree as a graph: each org once, at the shallowest level it is reached,
+ * and one link per parent and child. An org with several owners appears under
+ * each of them in the tree, but is one box here with a line from each owner.
+ */
+function graphOf(root: HierarchyOrgNode): { nodes: Array<HierarchyOrgNode & { level: number }>; links: GraphLink[] } {
+  const nodes = new Map<string, HierarchyOrgNode & { level: number }>();
+  const links = new Map<string, GraphLink>();
+  const queue: Array<{ node: HierarchyOrgNode; level: number }> = [{ node: root, level: 0 }];
+  nodes.set(root.id, { ...root, level: 0 });
+  while (queue.length) {
+    const { node, level } = queue.shift()!;
+    for (const child of node.children) {
+      const key = `${node.id}-${child.id}`;
+      if (!links.has(key)) {
+        links.set(key, { parentId: node.id, childId: child.id, coOwned: !!child.primaryParentId && child.primaryParentId !== node.id });
+      }
+      if (!nodes.has(child.id)) {
+        nodes.set(child.id, { ...child, level: level + 1 });
+        queue.push({ node: child, level: level + 1 });
       }
     }
+  }
+  return { nodes: [...nodes.values()], links: [...links.values()] };
+}
 
-    levels[nodeId] = level;
-    return level;
-  };
-
-  nodes.forEach((node) => {
-    const level = calculateLevel(node.id, node.parentId);
-    levelCounts[level] = (levelCounts[level] ?? 0) + 1;
-
-    positions[node.id] = {
-      x: levelCounts[level] * 280,
-      y: level * 120,
-    };
-  });
-
+// Lay the orgs out in rows by level.
+function layoutNodes(nodes: Array<HierarchyOrgNode & { level: number }>): Record<string, { x: number; y: number }> {
+  const positions: Record<string, { x: number; y: number }> = {};
+  const levelCounts: Record<number, number> = {};
+  for (const node of nodes) {
+    const index = levelCounts[node.level] ?? 0;
+    levelCounts[node.level] = index + 1;
+    positions[node.id] = { x: index * 280, y: node.level * 120 };
+  }
   return positions;
 }
 
@@ -139,7 +139,7 @@ export function HierarchyGraph({ org, onHierarchyChange, editable = false }: Hie
   const [showNodeModal, setShowNodeModal] = useState(false);
 
   useEffect(() => {
-    const flatOrgs = flattenTree(org);
+    const { nodes: flatOrgs, links } = graphOf(org);
     const positions = layoutNodes(flatOrgs);
 
     const newNodes: Node<OrgNodeData>[] = flatOrgs.map((orgNode) => ({
@@ -160,14 +160,14 @@ export function HierarchyGraph({ org, onHierarchyChange, editable = false }: Hie
       },
     }));
 
-    const newEdges: Edge[] = flatOrgs
-      .filter((orgNode) => orgNode.parentId)
-      .map((orgNode) => ({
-        id: `${orgNode.parentId}-${orgNode.id}`,
-        source: orgNode.parentId!,
-        target: orgNode.id,
-        animated: true,
-      }));
+    // The main parent's line is solid and moving; a co-owner's is dashed and still.
+    const newEdges: Edge[] = links.map((link) => ({
+      id: `${link.parentId}-${link.childId}`,
+      source: link.parentId,
+      target: link.childId,
+      animated: !link.coOwned,
+      ...(link.coOwned ? { label: 'co-owner', style: { strokeDasharray: '6 4' } } : {}),
+    }));
 
     setNodes(newNodes);
     setEdges(newEdges);

@@ -20,7 +20,8 @@ export async function GET(_req: NextRequest, { params }: { params: { orgId: stri
 
   const childSummaries = await Promise.all(
     directChildIds.map(async (childId) => {
-      const grandchildCount = allDescendants.filter((d) => d.parentId === childId).length;
+      // Its own children in the tree: by parent and by ownership alike.
+      const grandchildCount = tree.children.find((c) => c.id === childId)?.children.length ?? 0;
       const stats = await prisma.organization.findUnique({
         where: { id: childId },
         select: {

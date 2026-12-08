@@ -14,6 +14,8 @@ interface OrgTreeNode {
   effectiveStatus: 'ACTIVE' | 'SUSPENDED' | 'DEACTIVATED';
   canCreateChildren: boolean;
   setupCompletedAt: string | null;
+  /** Its main parent; listed under any other parent, it is co-owned there. */
+  primaryParentId?: string | null;
   children: OrgTreeNode[];
 }
 
@@ -45,8 +47,9 @@ const STATUS_COLORS: Record<string, string> = {
   DEACTIVATED: 'bg-red-100 text-red-700',
 };
 
+/** Each organization once: one with several owners is listed under each of them. */
 function countAllNodes(nodes: OrgTreeNode[]): number {
-  return nodes.reduce((sum, n) => sum + 1 + countAllNodes(n.children), 0);
+  return collectAllIds(nodes).size;
 }
 
 function collectAllIds(nodes: OrgTreeNode[]): Set<string> {
@@ -78,13 +81,16 @@ interface TreeNodeProps {
   expandedIds: Set<string>;
   onToggle: (id: string) => void;
   filtersActive: boolean;
+  /** The org it is listed under here; null at the top. */
+  parentId?: string | null;
 }
 
-function TreeNode({ node, depth, expandedIds, onToggle, filtersActive }: TreeNodeProps) {
+function TreeNode({ node, depth, expandedIds, onToggle, filtersActive, parentId = null }: TreeNodeProps) {
   const router = useRouter();
   const isExpanded = filtersActive || expandedIds.has(node.id);
   const hasChildren = node.children.length > 0;
   const isAncestorSuspended = node.effectiveStatus !== node.ownStatus;
+  const coOwnedHere = !!parentId && !!node.primaryParentId && node.primaryParentId !== parentId;
 
   return (
     <div>
@@ -122,6 +128,12 @@ function TreeNode({ node, depth, expandedIds, onToggle, filtersActive }: TreeNod
           {node.ownStatus}
         </span>
 
+        {coOwnedHere && (
+          <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-violet-50 text-violet-700" title="Its main parent is another organization; this one co-owns it.">
+            co-owned
+          </span>
+        )}
+
         {/* Ancestor suspension warning */}
         {isAncestorSuspended && (
           <span className="text-xs text-orange-600 font-medium">(suspended by ancestor)</span>
@@ -144,6 +156,7 @@ function TreeNode({ node, depth, expandedIds, onToggle, filtersActive }: TreeNod
               expandedIds={expandedIds}
               onToggle={onToggle}
               filtersActive={filtersActive}
+              parentId={node.id}
             />
           ))}
         </div>

@@ -42,6 +42,11 @@ export interface OrgTreeNode {
   effectiveStatus: OrganizationStatus;
   canCreateChildren: boolean;
   setupCompletedAt: Date | null;
+  /**
+   * The org's main parent: its parentId, else the parent that owns it. A node
+   * listed under any other parent is there as a co-owned child.
+   */
+  primaryParentId: string | null;
   children: OrgTreeNode[];
 }
 
@@ -312,6 +317,7 @@ export async function buildOrgTree(
       ownStatus: true,
       canCreateChildren: true,
       setupCompletedAt: true,
+      parentId: true,
     },
   });
   if (!root) return null;
@@ -321,9 +327,11 @@ export async function buildOrgTree(
 
   // Build map of id → node
   const nodeMap = new Map<string, OrgTreeNode>();
+  const { parentId: rootParentId, ...rootFields } = root;
   nodeMap.set(rootId, {
-    ...root,
+    ...rootFields,
     effectiveStatus: effectiveRoot,
+    primaryParentId: rootParentId,
     children: [],
   });
 
@@ -338,6 +346,7 @@ export async function buildOrgTree(
       effectiveStatus,
       canCreateChildren: false, // populated below if needed
       setupCompletedAt: null,
+      primaryParentId: d.parentId,
       children: [],
     });
   }
@@ -357,11 +366,30 @@ export async function buildOrgTree(
     }
   }
 
-  // Wire up parent→child relationships
-  for (const d of descendants) {
-    if (d.parentId && nodeMap.has(d.parentId)) {
-      nodeMap.get(d.parentId)!.children.push(nodeMap.get(d.id)!);
+  // Wire up parent→child links: each org's parentId, and every active owner
+  // (co-ownership). An org owned without a parentId once never showed in the
+  // tree at all, though its owner's ancestry counted it.
+  const links: Array<[string, string]> = descendants.filter((d) => d.parentId).map((d) => [d.parentId!, d.id]);
+  if (descendants.length > 0) {
+    const owned = await db.organizationOwnership.findMany({
+      where: { childOrgId: { in: descendants.map((d) => d.id) }, status: 'ACTIVE' },
+      select: { parentOrgId: true, childOrgId: true, isPrimary: true },
+      orderBy: { addedAt: 'asc' },
+    });
+    for (const o of owned) {
+      links.push([o.parentOrgId, o.childOrgId]);
+      const child = nodeMap.get(o.childOrgId);
+      if (child && !child.primaryParentId && (o.isPrimary || !owned.some((x) => x.childOrgId === o.childOrgId && x.isPrimary))) {
+        child.primaryParentId = o.parentOrgId;
+      }
     }
+  }
+  const seen = new Set<string>();
+  for (const [parentId, childId] of links) {
+    const key = `${parentId}>${childId}`;
+    if (seen.has(key) || childId === rootId || !nodeMap.has(parentId) || !nodeMap.has(childId)) continue;
+    seen.add(key);
+    nodeMap.get(parentId)!.children.push(nodeMap.get(childId)!);
   }
 
   return nodeMap.get(rootId)!;

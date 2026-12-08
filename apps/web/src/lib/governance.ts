@@ -1024,6 +1024,8 @@ async function performAction(proposal: GovernanceProposal): Promise<void> {
         },
       });
       await insertAncestry(childOrgId, payload.parentOrgId);
+      // An org with no parent takes its first owner as its parent, as adding an owner directly does.
+      await prisma.organization.updateMany({ where: { id: childOrgId, parentId: null }, data: { parentId: payload.parentOrgId } });
       break;
     }
 

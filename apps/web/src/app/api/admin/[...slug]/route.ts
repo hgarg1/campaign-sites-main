@@ -389,8 +389,9 @@ export async function GET(request: NextRequest, { params }: { params: { slug: st
 
   // ─── Hierarchy: global tree ─────────────────────────────────────────────────
   if (first === 'hierarchy') {
+    // A root has no parent and no active owner: an owned org is drawn under its owners.
     const rootOrgs = await prisma.organization.findMany({
-      where: { parentId: null },
+      where: { parentId: null, coOwners: { none: { status: 'ACTIVE' } } },
       select: { id: true },
     });
     const trees = await Promise.all(rootOrgs.map((o) => buildOrgTree(o.id)));
