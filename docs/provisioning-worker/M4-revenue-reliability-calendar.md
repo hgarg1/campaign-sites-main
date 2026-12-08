@@ -359,3 +359,52 @@ committee details and a fundraising page. Tests: 3 vitest in the renderer, 1 in 
 1 in the publish audit.
 - [x] No page of a test site links to a donation processor.
 - [x] A test site can be built and published without a fundraising page; a real site cannot.
+
+### PW-417 · An empty address sends people somewhere — S
+A platform subdomain with no site behind it (mistyped, unpublished, taken down) showed "No
+campaign site here. Check the address, or ask the campaign for its link." The same words showed
+for a missing page on a live campaign site, which is wrong there: the site exists. The page
+offered nothing to a visitor who is running for office, though every such address is the
+platform's own.
+
+**Status 2026-12-07: built.**
+- **An address with no site** on the platform's hosts (an unknown or unpublished subdomain,
+  `www`, an expired preview link) answers 404 with a page of its own (`apps/sites/src/app/no-site`):
+  - first, for the visitor looking for a campaign: there is no site here, check the link, and
+    preview links expire;
+  - then, for anyone running for office: what the platform does, in the words of its home page, a
+    "Your campaign's name" field and "Start your site". The form goes to
+    `https://campaign-sites.com/get-started` with the name and UTM tags
+    (`utm_source=campaign-sites`, `utm_medium=renderer`, `utm_campaign=no-site`, `utm_content`
+    naming the link). Plain HTML, no script.
+- **Sign-up** fills in the campaign name from `?campaign=` and, when an intake is submitted, sends
+  a Vercel Analytics event, `Intake submitted`, with the UTM source, medium, campaign and content
+  (`direct` and `none` when there were none). The funnel is page views of `/get-started` with
+  `utm_campaign=no-site`, then that event.
+- **A missing page on a live site** says "Page not found" with a link to the site's home page, on
+  its subdomain and its own domain. It names no platform.
+- **A custom domain with no site** (still being connected, or taken down) gets a neutral notice,
+  "No site here yet". The domain may be a reseller's customer's, so the platform is not sold there.
+
+How it is wired, and why:
+- Next carries every not-found boundary above a page in that page's payload. A sales page in one of
+  them would ship, hidden, inside every campaign's pages. So the page for an empty address is an
+  ordinary route, `no-site`, which only the proxy reaches, with status 404 set on the rewrite. The
+  root not-found that campaign pages do carry is two neutral lines.
+- A subdomain with no site is found by `site/[slug]/layout.tsx`, from the same cached lookup the
+  page makes. It redirects once to `/~no-site`, which the proxy answers with the no-site page on any
+  host. No page slug can contain `~`.
+- `domain/[host]/layout.tsx` stops a domain with no site at `domain/not-found.tsx`, and a missing
+  page on a live site stops at the segment's own `not-found.tsx`.
+- Known limit, as before this story: Next renders a not-found boundary in the browser, so "Page
+  not found" and "No site here yet" need JavaScript to show. The no-site page is a page, so its
+  HTML is complete.
+
+Checked on a production build against a stand-in for the web API: live pages 200 and carrying
+none of the sales copy; an unknown subdomain 307 then 404 with the page; `www` and an expired
+preview 404 with the page; a missing page 404 "Page not found"; an unknown custom domain 404, the
+neutral notice. Seen at 1280 and 520 px. Tests: 5 vitest in the renderer, 3 jest for the sign-up
+link.
+- [x] A visitor at an empty platform address can tell there is no site, and can start one.
+- [x] No campaign's page, and no customer's domain, carries the platform's sales copy.
+- [x] A sign-up that came from the page can be told apart in analytics.

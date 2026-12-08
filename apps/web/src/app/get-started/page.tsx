@@ -11,6 +11,8 @@ import {
   validatePasswordAgainstPolicy,
 } from '../../lib/password-policy';
 import { DEFAULT_INTAKE_STEP4_POLICY, IntakeStep4Policy } from '../../lib/intake-policy';
+import { track } from '@vercel/analytics';
+import { readSignupParams, signupEventProps, type SignupAttribution } from '../../lib/signup-attribution';
 
 type Step = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
@@ -110,6 +112,15 @@ export default function GetStartedPage() {
   const [notes, setNotes] = useState('');
   const [agreeToTerms, setAgreeToTerms] = useState(false);
   const [showCompletion, setShowCompletion] = useState(false);
+  // PW-417: where the visitor came from (UTM tags), for the event sent when the intake is submitted.
+  const attribution = useRef<SignupAttribution | null>(null);
+
+  useEffect(() => {
+    const params = readSignupParams(window.location.search);
+    attribution.current = params.attribution;
+    // A link can carry the campaign's name, as the page for an empty campaign address does.
+    if (params.campaignName) setCampaignName((current) => current || params.campaignName!);
+  }, []);
 
   const stepProgress = useMemo(() => (step / 7) * 100, [step]);
   const passwordValidation = useMemo(() => validatePasswordAgainstPolicy(password, passwordPolicy), [password, passwordPolicy]);
@@ -292,6 +303,7 @@ export default function GetStartedPage() {
         return;
       }
 
+      if (attribution.current) track('Intake submitted', signupEventProps(attribution.current));
       setSuccess(data?.message || 'Success! Intake submitted.');
       setShowCompletion(true);
     } catch (submitError) {

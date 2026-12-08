@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { DEFAULT_PLATFORM_DOMAIN, isServableSlug, resolveHost } from './lib/host';
 import { checkPreviewToken, PREVIEW_COOKIE } from './lib/preview-token';
+import { NO_SITE_PATH } from './lib/funnel';
 
 /**
  * Every request is rewritten to an internal route by host, so no path can reach
@@ -49,12 +50,16 @@ export function proxy(request: NextRequest) {
   const rewrite = (to: string) => {
     const dest = url.clone();
     dest.pathname = to;
-    const res = NextResponse.rewrite(dest);
+    // PW-417: the page for an empty address is a page, so the 404 is set here.
+    const res = NextResponse.rewrite(dest, to === '/no-site' ? { status: 404 } : undefined);
     if (allowOverride || target.kind === 'release-preview') {
       res.headers.set('X-Robots-Tag', 'noindex, nofollow');
     }
     return res;
   };
+
+  // PW-417: a platform subdomain with no site was sent here by its layout.
+  if (url.pathname === NO_SITE_PATH) return rewrite('/no-site');
 
   switch (target.kind) {
     case 'site':
