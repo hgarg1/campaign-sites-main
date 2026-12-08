@@ -12,7 +12,7 @@ import { statedColors, type StatedColors } from './colors';
 import { extractedFactsSchema, mergeFacts, type Conflict, type Dropped, type FactKey, type FormFacts, type CampaignFacts } from './facts';
 
 /** Bump when the prompt or the merge rules change: cached results with another version are not reused. */
-export const INGEST_VERSION = 3;
+export const INGEST_VERSION = 4;
 
 export interface IngestSource {
   brief: BriefFile | null;

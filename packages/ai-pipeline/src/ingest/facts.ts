@@ -6,7 +6,9 @@
  * value is what the quote says; a fact that fails is dropped and listed as
  * missing, with the reason. Facts the user typed into a form (the create
  * wizard, the intake) win over what the brief says, and a disagreement is
- * reported rather than silently resolved.
+ * reported rather than silently resolved. One exception (PW-246): an election
+ * date typed on a day no election is held is a typo, and a brief that gives a
+ * date on an election weekday wins over it.
  */
 import { z } from 'zod';
 
@@ -79,6 +81,26 @@ export interface Conflict {
   form: string;
   found: string;
   source: 'brief' | 'description';
+  /** Which value the site uses: the form's, unless the form's cannot be right. */
+  used: 'form' | 'found';
+  why?: string;
+}
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
+
+/** The day of the week of a YYYY-MM-DD date. */
+export function weekdayOf(iso: string): (typeof WEEKDAYS)[number] {
+  return WEEKDAYS[new Date(`${iso}T12:00:00Z`).getUTCDay()];
+}
+
+/**
+ * PW-246: elections in the United States are held on a Tuesday (federal and
+ * most state and local) or a Saturday (Louisiana, Hawaii's primary, some
+ * cities). A date on another day is almost certainly a typo.
+ */
+export function isElectionWeekday(iso: string): boolean {
+  const day = weekdayOf(iso);
+  return day === 'Tuesday' || day === 'Saturday';
 }
 
 /** Lowercase, one kind of quote mark and dash, single spaces: how quotes are compared. */
@@ -223,11 +245,23 @@ export function mergeFacts(
       else found = { value, quote: quote.slice(0, 400), source };
     }
 
-    if (formOk !== null) {
-      facts[key] = { value: formOk, source: 'form' };
-      if (found && !sameValue(key, formOk, found.value)) {
-        conflicts.push({ fact: key, form: formOk, found: found.value, source: found.source });
+    if (formOk !== null && found && !sameValue(key, formOk, found.value)) {
+      if (key === 'electionDate' && !isElectionWeekday(formOk) && isElectionWeekday(found.value)) {
+        facts[key] = { value: found.value, source: found.source, quote: found.quote };
+        conflicts.push({
+          fact: key,
+          form: formOk,
+          found: found.value,
+          source: found.source,
+          used: 'found',
+          why: `the form's date is a ${weekdayOf(formOk)}, when no election is held; the ${found.source}'s is a ${weekdayOf(found.value)}`,
+        });
+      } else {
+        facts[key] = { value: formOk, source: 'form' };
+        conflicts.push({ fact: key, form: formOk, found: found.value, source: found.source, used: 'form' });
       }
+    } else if (formOk !== null) {
+      facts[key] = { value: formOk, source: 'form' };
     } else if (found) {
       facts[key] = { value: found.value, source: found.source, quote: found.quote };
     }

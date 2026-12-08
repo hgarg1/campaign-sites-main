@@ -22,7 +22,7 @@ vi.mock('@campaignsites/database', () => ({
 }));
 
 import { extractBriefText, MAX_BRIEF_CHARS, sniffBriefFormat } from '../src/ingest/brief-text';
-import { findQuote, mergeFacts, type ExtractedFacts, type FormFacts } from '../src/ingest/facts';
+import { findQuote, isElectionWeekday, mergeFacts, weekdayOf, type ExtractedFacts, type FormFacts } from '../src/ingest/facts';
 import { ingestBrief, ingestInputHash, INGEST_INSTRUCTIONS, INGEST_VERSION } from '../src/ingest/ingest';
 import { clearModelConfigCache } from '../src/models';
 
@@ -213,7 +213,7 @@ describe('facts: nothing invented', () => {
 
   it('lets form facts win and reports a disagreement instead of hiding it', () => {
     const m = mergeFacts(
-      { ...NO_FORM, candidateName: 'Jordan Rivera', electionDate: '2026-11-04', office: '[Office sought]' },
+      { ...NO_FORM, candidateName: 'Jordan Rivera', electionDate: '2026-11-10', office: '[Office sought]' },
       {
         ...nothing,
         candidateName: { value: 'Jordan Rivera', quote: 'Jordan Rivera is running' },
@@ -223,10 +223,32 @@ describe('facts: nothing invented', () => {
       { brief },
     );
     expect(m.facts.candidateName).toEqual({ value: 'Jordan Rivera', source: 'form' });
-    expect(m.facts.electionDate).toEqual({ value: '2026-11-04', source: 'form' });
+    expect(m.facts.electionDate).toEqual({ value: '2026-11-10', source: 'form' });
     // A template placeholder is not a form fact, so the brief's value is used.
     expect(m.facts.office).toMatchObject({ value: 'State Senate', source: 'brief' });
-    expect(m.conflicts).toEqual([{ fact: 'electionDate', form: '2026-11-04', found: '2026-11-03', source: 'brief' }]);
+    expect(m.conflicts).toEqual([{ fact: 'electionDate', form: '2026-11-10', found: '2026-11-03', source: 'brief', used: 'form' }]);
+  });
+
+  it('PW-246: a form date on a day no election is held loses to a brief date on a Tuesday', () => {
+    const text = 'The general election is Tuesday, November 7, 2028. (Our intake form said November 5. That was a typo on the form.)';
+    const m = mergeFacts(
+      { ...NO_FORM, electionDate: '2028-11-05' },
+      { ...nothing, electionDate: { value: '2028-11-07', quote: 'The general election is Tuesday, November 7, 2028.' } },
+      { brief: text },
+    );
+    expect(weekdayOf('2028-11-05')).toBe('Sunday');
+    expect(m.facts.electionDate).toMatchObject({ value: '2028-11-07', source: 'brief' });
+    expect(m.conflicts).toEqual([
+      expect.objectContaining({ fact: 'electionDate', form: '2028-11-05', found: '2028-11-07', used: 'found', why: expect.stringContaining('Sunday') }),
+    ]);
+    // A Saturday is an election day too (Louisiana), so a form Saturday stands.
+    expect(isElectionWeekday('2027-10-09')).toBe(true);
+    const sat = mergeFacts(
+      { ...NO_FORM, electionDate: '2028-11-04' },
+      { ...nothing, electionDate: { value: '2028-11-07', quote: 'The general election is Tuesday, November 7, 2028.' } },
+      { brief: text },
+    );
+    expect(sat.facts.electionDate).toEqual({ value: '2028-11-04', source: 'form' });
   });
 
   it('matches quotes across curly quotes, dashes, line breaks and an ellipsis', () => {
