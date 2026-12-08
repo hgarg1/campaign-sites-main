@@ -110,6 +110,22 @@ describe('section AI actions', () => {
     expect(sent(w, 1)).toContain('remove the phone number');
   });
 
+  it('refuses a number or voting logistics that neither the section nor the campaign gave (PW-225, PW-226)', async () => {
+    const invented = [...TIGHT];
+    invented[2] = 'A county engineer who fixed 52 bridges. Register to vote by Friday.';
+    const w = writer(invented, TIGHT);
+    const out = await runSectionAction(ctx, input(hero, { action: 'urgent' }), { write: { model: w }, review: { model: reviewer() } });
+    expect(out.ok && out.attempts).toBe(2);
+    expect(sent(w, 1)).toContain('is a number the campaign did not give');
+    expect(sent(w, 1)).toContain('52');
+    expect(sent(w, 1)).toContain('Copy may not tell people how, when or where to register or vote');
+    // A number from the facts is fine.
+    const grounded = [...TIGHT];
+    grounded[2] = 'A county engineer who will fix the 40 poor-rated bridges first.';
+    const ok = await runSectionAction(ctx, input(hero, { action: 'urgent' }), { write: { model: writer(grounded) }, review: { model: reviewer() } });
+    expect(ok.ok && ok.attempts).toBe(1);
+  });
+
   it('wants one text per slot', async () => {
     const w = writer(TIGHT.slice(0, 3), TIGHT);
     const out = await runSectionAction(ctx, input(hero), { write: { model: w }, review: { model: reviewer() } });

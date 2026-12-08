@@ -78,7 +78,7 @@ describe('audit rules (PW-207)', () => {
 
   it('has a test for every rule', () => {
     // Each rule below is exercised by name; adding a rule means adding a case.
-    const tested = ['schema', 'required-pages', 'disclaimer', 'links', 'donate-hosts', 'urls-in-copy', 'pii', 'secrets', 'alt-text', 'staff-only'];
+    const tested = ['schema', 'required-pages', 'disclaimer', 'links', 'donate-hosts', 'urls-in-copy', 'pii', 'secrets', 'alt-text', 'staff-only', 'numbers', 'voting-logistics'];
     expect([...AUDIT_RULES].sort()).toEqual([...tested].sort());
   });
 
@@ -238,6 +238,45 @@ describe('audit rules (PW-207)', () => {
       expect.objectContaining({ severity: 'warning', path: 'site.electionDate' }),
       expect.objectContaining({ severity: 'critical', path: 'pages[0].sections[1].content.items' }),
     ]);
+  });
+
+  const CAMPAIGN = ['Candidate: Jordan Rivera\nBackground: Taught science in Millbrook for 12 years.', 'Jordan wants to fully fund public schools.'];
+  const grounded = (spec: SiteSpec, sources: Array<string | null> | 'none' = CAMPAIGN) =>
+    auditRules({ spec, schemaIssues: [], origins: GENERATED, sources: sources === 'none' ? undefined : sources }).filter((x) => x.rule === 'numbers' || x.rule === 'voting-logistics');
+
+  it('numbers (PW-225): generated copy may use only the numbers the campaign gave, and the writer can fix it', () => {
+    // "twelve" is the facts' 12; "two" is ordinary language.
+    expect(grounded(site())).toEqual([]);
+    const invented = site((s) => {
+      s.pages[0].sections[1].content.paragraphs.push('Jordan raised test scores 31% in 2019, and $1,250,000 came back to Millbrook.');
+    });
+    const f = grounded(invented);
+    expect(f.map((x) => x.quote)).toEqual(['31', '2019', '1,250,000']);
+    expect(f[0]).toEqual(expect.objectContaining({ severity: 'critical', section: 'home#1', path: 'pages[0].sections[1].content.paragraphs[2]' }));
+    expect(f[0].message).toContain('"31" is a number the campaign did not give');
+    expect(summarizeAudit(f)).toMatchObject({ ok: false, blocking: [] });
+    // A number staff wrote on the site counts as the campaign's own.
+    const staffSaid = site((s) => {
+      s.pages[1].sections[0].content.paragraphs.push('Test scores rose 31% in 2019.');
+      s.pages[0].sections[1].content.paragraphs.push('Test scores rose 31% in 2019.');
+    });
+    expect(grounded(staffSaid)).toEqual([]);
+    // Links, emails and phone numbers are other rules' business.
+    expect(grounded(site((s) => s.pages[0].sections[1].content.paragraphs.push('Read more at https://example.org/plan-2030.')))).toEqual([]);
+    // Without the campaign's words (as in the publish audit) the rule does not run.
+    expect(grounded(invented, 'none')).toEqual([]);
+  });
+
+  it('voting-logistics (PW-226): generated copy may not tell people how, when or where to vote unless the campaign said exactly that', () => {
+    const plan = site((s) => {
+      s.pages[0].sections[1].content.paragraphs.push('Make a plan to vote. Early voting starts at City Hall the week before.');
+    });
+    const f = grounded(plan);
+    expect(f).toEqual([
+      expect.objectContaining({ rule: 'voting-logistics', severity: 'critical', section: 'home#1', quote: 'Early voting starts at City Hall the week before.' }),
+    ]);
+    expect(f[0].message).toContain("unless the campaign's own words say exactly that");
+    expect(grounded(plan, [...CAMPAIGN, 'Early voting starts at City Hall the week before.'])).toEqual([]);
   });
 });
 

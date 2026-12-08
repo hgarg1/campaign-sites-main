@@ -12,10 +12,11 @@ Design:
 | [M3 — Lifecycle and tenancy operations](./M3-lifecycle-operations.md) | Sites follow their org: suspensions, parent rebrands, intake onboarding and teardown happen automatically. Custom domains connect in one click through Domain Connect, with a guided manual fallback. | 15 | 8–10 weeks |
 | [M4 — Revenue, reliability and the campaign calendar](./M4-revenue-reliability-calendar.md) | Donations and CRM work and are watched; usage is metered and plans and premium entitlements enforced; multilingual sites and experiments; sites move through the election lifecycle. | 14 | 8–10 weeks |
 
-**Epic, opened 2026-12-07:** [Release gates that are right](./M2-generation-pipeline.md#epic-release-gates-that-are-right-pw-221-to-pw-224)
-(PW-221 to PW-224). The first live runs went live with a dead Volunteer button, and the
+**Epic, opened 2026-12-07:** [Release gates that are right](./M2-generation-pipeline.md#epic-release-gates-that-are-right-pw-221-to-pw-227)
+(PW-221 to PW-227). The first live runs went live with a dead Volunteer button, and the
 reviewer refused claims the brief makes. The gates before going live must catch the first
-and pass the second.
+and pass the second, check numbers and voting details by rule, and have a fixed test set for
+the reviewer.
 
 The sizes assume one or two engineers **plus a product designer from the start of M1**: the design
 directions and section variants are on the critical path for a premium result. The sizes are for

@@ -10,4 +10,5 @@ export * from './generate/copy';
 export * from './generate/assemble';
 export * from './audit/rules';
 export * from './audit/review';
+export * from './audit/grounding';
 export * from './edit/section-action';

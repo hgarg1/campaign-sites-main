@@ -35,6 +35,7 @@ import { callModel, type CallContext, type CallOptions } from '../gateway';
 import { COPY_INSTRUCTIONS, MAX_ATTEMPTS, sectionProblems } from '../generate/copy';
 import { reviewProse } from '../audit/review';
 import { describeFinding, type AuditFinding } from '../audit/rules';
+import { knownNumbers, NUMBER_MESSAGE, ungroundedNumbers, VOTING_MESSAGE, votingLogistics } from '../audit/grounding';
 
 export interface SectionActionInput {
   section: PageSection;
@@ -84,9 +85,15 @@ const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 const PHONE = /(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/g;
 const digits = (s: string) => s.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
 
-/** The deterministic copy rules for one section: what the new words may not contain that the old ones did not. */
-function copyRuleProblems(slots: AiTextSlot[], texts: string[]): string[] {
+/**
+ * The deterministic copy rules for one section: what the new words may not contain that the old
+ * ones did not. PW-225/PW-226: nor a number, or voting logistics, that neither the old words nor
+ * the campaign's facts and description give.
+ */
+function copyRuleProblems(slots: AiTextSlot[], texts: string[], campaign: Array<string | null> = []): string[] {
   const before = slots.map((s) => s.text).join('\n');
+  const sources = [before, ...campaign];
+  const known = knownNumbers(sources);
   const knownEmails = new Set((before.match(EMAIL) ?? []).map((e) => e.toLowerCase()));
   const knownPhones = new Set((before.match(PHONE) ?? []).map(digits));
   const out: string[] = [];
@@ -96,6 +103,9 @@ function copyRuleProblems(slots: AiTextSlot[], texts: string[]): string[] {
     if (url && !before.includes(url[0])) out.push(`${where}: remove the web address "${url[0]}"; links come from the buttons and settings.`);
     for (const e of t.match(EMAIL) ?? []) if (!knownEmails.has(e.toLowerCase())) out.push(`${where}: remove the email address ${e}; the campaign did not give it.`);
     for (const p of t.match(PHONE) ?? []) if (!knownPhones.has(digits(p))) out.push(`${where}: remove the phone number ${p}; the campaign did not give it.`);
+    const words = t.replace(new RegExp(URL_IN_TEXT.source, 'gi'), ' ').replace(EMAIL, ' ').replace(PHONE, ' ');
+    for (const n of ungroundedNumbers(words, known)) out.push(`${where}: ${NUMBER_MESSAGE(n.text)}`);
+    for (const v of votingLogistics(t, sources)) out.push(`${where}: "${v.sentence}": ${VOTING_MESSAGE}`);
   });
   return out;
 }
@@ -158,7 +168,7 @@ export async function runSectionAction(
 
     const candidate = { ...section, content: withSlotTexts(section.content, slots, texts) };
     // Only problems the edit brought: template text staff have yet to replace elsewhere stays theirs.
-    const problems = [...sectionProblems(candidate).filter((p) => !existing.has(p)), ...copyRuleProblems(slots, texts)];
+    const problems = [...sectionProblems(candidate).filter((p) => !existing.has(p)), ...copyRuleProblems(slots, texts, [input.factsText, input.description])];
     if (action === 'tighten') {
       texts.forEach((t, i) => {
         if (t.length > slots[i].text.length) problems.push(`${slots[i].path}: tightened text is longer than the original (${t.length} > ${slots[i].text.length} characters).`);

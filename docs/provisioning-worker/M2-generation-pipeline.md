@@ -1049,7 +1049,7 @@ an approval timeout, and a crash and resume mid-stage. Add pipeline scenarios to
 
 ---
 
-## Epic: release gates that are right (PW-221 to PW-224)
+## Epic: release gates that are right (PW-221 to PW-227)
 
 **Why.** The first live runs (Pruett, Vang, 2026-12-07) showed the gates in front of going live
 are wrong in both directions:
@@ -1069,6 +1069,13 @@ make.
 - Every audit warning from a run is shown to the owner on the website page.
 - Re-running the reviewer on the Pruett copy that was refused passes it, and it still catches the
   planted claims in the test briefs.
+- A number or voting detail the campaign did not give never reaches a site, whatever the
+  reviewer says (PW-225, PW-226).
+- The reviewer has a fixed test set that anyone can run before changing its model or
+  instructions (PW-227).
+
+Added 2026-12-07, after asking which audit criteria should be rules and which the model's
+judgment: the checks that can be exact become rules, and the model's judgment gets a test set.
 
 | Story | What | Size |
 |---|---|---|
@@ -1076,6 +1083,9 @@ make.
 | PW-222 | The release check follows every link | M |
 | PW-223 | The owner sees the audit's warnings | S |
 | PW-224 | The reviewer checks claims against the sources | M |
+| PW-225 | Every number comes from the campaign | S |
+| PW-226 | No voting logistics the campaign did not give | S |
+| PW-227 | A test set for the reviewer | M |
 
 ### PW-221 · Buttons only go where the site can take them — S
 Every hero got a Volunteer button, whether or not the site had a Volunteer page or a volunteer
@@ -1190,3 +1200,44 @@ from Pruett's refused build plus its refused sentence:
 
 Tests: 2 (the reviewer's facts with sources; the instructions), and the ingest test now follows
 `INGEST_VERSION`.
+
+### PW-225 · Every number comes from the campaign — S
+The reviewer (PW-224) is the only check on numbers in generated copy, and it is a model: it
+caught "9 minutes" for "19" in 3 runs of 3, but nothing guarantees the next. A wrong number on a
+campaign site is the claim most likely to be quoted back at the candidate.
+- [x] Every number in generated words, in digits or spelled out ("sixty-one"), must appear in the
+      campaign's own words: the facts from ingest with their quotes, the campaign description,
+      or what staff wrote on the site. Spelled-out numbers under ten ("two kids") are ordinary
+      language and are not checked.
+- [x] Otherwise the finding is critical and names the section, so the writer rewrites it (up to
+      the usual two rewrites), then the build stops.
+- [x] The section editor's rewrite actions apply the same check before they save.
+
+**Status 2026-12-07: built.** `ungroundedNumbers` (`packages/ai-pipeline/src/audit/grounding.ts`)
+compares values, so "$186,000" matches "186000" and "twelve" matches "12". Web addresses, email
+addresses and phone numbers are skipped: other rules own them.
+
+The check runs against the campaign's words as the writer saw them, not against the whole brief:
+a number that is in the brief but not in the facts is one the writer could not have known, so it
+was guessed. The publish audit (PW-209) has no facts, so the rule runs at build time only.
+
+Tests: 2 in the new grounding tests, 1 in the audit rules, 1 in the section editor tests.
+
+### PW-226 · No voting logistics the campaign did not give — S
+Telling people the wrong day, place or rules to vote is the worst error a campaign site can make,
+and in many places it is against the law. Nothing in the audit looked for it.
+- [x] A generated sentence that tells people how, when or where to register or vote (registering,
+      polling places, polls opening, early, absentee and mail voting, drop boxes, voter ID,
+      deadlines) must appear word for word in the campaign's own words.
+- [x] Otherwise the finding is critical and names the section: the writer drops the sentence, or
+      the build stops. The message tells the owner to put details confirmed by the election
+      office in a section they write themselves.
+- [x] The section editor's rewrite actions apply the same check.
+
+**Status 2026-12-07: built.** `votingLogistics` (`grounding.ts`) finds sentences by a list of
+phrases. A sentence passes only if all of it is in the sources, so "Polls open at 7" fails where
+the sources say "Polls open at 7:30". Ordinary campaign language ("Vote for Priya on June 8",
+"Every vote counts") is not caught. A staff-written section can say anything: only generated
+words are checked.
+
+Tests: 3 in the grounding tests, 1 in the audit rules, and the section editor test above.

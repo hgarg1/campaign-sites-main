@@ -403,7 +403,17 @@ export async function auditStep(input: ProvisionInput, runId: string, round: num
     if (!source) throw new FatalError('The website no longer exists');
     // PW-416: a test site needs no fundraising page; its renderer serves /donate (donations are off).
     const flags = await prisma.website.findUnique({ where: { id: input.websiteId }, select: { testSite: true } });
-    const rules = auditRules({ spec: source.spec, schemaIssues: source.issues, before: source.before, origins: source.origins, testSite: flags?.testSite === true });
+    // PW-225/PW-226: numbers and voting logistics in generated words must come from what the campaign gave.
+    const ingestFacts = obj(out.ingest).facts as CampaignFacts | undefined;
+    const campaign = await prisma.website.findUnique({ where: { id: input.websiteId }, select: { campaignInfo: true } });
+    const rules = auditRules({
+      spec: source.spec,
+      schemaIssues: source.issues,
+      before: source.before,
+      origins: source.origins,
+      testSite: flags?.testSite === true,
+      sources: [ingestFacts ? factsText(ingestFacts, { sources: true }) : null, textOrNull(obj(campaign?.campaignInfo).description)],
+    });
 
     // The review reads only generated words, and only when the rules leave something a rewrite could fix.
     let review: AuditFinding[] = [];
@@ -416,12 +426,10 @@ export async function auditStep(input: ProvisionInput, runId: string, round: num
           `This build reached its $${limits.buildBudgetUsd.toFixed(2)} model budget ($${spent.toFixed(2)} spent) before the copy was reviewed. Try again, or ask an administrator to raise the per-build budget.`,
         );
       }
-      const ingest = obj(out.ingest);
-      const site = await prisma.website.findUnique({ where: { id: input.websiteId }, select: { campaignInfo: true } });
       const r = await reviewProse(
         { buildJobId: jobId, organizationId: input.organizationId },
         // PW-224: with the campaign's own words, so a plain restatement of them is not refused.
-        { sections: generated, factsText: factsText(ingest.facts as CampaignFacts, { sources: true }), description: textOrNull(obj(site?.campaignInfo).description) },
+        { sections: generated, factsText: factsText(ingestFacts as CampaignFacts, { sources: true }), description: textOrNull(obj(campaign?.campaignInfo).description) },
       );
       review = r.findings;
       reviewNote = { model: r.model, logId: r.logId, dropped: r.dropped, sections: generated.length };

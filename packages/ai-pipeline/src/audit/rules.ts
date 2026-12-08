@@ -7,6 +7,7 @@
  * description) can only be fixed by a person, and ends the build at once.
  */
 import { checkCompliance, DONATION_HOSTS, generatedStaffOnlyChanges, type SiteSpec, type SpecIssue } from '@campaignsites/site-spec';
+import { knownNumbers, NUMBER_MESSAGE, ungroundedNumbers, VOTING_MESSAGE, votingLogistics } from './grounding';
 
 export type FindingSeverity = 'critical' | 'warning';
 
@@ -34,6 +35,12 @@ export interface RulesInput {
   origins: Record<string, Array<string | null>>;
   /** PW-416: a test site, whose renderer serves /donate itself (donations are off), so it needs no fundraising page. */
   testSite?: boolean;
+  /**
+   * PW-225/PW-226: what the campaign gave the writer, as text: its facts with the words they
+   * came from, and its description. Staff text in the spec is added on its own. Without it
+   * (the publish audit) the numbers and voting-logistics rules do not run.
+   */
+  sources?: Array<string | null>;
 }
 
 export const AUDIT_RULES = [
@@ -47,6 +54,8 @@ export const AUDIT_RULES = [
   'secrets',
   'alt-text',
   'staff-only',
+  'numbers',
+  'voting-logistics',
 ] as const;
 export type AuditRule = (typeof AUDIT_RULES)[number];
 
@@ -248,6 +257,9 @@ export function auditRules(input: RulesInput): AuditFinding[] {
   );
   const knownEmails = new Set(staffText.flatMap((t) => t.match(EMAIL) ?? []).map((e) => e.toLowerCase()));
   const knownPhones = new Set(staffText.flatMap((t) => t.match(PHONE) ?? []).map(digits));
+  // PW-225/PW-226: what the campaign gave, for numbers and voting logistics in generated words.
+  const campaignWords = input.sources ? [...input.sources, ...staffText] : null;
+  const known = campaignWords ? knownNumbers(campaignWords) : null;
 
   spec.pages.forEach((p, pi) =>
     p.sections.forEach((s, si) => {
@@ -273,6 +285,13 @@ export function auditRules(input: RulesInput): AuditFinding[] {
         if (ssn) add('pii', 'critical', leaf.path, 'This looks like a Social Security number.', { quote: ssn[0] });
         for (const c of leaf.value.match(CARD) ?? []) {
           if (luhn(c)) add('pii', 'critical', leaf.path, 'This looks like a payment card number.', { quote: c.trim() });
+        }
+        if (campaignWords && known) {
+          // numbers (PW-225): addresses, emails and phone numbers are the rules above's to judge.
+          const words = leaf.value.replace(new RegExp(URL_IN_TEXT.source, 'gi'), ' ').replace(EMAIL, ' ').replace(PHONE, ' ');
+          for (const n of ungroundedNumbers(words, known)) add('numbers', 'critical', leaf.path, NUMBER_MESSAGE(n.text), { quote: n.text });
+          // voting-logistics (PW-226): only the campaign's own words, exactly.
+          for (const v of votingLogistics(leaf.value, campaignWords)) add('voting-logistics', 'critical', leaf.path, VOTING_MESSAGE, { quote: v.sentence });
         }
       }
     }),
