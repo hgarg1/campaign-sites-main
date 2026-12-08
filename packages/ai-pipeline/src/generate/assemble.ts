@@ -96,10 +96,9 @@ export function assembleGenerated(input: {
       }
       sections.push(w.section);
       origins.push(sectionKey(planned.slug, i));
-      if (planned.slug === '' && s.type === 'hero') {
-        heroOptions = w.heroOptions ?? null;
-        if (w.pageDescription && (isPlaceholder(description) || !description)) description = w.pageDescription;
-      }
+      if (planned.slug === '' && s.type === 'hero') heroOptions = w.heroOptions ?? null;
+      // SEO-2: every page takes the description its first written section wrote.
+      if (w.pageDescription && (isPlaceholder(description) || !description)) description = w.pageDescription;
     });
     if (planned.slug === '' && (sections[0] as Obj | undefined)?.type !== 'hero') {
       return { ok: false, error: 'The home page hero could not be written. Try the build again.' };

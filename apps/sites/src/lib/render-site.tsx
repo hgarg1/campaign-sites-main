@@ -1,3 +1,4 @@
+import { pageDescription } from './page-descriptions';
 import { pageTitle, withSiteName } from './page-titles';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
@@ -66,7 +67,8 @@ export function inertDonations(spec: SiteSpec): SiteSpec {
 
 /** Title, description and slug for metadata, whichever kind of page it is. */
 export function pageMeta(spec: SiteSpec, r: Resolved): { slug: string; title: string; description?: string } {
-  if (r.kind === 'page') return { slug: r.page.slug, title: r.page.title, description: r.page.description };
+  // SEO-2: a page without a written description describes itself from its opening text.
+  if (r.kind === 'page') return { slug: r.page.slug, title: r.page.title, description: pageDescription(r.page) };
   if (r.kind === 'legal') return { slug: r.legal, title: LEGAL_PAGES[r.legal].title };
   const p = rendererPage(r.system);
   return { slug: p.slug, title: p.title };

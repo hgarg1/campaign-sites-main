@@ -419,6 +419,8 @@ export async function writeSectionStep(
       description: textOrNull(obj(site?.campaignInfo).description),
       assets: source.assets,
       feedback,
+      // SEO-2: the first written section on each page also writes the page's description.
+      describesPage: page.sections.findIndex((s) => s.mode !== 'keep') === Number(index),
     },
   );
 }

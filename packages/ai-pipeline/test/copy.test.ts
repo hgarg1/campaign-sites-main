@@ -364,3 +364,46 @@ describe('headlineEmphasis (PW-239)', () => {
     expect(headlineEmphasis('x'.repeat(80), 'x'.repeat(41))).toBeUndefined();
   });
 });
+
+describe('SEO-2: a description for every page', () => {
+  const bio = planned({ type: 'bio', variant: 'longform', background: 'surface' });
+  const BIO = { heading: 'Meet Jordan', lede: null, paragraphs: ['Jordan taught science in Millbrook for twelve years.', 'Jordan is running to fund the schools.'] };
+  const DESC = 'Jordan Rivera taught science in Millbrook for twelve years. Read the story of the State Senate candidate for District 14.';
+
+  it('asks the first written section of a page for the page description, naming what it must carry', async () => {
+    const model = answering({ ...BIO, pageDescription: DESC });
+    const r = await writeSection(ctx, brief(bio, { page: { slug: 'about', title: 'About' }, describesPage: true }), { model });
+    expect(r).toMatchObject({ ok: true, pageDescription: DESC });
+    expect(sent(model, 0)).toContain('pageDescription: 120 to 155 characters');
+    expect(sent(model, 0)).toContain('About page, naming Jordan Rivera and the office (State Senate)');
+  });
+
+  it('asks the home page for the office, the place and the year', async () => {
+    const model = answering(HERO);
+    await writeSection(ctx, brief(planned({})), { model });
+    expect(sent(model, 0)).toContain('naming the office (State Senate), the place (District 14), the year (2026)');
+  });
+
+  it('does not ask other sections', async () => {
+    const model = answering(BIO);
+    const r = await writeSection(ctx, brief(bio, { page: { slug: 'about', title: 'About' } }), { model });
+    expect(r.ok && r.pageDescription).toBeFalsy();
+    expect(sent(model, 0)).not.toContain('pageDescription');
+  });
+
+  it('retries a description that runs long or leaves out the name, and never cuts one', async () => {
+    const long = `${DESC} ${DESC}`;
+    const model = answering({ ...BIO, pageDescription: long }, { ...BIO, pageDescription: 'A teacher running for the State Senate in District 14, for schools and clean water.' }, { ...BIO, pageDescription: DESC });
+    const r = await writeSection(ctx, brief(bio, { page: { slug: 'about', title: 'About' }, describesPage: true }), { model });
+    expect(r).toMatchObject({ ok: true, pageDescription: DESC, attempts: 3 });
+    expect(sent(model, 1)).toContain(`pageDescription: write 120 to 155 characters (got ${long.length})`);
+    expect(sent(model, 2)).toContain('pageDescription: name Jordan Rivera');
+  });
+
+  it('keeps a section that fits when its description never does, without a description', async () => {
+    const model = answering({ ...BIO, pageDescription: 'Too short.' });
+    const r = await writeSection(ctx, brief(bio, { page: { slug: 'about', title: 'About' }, describesPage: true }), { model });
+    expect(r.ok).toBe(true);
+    expect(r.ok && r.pageDescription).toBeFalsy();
+  });
+});

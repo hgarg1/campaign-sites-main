@@ -77,6 +77,11 @@ export interface SectionBrief {
   assets: PlanAsset[];
   /** Findings from an audit of an earlier attempt (PW-207), to fix this time. */
   feedback?: string[];
+  /**
+   * SEO-2: this is the first written section on its page, so its call also
+   * writes the page's description. Defaults to the home page's hero.
+   */
+  describesPage?: boolean;
 }
 
 export interface HeroOption {
@@ -98,7 +103,7 @@ export interface WrittenSection {
   section: PageSection;
   /** The hero's alternatives, the first of which is used (PW-206: the user may pick another). */
   heroOptions?: HeroOption[];
-  /** The home page's description for search and link previews, from the hero call. */
+  /** SEO-2: the page's description for search and link previews, from its first written section. */
   pageDescription?: string;
   attempts: number;
   logIds: string[];
@@ -137,7 +142,7 @@ interface CopyJob {
   task: string;
   schema: z.ZodTypeAny;
   /** Builds the section content from the model's answer. */
-  build: (answer: Obj) => { content: Obj; heroOptions?: HeroOption[]; pageDescription?: string; extra?: Obj[] };
+  build: (answer: Obj) => { content: Obj; heroOptions?: HeroOption[]; extra?: Obj[] };
 }
 
 /** PW-241: the editorial hero's cover line: office, district and election day, from the facts. */
@@ -177,9 +182,8 @@ function jobFor(b: SectionBrief): CopyJob | null {
           ...(variant === 'countdown' ? [`countdownLabel: up to 40 characters, what the countdown is to (election day).`] : []),
           ...(variant === 'poster' ? ['The headline is set very large across a photo, like a poster: a few strong words.'] : []),
           ...(variant === 'editorial' ? ['The headline is set like a magazine cover line over a portrait of the candidate.'] : []),
-          'pageDescription: up to 155 characters, a plain description of the site for search results and link previews.',
         ].join('\n'),
-        schema: z.object({ options: z.array(shape).min(2).max(3), countdownLabel: z.string().nullable(), pageDescription: z.string() }),
+        schema: z.object({ options: z.array(shape).min(2).max(3), countdownLabel: z.string().nullable() }),
         build: (a) => {
           const options = (a.options as HeroOption[]).map((o) => {
             const headline = o.headline.trim();
@@ -195,7 +199,7 @@ function jobFor(b: SectionBrief): CopyJob | null {
             ...(variant === 'countdown' && b.site.electionDate ? { countdownTo: b.site.electionDate, countdownLabel: opt(a.countdownLabel) ?? 'Until election day' } : {}),
           };
           const [first, ...rest] = options.map((o) => ({ ...o, ...fixed }));
-          return { content: first, extra: rest, heroOptions: options, pageDescription: String(a.pageDescription ?? '').trim().slice(0, 160) };
+          return { content: first, extra: rest, heroOptions: options };
         },
       };
     }
@@ -565,8 +569,40 @@ function factsBlock(b: SectionBrief): string {
   return lines.join('\n');
 }
 
+/** SEO-2: what a page description must be. */
+export const DESCRIPTION_MIN = 70;
+export const DESCRIPTION_MAX = 155;
+
+/** The task line that asks for the page's description, naming what it must carry. */
+export function descriptionTask(b: SectionBrief): string {
+  const who = candidateLabel(b.site);
+  const year = b.site.electionDate?.slice(0, 4);
+  const carry = [b.site.office ? `the office (${b.site.office})` : '', b.site.district ? `the place (${b.site.district})` : '', year ? `the year (${year})` : '']
+    .filter(Boolean)
+    .join(', ');
+  const base = `pageDescription: 120 to ${DESCRIPTION_MAX} characters, never more, for search results and link previews.`;
+  if (b.page.slug === '') {
+    return `${base} Say who ${who} is and what they will do${carry ? `, naming ${carry}` : ''}. Plain words, facts only, no quotation marks.`;
+  }
+  return `${base} Say what a reader finds on the ${b.page.title} page, naming ${who}${b.site.office ? ` and the office (${b.site.office})` : ''}. Plain words, facts only, no quotation marks.`;
+}
+
+/** Problems with a page description: its length, and the candidate's name. */
+export function descriptionProblems(d: string, site: SiteFacts): string[] {
+  const problems: string[] = [];
+  if (d.length < DESCRIPTION_MIN || d.length > DESCRIPTION_MAX) problems.push(`pageDescription: write 120 to ${DESCRIPTION_MAX} characters (got ${d.length})`);
+  const surname = site.candidateName?.trim().split(/\s+/).pop();
+  if (surname && !d.toLowerCase().includes(surname.toLowerCase())) problems.push(`pageDescription: name ${site.candidateName}`);
+  return problems;
+}
+
 export async function writeSection(ctx: Omit<CallContext, 'task'>, brief: SectionBrief, opts: CallOptions = {}): Promise<WriteResult> {
-  const job = jobFor(brief);
+  const base = jobFor(brief);
+  const describes = brief.describesPage ?? (brief.page.slug === '' && brief.section.type === 'hero');
+  const job: CopyJob | null =
+    base && describes && base.schema instanceof z.ZodObject
+      ? { ...base, task: `${base.task}\n${descriptionTask(brief)}`, schema: base.schema.extend({ pageDescription: z.string() }) }
+      : base;
   const logIds: string[] = [];
   const models: string[] = [];
   if (!job) return { ok: false, error: `The pipeline does not write ${brief.section.type} sections`, attempts: 0, logIds, models };
@@ -615,22 +651,23 @@ export async function writeSection(ctx: Omit<CallContext, 'task'>, brief: Sectio
     const problems = [section, ...(built.extra ?? []).map(make)].flatMap((s, i) =>
       sectionProblems(s).map((p) => (i === 0 ? p : `option ${i + 1}: ${p}`)),
     );
-    if (built.pageDescription !== undefined && (built.pageDescription.length < 20 || built.pageDescription.length > 160)) {
-      problems.push(`pageDescription: write 20 to 155 characters (got ${built.pageDescription.length})`);
-    }
-    if (problems.length === 0) {
+    // SEO-2: a description that does not fit is retried, never cut; on the last try a
+    // section that fits is kept without one (the page then has no description).
+    const pageDescription = describes && job !== base ? String(answer.pageDescription ?? '').replace(/\s+/g, ' ').trim() : undefined;
+    const descProblems = pageDescription === undefined ? [] : descriptionProblems(pageDescription, brief.site);
+    if (problems.length === 0 && (descProblems.length === 0 || attempt === MAX_ATTEMPTS)) {
       return {
         ok: true,
         section: pageSection.parse(section),
         ...(built.heroOptions ? { heroOptions: built.heroOptions } : {}),
-        ...(built.pageDescription ? { pageDescription: built.pageDescription } : {}),
+        ...(pageDescription && descProblems.length === 0 ? { pageDescription } : {}),
         attempts: attempt,
         logIds,
         models,
       };
     }
-    feedback = problems;
-    lastError = problems.slice(0, 3).join('; ');
+    feedback = [...problems, ...descProblems];
+    lastError = feedback.slice(0, 3).join('; ');
   }
   return { ok: false, error: `${where} did not fit its layout after ${MAX_ATTEMPTS} tries: ${lastError}`, attempts: MAX_ATTEMPTS, logIds, models };
 }

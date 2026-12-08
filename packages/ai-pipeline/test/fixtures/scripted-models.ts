@@ -56,8 +56,16 @@ export const HERO_ANSWER = {
 /** The headline a rewrite uses once the review has objected to the first one. */
 export const REWRITTEN_HEADLINE = 'Jordan Rivera for District 14';
 
+/** SEO-2: what the copywriter writes when a section's call also asks for the page's description. */
+export const PAGE_DESCRIPTION = 'Jordan Rivera, a science teacher running for State Senate in District 14, on schools, clean water and good jobs.';
+
 /** The copywriter (stage 3): an answer of the right shape for the section the prompt asks for. */
 export function copyAnswer(prompt: string): Record<string, unknown> {
+  const answer = sectionAnswer(prompt);
+  return prompt.includes('pageDescription:') && !('pageDescription' in answer) ? { ...answer, pageDescription: PAGE_DESCRIPTION } : answer;
+}
+
+function sectionAnswer(prompt: string): Record<string, unknown> {
   const type = /Section: the (\w+) section/.exec(prompt)?.[1];
   const n = Number(/exactly (\d+) items/.exec(prompt)?.[1] ?? /Write (\d+) questions/.exec(prompt)?.[1] ?? 3);
   if (type === 'hero') {

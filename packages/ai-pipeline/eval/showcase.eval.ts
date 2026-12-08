@@ -186,7 +186,7 @@ async function build(c: ShowcaseCase): Promise<ShowcaseResult> {
       if (s.mode !== 'fill') continue;
       written[sectionKey(page.slug, i)] = await writeSection(
         ctx,
-        { page: { slug: page.slug, title: page.title }, section: s, original: s.from !== null ? (draft?.sections[s.from] ?? null) : null, facts, site, description: c.description, assets },
+        { page: { slug: page.slug, title: page.title }, section: s, original: s.from !== null ? (draft?.sections[s.from] ?? null) : null, facts, site, description: c.description, assets, describesPage: page.sections.findIndex((x) => x.mode !== 'keep') === i },
         models ? { model: models.generate } : {},
       );
     }
