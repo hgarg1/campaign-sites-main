@@ -25,6 +25,7 @@ import { notifyOrgAdmins } from '@/lib/org-notices';
 import { createOrgInvite } from '@/lib/org-invites';
 import { listSiteTemplates, loadSiteTemplate, orgParty } from '@/lib/site-templates';
 import { slugCandidates, slugify } from '@/lib/website-slug';
+import { isSlugHeld, releaseExpiredHold } from '@/lib/site-lifecycle';
 import { processIntakeRun } from '@/workflows/process-intake';
 
 /** A claim older than this belonged to a run that died; another may take over. */
@@ -132,6 +133,8 @@ async function siteFor(intake: Intake): Promise<{ id: string; created: boolean }
     status: 'DRAFT' as const,
   };
   for (const slug of slugCandidates(slugify(intake.campaignName) || 'campaign')) {
+    if (await isSlugHeld(slug)) continue; // SEO-43
+    await releaseExpiredHold(slug);
     try {
       const site = await prisma.website.create({ data: { ...data, slug }, select: { id: true } });
       return { id: site.id, created: true };

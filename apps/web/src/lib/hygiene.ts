@@ -24,6 +24,7 @@ import { checkUnchecked } from '@/lib/integration-health';
 import { clearSettledPayloads } from '@/lib/contribution-sync';
 import { nightlyRollups } from '@/lib/usage';
 import { checkPushReceipts } from '@/lib/push';
+import { retryPurges } from '@campaignsites/provisioning-core';
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -325,7 +326,7 @@ export async function remindDomainCleanups(
 
 // ─── The sweep ───────────────────────────────────────────────────────────────
 
-export type SweepName = 'intakes' | 'domainEvents' | 'domainRechecks' | 'domainRemovals' | 'domainCleanups' | 'stuckRuns' | 'llmLogs' | 'orphanedFiles' | 'stalePreviews' | 'integrationHealth' | 'contributionPayloads' | 'usageRollups' | 'pushReceipts';
+export type SweepName = 'intakes' | 'domainEvents' | 'domainRechecks' | 'domainRemovals' | 'domainCleanups' | 'stuckRuns' | 'llmLogs' | 'orphanedFiles' | 'stalePreviews' | 'integrationHealth' | 'contributionPayloads' | 'usageRollups' | 'pushReceipts' | 'sitePurges';
 
 export const SWEEPS: Record<SweepName, (now: Date) => Promise<Record<string, number>>> = {
   intakes: (now) => retryIntakes({ now }),
@@ -341,6 +342,8 @@ export const SWEEPS: Record<SweepName, (now: Date) => Promise<Record<string, num
   contributionPayloads: (now) => clearSettledPayloads({ now }),
   usageRollups: (now) => nightlyRollups({ now }),
   pushReceipts: (now) => checkPushReceipts({ now }),
+  // SEO-43: renderer purges that failed when they were made.
+  sitePurges: (now) => retryPurges({ now }),
 };
 
 export type HygieneReport = Record<SweepName, Record<string, number> | { error: string }> & { ms: number };

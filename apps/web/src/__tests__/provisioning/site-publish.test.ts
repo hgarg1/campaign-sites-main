@@ -6,6 +6,7 @@ const db = {
   siteRelease: { findFirst: jest.fn(), findUnique: jest.fn(), updateMany: jest.fn(), update: jest.fn() },
   website: { updateMany: jest.fn() },
   siteDomain: { findMany: jest.fn() },
+  opsJob: { create: jest.fn(async () => ({})) },
   $transaction: jest.fn(),
 };
 jest.mock('@/lib/database', () => ({ prisma: db }));
@@ -156,6 +157,8 @@ describe('publishWebsite (PW-108)', () => {
     db.siteRelease.findFirst.mockResolvedValue(older);
     (revalidateSite as jest.Mock).mockResolvedValue(false);
     expect(await publishWebsite(site, 'u1', { releaseId: 'rel_old' })).toMatchObject({ ok: true, cacheRefreshed: false });
+    // SEO-43: and queues a retry for the hourly sweep.
+    expect(db.opsJob.create).toHaveBeenCalledWith({ data: expect.objectContaining({ kind: 'site.purge', subjectId: 'w1', status: 'PENDING', input: { slug: 'avery', hostnames: ['averyforsenate.com'] } }) });
   });
 });
 

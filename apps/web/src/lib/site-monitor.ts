@@ -23,6 +23,7 @@ import { connect } from 'node:tls';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
+import { purgeSite } from '@campaignsites/provisioning-core';
 import { createNotification } from '@/lib/notifications';
 import { notifyOrgAdmins } from '@/lib/org-notices';
 import { platformSiteHost } from '@/lib/site-address';
@@ -57,6 +58,8 @@ export interface MonitorDeps {
   tlsExpiry?: (host: string) => Promise<Date | null>;
   sleep?: (ms: number) => Promise<void>;
   clock?: () => number;
+  /** SEO-43: drops the renderer's copy when it serves the wrong release. */
+  purge?: (site: { id: string; slug: string; hostnames: string[] }) => Promise<boolean>;
 }
 
 const decode = (html: string) =>
@@ -127,7 +130,7 @@ export async function probeSite(host: string, expect: Expectation, deps: Monitor
   return { ok: problems.length === 0, statusCode, latencyMs, servedReleaseId: served, tlsExpiresAt, problems };
 }
 
-type LiveSite = { id: string; name: string; organizationId: string; host: string; expect: Expectation; monitor: { status: string; incidentStartedAt: Date | null } | null };
+type LiveSite = { id: string; name: string; slug: string; organizationId: string; host: string; expect: Expectation; monitor: { status: string; incidentStartedAt: Date | null } | null };
 
 async function liveSites(now: Date, limit: number): Promise<{ due: LiveSite[]; liveIds: string[] }> {
   const sites = await prisma.website.findMany({
@@ -153,6 +156,7 @@ async function liveSites(now: Date, limit: number): Promise<{ due: LiveSite[]; l
       return {
         id: s.id,
         name: s.name,
+        slug: s.slug,
         organizationId: s.organizationId,
         host: s.domains[0]?.hostname ?? platformSiteHost(s.slug),
         expect: { releaseId: s.liveReleaseId as string, paidForBy: spec?.chrome?.footer?.paidForBy?.trim() || null, markerSeen: Boolean(s.monitor?.servedReleaseId) },
@@ -189,6 +193,10 @@ async function announce(kind: 'problem' | 'recovered', site: LiveSite, incidentS
 
 async function checkOne(site: LiveSite, now: Date, deps: MonitorDeps): Promise<'up' | 'down'> {
   let probe = await probeSite(site.host, site.expect, deps);
+  if (probe.servedReleaseId && probe.servedReleaseId !== site.expect.releaseId) {
+    // SEO-43: a purge that never landed. Drop the stale copy; the retry below then sees the live release.
+    await (deps.purge ?? purgeSite)({ id: site.id, slug: site.slug, hostnames: [site.host] });
+  }
   if (!probe.ok) {
     await (deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms))))(RETRY_DELAY_MS);
     probe = await probeSite(site.host, site.expect, deps);

@@ -1,7 +1,7 @@
 import { verificationBlocks } from './verification';
 import type { SiteRelease, Website } from '@campaignsites/database';
 import { prisma } from '@campaignsites/database';
-import { revalidateSite } from './renderer';
+import { purgeSite } from './site-purge';
 import { createRelease, upgradeStoredSpec } from './site-release';
 import { auditForPublish } from './publish-audit';
 import { findPlaceholders, type SiteSpec, type SpecIssue } from '@campaignsites/site-spec';
@@ -44,10 +44,8 @@ async function activeHostnames(websiteId: string): Promise<string[]> {
 }
 
 async function purge(site: SiteRef): Promise<boolean> {
-  const ok = await revalidateSite({ slug: site.slug, hostnames: await activeHostnames(site.id) }, { immediate: true });
-  // The caller sees cacheRefreshed: false; the runtime log records why.
-  if (!ok) console.warn('[provisioning-core] Renderer cache purge failed', { websiteId: site.id });
-  return ok;
+  // The caller sees cacheRefreshed: false; SEO-43: a failed purge is queued and retried.
+  return purgeSite({ id: site.id, slug: site.slug, hostnames: await activeHostnames(site.id) });
 }
 
 /**

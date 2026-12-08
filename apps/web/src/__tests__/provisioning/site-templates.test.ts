@@ -7,6 +7,8 @@ const db = {
   organization: { findMany: jest.fn(), findUnique: jest.fn() },
   template: { findFirst: jest.fn(), findMany: jest.fn() },
   website: { create: jest.fn() },
+  // SEO-43: no slug is held.
+  siteTombstone: { findUnique: jest.fn(async () => null), deleteMany: jest.fn(async () => ({ count: 0 })) },
 };
 jest.mock('@/lib/database', () => ({ prisma: db }));
 jest.mock('@/lib/website-access', () => ({
@@ -148,6 +150,16 @@ describe('creating a site from a template (PW-106)', () => {
 
 describe('create with build: true (PW-203)', () => {
   const admit = admitRun as jest.Mock;
+
+  it('refuses a slug a deleted or renamed site still holds, and skips it when deriving one (SEO-43)', async () => {
+    db.siteTombstone.findUnique.mockImplementation(async (q: { where: { key: string } }) =>
+      q.where.key === 'slug:held' ? { websiteId: 'gone', holdUntil: new Date(Date.now() + 86_400_000) } : null,
+    );
+    expect((await post({ name: 'A', templateId: 'grassroots', slug: 'held' })).status).toBe(409);
+    expect(db.website.create).not.toHaveBeenCalled();
+    expect((await post({ name: 'Held', templateId: 'grassroots' })).status).toBe(201);
+    expect(db.website.create.mock.calls[0][0].data.slug).toMatch(/^held-[0-9a-f]{6}$/);
+  });
 
   it('does not start a run unless asked', async () => {
     expect((await post({ name: 'A', templateId: 'grassroots' })).status).toBe(201);

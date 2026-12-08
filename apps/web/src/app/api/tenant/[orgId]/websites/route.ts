@@ -4,6 +4,7 @@ import { prisma } from '@/lib/database';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { admitRun, refusalBody } from '@/lib/build-admission';
 import { isValidSlug, slugCandidates, slugify } from '@/lib/website-slug';
+import { isSlugHeld, releaseExpiredHold } from '@/lib/site-lifecycle';
 import { DIRECTIONS, type Direction, type Party } from '@campaignsites/site-spec';
 import { instantiateTemplate } from '@campaignsites/site-components/src/templates';
 import { resolveSiteDesignLock } from '@campaignsites/provisioning-core';
@@ -172,6 +173,12 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
   const candidates = requestedSlug ? [requestedSlug] : slugCandidates(slugify(name));
 
   for (const slug of candidates) {
+    // SEO-43: a slug a deleted or renamed site left behind is held for a year.
+    if (await isSlugHeld(slug)) {
+      if (requestedSlug) return NextResponse.json({ error: 'That slug is already taken' }, { status: 409 });
+      continue;
+    }
+    await releaseExpiredHold(slug);
     try {
       const website = await prisma.website.create({
         data: {
