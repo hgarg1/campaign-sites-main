@@ -7,7 +7,7 @@ import { parseAndVerifySessionToken } from '../../../../lib/session-auth';
 
 export const dynamic = 'force-dynamic';
 
-async function getAuthenticatedUserId() {
+async function getAuthenticatedSession() {
   const cookieStore = await cookies();
   const sessionToken = cookieStore.get('campaignsites_session')?.value;
 
@@ -15,8 +15,11 @@ async function getAuthenticatedUserId() {
     return null;
   }
 
-  const parsedToken = await parseAndVerifySessionToken(sessionToken);
-  return parsedToken?.userId ?? null;
+  return parseAndVerifySessionToken(sessionToken);
+}
+
+async function getAuthenticatedUserId() {
+  return (await getAuthenticatedSession())?.userId ?? null;
 }
 
 export async function GET() {
@@ -29,7 +32,8 @@ export async function GET() {
       });
     }
 
-    const userId = await getAuthenticatedUserId();
+    const session = await getAuthenticatedSession();
+    const userId = session?.userId ?? null;
 
     if (!userId) {
       logger.warn('Attempt to access /api/auth/me without session token', 'auth');
@@ -90,6 +94,9 @@ export async function GET() {
         role: user.role,
         requirePasskey: user.requirePasskey,
         passwordChangedAt: (user as any).passwordChangedAt,
+        lastLoginAt: user.lastLoginAt,
+        // How this session was signed in (recorded in the signed session token).
+        signedInWith: session?.method ?? null,
         organizations: activeOrganizations,
       },
       { status: 200 }

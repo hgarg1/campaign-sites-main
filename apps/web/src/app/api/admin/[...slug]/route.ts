@@ -314,7 +314,16 @@ export async function GET(request: NextRequest, { params }: { params: { slug: st
   if (first === 'websites' && second && !third) {
     const website = snapshot.websites.find((w) => w.id === second);
     if (!website) return NextResponse.json({ error: 'Website not found' }, { status: 404 });
-    return NextResponse.json(website);
+    // Mode and archive time are read live: the snapshot is cached, and a site archived a
+    // moment ago must not still offer "Archive" or look like it is serving normally.
+    const live = isDatabaseEnabled()
+      ? await prisma.website.findUnique({ where: { id: second }, select: { mode: true, archivedAt: true } })
+      : null;
+    return NextResponse.json({
+      ...website,
+      mode: live?.mode ?? 'NORMAL',
+      archivedAt: live?.archivedAt?.toISOString() ?? null,
+    });
   }
 
   if (first === 'organizations' && !second) {

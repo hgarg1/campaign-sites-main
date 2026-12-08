@@ -141,16 +141,19 @@ export async function POST(request: NextRequest) {
 
   await recordLastLogin(stored.user.id);
 
-  // Issue session — same as password login, with passkeyVerified flag
-  const sessionToken = createSessionToken(stored.user.id);
+  // A passkey session: the only kind an account that requires a passkey accepts.
+  const sessionToken = createSessionToken(stored.user.id, 'passkey');
 
   const res = NextResponse.json({ success: true, redirectTo: '/admin/portal' });
   res.cookies.set('campaignsites_session', sessionToken, {
     httpOnly: true,
     sameSite: 'strict',
+    secure: process.env.NODE_ENV === 'production',
     maxAge: 60 * 60 * 24 * 7,
     path: '/',
   });
+  // Signed in with a passkey, so there is no passkey setup left to send pages to.
+  res.cookies.delete('passkey_required');
   // Routing hint for middleware only — never an authorization input.
   res.cookies.set('userRole', stored.user.role, {
     httpOnly: true,

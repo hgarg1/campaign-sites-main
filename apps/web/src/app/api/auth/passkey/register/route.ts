@@ -6,7 +6,7 @@ import {
 import type { RegistrationResponseJSON } from '@simplewebauthn/types';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { prisma } from '@/lib/database';
-import { verifySession } from '@/lib/session-auth';
+import { createSessionToken, SESSION_MAX_AGE_SECONDS, verifySession } from '@/lib/session-auth';
 
 const RP_NAME = 'CampaignSites Admin';
 const CHALLENGE_TTL = 300; // seconds
@@ -160,6 +160,18 @@ export async function POST(request: NextRequest) {
     // Clear the challenge cookie
     const response = NextResponse.json({ success: true, credential: saved });
     response.cookies.set(CHALLENGE_COOKIE, '', { maxAge: 0, path: '/' });
+    // This device has just proved it holds the new passkey, so its session becomes a
+    // passkey session. Otherwise an account that requires a passkey would be signed
+    // out the moment its first one exists (lib/session-auth refuses its password
+    // sessions from then on). Setup is done, so stop sending pages to it.
+    response.cookies.set('campaignsites_session', createSessionToken(session.userId, 'passkey'), {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      path: '/',
+      maxAge: SESSION_MAX_AGE_SECONDS,
+    });
+    response.cookies.delete('passkey_required');
     return response;
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Registration failed';

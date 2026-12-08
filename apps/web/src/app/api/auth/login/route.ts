@@ -3,7 +3,7 @@ import { prisma } from '@/lib/database';
 import { verifyPassword } from '../../../../lib/password-hash';
 import { logger } from '../../../../lib/logger';
 import { isDatabaseEnabled } from '../../../../lib/runtime-config';
-import { createSessionToken } from '../../../../lib/session-auth';
+import { activePasskeyCount, createSessionToken } from '../../../../lib/session-auth';
 import { checkThrottle, clearFailures, clientIp, recordFailure, retryMessage } from '../../../../lib/auth-throttle';
 import { recordLastLogin } from '../../../../lib/last-login';
 
@@ -114,6 +114,21 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid email or password.' }, { status: 401 });
     }
 
+    // An account that requires a passkey and has one signs in with it, not its
+    // password (lib/session-auth refuses password sessions for it too). Checked
+    // after the password, so the answer says nothing about an account to someone
+    // who does not know its password. With no active passkey yet, the password
+    // still works and the session is sent to passkey setup below.
+    const passkeys = user.requirePasskey ? await activePasskeyCount(user.id) : 0;
+    if (user.requirePasskey && passkeys > 0) {
+      logger.info('Password sign-in refused: account requires a passkey', 'auth', { userId: user.id });
+      await clearFailures('login', email, ip);
+      return NextResponse.json(
+        { error: 'This account signs in with a passkey. Use “Sign in with Passkey” below instead.', code: 'passkey_required' },
+        { status: 403 }
+      );
+    }
+
     await clearFailures('login', email, ip);
     await recordLastLogin(user.id);
     logger.info('User logged in successfully', 'auth', {
@@ -163,8 +178,8 @@ export async function POST(request: NextRequest) {
       logger.error('Failed to set userRole cookie', 'auth', err);
     }
 
-    // If this admin requires a passkey but logged in with password, flag setup required
-    const needsPasskey = user.requirePasskey === true;
+    // Requires a passkey but has none yet: send every admin page to passkey setup.
+    const needsPasskey = user.requirePasskey === true && passkeys === 0;
     if (needsPasskey) {
       try {
         response.cookies.set('passkey_required', '1', {

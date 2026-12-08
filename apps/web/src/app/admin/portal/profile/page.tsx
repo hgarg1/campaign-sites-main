@@ -13,6 +13,8 @@ type SessionUser = {
   role: 'USER' | 'ADMIN' | 'GLOBAL_ADMIN';
   requirePasskey: boolean;
   passwordChangedAt?: string | null;
+  lastLoginAt?: string | null;
+  signedInWith?: 'password' | 'passkey' | null;
 };
 
 interface PasskeyCredential {
@@ -316,6 +318,20 @@ export default function ProfilePage() {
               <div className="flex justify-between gap-3">
                 <span className="text-gray-500">Password changed</span>
                 <span className="font-medium text-gray-900">{user?.passwordChangedAt ? formatDate(user.passwordChangedAt) : user ? 'Not recorded' : '—'}</span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-gray-500">Last sign-in</span>
+                <span className="font-medium text-gray-900 text-right">
+                  {user?.lastLoginAt
+                    ? new Date(user.lastLoginAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+                    : user ? 'Not recorded' : '—'}
+                </span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-gray-500">This session</span>
+                <span className="font-medium text-gray-900">
+                  {user?.signedInWith === 'passkey' ? 'Passkey' : user?.signedInWith === 'password' ? 'Password' : '—'}
+                </span>
               </div>
             </div>
           </div>

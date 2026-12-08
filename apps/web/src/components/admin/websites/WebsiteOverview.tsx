@@ -26,6 +26,7 @@ export function WebsiteOverview({ website, onTriggerRebuild, onDelete, rebuildin
   
   const canRebuild = hasPermission('system_admin_portal:websites:write');
   const canDelete = hasPermission('system_admin_portal:websites:delete');
+  const archived = website.mode === 'ARCHIVED';
   return (
     <motion.div
       initial={{ opacity: 0, y: 8 }}
@@ -45,6 +46,20 @@ export function WebsiteOverview({ website, onTriggerRebuild, onDelete, rebuildin
           {website.status}
         </span>
       </div>
+
+      {archived && (
+        <div role="status" className="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <p className="font-medium">Archived{website.archivedAt ? ` on ${new Date(website.archivedAt).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}` : ''}</p>
+          <p className="mt-0.5 text-amber-800">
+            Visitors see “This campaign has ended”. Its pages, releases, submissions and domains are kept.
+          </p>
+        </div>
+      )}
+      {!archived && website.mode && website.mode !== 'NORMAL' && (
+        <div role="status" className="mb-6 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-800">
+          Served in {website.mode.toLowerCase()} mode, not its normal pages.
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-6 mb-6">
         <div>
@@ -118,14 +133,16 @@ export function WebsiteOverview({ website, onTriggerRebuild, onDelete, rebuildin
           {rebuilding ? 'Rebuilding...' : 'Trigger Rebuild'}
         </button>
 
-        <button type="button"
-          onClick={onDelete}
-          disabled={!canDelete}
-          title={!canDelete ? 'No permission to archive websites' : 'Show visitors “This campaign has ended”; nothing is deleted'}
-          className="px-6 py-2 bg-red-50 text-red-600 rounded-lg font-medium hover:bg-red-100 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed transition-colors"
-        >
-          Archive Website
-        </button>
+        {!archived && (
+          <button type="button"
+            onClick={onDelete}
+            disabled={!canDelete}
+            title={!canDelete ? 'No permission to archive websites' : 'Show visitors “This campaign has ended”; nothing is deleted'}
+            className="px-6 py-2 bg-red-50 text-red-600 rounded-lg font-medium hover:bg-red-100 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed transition-colors"
+          >
+            Archive Website
+          </button>
+        )}
       </div>
     </motion.div>
   );

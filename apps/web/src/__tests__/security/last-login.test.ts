@@ -169,7 +169,7 @@ describe('invite signup', () => {
 describe('sessions of suspended or deleted users', () => {
   it('accepts an active user', async () => {
     db.user.findUnique.mockResolvedValue({ passwordChangedAt: null, deletedAt: null, suspendedAt: null });
-    expect(await parseAndVerifySessionToken(createSessionToken('u1'))).toEqual({ userId: 'u1' });
+    expect(await parseAndVerifySessionToken(createSessionToken('u1'))).toEqual({ userId: 'u1', method: 'password' });
   });
 
   it('refuses a suspended user', async () => {
@@ -186,7 +186,7 @@ describe('sessions of suspended or deleted users', () => {
     db.user.findUnique.mockResolvedValue({ passwordChangedAt: null, deletedAt: null, suspendedAt: null });
     await parseAndVerifySessionToken(createSessionToken('u1'));
     expect(db.user.findUnique).toHaveBeenCalledTimes(1);
-    expect(db.user.findUnique.mock.calls[0][0].select).toEqual({ passwordChangedAt: true, deletedAt: true, suspendedAt: true });
+    expect(db.user.findUnique.mock.calls[0][0].select).toEqual({ passwordChangedAt: true, deletedAt: true, suspendedAt: true, requirePasskey: true });
   });
 
   it('fails closed when the lookup fails', async () => {

@@ -21,6 +21,9 @@ export interface Website {
     name: string | null;
     email: string;
   };
+  /** Detail only (read live): how the renderer serves the site. ARCHIVED shows "This campaign has ended". */
+  mode?: 'NORMAL' | 'MAINTENANCE' | 'SUSPENDED' | 'ARCHIVED';
+  archivedAt?: string | null;
 }
 
 export interface WebsitePage {

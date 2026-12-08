@@ -60,7 +60,7 @@ beforeEach(() => {
 
 describe('sessions', () => {
   it('accepts a fresh token', async () => {
-    expect(await parseAndVerifySessionToken(createSessionToken('u1'))).toEqual({ userId: 'u1' });
+    expect(await parseAndVerifySessionToken(createSessionToken('u1'))).toEqual({ userId: 'u1', method: 'password' });
   });
 
   it('refuses a token issued before the last password change, and accepts one issued after', async () => {
@@ -69,12 +69,12 @@ describe('sessions', () => {
     expect(await parseAndVerifySessionToken(before)).toBeNull();
     const after = createSessionToken('u1');
     db.user.findUnique.mockResolvedValue({ passwordChangedAt: new Date(Date.now() - 1) });
-    expect(await parseAndVerifySessionToken(after)).toEqual({ userId: 'u1' });
+    expect(await parseAndVerifySessionToken(after)).toEqual({ userId: 'u1', method: 'password' });
   });
 
   it('expires after the cookie’s lifetime, even if the cookie is kept', async () => {
     const token = createSessionToken('u1');
-    expect(await parseAndVerifySessionToken(token, Date.now() + SESSION_MAX_AGE_SECONDS * 1000 - 60_000)).toEqual({ userId: 'u1' });
+    expect(await parseAndVerifySessionToken(token, Date.now() + SESSION_MAX_AGE_SECONDS * 1000 - 60_000)).toEqual({ userId: 'u1', method: 'password' });
     expect(await parseAndVerifySessionToken(token, Date.now() + SESSION_MAX_AGE_SECONDS * 1000 + 60_000)).toBeNull();
   });
 

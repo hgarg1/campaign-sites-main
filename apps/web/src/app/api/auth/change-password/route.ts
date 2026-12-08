@@ -103,8 +103,9 @@ export async function POST(request: Request) {
     await notifyPasswordChanged(user, 'changed', changedAt);
 
     // Minted after changedAt, so this session survives the change and every older one does not.
+    // It keeps the way this device signed in: a passkey session stays one.
     const response = NextResponse.json({ success: true, passwordChangedAt: changedAt.toISOString() }, { status: 200 });
-    response.cookies.set('campaignsites_session', createSessionToken(user.id), {
+    response.cookies.set('campaignsites_session', createSessionToken(user.id, parsed.method), {
       httpOnly: true,
       sameSite: 'lax',
       secure: process.env.NODE_ENV === 'production',

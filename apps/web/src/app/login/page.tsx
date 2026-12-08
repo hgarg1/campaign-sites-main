@@ -26,7 +26,7 @@ function PasskeyLoginButton({ onError }: { onError: (msg: string) => void }) {
       const options = await optRes.json();
 
       // Start WebAuthn assertion
-      const credential = await startAuthentication(options);
+      const credential = await startAuthentication({ optionsJSON: options });
 
       // Verify with server
       const verifyRes = await fetch('/api/auth/passkey/authenticate', {
