@@ -80,6 +80,42 @@ export type PasskeyRegistration = {
   registrationToken: string;
 };
 
+/** One window's contributions (MOB-17). Amounts in cents, US dollars. */
+export type MobileContributionTotal = {
+  raisedCents: number;
+  /** Donations. */
+  count: number;
+  /** Of those, recurring ones. */
+  recurring: number;
+  /** Refunds, voids and chargebacks, as a positive amount. */
+  refundedCents: number;
+  refunds: number;
+};
+
+/** A contribution, as little as the phone needs: never the donor's email, address or refcode. */
+export type MobileContribution = {
+  id: string;
+  kind: 'donation' | 'refund';
+  amountCents: number | null;
+  /** First name and last initial, "Maria G."; null when the provider sent none. */
+  donor: string | null;
+  recurring: boolean;
+  at: string;
+  /** The site it came through, or the provider. */
+  via: string;
+};
+
+/** GET /api/tenant/{orgId}/mobile/contributions (MOB-17): owners and admins. */
+export type MobileContributions = {
+  /** Rolling: the last 24 hours, 7 days and 30 days. */
+  totals: { day: MobileContributionTotal; week: MobileContributionTotal; month: MobileContributionTotal };
+  /** The newest 25 donations and refunds. */
+  recent: MobileContribution[];
+  /** Contributions that didn't reach the campaign's CRM; fixed on the web. */
+  notSynced: number;
+  asOf: string;
+};
+
 export type MemberRole = 'OWNER' | 'ADMIN' | 'MEMBER';
 
 /** GET /api/tenant/{orgId}/members → { data: TeamMember[] }: any member may read it. */

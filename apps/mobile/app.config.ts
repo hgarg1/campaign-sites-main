@@ -58,6 +58,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       'expo-router',
       'expo-secure-store',
       'expo-notifications',
+      // MOB-17: contributions open behind Face ID; iOS shows this when it first asks.
+      ['expo-local-authentication', { faceIDPermission: 'CampaignSites uses Face ID to keep your campaign’s contributions private.' }],
       ...(sentryUpload
         ? [['@sentry/react-native/expo', { organization: process.env.SENTRY_ORG, project: process.env.SENTRY_PROJECT }] as [string, object]]
         : []),

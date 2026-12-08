@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { ChevronRight } from 'lucide-react-native';
 import { Button, Card, Screen, T, Tap } from '@/components/ui';
 import { PasskeyOffer } from '@/components/PasskeyOffer';
+import { useWorkspace } from '@/lib/workspace';
 import { useSession } from '@/lib/session';
 import { setSharingUsage, sharingUsage, telemetryAvailable } from '@/lib/telemetry';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -12,6 +13,8 @@ import { useTheme } from '@/theme/ThemeProvider';
 export default function More() {
   const t = useTheme();
   const { state, signOut } = useSession();
+  const { current, overview } = useWorkspace();
+  const role = overview.status === 'ready' && overview.data.organization.id === current?.id ? overview.data.organization.role : null;
   const [busy, setBusy] = useState(false);
   const [sharing, setSharing] = useState(sharingUsage);
   if (state.status !== 'signedIn') return null;
@@ -45,6 +48,23 @@ export default function More() {
           </View>
           <ChevronRight color={t.colors.caption} size={20} />
         </Tap>
+        {role === 'OWNER' || role === 'ADMIN' ? (
+          <>
+            <View style={{ height: 1, backgroundColor: t.colors.border }} />
+            <Tap
+              track="more.contributions"
+              accessibilityLabel="Contributions"
+              accessibilityHint="What came in, behind this phone's lock"
+              onPress={() => router.push('/contributions')}
+              style={{ flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: t.space(3) }}
+            >
+              <View style={{ flex: 1 }}>
+                <T>Contributions</T>
+              </View>
+              <ChevronRight color={t.colors.caption} size={20} />
+            </Tap>
+          </>
+        ) : null}
         <View style={{ height: 1, backgroundColor: t.colors.border }} />
         <Tap
           track="more.notifications"

@@ -30,6 +30,7 @@ export function targetFor(type: unknown, data: unknown, orgId?: unknown): Notifi
     const site = id(d.websiteId);
     return { orgId: org, path: site ? `/site/${site}` : '/sites' };
   }
+  if (kind === 'CONTRIBUTION_SYNC_FAILED') return { orgId: org, path: '/contributions' };
   if (kind === 'ORG_MEMBER_ADDED' || kind === 'ORG_MEMBER_REMOVED' || kind === 'ORG_ROLE_CHANGED') return { orgId: org, path: '/team' };
   return null;
 }

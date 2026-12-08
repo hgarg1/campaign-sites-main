@@ -110,6 +110,7 @@ describe('where a notification leads', () => {
     expect(targetFor('WEBSITE_PUBLISHED', { websiteId: 'w1' }, 'o1/../x')).toEqual({ orgId: null, path: '/site/w1' });
     expect(targetFor('USER_CREATED', { proposalId: 'p1' }, 'o1')).toBeNull();
     expect(targetFor('ORG_ROLE_CHANGED', {}, 'o1')).toEqual({ orgId: 'o1', path: '/team' });
+    expect(targetFor('CONTRIBUTION_SYNC_FAILED', {}, 'o1')).toEqual({ orgId: 'o1', path: '/contributions' });
     expect(targetFor(42, null)).toBeNull();
   });
 

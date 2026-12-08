@@ -49,7 +49,12 @@ on EAS, never in GitHub Actions.
   team (`(app)/team`) and settings (`(app)/settings/…`) are pushed above the
   tabs. Everyone sees the team; owners and admins invite, change roles, remove
   people and cancel invites, and only owners touch an owner (the server
-  enforces it). A vote, a publish
+  enforces it). Owners and admins also see Contributions
+  (`(app)/contributions`, `GET /api/tenant/{orgId}/mobile/contributions`):
+  rolling totals and the newest gifts, read-only, a donor shown as first name
+  and last initial; no email, refcode or export. It opens behind the phone's
+  lock (Face ID, fingerprint or code; `src/lib/sensitive-lock.ts`), asks again
+  after 5 minutes away, and hides itself whenever the app isn't in front. A vote, a publish
   or an approval happens only after a confirming tap that names what it does,
   and only for those the server allows (it checks too).
 - **Notifications:** Activity (`(tabs)/activity.tsx`) lists the person's
