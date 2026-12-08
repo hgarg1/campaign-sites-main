@@ -35,9 +35,12 @@ export async function GET(req: Request, { params }: Params) {
   const page = pageMeta(spec, resolved);
 
   const theme = buildTheme(spec.theme);
-  const minimal = spec.theme.direction === 'modern-minimal';
-  const band = minimal ? theme.contexts.surface : theme.contexts.brand;
-  const loud = spec.theme.direction === 'bold-grassroots';
+  const direction = spec.theme.direction;
+  const minimal = direction === 'modern-minimal';
+  // The paper and the dark page are the look of these directions: keep them on the card.
+  const onSurface = minimal || direction === 'newsprint' || direction === 'cinematic';
+  const band = onSurface ? theme.contexts.surface : theme.contexts.brand;
+  const loud = direction === 'bold-grassroots' || direction === 'swiss';
   const headline = slug ? page.title : spec.site.candidateName;
   const kicker = slug ? spec.site.name : `${spec.site.office}${spec.site.jurisdiction ? ` · ${spec.site.jurisdiction}` : ''}`;
   const footer = slug ? `${spec.site.candidateName} for ${spec.site.office}` : spec.site.name;

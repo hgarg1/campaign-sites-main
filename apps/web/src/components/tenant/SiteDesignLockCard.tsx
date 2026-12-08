@@ -13,6 +13,9 @@ const DIRECTIONS: Array<[string, string]> = [
   ['bold-grassroots', 'Bold grassroots'],
   ['modern-minimal', 'Modern minimal'],
   ['hometown', 'Hometown'],
+  ['newsprint', 'Newsprint'],
+  ['cinematic', 'Cinematic'],
+  ['swiss', 'Swiss poster'],
 ];
 
 interface Setting {

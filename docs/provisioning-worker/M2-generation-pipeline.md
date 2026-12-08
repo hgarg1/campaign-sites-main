@@ -1441,3 +1441,24 @@ run does not exercise.
       modern minimal a gradient in the highlight color, hometown a highlighter stroke.
 
 **Status 2026-12-07: built.** `COPY_VERSION` 4.
+
+### PW-240 · Three new directions — L
+- [x] `newsprint`: a broadsheet. Newsreader (optical sizes) over Libre Franklin, paper tones,
+      double rules over italic section heads, ruled eyebrows, a drop cap in the bio, flat ruled
+      cards.
+- [x] `cinematic`: the first dark direction (`DirectionSpec.dark`). Space Grotesk over Inter on a
+      near-black page, film grain, lit hairlines under the heads, glass cards, vignetted photo
+      heroes. The theme engine measures the ink against white (it still reads on the light
+      bands), keeps the deep band darker than the page, and emits `--cs-text` (the page's own
+      text) for the paper components that would otherwise use the dark ink.
+- [x] `swiss`: Inter Tight, very large tight headlines, numbered sections, a column grid in the
+      background, flat square cards, a thick accent rule over the footer.
+- [x] Each has its motion level and its headline mark; fonts self-hosted (`@fontsource-variable`)
+      with measured fallbacks; the editor preview carries them.
+- [x] Every list of directions knows them: art direction notes and photo treatments, look
+      labels, the wizard and the design lock, party alternates, the share image.
+- [x] QA covers seven looks (the four party looks, then newsprint, cinematic and swiss on the
+      Nonpartisan, Independent and Other palettes): axe and overflow pass at both widths in all
+      five token sets. Their pixel baselines come from the next CI run.
+
+**Status 2026-12-08: built.** No migration: a direction is a string in the draft.

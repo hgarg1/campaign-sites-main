@@ -588,6 +588,9 @@ const DIRECTION_TREATMENTS: Record<string, ImageTreatment[]> = {
   'bold-grassroots': ['duotone', 'mono', 'natural'],
   'modern-minimal': ['natural', 'duotone', 'mono'],
   hometown: ['warm', 'natural'],
+  newsprint: ['mono', 'natural'],
+  cinematic: ['duotone', 'natural', 'mono'],
+  swiss: ['natural', 'mono', 'duotone'],
 };
 
 /**
@@ -810,6 +813,9 @@ export function finalizePlan(input: PlanInput, proposal: Proposal): ArtPlan {
 const DIRECTION_LABELS: Record<Direction, string> = {
   'civic-classic': 'classic',
   hometown: 'hometown',
+  newsprint: 'newsprint',
+  cinematic: 'cinematic',
+  swiss: 'Swiss poster',
   'bold-grassroots': 'bold',
   'modern-minimal': 'modern',
 };

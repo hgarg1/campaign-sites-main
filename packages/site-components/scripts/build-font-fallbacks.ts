@@ -20,6 +20,10 @@ export const FALLBACKS = [
   { family: 'Inter Variable', key: 'inter', local: 'arial' },
   { family: 'Fraunces Variable', key: 'fraunces', local: 'georgia' },
   { family: 'Source Sans 3 Variable', key: 'sourceSans3', local: 'arial' },
+  { family: 'Newsreader Variable', key: 'newsreader', local: 'georgia' },
+  { family: 'Libre Franklin Variable', key: 'libreFranklin', local: 'arial' },
+  { family: 'Space Grotesk Variable', key: 'spaceGrotesk', local: 'arial' },
+  { family: 'Inter Tight Variable', key: 'interTight', local: 'arial' },
 ] as const;
 
 /** Local font names to try, most common first. Liberation Sans is metric-compatible with Arial. */

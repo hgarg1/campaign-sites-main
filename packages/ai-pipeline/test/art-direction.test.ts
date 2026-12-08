@@ -3,6 +3,7 @@ import { MockLanguageModelV4 } from 'ai/test';
 import {
   checkComposition,
   COMPOSITION_RULES,
+  DIRECTIONS,
   isBandable,
   isImageHeavy,
   SECTION_VARIANTS,
@@ -81,7 +82,7 @@ function shuffle<T>(xs: T[], rand: () => number): T[] {
 function randomProposal(draft: DraftPage[], rand: () => number): Proposal {
   const pick = <T,>(xs: readonly T[]) => xs[Math.floor(rand() * xs.length)];
   return {
-    direction: rand() < 0.5 ? pick(['civic-classic', 'hometown', 'bold-grassroots', 'modern-minimal'] as Direction[]) : null,
+    direction: rand() < 0.5 ? pick([...DIRECTIONS] as Direction[]) : null,
     rationale: 'x',
     pages: draft
       .filter(() => rand() < 0.9)

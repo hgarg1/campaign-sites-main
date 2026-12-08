@@ -157,10 +157,14 @@ export function buildTheme(input: ThemeInput, scope = '.cs-site'): Theme {
   const paperHue = dir.surface.hue ?? hue;
   const surface = oklchToHex({ l: dir.surface.l, c: dir.surface.c, h: paperHue });
   const alt = oklchToHex({ l: dir.surface.altL, c: dir.surface.altC, h: paperHue });
-  const ink = ensureContrast(input.ink ?? oklchToHex({ l: 0.21, c: Math.min(0.045, b.c * 0.3), h: hue }), surface, 12);
-  const deep = input.ink
-    ? oklchToHex({ ...hexToOklch(input.ink), l: Math.min(0.28, hexToOklch(input.ink).l + 0.04) })
-    : oklchToHex({ l: 0.25, c: Math.min(0.09, b.c * 0.5), h: hue });
+  // PW-240: on a dark direction the ink still reads on light bands (accent, brand), measured against white,
+  // and the deep band is darker than the page so it still stands apart.
+  const ink = ensureContrast(input.ink ?? oklchToHex({ l: 0.21, c: Math.min(0.045, b.c * 0.3), h: hue }), dir.dark ? WHITE : surface, 12);
+  const deep = dir.dark
+    ? oklchToHex({ l: 0.105, c: Math.min(0.05, b.c * 0.4), h: hue })
+    : input.ink
+      ? oklchToHex({ ...hexToOklch(input.ink), l: Math.min(0.28, hexToOklch(input.ink).l + 0.04) })
+      : oklchToHex({ l: 0.25, c: Math.min(0.09, b.c * 0.5), h: hue });
   const brandText = ensureContrast(brand, surface, MIN_TEXT);
   const accent = input.accent.toLowerCase();
 
@@ -178,7 +182,7 @@ export function buildTheme(input: ThemeInput, scope = '.cs-site'): Theme {
   };
 
   let dark: Theme['dark'];
-  if (input.allowDark) {
+  if (input.allowDark && !dir.dark) {
     const ds = oklchToHex({ l: 0.18, c: Math.min(0.03, b.c * 0.2), h: hue });
     const da = oklchToHex({ l: 0.23, c: Math.min(0.04, b.c * 0.25), h: hue });
     const dp = { ...p, brandText: ensureContrast(brand, ds, MIN_TEXT) };
@@ -196,12 +200,14 @@ export function buildTheme(input: ThemeInput, scope = '.cs-site'): Theme {
     `--cs-brand-text:${brandText}`,
     `--cs-accent:${accent}`,
     `--cs-ink:${ink}`,
+    // The text on the page itself: the ink, except on a dark direction (PW-240).
+    `--cs-text:${contexts.surface.fg}`,
     `--cs-deep:${deep}`,
     `--cs-surface:${surface}`,
     `--cs-alt:${alt}`,
     `--cs-line:${contexts.surface.line}`,
-    `--cs-line-strong:${mix(surface, ink, 0.32)}`,
-    `--cs-shadow-ink:${ink}`,
+    `--cs-line-strong:${mix(surface, dir.dark ? WHITE : ink, 0.32)}`,
+    `--cs-shadow-ink:${dir.dark ? '#000000' : ink}`,
     `--accent:${contexts.surface.hl}`,
   ].join(';');
 

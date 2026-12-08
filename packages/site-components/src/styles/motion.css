@@ -19,6 +19,9 @@
   .cs-site[data-direction="bold-grassroots"] { --cs-rise: 36px; --cs-motion-dur: .55s; --cs-motion-ease: cubic-bezier(.3, 1.4, .5, 1); --cs-motion-scale: .96; }
   .cs-site[data-direction="modern-minimal"] { --cs-rise: 22px; --cs-motion-dur: .9s; }
   .cs-site[data-direction="hometown"] { --cs-rise: 14px; --cs-motion-dur: 1s; }
+  .cs-site[data-direction="newsprint"] { --cs-rise: 6px; --cs-motion-dur: 1s; --cs-motion-ease: ease-out; }
+  .cs-site[data-direction="cinematic"] { --cs-rise: 28px; --cs-motion-dur: 1.2s; --cs-motion-scale: .98; }
+  .cs-site[data-direction="swiss"] { --cs-rise: 24px; --cs-motion-dur: .6s; --cs-motion-ease: cubic-bezier(.7, 0, .2, 1); }
 
   @keyframes cs-rise {
     from { opacity: 0; transform: translateY(var(--cs-rise)) scale(var(--cs-motion-scale)); }

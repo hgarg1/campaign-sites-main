@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-// Fonts for all four design directions. @font-face is lazy, so a site only
+// Fonts for all seven design directions. @font-face is lazy, so a site only
 // downloads the families its direction uses.
 import '@fontsource-variable/source-serif-4';
 import '@fontsource-variable/public-sans';
@@ -7,6 +7,11 @@ import '@fontsource-variable/archivo/wdth.css';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/fraunces/full.css';
 import '@fontsource-variable/source-sans-3';
+import '@fontsource-variable/newsreader/opsz.css';
+import '@fontsource-variable/newsreader/opsz-italic.css';
+import '@fontsource-variable/libre-franklin';
+import '@fontsource-variable/space-grotesk';
+import '@fontsource-variable/inter-tight';
 // Component styles in cascade order (STYLESHEETS in site-components).
 import '@campaignsites/site-components/src/styles/fonts.css';
 import '@campaignsites/site-components/src/styles/base.css';

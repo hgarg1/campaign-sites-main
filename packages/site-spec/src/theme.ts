@@ -4,7 +4,8 @@ export const PARTIES = ['REPUBLICAN', 'DEMOCRAT', 'LIBERTARIAN', 'GREEN', 'INDEP
 export type Party = (typeof PARTIES)[number];
 
 /** A design direction is a coherent look: type pairing, shape, density and motion. */
-export const DIRECTIONS = ['civic-classic', 'bold-grassroots', 'modern-minimal', 'hometown'] as const;
+/** PW-240: newsprint, cinematic and swiss were added after the first four. */
+export const DIRECTIONS = ['civic-classic', 'bold-grassroots', 'modern-minimal', 'hometown', 'newsprint', 'cinematic', 'swiss'] as const;
 export type Direction = (typeof DIRECTIONS)[number];
 
 export const IMAGE_TREATMENTS = ['natural', 'duotone', 'mono', 'warm'] as const;

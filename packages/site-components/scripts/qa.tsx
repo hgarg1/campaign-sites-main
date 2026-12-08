@@ -1,6 +1,6 @@
 /**
  * PW-117: the design QA harness. Renders every section variant and layout in
- * each of the 4 directions × 5 token sets (base, long, short, dark, light),
+ * each of the 7 directions × 5 token sets (base, long, short, dark, light),
  * serves them over HTTP the way the renderer does (external CSS, self-hosted
  * fonts, gzip), and checks them in Chrome:
  *
@@ -22,7 +22,7 @@
  *   scripts/qa-docker.sh --update   rewrite the baselines (review the diff)
  *
  * Elsewhere, pass --no-pixels (axe, overflow and budgets still run).
- * Flags: --only <party>, --set <token set>, --no-lighthouse. Report: .gallery/qa/report.json,
+ * Flags: --only <look: democrat, republican, libertarian, green, newsprint, cinematic, swiss>, --set <token set>, --no-lighthouse. Report: .gallery/qa/report.json,
  * with current shots and diffs for failures in .gallery/qa/out.
  */
 import { createReadStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -34,7 +34,7 @@ import puppeteer, { type Browser, type Page } from 'puppeteer-core';
 import { PNG } from 'pngjs';
 import { countDiffs } from './pixel-diff';
 import type Pixelmatch from 'pixelmatch';
-import { LAYOUT_FORMATS, siteSpec, type LayoutSection, type Party, type Section, type SiteSpec } from '@campaignsites/site-spec';
+import { LAYOUT_FORMATS, siteSpec, type Direction, type LayoutSection, type Party, type Section, type SiteSpec } from '@campaignsites/site-spec';
 import { JSDOM } from 'jsdom';
 import { buildTheme, LayoutView, SectionView, SitePage, SiteRoot } from '../src';
 import { markedPage, previewDocument } from '../src/editor';
@@ -49,8 +49,17 @@ const PAGES = join(OUT, 'pages');
 const CURRENT = join(OUT, 'out');
 const BASELINES = join(ROOT, 'qa-baselines');
 
-/** One look per direction. */
-const PARTIES: Party[] = ['DEMOCRAT', 'REPUBLICAN', 'LIBERTARIAN', 'GREEN'];
+/**
+ * One look per direction: the four party looks, then the PW-240 directions on
+ * the other party palettes (so every palette is checked too).
+ */
+type QaLook = { name: string; party: Party; direction?: Direction };
+const LOOKS: QaLook[] = [
+  ...(['DEMOCRAT', 'REPUBLICAN', 'LIBERTARIAN', 'GREEN'] as const).map((p) => ({ name: p.toLowerCase(), party: p })),
+  { name: 'newsprint', party: 'NONPARTISAN', direction: 'newsprint' },
+  { name: 'cinematic', party: 'INDEPENDENT', direction: 'cinematic' },
+  { name: 'swiss', party: 'OTHER', direction: 'swiss' },
+];
 const VIEWPORTS = { desktop: { width: 1280, height: 900 }, mobile: { width: 390, height: 844, isMobile: true, hasTouch: true } } as const;
 type Mode = keyof typeof VIEWPORTS;
 /**
@@ -87,23 +96,24 @@ function doc(title: string, body: string, themeCss = ''): string {
 <title>${title}</title><link rel="stylesheet" href="/site.css">${themeCss ? `<style>${themeCss}</style>` : ''}<style>${STABLE_CSS}</style></head><body>${body}</body></html>`;
 }
 
-function sectionsFor(party: Party, set: TokenSet): Array<{ key: string; section: Section | LayoutSection }> {
+function sectionsFor({ party }: QaLook, set: TokenSet): Array<{ key: string; section: Section | LayoutSection }> {
   const s = sampleSections(party);
   const layouts = sampleLayouts();
   const all = [...SECTION_KEYS.map((key) => ({ key, section: s[key] as Section | LayoutSection })), ...LAYOUT_FORMATS.map((f) => ({ key: `layout.${f}`, section: layouts[f] as Section | LayoutSection }))];
   return set === 'long' || set === 'short' ? all.map(({ key, section }) => ({ key, section: extremeSection(section, set) })) : all;
 }
 
-function siteFor(party: Party, set: TokenSet, sections: Array<Section | LayoutSection>): SiteSpec {
+function siteFor({ party, direction }: QaLook, set: TokenSet, sections: Array<Section | LayoutSection>): SiteSpec {
   const input = sampleSite(party, sections);
+  if (direction) input.theme = { ...input.theme, direction };
   if (set === 'dark' || set === 'light') input.theme = { ...input.theme, ...EXTREME_THEMES[set] };
   return siteSpec.parse(input);
 }
 
 /** Every piece of one direction × token set, each in its own .shot. */
-function qaPage(party: Party, set: TokenSet): { html: string; keys: string[] } {
-  const pieces = sectionsFor(party, set);
-  const spec = siteFor(party, set, [pieces[0].section]);
+function qaPage(look: QaLook, set: TokenSet): { html: string; keys: string[] } {
+  const pieces = sectionsFor(look, set);
+  const spec = siteFor(look, set, [pieces[0].section]);
   const theme = buildTheme(spec.theme);
   // PW-414: a donation goal shows nothing without its feed, so it gets the sample totals (the
   // figures its baselines were taken with). Other live sections keep their feedless baselines.
@@ -116,12 +126,12 @@ function qaPage(party: Party, set: TokenSet): { html: string; keys: string[] } {
       </SiteRoot>,
     )}</div>`;
   });
-  return { html: doc(`${party} ${set}`, parts.join('\n'), theme.css), keys: pieces.map((p) => p.key) };
+  return { html: doc(`${look.name} ${set}`, parts.join('\n'), theme.css), keys: pieces.map((p) => p.key) };
 }
 
 /** The reference site for the budgets: a full home page as the renderer serves it. */
-function referencePage(party: Party): string {
-  const spec = referenceSpec(party);
+function referencePage(look: QaLook): string {
+  const spec = referenceSpec(look);
   const body = renderToStaticMarkup(<SitePage spec={spec} page={spec.pages[0]} context={{ today: SAMPLE.today }} />);
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${spec.site.name}</title><meta name="description" content="Reference site"><link rel="stylesheet" href="/site.css"></head><body style="margin:0">${body}</body></html>`;
 }
@@ -130,8 +140,8 @@ function referencePage(party: Party): string {
  * PW-215: the same page in the editor's preview, as the editor shows it: its
  * document, every field it can edit in place marked, and the editor's styles.
  */
-function editorPreviewPage(party: Party): string {
-  const spec = referenceSpec(party);
+function editorPreviewPage(look: QaLook): string {
+  const spec = referenceSpec(look);
   const page = spec.pages[0];
   const context = { today: SAMPLE.today };
   const dom = new JSDOM(previewDocument(spec, page, { stylesheet: '/site.css', context }));
@@ -144,10 +154,10 @@ function editorPreviewPage(party: Party): string {
   return dom.serialize();
 }
 
-function referenceSpec(party: Party): SiteSpec {
-  const s = sampleSections(party);
+function referenceSpec(look: QaLook): SiteSpec {
+  const s = sampleSections(look.party);
   const l = sampleLayouts();
-  return siteFor(party, 'base', [
+  return siteFor(look, 'base', [
     s['hero.splitPortrait'],
     s['stats.counters'],
     s['issues.cardGrid'],
@@ -339,8 +349,8 @@ async function main() {
   if (!CHROME) throw new Error('Chrome not found; set CHROME_PATH');
   const update = flag('update');
   const pixels = !flag('no-pixels');
-  const only = arg('only')?.toUpperCase();
-  const parties = only ? PARTIES.filter((p) => p === only) : PARTIES;
+  const only = arg('only')?.toLowerCase();
+  const looks = only ? LOOKS.filter((l) => l.name === only) : LOOKS;
   const onlySet = arg('set');
   const sets = onlySet ? TOKEN_SETS.filter((t) => t === onlySet) : TOKEN_SETS;
   const { default: pixelmatch } = await import('pixelmatch');
@@ -348,23 +358,23 @@ async function main() {
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(PAGES, { recursive: true });
   const failures: Failure[] = [];
-  const plan: Array<{ name: string; party: Party; set: TokenSet; keys: string[] }> = [];
-  for (const party of parties) {
+  const plan: Array<{ name: string; set: TokenSet; keys: string[] }> = [];
+  for (const look of looks) {
     for (const set of sets) {
-      const name = `${party.toLowerCase()}-${set}`;
+      const name = `${look.name}-${set}`;
       try {
-        const { html, keys } = qaPage(party, set);
+        const { html, keys } = qaPage(look, set);
         writeFileSync(join(PAGES, `${name}.html`), html);
-        plan.push({ name, party, set, keys });
+        plan.push({ name, set, keys });
       } catch (e) {
         failures.push({ page: name, check: 'render', detail: (e as Error).message.slice(0, 500) });
       }
     }
-    writeFileSync(join(PAGES, `ref-${party.toLowerCase()}.html`), referencePage(party));
+    writeFileSync(join(PAGES, `ref-${look.name}.html`), referencePage(look));
     try {
-      writeFileSync(join(PAGES, `editor-${party.toLowerCase()}.html`), editorPreviewPage(party));
+      writeFileSync(join(PAGES, `editor-${look.name}.html`), editorPreviewPage(look));
     } catch (e) {
-      failures.push({ page: `editor-${party.toLowerCase()}`, check: 'render', detail: (e as Error).message.slice(0, 500) });
+      failures.push({ page: `editor-${look.name}`, check: 'render', detail: (e as Error).message.slice(0, 500) });
     }
   }
 
@@ -394,16 +404,16 @@ async function main() {
       console.log(`${p.name} checked`);
     }
     if (!update) {
-      for (const party of parties) {
+      for (const look of looks) {
         for (const mode of ['desktop', 'mobile'] as const) {
-          const detail = await samePixels(browser, origin, `ref-${party.toLowerCase()}`, `editor-${party.toLowerCase()}`, mode, pixelmatch);
-          if (detail) failures.push({ page: `editor-${party.toLowerCase()}@${VIEWPORTS[mode].width}`, check: 'preview', detail });
+          const detail = await samePixels(browser, origin, `ref-${look.name}`, `editor-${look.name}`, mode, pixelmatch);
+          if (detail) failures.push({ page: `editor-${look.name}@${VIEWPORTS[mode].width}`, check: 'preview', detail });
         }
       }
     }
     if (!flag('no-lighthouse') && !update) {
-      for (const party of parties) {
-        const label = `ref-${party.toLowerCase()}`;
+      for (const look of looks) {
+        const label = `ref-${look.name}`;
         const m = await budgets(browser, `${origin}/${label}.html`);
         report[label] = m;
         console.log(`${label}: LCP ${Math.round(m.lcpMs)}ms, CLS ${m.cls.toFixed(3)}`);

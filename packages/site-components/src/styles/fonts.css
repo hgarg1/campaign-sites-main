@@ -53,3 +53,39 @@
   descent-override: 42.66%;
   line-gap-override: 0.00%;
 }
+
+@font-face {
+  font-family: 'Newsreader Variable Fallback';
+  src: local('Georgia');
+  size-adjust: 96.12%;
+  ascent-override: 76.47%;
+  descent-override: 27.57%;
+  line-gap-override: 0.00%;
+}
+
+@font-face {
+  font-family: 'Libre Franklin Variable Fallback';
+  src: local('Arial'), local('ArialMT'), local('Liberation Sans');
+  size-adjust: 104.31%;
+  ascent-override: 92.61%;
+  descent-override: 23.58%;
+  line-gap-override: 0.00%;
+}
+
+@font-face {
+  font-family: 'Space Grotesk Variable Fallback';
+  src: local('Arial'), local('ArialMT'), local('Liberation Sans');
+  size-adjust: 109.69%;
+  ascent-override: 89.71%;
+  descent-override: 26.62%;
+  line-gap-override: 0.00%;
+}
+
+@font-face {
+  font-family: 'Inter Tight Variable Fallback';
+  src: local('Arial'), local('ArialMT'), local('Liberation Sans');
+  size-adjust: 96.39%;
+  ascent-override: 100.51%;
+  descent-override: 25.03%;
+  line-gap-override: 0.00%;
+}

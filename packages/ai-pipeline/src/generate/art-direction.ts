@@ -40,6 +40,9 @@ export const DIRECTION_NOTES: Record<Direction, string> = {
   'bold-grassroots': 'loud and people-powered: stamped eyebrows, hard shadows, heavy type',
   'modern-minimal': 'clean and confident: soft depth, generous space, a quiet sans',
   hometown: 'warm and local: paper texture, hand-drawn underlines',
+  newsprint: 'serious and informed: a broadsheet with high-contrast serif headlines, hairline rules and datelines',
+  cinematic: 'dramatic and modern: a dark page, wide grotesk type, photos lit like film stills',
+  swiss: 'precise and confident: a strict grid, huge tight type, numbered sections, flat color blocks',
 };
 
 export const VARIANT_NOTES: Record<string, string> = {

@@ -27,6 +27,9 @@ const DIRECTION_LABELS: Record<string, { label: string; note: string }> = {
   'bold-grassroots': { label: 'Bold grassroots', note: 'Heavy type, energetic and loud' },
   'modern-minimal': { label: 'Modern minimal', note: 'Quiet, spacious and precise' },
   hometown: { label: 'Hometown', note: 'Warm and neighborly' },
+  newsprint: { label: 'Newsprint', note: 'A broadsheet: serif, rules and datelines' },
+  cinematic: { label: 'Cinematic', note: 'A dark page, dramatic photos' },
+  swiss: { label: 'Swiss poster', note: 'A strict grid and huge type' },
 };
 
 const CAMPAIGN_TYPES = ['Federal', 'State', 'Local', 'Ballot Initiative'];

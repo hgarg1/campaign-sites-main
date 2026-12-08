@@ -190,7 +190,7 @@ describe('look options (PW-237)', () => {
     expect(new Set(plan.lookOptions.map(key)).size).toBe(plan.lookOptions.length);
     for (const o of plan.lookOptions) {
       expect(o.palette).toMatch(/^dem-/);
-      expect(o.label).toMatch(/, (classic|hometown|bold|modern), \w+ photos$/);
+      expect(o.label).toMatch(/, (classic|hometown|bold|modern|newsprint|cinematic|Swiss poster), \w+ photos$/);
       if (o.header === 'transparent') expect(['fullBleed', 'poster']).toContain(plan.pages[0].sections[0].variant);
     }
   });
