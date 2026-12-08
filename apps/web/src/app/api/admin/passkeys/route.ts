@@ -11,17 +11,11 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
-import { parseAndVerifySessionToken } from '@/lib/session-auth';
+import { getRequestSession } from '@/lib/request-session';
 import { hasSystemAdminPermission } from '@/lib/rbac';
 
 async function getAdminSession(request: NextRequest) {
-  const sessionToken = request.cookies.get('campaignsites_session')?.value;
-  if (!sessionToken) return null;
-
-  const session = await parseAndVerifySessionToken(sessionToken);
-  if (!session?.userId) return null;
-
-  return session;
+  return getRequestSession(request);
 }
 
 export async function GET(request: NextRequest, { params }: { params: { slug?: string[] } }) {

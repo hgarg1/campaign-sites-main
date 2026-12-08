@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { SITE_URL } from '@/lib/seo';
+import { SESSION_COOKIE } from '@/lib/session-cookie';
 
 const ADMIN_PATHS = ['/admin/portal'];
 const TENANT_PATHS = ['/tenant'];
@@ -41,7 +42,7 @@ export function middleware(request: NextRequest) {
   if (ADMIN_PATHS.some((adminPath) => path.startsWith(adminPath))) {
     // Presence check only — bounces obviously-anonymous traffic without a
     // round trip. The layout re-verifies and redirects if this is forged.
-    const sessionToken = request.cookies.get('campaignsites_session')?.value;
+    const sessionToken = request.cookies.get(SESSION_COOKIE)?.value;
 
     if (!sessionToken) {
       return NextResponse.redirect(new URL('/login', request.url));
@@ -62,8 +63,7 @@ export function middleware(request: NextRequest) {
       return NextResponse.next();
     }
 
-    const sessionToken =
-      request.cookies.get('campaignsites_session')?.value || request.cookies.get('token')?.value;
+    const sessionToken = request.cookies.get(SESSION_COOKIE)?.value;
 
     if (!sessionToken) {
       return NextResponse.redirect(new URL('/login', request.url));

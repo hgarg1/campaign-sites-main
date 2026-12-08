@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { parseAndVerifySessionToken } from '@/lib/session-auth';
 import { hasSystemAdminPermission } from '@/lib/rbac';
 import { getEmailDeliveryStatus } from '@/lib/email-service';
+import { getRequestUserId } from '@/lib/request-session';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,8 +13,7 @@ export const dynamic = 'force-dynamic';
  * never returned, only whether it is set.
  */
 export async function GET(request: NextRequest) {
-  const sessionToken = request.cookies.get('campaignsites_session')?.value;
-  const userId = sessionToken ? (await parseAndVerifySessionToken(sessionToken))?.userId : undefined;
+  const userId = await getRequestUserId(request);
   if (!userId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }

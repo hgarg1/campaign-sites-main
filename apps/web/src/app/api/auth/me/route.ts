@@ -1,21 +1,13 @@
-import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { logger } from '../../../../lib/logger';
 import { isDatabaseEnabled } from '../../../../lib/runtime-config';
-import { parseAndVerifySessionToken } from '../../../../lib/session-auth';
+import { getRequestSession } from '@/lib/request-session';
 
 export const dynamic = 'force-dynamic';
 
 async function getAuthenticatedSession() {
-  const cookieStore = await cookies();
-  const sessionToken = cookieStore.get('campaignsites_session')?.value;
-
-  if (!sessionToken) {
-    return null;
-  }
-
-  return parseAndVerifySessionToken(sessionToken);
+  return getRequestSession();
 }
 
 async function getAuthenticatedUserId() {

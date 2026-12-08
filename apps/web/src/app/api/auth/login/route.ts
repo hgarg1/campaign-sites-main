@@ -6,6 +6,7 @@ import { isDatabaseEnabled } from '../../../../lib/runtime-config';
 import { activePasskeyCount, createSessionToken } from '../../../../lib/session-auth';
 import { checkThrottle, clearFailures, clientIp, recordFailure, retryMessage } from '../../../../lib/auth-throttle';
 import { recordLastLogin } from '../../../../lib/last-login';
+import { SESSION_COOKIE } from '@/lib/session-cookie';
 
 export const dynamic = 'force-dynamic';
 
@@ -151,7 +152,7 @@ export async function POST(request: NextRequest) {
 
     try {
       const sessionToken = createSessionToken(user.id);
-      response.cookies.set('campaignsites_session', sessionToken, {
+      response.cookies.set(SESSION_COOKIE, sessionToken, {
         httpOnly: true,
         sameSite: 'lax',
         secure: process.env.NODE_ENV === 'production',

@@ -1,18 +1,9 @@
-import { cookies } from 'next/headers';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { isDatabaseEnabled } from '@/lib/runtime-config';
-import { parseAndVerifySessionToken } from '@/lib/session-auth';
+import { getRequestUserId } from '@/lib/request-session';
 
 export const dynamic = 'force-dynamic';
-
-async function getAuthUserId(): Promise<string | null> {
-  const cookieStore = await cookies();
-  const sessionToken = cookieStore.get('campaignsites_session')?.value;
-  if (!sessionToken) return null;
-  const parsed = await parseAndVerifySessionToken(sessionToken);
-  return parsed?.userId ?? null;
-}
 
 async function verifyOrgMember(userId: string, orgId: string, requiredRoles?: string[]) {
   const member = await prisma.organizationMember.findFirst({
@@ -28,7 +19,7 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
     return NextResponse.json({ error: 'Database unavailable' }, { status: 503 });
   }
 
-  const userId = await getAuthUserId();
+  const userId = await getRequestUserId();
   if (!userId) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
 
   const member = await verifyOrgMember(userId, params.orgId, ['OWNER', 'ADMIN']);

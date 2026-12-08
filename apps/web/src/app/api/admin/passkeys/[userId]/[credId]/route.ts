@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { parseAndVerifySessionToken } from '@/lib/session-auth';
 import { hasSystemAdminPermission } from '@/lib/rbac';
 import { readJustification, revokePasskey } from '@/lib/admin-passkeys';
 import { logger } from '@/lib/logger';
+import { getRequestSession } from '@/lib/request-session';
 
 /**
  * Revoke one of an admin's passkeys: sets PasskeyCredential.revokedAt, which
@@ -14,8 +14,7 @@ export async function DELETE(
   { params }: { params: { userId: string; credId: string } }
 ) {
   try {
-    const sessionToken = request.cookies.get('campaignsites_session')?.value;
-    const session = sessionToken ? await parseAndVerifySessionToken(sessionToken) : null;
+    const session = await getRequestSession(request);
     if (!session?.userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     if (!(await hasSystemAdminPermission(session.userId, 'system_admin_portal:security:write'))) {
       return NextResponse.json({ error: 'Insufficient permissions' }, { status: 403 });

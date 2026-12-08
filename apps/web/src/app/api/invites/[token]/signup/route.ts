@@ -6,6 +6,7 @@ import { EDGE_WHITESPACE_MESSAGE, newPasswordProblem } from '@/lib/password-poli
 import { createSessionToken } from '@/lib/session-auth';
 import { recordLastLogin } from '@/lib/last-login';
 import { findInviteByToken, signUpWithInvite } from '@/lib/org-invites';
+import { SESSION_COOKIE } from '@/lib/session-cookie';
 
 export const dynamic = 'force-dynamic';
 
@@ -46,7 +47,7 @@ export async function POST(req: NextRequest, { params }: { params: { token: stri
   await recordLastLogin(result.userId);
   const response = NextResponse.json({ organizationId: result.organizationId }, { status: 201 });
   const cookie = { httpOnly: true, sameSite: 'lax' as const, secure: process.env.NODE_ENV === 'production', path: '/', maxAge: 60 * 60 * 24 * 7 };
-  response.cookies.set('campaignsites_session', createSessionToken(result.userId), cookie);
+  response.cookies.set(SESSION_COOKIE, createSessionToken(result.userId), cookie);
   // Routing hint for middleware only, as the login route sets it.
   response.cookies.set('userRole', 'USER', cookie);
   return response;

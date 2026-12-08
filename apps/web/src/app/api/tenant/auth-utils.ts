@@ -1,20 +1,15 @@
-import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { MemberRole } from '@prisma/client';
 import { prisma } from '@/lib/database';
-import { parseAndVerifySessionToken } from '@/lib/session-auth';
 import { verifyAncestorAccess, AccessResult } from '@/lib/cross-org-auth';
 import { getEffectiveStatus } from '@/lib/ancestry';
 import { checkSystemPolicy } from '@/lib/system-policy';
 import { checkOrgPolicy } from '@/lib/org-policy';
 import { logger } from '@/lib/logger';
+import { getRequestUserId } from '@/lib/request-session';
 
 export async function getAuthUserId(): Promise<string | null> {
-  const cookieStore = await cookies();
-  const sessionToken = cookieStore.get('campaignsites_session')?.value;
-  if (!sessionToken) return null;
-  const parsed = await parseAndVerifySessionToken(sessionToken);
-  return parsed?.userId ?? null;
+  return getRequestUserId();
 }
 
 /**

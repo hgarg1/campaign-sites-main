@@ -1,23 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
 import { prisma } from '@/lib/database';
-import { parseAndVerifySessionToken } from '@/lib/session-auth';
 import { hasSystemAdminPermission } from '@/lib/rbac';
 import { logSystemAdminAction } from '@/lib/audit-log';
+import { getRequestUserId } from '@/lib/request-session';
 
 export const dynamic = 'force-dynamic';
 
-async function getAuthenticatedUserId() {
-  const cookieStore = await cookies();
-  const sessionToken = cookieStore.get('campaignsites_session')?.value;
-  if (!sessionToken) return null;
-  const parsedToken = await parseAndVerifySessionToken(sessionToken);
-  return parsedToken?.userId ?? null;
-}
-
 export async function GET(request: NextRequest) {
   try {
-    const userId = await getAuthenticatedUserId();
+    const userId = await getRequestUserId();
     if (!userId) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
@@ -104,7 +95,7 @@ export async function GET(request: NextRequest) {
     );
   } catch (error) {
     console.error('Error fetching quick stats:', error);
-    const userId = await getAuthenticatedUserId();
+    const userId = await getRequestUserId();
     if (userId) {
       await logSystemAdminAction({
         action: 'VIEW_QUICK_STATS_ERROR',

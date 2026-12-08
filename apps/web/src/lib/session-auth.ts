@@ -1,5 +1,4 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { NextRequest } from 'next/server';
 import { prisma } from './database';
 import { isDatabaseEnabled } from './runtime-config';
 
@@ -110,13 +109,6 @@ export async function parseAndVerifySessionToken(
 /** Passkeys the user can sign in with (not revoked). */
 export async function activePasskeyCount(userId: string): Promise<number> {
   return prisma.passkeyCredential.count({ where: { userId, revokedAt: null } });
-}
-
-/** Read and verify the session cookie from a request. Returns { userId, method } or null. */
-export async function verifySession(request: NextRequest): Promise<{ userId: string; method: SessionMethod } | null> {
-  const token = request.cookies.get('campaignsites_session')?.value;
-  if (!token) return null;
-  return parseAndVerifySessionToken(token);
 }
 
 export async function getSessionUserFromToken(sessionToken?: string) {

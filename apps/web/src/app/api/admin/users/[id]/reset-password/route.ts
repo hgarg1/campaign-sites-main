@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
-import { parseAndVerifySessionToken } from '@/lib/session-auth';
 import { prisma } from '@/lib/database';
 import { hasSystemAdminPermission } from '@/lib/rbac';
 import { logSystemAdminAction } from '@/lib/audit-log';
 import { issuePasswordReset, type IssueOutcome } from '@/lib/password-reset';
+import { getRequestUserId } from '@/lib/request-session';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,14 +19,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const userId = params.id;
 
     // Get authenticated user
-    const cookieStore = await cookies();
-    const sessionToken = cookieStore.get('campaignsites_session')?.value;
-    if (!sessionToken) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const parsedToken = await parseAndVerifySessionToken(sessionToken);
-    const adminId = parsedToken?.userId;
+    const adminId = await getRequestUserId();
     if (!adminId) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
@@ -114,22 +106,18 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
   } catch (error) {
     console.error('Failed to process password reset:', error);
 
-    const cookieStore = await cookies();
-    const sessionToken = cookieStore.get('campaignsites_session')?.value;
-    if (sessionToken) {
+    const sessionUserId = await getRequestUserId().catch(() => null);
+    if (sessionUserId) {
       try {
-        const parsedToken = await parseAndVerifySessionToken(sessionToken);
-        if (parsedToken?.userId) {
-          await logSystemAdminAction({
-            action: 'RESET_PASSWORD_ERROR',
-            resourceType: 'User',
-            resourceId: params.id,
-            resourceName: `User ${params.id}`,
-            performedBy: parsedToken.userId,
-            status: 'failure',
-            errorMessage: error instanceof Error ? error.message : 'Unknown error',
-          });
-        }
+        await logSystemAdminAction({
+          action: 'RESET_PASSWORD_ERROR',
+          resourceType: 'User',
+          resourceId: params.id,
+          resourceName: `User ${params.id}`,
+          performedBy: sessionUserId,
+          status: 'failure',
+          errorMessage: error instanceof Error ? error.message : 'Unknown error',
+        });
       } catch (logError) {
         console.error('Failed to log error:', logError);
       }

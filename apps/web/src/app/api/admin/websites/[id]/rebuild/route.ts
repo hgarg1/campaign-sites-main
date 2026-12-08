@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { parseAndVerifySessionToken } from '@/lib/session-auth';
+import { getRequestSession } from '@/lib/request-session';
 import { hasSystemAdminPermission } from '@/lib/rbac';
 import { prisma } from '@/lib/database';
 import { logSystemAdminAction } from '@/lib/audit-log';
@@ -21,11 +21,8 @@ import { admitRun, refusalBody } from '@/lib/build-admission';
 const MAX_JUSTIFICATION = 1000;
 
 export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
-  const sessionToken = request.cookies.get('campaignsites_session')?.value;
-  if (!sessionToken) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-
-  const session = await parseAndVerifySessionToken(sessionToken);
-  if (!session) return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+  const session = await getRequestSession(request);
+  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   try {
     const hasPermission = await hasSystemAdminPermission(session.userId, 'system_admin_portal:websites:write');

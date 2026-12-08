@@ -4,6 +4,7 @@ import { hashPassword } from '@/lib/password-hash';
 import { requireAdmin } from '@/lib/require-admin';
 import { listAdminUsers, UserFilterError } from '@/lib/admin-users';
 import { setSystemAdminRole } from '@/lib/admin-role-assignment';
+import { getRequestUserId } from '@/lib/request-session';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,21 +51,12 @@ export async function GET(request: NextRequest) {
 // POST /api/admin/users - Create new system admin user
 export async function POST(request: NextRequest) {
   try {
-    const { cookies } = await import('next/headers');
-    const { parseAndVerifySessionToken } = await import('@/lib/session-auth');
     const { prisma } = await import('@/lib/database');
     const { hasSystemAdminPermission } = await import('@/lib/rbac');
     const { logSystemAdminAction } = await import('@/lib/audit-log');
 
     // Get authenticated user
-    const cookieStore = await cookies();
-    const sessionToken = cookieStore.get('campaignsites_session')?.value;
-    if (!sessionToken) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const parsedToken = await parseAndVerifySessionToken(sessionToken);
-    const userId = parsedToken?.userId;
+    const userId = await getRequestUserId();
     if (!userId) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
@@ -222,26 +214,20 @@ export async function POST(request: NextRequest) {
     console.error('Failed to create user:', error);
 
     // Log error
-    const { cookies } = await import('next/headers');
-    const { parseAndVerifySessionToken } = await import('@/lib/session-auth');
     const { logSystemAdminAction } = await import('@/lib/audit-log');
 
-    const cookieStore = await cookies();
-    const sessionToken = cookieStore.get('campaignsites_session')?.value;
-    if (sessionToken) {
+    const sessionUserId = await getRequestUserId().catch(() => null);
+    if (sessionUserId) {
       try {
-        const parsedToken = await parseAndVerifySessionToken(sessionToken);
-        if (parsedToken?.userId) {
-          await logSystemAdminAction({
-            action: 'CREATE_USER_ERROR',
-            resourceType: 'User',
-            resourceId: 'unknown',
-            resourceName: 'Create user - server error',
-            performedBy: parsedToken.userId,
-            status: 'failure',
-            errorMessage: error instanceof Error ? error.message : 'Unknown error',
-          });
-        }
+        await logSystemAdminAction({
+          action: 'CREATE_USER_ERROR',
+          resourceType: 'User',
+          resourceId: 'unknown',
+          resourceName: 'Create user - server error',
+          performedBy: sessionUserId,
+          status: 'failure',
+          errorMessage: error instanceof Error ? error.message : 'Unknown error',
+        });
       } catch (logError) {
         console.error('Failed to log error:', logError);
       }

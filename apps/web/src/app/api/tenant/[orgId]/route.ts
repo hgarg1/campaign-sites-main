@@ -1,19 +1,15 @@
-import { cookies } from 'next/headers';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { isDatabaseEnabled } from '@/lib/runtime-config';
-import { parseAndVerifySessionToken } from '@/lib/session-auth';
+import { getRequestUserId } from '@/lib/request-session';
 
 export const dynamic = 'force-dynamic';
 
 async function getAuthUser(): Promise<{ id: string; role: string } | null> {
-  const cookieStore = await cookies();
-  const sessionToken = cookieStore.get('campaignsites_session')?.value;
-  if (!sessionToken) return null;
-  const parsed = await parseAndVerifySessionToken(sessionToken);
-  if (!parsed?.userId) return null;
+  const userId = await getRequestUserId();
+  if (!userId) return null;
   const user = await prisma.user.findUnique({
-    where: { id: parsed.userId },
+    where: { id: userId },
     select: { id: true, role: true },
   }).catch(() => null);
   return user ?? null;

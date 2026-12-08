@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { parseAndVerifySessionToken } from '@/lib/session-auth';
 import { hasSystemAdminPermission } from '@/lib/rbac';
 import { emailService } from '@/lib/email-service';
+import { getRequestUserId } from '@/lib/request-session';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,8 +9,7 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // POST /api/admin/settings/email/test - Send a test email through Resend
 export async function POST(request: NextRequest) {
-  const sessionToken = request.cookies.get('campaignsites_session')?.value;
-  const userId = sessionToken ? (await parseAndVerifySessionToken(sessionToken))?.userId : undefined;
+  const userId = await getRequestUserId(request);
   if (!userId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }

@@ -1,13 +1,14 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
 import { prisma } from '@/lib/database';
 import { isDatabaseEnabled } from '@/lib/runtime-config';
-import { createSessionToken, parseAndVerifySessionToken, SESSION_MAX_AGE_SECONDS } from '@/lib/session-auth';
+import { createSessionToken, SESSION_MAX_AGE_SECONDS } from '@/lib/session-auth';
 import { hashPassword, verifyPassword } from '@/lib/password-hash';
 import { logger } from '@/lib/logger';
 import { configuredPasswordPolicy, EDGE_WHITESPACE_MESSAGE, newPasswordProblem, passwordPolicyRequirementText } from '@/lib/password-policy';
 import { checkThrottle, clearFailures, clientIp, recordFailure, retryMessage } from '@/lib/auth-throttle';
 import { notifyPasswordChanged } from '@/lib/password-notice';
+import { getRequestSession } from '@/lib/request-session';
+import { SESSION_COOKIE } from '@/lib/session-cookie';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,9 +45,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const cookieStore = await cookies();
-    const sessionToken = cookieStore.get('campaignsites_session')?.value;
-    const parsed = sessionToken ? await parseAndVerifySessionToken(sessionToken) : null;
+    const parsed = await getRequestSession();
     if (!parsed?.userId) return fail(401, 'unauthenticated', 'Your session has ended. Log in again.');
 
     const body = ((await request.json().catch(() => null)) ?? {}) as Body;
@@ -105,7 +104,7 @@ export async function POST(request: Request) {
     // Minted after changedAt, so this session survives the change and every older one does not.
     // It keeps the way this device signed in: a passkey session stays one.
     const response = NextResponse.json({ success: true, passwordChangedAt: changedAt.toISOString() }, { status: 200 });
-    response.cookies.set('campaignsites_session', createSessionToken(user.id, parsed.method), {
+    response.cookies.set(SESSION_COOKIE, createSessionToken(user.id, parsed.method), {
       httpOnly: true,
       sameSite: 'lax',
       secure: process.env.NODE_ENV === 'production',

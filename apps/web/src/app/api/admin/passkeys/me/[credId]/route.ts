@@ -6,7 +6,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
-import { verifySession } from '@/lib/session-auth';
+import { getRequestSession } from '@/lib/request-session';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,7 +15,7 @@ export async function DELETE(
   { params }: { params: { credId: string } }
 ) {
   try {
-    const session = await verifySession(request);
+    const session = await getRequestSession(request);
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const { credId } = params;
@@ -54,5 +54,4 @@ export async function DELETE(
     return NextResponse.json({ error: 'Failed to revoke passkey' }, { status: 500 });
   }
 }
-
 

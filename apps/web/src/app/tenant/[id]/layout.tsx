@@ -1,7 +1,6 @@
 import { ReactNode } from 'react';
 import { redirect } from 'next/navigation';
-import { cookies } from 'next/headers';
-import { parseAndVerifySessionToken } from '@/lib/session-auth';
+import { getRequestSession } from '@/lib/request-session';
 import { prisma } from '@/lib/database';
 import { getEffectiveStatus } from '@/lib/ancestry';
 import { DEFAULT_THEME } from '@/lib/tenant-theme';
@@ -17,16 +16,7 @@ export default async function TenantPortalLayout({
   params: { id: string };
 }) {
   // Verify session
-  const cookieStore = await cookies();
-  const sessionToken =
-    cookieStore.get('campaignsites_session')?.value ||
-    cookieStore.get('token')?.value;
-
-  if (!sessionToken) {
-    redirect('/login');
-  }
-
-  const parsed = await parseAndVerifySessionToken(sessionToken);
+  const parsed = await getRequestSession();
   if (!parsed?.userId) {
     redirect('/login');
   }

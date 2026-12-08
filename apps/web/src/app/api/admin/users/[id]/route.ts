@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
-import { parseAndVerifySessionToken } from '@/lib/session-auth';
 import { hasSystemAdminPermission } from '@/lib/rbac';
 import { requireAdmin } from '@/lib/require-admin';
 import { logSystemAdminAction } from '@/lib/audit-log';
 import { notifyAdmins } from '@/lib/notifications';
 import { getAdminUserDetail } from '@/lib/admin-user-detail';
 import { runLifecycleRoute, type LifecycleRouteSpec } from '@/lib/admin-user-lifecycle-route';
+import { getRequestUserId } from '@/lib/request-session';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,13 +37,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 // PATCH /api/admin/users/[id] - Update user (role change, etc.)
 export async function PATCH(request: NextRequest, { params }: RouteParams) {
   try {
-    const sessionToken = request.cookies.get('campaignsites_session')?.value;
-    if (!sessionToken) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const parsedToken = await parseAndVerifySessionToken(sessionToken);
-    const adminId = parsedToken?.userId;
+    const adminId = await getRequestUserId(request);
 
     if (!adminId) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -153,21 +147,18 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
   } catch (error) {
     console.error('Failed to update user:', error);
 
-    const sessionToken = request.cookies.get('campaignsites_session')?.value;
-    if (sessionToken) {
+    const sessionUserId = await getRequestUserId(request).catch(() => null);
+    if (sessionUserId) {
       try {
-        const parsedToken = await parseAndVerifySessionToken(sessionToken);
-        if (parsedToken?.userId) {
-          await logSystemAdminAction({
-            action: 'USER_UPDATE_ERROR',
-            resourceType: 'User',
-            resourceId: params.id,
-            resourceName: `User ${params.id}`,
-            performedBy: parsedToken.userId,
-            status: 'failure',
-            errorMessage: error instanceof Error ? error.message : 'Unknown error',
-          });
-        }
+        await logSystemAdminAction({
+          action: 'USER_UPDATE_ERROR',
+          resourceType: 'User',
+          resourceId: params.id,
+          resourceName: `User ${params.id}`,
+          performedBy: sessionUserId,
+          status: 'failure',
+          errorMessage: error instanceof Error ? error.message : 'Unknown error',
+        });
       } catch (logError) {
         console.error('Failed to log error:', logError);
       }

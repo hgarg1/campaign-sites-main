@@ -8,10 +8,9 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
-import { parseAndVerifySessionToken } from '@/lib/session-auth';
 import { logSystemAdminAction } from '@/lib/audit-log';
 import { changeUserLifecycle, type LifecycleAction } from '@/lib/admin-user-lifecycle';
+import { getRequestUserId } from '@/lib/request-session';
 
 export type LifecycleRouteSpec = {
   action: LifecycleAction;
@@ -25,13 +24,6 @@ export type LifecycleRouteSpec = {
   resultStatus: 'active' | 'suspended' | 'deleted';
 };
 
-async function sessionUserId(): Promise<string | null> {
-  const cookieStore = await cookies();
-  const token = cookieStore.get('campaignsites_session')?.value;
-  if (!token) return null;
-  return (await parseAndVerifySessionToken(token))?.userId ?? null;
-}
-
 export async function runLifecycleRoute(
   request: NextRequest,
   targetId: string,
@@ -40,7 +32,7 @@ export async function runLifecycleRoute(
 ): Promise<NextResponse> {
   let adminId: string | null = null;
   try {
-    adminId = await sessionUserId();
+    adminId = await getRequestUserId();
     if (!adminId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     if (!(await authorize(adminId))) {

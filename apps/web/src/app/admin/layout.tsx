@@ -1,7 +1,6 @@
 import { ReactNode } from 'react';
-import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { getSessionUserFromToken } from '@/lib/session-auth';
+import { getRequestSessionUser } from '@/lib/request-session';
 
 export const metadata = {
   // The root layout's title template appends "· CampaignSites".
@@ -24,8 +23,7 @@ export const dynamic = 'force-dynamic';
  * session is actually proven. API routes verify independently via requireAdmin.
  */
 export default async function AdminLayout({ children }: { children: ReactNode }) {
-  const cookieStore = await cookies();
-  const user = await getSessionUserFromToken(cookieStore.get('campaignsites_session')?.value);
+  const user = await getRequestSessionUser();
 
   if (!user || user.role !== 'GLOBAL_ADMIN') {
     redirect('/login');

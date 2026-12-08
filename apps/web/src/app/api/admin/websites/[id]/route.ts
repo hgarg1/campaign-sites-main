@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { parseAndVerifySessionToken } from '@/lib/session-auth';
 import { hasSystemAdminPermission } from '@/lib/rbac';
 import { archiveWebsite } from '@/lib/admin-website-archive';
 import { logger } from '@/lib/logger';
 import { logSystemAdminAction } from '@/lib/audit-log';
 import { requireAdminForSlug } from '@/lib/require-admin';
 import { GET as adminGet } from '../../[...slug]/route';
+import { getRequestSession } from '@/lib/request-session';
 
 /**
  * The website detail the admin portal shows. The catch-all admin route has
@@ -25,8 +25,7 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
  * Needs websites:delete and a justification in the JSON body; audited either way.
  */
 export async function DELETE(request: NextRequest, { params }: { params: { id: string } }) {
-  const sessionToken = request.cookies.get('campaignsites_session')?.value;
-  const session = sessionToken ? await parseAndVerifySessionToken(sessionToken) : null;
+  const session = await getRequestSession(request);
   if (!session?.userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   try {

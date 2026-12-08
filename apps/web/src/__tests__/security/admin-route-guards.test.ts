@@ -97,7 +97,7 @@ describe('tenant API route guards', () => {
         return;
       }
 
-      expect(source).toMatch(/getAuthUserId|parseAndVerifySessionToken/);
+      expect(source).toMatch(/getAuthUserId|getRequestUserId|getRequestSession/);
       expect(source).toMatch(
         /verifyOrgAccess|verifyOrgAdmin|verifyOrgOwner|verifyOrgMember|verifyDescendantAccess/
       );

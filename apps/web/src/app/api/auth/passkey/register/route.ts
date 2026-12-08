@@ -6,8 +6,10 @@ import {
 import type { RegistrationResponseJSON } from '@simplewebauthn/types';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { prisma } from '@/lib/database';
-import { createSessionToken, SESSION_MAX_AGE_SECONDS, verifySession } from '@/lib/session-auth';
+import { createSessionToken, SESSION_MAX_AGE_SECONDS } from '@/lib/session-auth';
 import { PASSKEY_DEVICE_COOKIE, passkeyDeviceCookieOptions, rememberPasskeyDevice } from '@/lib/passkey-device';
+import { getRequestSession } from '@/lib/request-session';
+import { SESSION_COOKIE } from '@/lib/session-cookie';
 
 const RP_NAME = 'CampaignSites Admin';
 const CHALLENGE_TTL = 300; // seconds
@@ -56,7 +58,7 @@ function decodeChallengeToken(token: string): string | null {
 
 // GET — generate a registration challenge for the current user
 export async function GET(request: NextRequest) {
-  const session = await verifySession(request);
+  const session = await getRequestSession(request);
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const { rpID } = getRpConfig(request);
@@ -107,7 +109,7 @@ export async function GET(request: NextRequest) {
 
 // POST — verify attestation and save credential
 export async function POST(request: NextRequest) {
-  const session = await verifySession(request);
+  const session = await getRequestSession(request);
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const { rpID, origin } = getRpConfig(request);
@@ -165,7 +167,7 @@ export async function POST(request: NextRequest) {
     // passkey session. Otherwise an account that requires a passkey would be signed
     // out the moment its first one exists (lib/session-auth refuses its password
     // sessions from then on). Setup is done, so stop sending pages to it.
-    response.cookies.set('campaignsites_session', createSessionToken(session.userId, 'passkey'), {
+    response.cookies.set(SESSION_COOKIE, createSessionToken(session.userId, 'passkey'), {
       httpOnly: true,
       sameSite: 'lax',
       secure: process.env.NODE_ENV === 'production',

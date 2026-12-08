@@ -1,7 +1,7 @@
 ﻿/**
  * Unit tests for notification API routes.
  *
- * Mocks: prisma, verifySession, and next/server to avoid Fetch API globals.
+ * Mocks: prisma, getRequestSession, and next/server to avoid Fetch API globals.
  */
 
 import { NotificationEventType } from '@prisma/client';
@@ -41,8 +41,8 @@ jest.mock('@/lib/database', () => ({
   },
 }));
 
-jest.mock('@/lib/session-auth', () => ({
-  verifySession: jest.fn().mockReturnValue({ userId: 'test-user-id' }),
+jest.mock('@/lib/request-session', () => ({
+  getRequestSession: jest.fn().mockReturnValue({ userId: 'test-user-id' }),
 }));
 
 // Must import after mocks
@@ -79,8 +79,8 @@ function makeNotification(id: string, readAt: string | null = null) {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  const { verifySession } = jest.requireMock('@/lib/session-auth');
-  verifySession.mockReturnValue({ userId: 'test-user-id' });
+  const { getRequestSession } = jest.requireMock('@/lib/request-session');
+  getRequestSession.mockReturnValue({ userId: 'test-user-id' });
 });
 
 // ── GET /api/notifications ────────────────────────────────────────────────────
@@ -116,8 +116,8 @@ describe('GET /api/notifications', () => {
   });
 
   it('returns 401 when session is missing', async () => {
-    const { verifySession } = jest.requireMock('@/lib/session-auth');
-    verifySession.mockReturnValueOnce(null);
+    const { getRequestSession } = jest.requireMock('@/lib/request-session');
+    getRequestSession.mockReturnValueOnce(null);
 
     const req = makeRequest('http://localhost/api/notifications');
     const res = await getNotifications(req);
@@ -197,8 +197,8 @@ describe('GET /api/notifications/count', () => {
   });
 
   it('returns 401 when unauthenticated', async () => {
-    const { verifySession } = jest.requireMock('@/lib/session-auth');
-    verifySession.mockReturnValueOnce(null);
+    const { getRequestSession } = jest.requireMock('@/lib/request-session');
+    getRequestSession.mockReturnValueOnce(null);
 
     const req = makeRequest('http://localhost/api/notifications/count');
     const res = await getCount(req);

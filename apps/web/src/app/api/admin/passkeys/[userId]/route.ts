@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { parseAndVerifySessionToken } from '@/lib/session-auth';
 import { hasSystemAdminPermission } from '@/lib/rbac';
 import { readJustification, setRequirePasskey } from '@/lib/admin-passkeys';
 import { logger } from '@/lib/logger';
 import { GET as listPasskeys } from '../route';
+import { getRequestSession } from '@/lib/request-session';
 
 /**
  * One admin's passkeys, for the security page. Had no GET, so it answered 405
@@ -11,8 +11,7 @@ import { GET as listPasskeys } from '../route';
  * checked here too, so the guard is visible.
  */
 export async function GET(request: NextRequest, { params }: { params: { userId: string } }) {
-  const sessionToken = request.cookies.get('campaignsites_session')?.value;
-  const session = sessionToken ? await parseAndVerifySessionToken(sessionToken) : null;
+  const session = await getRequestSession(request);
   if (!session?.userId || !(await hasSystemAdminPermission(session.userId, 'system_admin_portal:security:read'))) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
@@ -25,8 +24,7 @@ export async function GET(request: NextRequest, { params }: { params: { userId: 
  */
 export async function PATCH(request: NextRequest, { params }: { params: { userId: string } }) {
   try {
-    const sessionToken = request.cookies.get('campaignsites_session')?.value;
-    const session = sessionToken ? await parseAndVerifySessionToken(sessionToken) : null;
+    const session = await getRequestSession(request);
     if (!session?.userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     if (!(await hasSystemAdminPermission(session.userId, 'system_admin_portal:security:write'))) {
       return NextResponse.json({ error: 'Insufficient permissions' }, { status: 403 });

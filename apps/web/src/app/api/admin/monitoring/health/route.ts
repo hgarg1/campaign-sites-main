@@ -1,19 +1,10 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
-import { parseAndVerifySessionToken } from '@/lib/session-auth';
 import { hasSystemAdminPermission } from '@/lib/rbac';
 import { logSystemAdminAction } from '@/lib/audit-log';
 import { monitoringHealth } from '@/lib/site-monitor';
+import { getRequestUserId } from '@/lib/request-session';
 
 export const dynamic = 'force-dynamic';
-
-async function getAuthenticatedUserId() {
-  const cookieStore = await cookies();
-  const sessionToken = cookieStore.get('campaignsites_session')?.value;
-  if (!sessionToken) return null;
-  const parsedToken = await parseAndVerifySessionToken(sessionToken);
-  return parsedToken?.userId ?? null;
-}
 
 /**
  * The service tiles on the monitoring page. Every figure is measured: what the
@@ -21,7 +12,7 @@ async function getAuthenticatedUserId() {
  * round trip timed now (lib/site-monitor). Nothing measured is null, never guessed.
  */
 export async function GET() {
-  const userId = await getAuthenticatedUserId();
+  const userId = await getRequestUserId();
   if (!userId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }

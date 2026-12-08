@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
-import { parseAndVerifySessionToken } from '@/lib/session-auth';
 import { hasSystemAdminPermission } from '@/lib/rbac';
 import { logSystemAdminAction } from '@/lib/audit-log';
+import { getRequestUserId } from '@/lib/request-session';
 
 interface RouteParams {
   params: {
@@ -15,13 +15,7 @@ interface RouteParams {
 // either address, and the response says so.
 export async function POST(request: NextRequest, { params }: RouteParams) {
   try {
-    const sessionToken = request.cookies.get('campaignsites_session')?.value;
-    if (!sessionToken) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const parsedToken = await parseAndVerifySessionToken(sessionToken);
-    const adminId = parsedToken?.userId;
+    const adminId = await getRequestUserId(request);
 
     if (!adminId) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -143,21 +137,18 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ error: 'Email address already in use' }, { status: 409 });
     }
 
-    const sessionToken = request.cookies.get('campaignsites_session')?.value;
-    if (sessionToken) {
+    const sessionUserId = await getRequestUserId(request).catch(() => null);
+    if (sessionUserId) {
       try {
-        const parsedToken = await parseAndVerifySessionToken(sessionToken);
-        if (parsedToken?.userId) {
-          await logSystemAdminAction({
-            action: 'USER_EMAIL_CHANGE_ERROR',
-            resourceType: 'User',
-            resourceId: params.id,
-            resourceName: `User ${params.id}`,
-            performedBy: parsedToken.userId,
-            status: 'failure',
-            errorMessage: error instanceof Error ? error.message : 'Unknown error',
-          });
-        }
+        await logSystemAdminAction({
+          action: 'USER_EMAIL_CHANGE_ERROR',
+          resourceType: 'User',
+          resourceId: params.id,
+          resourceName: `User ${params.id}`,
+          performedBy: sessionUserId,
+          status: 'failure',
+          errorMessage: error instanceof Error ? error.message : 'Unknown error',
+        });
       } catch (logError) {
         console.error('Failed to log error:', logError);
       }

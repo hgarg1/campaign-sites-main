@@ -5,13 +5,13 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
-import { verifySession } from '@/lib/session-auth';
+import { getRequestSession } from '@/lib/request-session';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await verifySession(request);
+    const session = await getRequestSession(request);
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const credentials = await prisma.passkeyCredential.findMany({
@@ -32,5 +32,4 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Failed to load credentials' }, { status: 500 });
   }
 }
-
 

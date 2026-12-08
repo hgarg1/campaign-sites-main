@@ -1,11 +1,11 @@
 import { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import Link from 'next/link';
-import { cookies } from 'next/headers';
 import { AdminLayout } from '@/components/admin/shared';
 import { TemplatePreview } from '@/components/admin/email/TemplatePreview';
 import { TemplateTestEmail } from '@/components/admin/email/TemplateTestEmail';
-import { parseAndVerifySessionToken } from '@/lib/session-auth';
+import { getRequestSession, readSessionToken } from '@/lib/request-session';
+import { SESSION_COOKIE } from '@/lib/session-cookie';
 import { hasSystemAdminPermission } from '@/lib/rbac';
 
 interface TemplateDetails {
@@ -44,14 +44,7 @@ export default async function TemplateDetailPage({
   params: { key: string };
 }) {
   // Check session
-  const cookieStore = await cookies();
-  const sessionToken = cookieStore.get('campaignsites_session')?.value;
-
-  if (!sessionToken) {
-    redirect('/login');
-  }
-
-  const parsedToken = await parseAndVerifySessionToken(sessionToken);
+  const parsedToken = await getRequestSession();
   if (!parsedToken?.userId) {
     redirect('/login');
   }
@@ -76,7 +69,8 @@ export default async function TemplateDetailPage({
       `${baseUrl}/api/admin/email/templates/${params.key}`,
       {
         headers: {
-          Cookie: `campaignsites_session=${sessionToken}`,
+          // The admin API checks the same session, so it is passed on as is.
+          Cookie: `${SESSION_COOKIE}=${await readSessionToken()}`,
         },
       }
     );

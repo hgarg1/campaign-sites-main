@@ -4,29 +4,20 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
 import { prisma } from '@/lib/database';
-import { parseAndVerifySessionToken } from '@/lib/session-auth';
 import { hasSystemAdminPermission } from '@/lib/rbac';
 import { logSystemAdminAction } from '@/lib/audit-log';
 import { emitDomainEvent } from '@/lib/domain-events';
+import { getRequestUserId } from '@/lib/request-session';
 
 export const dynamic = 'force-dynamic';
-
-async function getAuthenticatedUserId() {
-  const cookieStore = await cookies();
-  const sessionToken = cookieStore.get('campaignsites_session')?.value;
-  if (!sessionToken) return null;
-  const parsedToken = await parseAndVerifySessionToken(sessionToken);
-  return parsedToken?.userId ?? null;
-}
 
 export async function POST(
   request: NextRequest,
   { params }: { params: { orgId: string } }
 ) {
   try {
-    const userId = await getAuthenticatedUserId();
+    const userId = await getRequestUserId();
     if (!userId) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }

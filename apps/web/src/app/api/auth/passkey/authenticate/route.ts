@@ -9,6 +9,7 @@ import { prisma } from '@/lib/database';
 import { createSessionToken } from '@/lib/session-auth';
 import { recordLastLogin } from '@/lib/last-login';
 import { PASSKEY_DEVICE_COOKIE, passkeyDeviceCookieOptions, rememberPasskeyDevice } from '@/lib/passkey-device';
+import { SESSION_COOKIE } from '@/lib/session-cookie';
 
 const CHALLENGE_TTL = 300; // seconds
 const CHALLENGE_COOKIE = 'passkey_challenge_token';
@@ -146,7 +147,7 @@ export async function POST(request: NextRequest) {
   const sessionToken = createSessionToken(stored.user.id, 'passkey');
 
   const res = NextResponse.json({ success: true, redirectTo: '/admin/portal' });
-  res.cookies.set('campaignsites_session', sessionToken, {
+  res.cookies.set(SESSION_COOKIE, sessionToken, {
     httpOnly: true,
     sameSite: 'strict',
     secure: process.env.NODE_ENV === 'production',

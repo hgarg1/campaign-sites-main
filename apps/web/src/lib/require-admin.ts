@@ -8,10 +8,9 @@
  * redirect helper for pages and this module as the security boundary.
  */
 
-import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
-import { parseAndVerifySessionToken } from '@/lib/session-auth';
+import { getRequestSession } from '@/lib/request-session';
 import { resolveSystemAdminPermissions, checkResolved } from '@/lib/rbac';
 import { logSystemAdminAction } from '@/lib/audit-log';
 
@@ -20,13 +19,7 @@ export type AdminAuth =
   | { ok: false; userId?: undefined; error: NextResponse };
 
 async function authenticate(): Promise<{ userId: string } | { error: NextResponse }> {
-  const cookieStore = await cookies();
-  const sessionToken = cookieStore.get('campaignsites_session')?.value;
-  if (!sessionToken) {
-    return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) };
-  }
-
-  const parsed = await parseAndVerifySessionToken(sessionToken);
+  const parsed = await getRequestSession();
   if (!parsed?.userId) {
     return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) };
   }
