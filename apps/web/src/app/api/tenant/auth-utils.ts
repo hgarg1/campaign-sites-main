@@ -179,6 +179,7 @@ export async function writeAuditLog(payload: {
     | 'website.rollback'
     | 'website.media.upload'
     | 'website.media.delete'
+    | 'website.media.cutout'
     | 'org.site_design.update'
     | 'website.compliance.update'
     | 'website.submissions.view'

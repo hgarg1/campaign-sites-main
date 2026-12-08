@@ -249,8 +249,8 @@ infrastructure, and Vercel's 4.5 MB body cap keeps rows small. `apps/web/src/lib
 - [x] Every media slot in a variant gets a correctly cropped image without layout shift.
 - [x] Uploads are sniffed and size-limited, and EXIF location data is removed.
 - [x] The candidate cut-out (background removal) for the split-portrait hero is behind a feature
-      flag (`MEDIA_CUTOUT_ENABLED`; `POST …/media/:assetId/cutout` returns 501). No vendor yet:
-      that moves to M2 as the story allows.
+      flag (`MEDIA_CUTOUT_ENABLED`). The provider came in M2 (PW-242: pluggable, off until
+      configured).
 - Depends on: PW-104.
 
 ### PW-115 · Section editor v1 (form-based) — L

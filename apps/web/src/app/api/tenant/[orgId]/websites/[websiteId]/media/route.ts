@@ -4,6 +4,7 @@ import { prisma } from '@/lib/database';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { writeAuditLog } from '@/app/api/tenant/auth-utils';
 import { ASSET_SELECT, MAX_UPLOAD_BYTES, MediaRejected, processUpload, type MediaKind } from '@/lib/site-media';
+import { cutoutProvider } from '@/lib/cutout';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,7 +20,8 @@ export async function GET(_req: NextRequest, { params }: Params) {
     select: ASSET_SELECT,
     take: 200,
   });
-  return NextResponse.json({ assets }, { headers: { 'cache-control': 'no-store' } });
+  // PW-242: whether a photo can be cut out here (the editor offers it only then).
+  return NextResponse.json({ assets, cutout: cutoutProvider() !== null }, { headers: { 'cache-control': 'no-store' } });
 }
 
 /**

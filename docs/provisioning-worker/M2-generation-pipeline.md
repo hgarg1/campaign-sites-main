@@ -1487,3 +1487,22 @@ run does not exercise.
       brand bands (PW-239); a headline with a marked word could not be edited in place.
 
 **Status 2026-12-08: built.** `COPY_VERSION` 5. No migration: the new theme fields are optional.
+
+### PW-242 · Cut-outs: background removal — M
+- [x] A provider interface (`lib/cutout.ts`) with two adapters: `removebg` (remove.bg's API, or
+      any service that speaks it) and `http` (the image as the body, a bearer key, an image with
+      transparency back). No vendor is built in and nothing AGPL is bundled; the operator picks
+      one with `MEDIA_CUTOUT_PROVIDER`, `MEDIA_CUTOUT_API_KEY` and `MEDIA_CUTOUT_URL`, on top of
+      `MEDIA_CUTOUT_ENABLED`. The campaign's photo is sent to that service, so it is off until
+      configured.
+- [x] `POST …/media/:assetId/cutout` cuts out a portrait, square or landscape photo into a new
+      image of kind `cutout` beside it; the original never changes. The answer is checked before
+      it is stored (a real image, with transparency, a subject neither missing nor the whole
+      frame), trimmed to the subject and re-encoded. At most 20 cut-outs a site; audited with
+      the provider's name. The service's own error text is never shown.
+- [x] The editor's media picker offers "Cut out" on portraits when a provider is set up. A
+      cut-out unlocks the split-portrait and editorial heroes with the person over a shape of
+      the brand color.
+
+**Status 2026-12-08: built, off.** No migration. Turning it on needs a provider account and its
+key in the web project's environment.

@@ -37,11 +37,18 @@ export function MediaPicker({
   const [alt, setAlt] = useState('');
   const [attest, setAttest] = useState(false);
   const [uploading, setUploading] = useState(false);
+  /** PW-242: whether background removal is set up, and the photo being cut out. */
+  const [canCut, setCanCut] = useState(false);
+  const [cutting, setCutting] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const load = useCallback(() => {
     fetch(`${apiBase}/media`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((d) => setAssets(d.assets))
+      .then((d) => {
+        setAssets(d.assets);
+        setCanCut(d.cutout === true);
+      })
       .catch(() => setError('Could not load images'));
   }, [apiBase]);
   useEffect(load, [load]);
@@ -67,6 +74,23 @@ export function MediaPicker({
     }
   };
 
+  const cutOut = async (a: PickedAsset) => {
+    setCutting(a.id);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch(`${apiBase}/media/${a.id}/cutout`, { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      setNotice('Cut-out added: the background is removed, the original photo is kept.');
+      load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'The cut-out failed');
+    } finally {
+      setCutting(null);
+    }
+  };
+
   const usable = (a: PickedAsset) => !kinds || kinds.includes(a.kind);
 
   return (
@@ -78,19 +102,31 @@ export function MediaPicker({
         </div>
         {kinds && <p className="mb-3 text-xs text-gray-500">This spot crops {kinds.join(' or ')} images well.</p>}
         {error && <p className="mb-3 text-sm text-red-700" role="alert">{error}</p>}
+        {notice && <p className="mb-3 text-sm text-green-800" role="status">{notice}</p>}
         <div className="grid grid-cols-4 gap-3">
           {assets?.map((a) => (
-            <button
-              key={a.id}
-              type="button"
-              disabled={!usable(a)}
-              onClick={() => onPick(a)}
-              className="overflow-hidden rounded-lg border border-gray-200 text-left hover:border-brand disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={thumbUrl(mediaBase, a.id)} alt={a.alt ?? ''} className="aspect-square w-full object-cover" loading="lazy" />
-              <span className="block px-2 py-1 text-xs text-gray-600">{a.kind}</span>
-            </button>
+            <div key={a.id} className="flex flex-col">
+              <button
+                type="button"
+                disabled={!usable(a)}
+                onClick={() => onPick(a)}
+                className="overflow-hidden rounded-lg border border-gray-200 text-left hover:border-brand disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={thumbUrl(mediaBase, a.id)} alt={a.alt ?? ''} className="aspect-square w-full object-cover" loading="lazy" />
+                <span className="block px-2 py-1 text-xs text-gray-600">{a.kind}</span>
+              </button>
+              {canCut && a.kind === 'portrait' && (
+                <button
+                  type="button"
+                  onClick={() => cutOut(a)}
+                  disabled={cutting !== null}
+                  className="mt-1 rounded-md border border-gray-200 px-2 py-1 text-xs text-gray-700 hover:border-brand disabled:opacity-50"
+                >
+                  {cutting === a.id ? 'Removing background…' : 'Cut out (remove background)'}
+                </button>
+              )}
+            </div>
           ))}
           {assets?.length === 0 && <p className="col-span-4 text-sm text-gray-500">No images yet. Upload one below.</p>}
         </div>

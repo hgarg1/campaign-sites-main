@@ -25,8 +25,7 @@ const MAX_EDGE = 3200;
 export type MediaKind = (typeof MEDIA_KINDS)[number];
 export type SniffedType = 'image/jpeg' | 'image/png' | 'image/webp' | 'image/avif';
 
-/** Background removal for split-portrait cut-outs: off until a vendor is chosen (M2). */
-export const CUTOUT_ENABLED = process.env.MEDIA_CUTOUT_ENABLED === 'true';
+/** Background removal for cut-outs: see lib/cutout.ts (PW-242). */
 
 const ascii = (buf: Buffer, start: number, end: number) => buf.subarray(start, end).toString('latin1');
 
