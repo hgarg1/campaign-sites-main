@@ -169,7 +169,7 @@ describe('invite signup', () => {
 describe('sessions of suspended or deleted users', () => {
   it('accepts an active user', async () => {
     db.user.findUnique.mockResolvedValue({ passwordChangedAt: null, deletedAt: null, suspendedAt: null });
-    expect(await parseAndVerifySessionToken(createSessionToken('u1'))).toEqual({ userId: 'u1', method: 'password' });
+    expect(await parseAndVerifySessionToken(createSessionToken('u1'))).toEqual({ userId: 'u1', method: 'password', deviceId: null });
   });
 
   it('refuses a suspended user', async () => {

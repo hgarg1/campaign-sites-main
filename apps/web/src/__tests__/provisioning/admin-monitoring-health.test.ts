@@ -15,7 +15,7 @@ jest.mock('@/lib/site-monitor', () => ({ monitoringHealth: () => monitoringHealt
 jest.mock('@/lib/rbac', () => ({ hasSystemAdminPermission: (...a: unknown[]) => hasSystemAdminPermission(...a) }));
 jest.mock('@/lib/session-auth', () => ({ parseAndVerifySessionToken: (...a: unknown[]) => parse(...a) }));
 jest.mock('@/lib/audit-log', () => ({ logSystemAdminAction: jest.fn(async () => {}) }));
-jest.mock('next/headers', () => ({ cookies: async () => ({ get: () => (cookie ? { value: cookie } : undefined) }) }));
+jest.mock('next/headers', () => ({ cookies: async () => ({ get: () => (cookie ? { value: cookie } : undefined) }), headers: async () => ({ get: () => null }) }));
 
 import { GET } from '@/app/api/admin/monitoring/health/route';
 import { existsSync, readFileSync } from 'fs';

@@ -6,7 +6,7 @@ import { getRequestUserId } from '@/lib/request-session';
 export const dynamic = 'force-dynamic';
 
 async function getAuthUser(): Promise<{ id: string; role: string } | null> {
-  const userId = await getRequestUserId();
+  const userId = await getRequestUserId(undefined, { allowMobile: true });
   if (!userId) return null;
   const user = await prisma.user.findUnique({
     where: { id: userId },

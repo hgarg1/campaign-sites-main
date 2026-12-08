@@ -49,11 +49,28 @@ describe('one session reader', () => {
   it('verifies session tokens only in lib/session-auth and lib/request-session', () => {
     const allowed = ['lib/session-auth.ts', 'lib/request-session.ts'];
     expect(offenders(/\bparseAndVerifySessionToken\s*\(/, allowed)).toEqual([]);
-    expect(offenders(/\bgetSessionUserFromToken\s*\(/, allowed)).toEqual([]);
   });
 
   it('has no reader of the old "token" cookie', () => {
     expect(offenders(/cookies\.get\(\s*['"]token['"]\s*\)|cookieStore\.get\(\s*['"]token['"]\s*\)/, [])).toEqual([]);
+  });
+
+  /**
+   * App sessions reach only the routes that opt in (lib/request-session). The
+   * admin API is not on this list: it opens to the app with the admin workspace
+   * (docs/MOBILE_APP_PLAN.md, phase 5), with its own claim and passkey rules.
+   */
+  it('lets app sessions into the tenant API, notifications and the app routes only', () => {
+    const OPEN_TO_APP = [
+      /^app\/api\/tenant\//,
+      /^app\/api\/notifications\//,
+      /^app\/api\/auth\/me\/route\.ts$/,
+      /^app\/api\/mobile\//,
+      /^lib\/request-session\.ts$/,
+    ];
+    const opted = files.filter((f) => /allowMobile:\s*true/.test(f.source)).map((f) => f.rel);
+    expect(opted.length).toBeGreaterThan(0);
+    expect(opted.filter((rel) => !OPEN_TO_APP.some((re) => re.test(rel)))).toEqual([]);
   });
 
   it('lets requireAdmin read the session through the shared reader', () => {

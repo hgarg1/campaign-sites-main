@@ -15,7 +15,7 @@ const db: any = {
   $transaction: jest.fn(async (fn: any) => fn(db)),
 };
 jest.mock('@/lib/database', () => ({ prisma: db }));
-jest.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: 'session' }) }) }));
+jest.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: 'session' }) }), headers: async () => ({ get: () => null }) }));
 jest.mock('@/lib/session-auth', () => ({ parseAndVerifySessionToken: () => ({ userId: 'admin1' }) }));
 jest.mock('@/lib/rbac', () => ({ hasSystemAdminPermission: jest.fn().mockResolvedValue(true) }));
 jest.mock('@/lib/audit-log', () => ({ logSystemAdminAction: jest.fn() }));

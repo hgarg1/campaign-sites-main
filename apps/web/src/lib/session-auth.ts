@@ -9,27 +9,68 @@ function decodeBase64Url(input: string) {
 }
 
 /**
- * How a session was signed in. A passkey session's nonce carries PASSKEY_NONCE_PREFIX;
- * the nonce is inside the signed payload, so the mark cannot be added to a password
- * session's token. Tokens issued before the mark existed read as password sessions.
+ * How a session was signed in, and where it lives.
+ *
+ * The token's nonce carries the session's marks, inside the signed payload, so
+ * none of them can be added to or removed from an issued token:
+ *   - `pk`        signed in with a passkey (no mark: a password)
+ *   - `d-<id>`    a mobile app session on MobileDevice <id> (no mark: the web)
+ * The marks come before the random part, separated by dots: `pk.d-ckx1.9f3a…`.
+ * Tokens issued before a mark existed have fewer of them and read as password,
+ * web sessions. A mark this code does not know makes the token invalid.
  */
 export type SessionMethod = 'password' | 'passkey';
-const PASSKEY_NONCE_PREFIX = 'pk.';
+const PASSKEY_MARK = 'pk';
+const DEVICE_MARK = 'd-';
+const DEVICE_ID = /^[a-z0-9]{1,64}$/i;
 
-export function createSessionToken(userId: string, method: SessionMethod = 'password'): string {
+export type SessionOptions = {
+  /** The MobileDevice a mobile app session belongs to. Omit for a web session. */
+  deviceId?: string;
+};
+
+export function createSessionToken(
+  userId: string,
+  method: SessionMethod = 'password',
+  options: SessionOptions = {}
+): string {
   const secret = process.env.AUTH_SESSION_SECRET ?? 'dev-session-secret';
   const issuedAt = Date.now();
-  const nonce = `${method === 'passkey' ? PASSKEY_NONCE_PREFIX : ''}${randomBytes(8).toString('hex')}`;
+  const marks: string[] = [];
+  if (method === 'passkey') marks.push(PASSKEY_MARK);
+  if (options.deviceId !== undefined) {
+    if (!DEVICE_ID.test(options.deviceId)) throw new Error('Invalid device id for a session token');
+    marks.push(`${DEVICE_MARK}${options.deviceId}`);
+  }
+  const nonce = [...marks, randomBytes(8).toString('hex')].join('.');
   const payload = `${userId}:${issuedAt}:${nonce}`;
   const signature = createHmac('sha256', secret).update(payload).digest('hex');
   return Buffer.from(`${payload}:${signature}`).toString('base64url');
+}
+
+/** The marks in a nonce, or null when it carries one this code does not know. */
+function readMarks(nonce: string): { method: SessionMethod; deviceId: string | null } | null {
+  const parts = nonce.split('.');
+  const random = parts.pop();
+  if (!random) return null;
+  let method: SessionMethod = 'password';
+  let deviceId: string | null = null;
+  for (const mark of parts) {
+    if (mark === PASSKEY_MARK && method === 'password') method = 'passkey';
+    else if (mark.startsWith(DEVICE_MARK) && deviceId === null && DEVICE_ID.test(mark.slice(DEVICE_MARK.length))) {
+      deviceId = mark.slice(DEVICE_MARK.length);
+    } else return null;
+  }
+  return { method, deviceId };
 }
 
 /** How long a session lasts: the same as the session cookie's maxAge. */
 export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
 
 /** The signed parts of a token, or null when the signature is wrong. No expiry or revocation check. */
-function readSignedToken(token: string): { userId: string; issuedAt: number; method: SessionMethod } | null {
+type SignedToken = { userId: string; issuedAt: number; method: SessionMethod; deviceId: string | null };
+
+function readSignedToken(token: string): SignedToken | null {
   const secret = process.env.AUTH_SESSION_SECRET ?? 'dev-session-secret';
   const decoded = decodeBase64Url(token);
   const parts = decoded.split(':');
@@ -57,8 +98,9 @@ function readSignedToken(token: string): { userId: string; issuedAt: number; met
   }
 
   const issued = Number(issuedAt);
-  const method: SessionMethod = nonce.startsWith(PASSKEY_NONCE_PREFIX) ? 'passkey' : 'password';
-  return Number.isFinite(issued) ? { userId, issuedAt: issued, method } : null;
+  const marks = readMarks(nonce);
+  if (!marks || !Number.isFinite(issued)) return null;
+  return { userId, issuedAt: issued, ...marks };
 }
 
 /**
@@ -80,16 +122,27 @@ function readSignedToken(token: string): { userId: string; issuedAt: number; met
  * redirect). That is how a new admin, or one whose lost passkey was revoked,
  * gets a passkey without being locked out.
  *
- * The revocation check reads the user, and fails closed if it cannot.
+ * A mobile app session (one with a device mark) is valid only while its
+ * MobileDevice belongs to the same user and has not been signed out: signing a
+ * phone out ends its session on the next request, not when the token expires.
+ * Which channel a session may arrive by (the web's cookie, the app's
+ * Authorization header) is checked by lib/request-session.
+ *
+ * The revocation checks read the database, and fail closed if they cannot.
  */
+export type VerifiedSession = { userId: string; method: SessionMethod; deviceId: string | null };
+
+/** How often a device's lastSeenAt is written, at most. */
+const DEVICE_SEEN_INTERVAL_MS = 5 * 60_000;
+
 export async function parseAndVerifySessionToken(
   token: string,
   now = Date.now()
-): Promise<{ userId: string; method: SessionMethod } | null> {
+): Promise<VerifiedSession | null> {
   const signed = readSignedToken(token);
   if (!signed) return null;
   if (signed.issuedAt > now + 60_000 || now - signed.issuedAt > SESSION_MAX_AGE_SECONDS * 1000) return null;
-  const session = { userId: signed.userId, method: signed.method };
+  const session: VerifiedSession = { userId: signed.userId, method: signed.method, deviceId: signed.deviceId };
   if (!isDatabaseEnabled()) return session;
 
   try {
@@ -100,10 +153,32 @@ export async function parseAndVerifySessionToken(
     if (!user || user.deletedAt || user.suspendedAt) return null;
     if (user.passwordChangedAt && signed.issuedAt < user.passwordChangedAt.getTime()) return null;
     if (user.requirePasskey && signed.method !== 'passkey' && (await activePasskeyCount(signed.userId)) > 0) return null;
+    if (signed.deviceId && !(await deviceIsActive(signed.userId, signed.deviceId, now))) return null;
     return session;
   } catch {
     return null;
   }
+}
+
+/** Whether a mobile session's device is the user's and still signed in. Notes when it was last seen. */
+async function deviceIsActive(userId: string, deviceId: string, now: number): Promise<boolean> {
+  const device = await prisma.mobileDevice.findFirst({
+    where: { id: deviceId, userId, revokedAt: null },
+    select: { lastSeenAt: true },
+  });
+  if (!device) return false;
+  const cutoff = new Date(now - DEVICE_SEEN_INTERVAL_MS);
+  if (!device.lastSeenAt || device.lastSeenAt < cutoff) {
+    // Conditional, so a burst of requests writes once; best effort, so a failed
+    // write never signs anyone out.
+    await prisma.mobileDevice
+      .updateMany({
+        where: { id: deviceId, OR: [{ lastSeenAt: null }, { lastSeenAt: { lt: cutoff } }] },
+        data: { lastSeenAt: new Date(now) },
+      })
+      .catch(() => undefined);
+  }
+  return true;
 }
 
 /** Passkeys the user can sign in with (not revoked). */
@@ -111,34 +186,17 @@ export async function activePasskeyCount(userId: string): Promise<number> {
   return prisma.passkeyCredential.count({ where: { userId, revokedAt: null } });
 }
 
-export async function getSessionUserFromToken(sessionToken?: string) {
-  if (!sessionToken || !isDatabaseEnabled()) {
-    return null;
-  }
-
-  const parsed = await parseAndVerifySessionToken(sessionToken);
-  if (!parsed?.userId) {
-    return null;
-  }
-
+/**
+ * The signed-in user's id, email, name and role, for a session already verified
+ * (lib/request-session). Null for an account that is gone or suspended.
+ */
+export async function getSessionUser(userId: string) {
+  if (!isDatabaseEnabled()) return null;
   const user = await prisma.user.findUnique({
-    where: { id: parsed.userId },
-    select: {
-      id: true,
-      email: true,
-      name: true,
-      role: true,
-      deletedAt: true,
-      suspendedAt: true,
-    },
+    where: { id: userId },
+    select: { id: true, email: true, name: true, role: true, deletedAt: true, suspendedAt: true },
   });
-
-  // A validly-signed token outlives the account it refers to, so suspension and
-  // deletion have to be enforced here rather than only at login.
-  if (!user || user.deletedAt || user.suspendedAt) {
-    return null;
-  }
-
+  if (!user || user.deletedAt || user.suspendedAt) return null;
   const { deletedAt, suspendedAt, ...safeUser } = user;
   return safeUser;
 }

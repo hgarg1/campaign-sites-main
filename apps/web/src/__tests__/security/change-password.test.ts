@@ -9,7 +9,7 @@
  */
 const db = { user: { findUnique: jest.fn(), update: jest.fn() } };
 let cookie: string | undefined = 'session';
-jest.mock('next/headers', () => ({ cookies: async () => ({ get: () => (cookie ? { value: cookie } : undefined) }) }));
+jest.mock('next/headers', () => ({ cookies: async () => ({ get: () => (cookie ? { value: cookie } : undefined) }), headers: async () => ({ get: () => null }) }));
 jest.mock('@/lib/database', () => ({ prisma: db }));
 jest.mock('@/lib/runtime-config', () => ({ isDatabaseEnabled: () => true }));
 jest.mock('@/lib/session-auth', () => ({

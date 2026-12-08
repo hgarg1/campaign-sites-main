@@ -39,8 +39,8 @@ beforeEach(() => {
 describe('sessions record how they were signed in', () => {
   it('reads a passkey session as one, and a default or old-style token as a password session', async () => {
     db.user.findUnique.mockResolvedValue(sessionUser());
-    expect(await parseAndVerifySessionToken(createSessionToken('u1', 'passkey'))).toEqual({ userId: 'u1', method: 'passkey' });
-    expect(await parseAndVerifySessionToken(createSessionToken('u1'))).toEqual({ userId: 'u1', method: 'password' });
+    expect(await parseAndVerifySessionToken(createSessionToken('u1', 'passkey'))).toEqual({ userId: 'u1', method: 'passkey', deviceId: null });
+    expect(await parseAndVerifySessionToken(createSessionToken('u1'))).toEqual({ userId: 'u1', method: 'password', deviceId: null });
   });
 
   it('cannot be turned into a passkey session by editing the token', async () => {
@@ -57,14 +57,14 @@ describe('an account that requires a passkey', () => {
     db.user.findUnique.mockResolvedValue(sessionUser({ requirePasskey: true }));
     db.passkeyCredential.count.mockResolvedValue(1);
     expect(await parseAndVerifySessionToken(createSessionToken('u1'))).toBeNull();
-    expect(await parseAndVerifySessionToken(createSessionToken('u1', 'passkey'))).toEqual({ userId: 'u1', method: 'passkey' });
+    expect(await parseAndVerifySessionToken(createSessionToken('u1', 'passkey'))).toEqual({ userId: 'u1', method: 'passkey', deviceId: null });
     expect(db.passkeyCredential.count).toHaveBeenCalledWith({ where: { userId: 'u1', revokedAt: null } });
   });
 
   it('keeps a password session valid while it has no active passkey, so one can be registered', async () => {
     db.user.findUnique.mockResolvedValue(sessionUser({ requirePasskey: true }));
     db.passkeyCredential.count.mockResolvedValue(0);
-    expect(await parseAndVerifySessionToken(createSessionToken('u1'))).toEqual({ userId: 'u1', method: 'password' });
+    expect(await parseAndVerifySessionToken(createSessionToken('u1'))).toEqual({ userId: 'u1', method: 'password', deviceId: null });
   });
 
   it('fails closed when the passkey count cannot be read', async () => {

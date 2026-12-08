@@ -9,7 +9,7 @@ import { logger } from '@/lib/logger';
 import { getRequestUserId } from '@/lib/request-session';
 
 export async function getAuthUserId(): Promise<string | null> {
-  return getRequestUserId();
+  return getRequestUserId(undefined, { allowMobile: true });
 }
 
 /**

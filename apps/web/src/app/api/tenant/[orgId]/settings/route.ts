@@ -20,7 +20,7 @@ export async function GET(req: NextRequest, { params }: { params: { orgId: strin
     return NextResponse.json({ error: 'Database unavailable' }, { status: 503 });
   }
 
-  const userId = await getRequestUserId();
+  const userId = await getRequestUserId(undefined, { allowMobile: true });
   if (!userId) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
 
   const member = await verifyOrgMember(userId, params.orgId);
@@ -65,7 +65,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { orgId: str
     return NextResponse.json({ error: 'Database unavailable' }, { status: 503 });
   }
 
-  const userId = await getRequestUserId();
+  const userId = await getRequestUserId(undefined, { allowMobile: true });
   if (!userId) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
 
   const member = await verifyOrgMember(userId, params.orgId, ['OWNER', 'ADMIN']);

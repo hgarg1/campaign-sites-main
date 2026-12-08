@@ -7,7 +7,7 @@ import { getRequestSession } from '@/lib/request-session';
 export const dynamic = 'force-dynamic';
 
 async function getAuthenticatedSession() {
-  return getRequestSession();
+  return getRequestSession(undefined, { allowMobile: true });
 }
 
 async function getAuthenticatedUserId() {

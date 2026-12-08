@@ -30,6 +30,7 @@ model User {
   websites        Website[]
   intakes         GetStartedIntake[]
   passkeyCredentials PasskeyCredential[]
+  mobileDevices      MobileDevice[]
   webauthnChallenge  WebauthnChallenge?
   passwordResetTokens PasswordResetToken[]
 
@@ -1668,6 +1669,27 @@ model PasskeyCredential {
 
   @@index([userId])
   @@map("passkey_credentials")
+}
+
+// A phone signed in to the mobile app (MOB-2). A mobile session token carries the
+// device id inside its signed payload; revoking the device ends that session at
+// once (lib/session-auth). Push tokens arrive with MOB-6.
+model MobileDevice {
+  id              String    @id @default(cuid())
+  userId          String
+  platform        String                       // "ios" | "android"
+  name            String?                      // the phone's own name, as the app reports it
+  appVersion      String?
+  pushToken       String?   @unique            // Expo push token (MOB-6)
+  createdAt       DateTime  @default(now())
+  lastSeenAt      DateTime?
+  revokedAt       DateTime?
+  revokedByUserId String?                      // who signed it out (the user, or an admin)
+
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("mobile_devices")
 }
 
 // Transient challenge storage for WebAuthn flows (when Redis unavailable)

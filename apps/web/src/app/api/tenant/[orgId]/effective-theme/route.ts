@@ -12,7 +12,7 @@ export async function GET(_req: NextRequest, { params }: { params: { orgId: stri
     return NextResponse.json({ error: 'Database unavailable' }, { status: 503 });
   }
 
-  const userId = await getRequestUserId();
+  const userId = await getRequestUserId(undefined, { allowMobile: true });
   if (!userId) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
 
   // Auth: direct member, inherited access from an ancestor org, or GLOBAL_ADMIN.
