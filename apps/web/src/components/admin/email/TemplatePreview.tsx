@@ -33,6 +33,8 @@ export function TemplatePreview({ templateKey, variables = {} }: TemplatePreview
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'html' | 'text'>('html');
   const [mobilePreview, setMobilePreview] = useState(false);
+  // By value: a new `{}` each render (the default) would refetch on every render.
+  const variablesKey = JSON.stringify(variables);
 
   useEffect(() => {
     const fetchPreview = async () => {
@@ -45,7 +47,7 @@ export function TemplatePreview({ templateKey, variables = {} }: TemplatePreview
           headers: {
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify(variables),
+          body: variablesKey,
         });
 
         if (!response.ok) {
@@ -63,7 +65,7 @@ export function TemplatePreview({ templateKey, variables = {} }: TemplatePreview
     };
 
     fetchPreview();
-  }, [templateKey, variables]);
+  }, [templateKey, variablesKey]);
 
   const handleCopyHtml = async () => {
     if (!preview?.html) return;
