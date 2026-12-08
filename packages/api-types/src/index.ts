@@ -140,3 +140,22 @@ export type ProposalDetail = ProposalSummary & {
 
 /** POST /api/tenant/[orgId]/governance/[proposalId]?action=vote, body. */
 export type CastVote = { decision: 'APPROVE' | 'REJECT'; comment?: string };
+
+/** One of the person's notifications (GET /api/notifications). */
+export type ActivityItem = {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  /** What it is about: proposalId, websiteId, runId … (by type). */
+  data: Record<string, unknown> | null;
+  orgId: string | null;
+  readAt: string | null;
+  createdAt: string;
+};
+
+/** GET /api/notifications?page=&limit= */
+export type ActivityPage = { data: ActivityItem[]; total: number; unreadCount: number; page: number; limit: number };
+
+/** PUT /api/mobile/push-token: this phone's Expo push token, or null to stop. */
+export type PushTokenRequest = { token: string | null };

@@ -46,7 +46,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       package: 'com.campaignsites.app',
     },
     web: { output: 'single' },
-    plugins: ['expo-router', 'expo-secure-store'],
+    plugins: ['expo-router', 'expo-secure-store', 'expo-notifications'],
     extra: {
       apiUrl: apiUrl ?? `https://${WEB_DOMAIN}`,
       ...(projectId ? { eas: { projectId } } : {}),

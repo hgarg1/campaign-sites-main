@@ -24,6 +24,7 @@ import { logSystemAdminAction } from '@/lib/audit-log';
 import { emitDomainEvent, GOVERNANCE_EVENTS } from '@/lib/domain-events';
 import { getSystemConfigValue as readConfig } from '@/lib/system-config';
 import { assertNoVoteConcentration } from '@/lib/governance-proxy';
+import { notifyVotersLater } from '@/lib/governance-push';
 import { tally as tallyBallots, type Ballot, type BallotDecision } from '@/lib/governance-math';
 import {
   evaluateOutcome,
@@ -453,6 +454,8 @@ async function notifyOwners(
       type,
     })),
   });
+  // And to the people who cast those organizations' votes, which is what reaches their phones.
+  notifyVotersLater(proposalId, recipients.map((o) => o.parentOrgId), type);
 }
 
 // ─── Create proposal ──────────────────────────────────────────────────────────

@@ -39,7 +39,7 @@ async function renderWith(api: Api) {
   );
 }
 
-const fakeApi = (post: jest.Mock): Api => ({ get: jest.fn().mockResolvedValue({ organizations: [] }), post, put: jest.fn() });
+const fakeApi = (post: jest.Mock): Api => ({ get: jest.fn().mockResolvedValue({ organizations: [] }), post, put: jest.fn(), patch: jest.fn() });
 
 beforeEach(() => mockStore.clear());
 

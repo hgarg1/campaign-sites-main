@@ -1,6 +1,6 @@
 import { Tabs } from 'expo-router';
 import { Text } from 'react-native';
-import { Globe, House, Menu, Vote } from 'lucide-react-native';
+import { Bell, Globe, House, Menu, Vote } from 'lucide-react-native';
 import { useWorkspace } from '@/lib/workspace';
 import { useTheme } from '@/theme/ThemeProvider';
 
@@ -38,6 +38,7 @@ export default function TabsLayout() {
           tabBarBadgeStyle: { backgroundColor: t.colors.accent, color: t.colors.onAccent },
         }}
       />
+      <Tabs.Screen name="activity" options={{ title: 'Activity', tabBarIcon: ({ color, size }) => <Bell color={color} size={size} /> }} />
       <Tabs.Screen name="more" options={{ title: 'More', tabBarIcon: ({ color, size }) => <Menu color={color} size={size} /> }} />
     </Tabs>
   );

@@ -1,0 +1,220 @@
+import { useCallback, useRef, useState } from 'react';
+import { Linking, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { ChevronRight } from 'lucide-react-native';
+import type { ActivityItem, ActivityPage } from '@campaignsites/api-types';
+import { Button, Card, T } from '@/components/ui';
+import { AsOf } from '@/components/AsOf';
+import { ApiError } from '@/lib/api';
+import { targetFor } from '@/lib/notification-link';
+import { ago, useOpenTarget } from '@/lib/open-target';
+import { currentPushState, enablePush, pushErrorMessage, type PushState } from '@/lib/push';
+import { useSession } from '@/lib/session';
+import { useTheme } from '@/theme/ThemeProvider';
+
+const PAGE = 30;
+
+type List =
+  | { status: 'loading' }
+  | { status: 'ready'; items: ActivityItem[]; total: number; unread: number; page: number; loadedAt: number; offline?: boolean }
+  | { status: 'error'; message: string };
+
+/**
+ * Activity: the person's notifications, newest first, each opening its item.
+ * This is where the app asks to send notifications (§5.5), not at launch.
+ */
+export default function Activity() {
+  const t = useTheme();
+  const { api } = useSession();
+  const openTarget = useOpenTarget();
+  const [list, setList] = useState<List>({ status: 'loading' });
+  const [refreshing, setRefreshing] = useState(false);
+  const [push, setPush] = useState<PushState | null>(null);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushError, setPushError] = useState<string | null>(null);
+  const [more, setMore] = useState(false);
+  // Bumped by every mark-as-read: a list fetched before it is older than what the screen shows.
+  const marks = useRef(0);
+
+  const load = useCallback(async () => {
+    const started = marks.current;
+    try {
+      const res = await api.get<ActivityPage>(`/api/notifications?limit=${PAGE}&page=1`);
+      if (marks.current !== started) return;
+      setList({ status: 'ready', items: res.data, total: res.total, unread: res.unreadCount, page: 1, loadedAt: Date.now() });
+    } catch (e) {
+      setList((prev) =>
+        prev.status === 'ready' && e instanceof ApiError && e.status === 0
+          ? { ...prev, offline: true }
+          : { status: 'error', message: e instanceof Error ? e.message : 'Could not load your activity.' },
+      );
+    }
+  }, [api]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+      void currentPushState(api)
+        .then(setPush)
+        .catch(() => setPush(null));
+    }, [load, api]),
+  );
+
+  const loadMore = async () => {
+    if (list.status !== 'ready') return;
+    setMore(true);
+    try {
+      const res = await api.get<ActivityPage>(`/api/notifications?limit=${PAGE}&page=${list.page + 1}`);
+      setList({ ...list, items: [...list.items, ...res.data.filter((n) => !list.items.some((m) => m.id === n.id))], total: res.total, page: list.page + 1 });
+    } catch {
+      // The button stays; the list already shown is unchanged.
+    } finally {
+      setMore(false);
+    }
+  };
+
+  const markRead = (ids: string[] | 'all') => {
+    marks.current += 1;
+    const now = new Date().toISOString();
+    setList((prev) =>
+      prev.status !== 'ready'
+        ? prev
+        : {
+            ...prev,
+            items: prev.items.map((n) => (ids === 'all' || ids.includes(n.id) ? { ...n, readAt: n.readAt ?? now } : n)),
+            unread: ids === 'all' ? 0 : Math.max(0, prev.unread - prev.items.filter((n) => ids.includes(n.id) && !n.readAt).length),
+          },
+    );
+    // Then the server's own view, once it has the change.
+    void api
+      .patch(`/api/notifications`, ids === 'all' ? { all: true } : { ids })
+      .then(() => load())
+      .catch(() => undefined);
+  };
+
+  const turnOn = async () => {
+    setPushBusy(true);
+    setPushError(null);
+    try {
+      setPush(await enablePush(api));
+    } catch (e) {
+      setPushError(pushErrorMessage(e));
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  return (
+    <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: t.colors.background }}>
+      <ScrollView
+        contentContainerStyle={{ padding: t.screenMargin, gap: t.space(4) }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={async () => {
+              setRefreshing(true);
+              await load();
+              setRefreshing(false);
+            }}
+            tintColor={t.colors.accent}
+          />
+        }
+      >
+        <T kind="largeTitle" role="header">
+          Activity
+        </T>
+
+        {push === 'off' ? (
+          <Card>
+            <T kind="headline">Know when it matters</T>
+            <T tone="secondary">Get a notification when a build fails, a site goes live or a vote needs you.</T>
+            {pushError ? (
+              <T tone="danger" role="alert">
+                {pushError}
+              </T>
+            ) : null}
+            <Button label="Turn on notifications" busy={pushBusy} onPress={() => void turnOn()} />
+          </Card>
+        ) : push === 'denied' ? (
+          <Card>
+            <T tone="secondary">Notifications are off for CampaignSites in this phone’s settings.</T>
+            <Button label="Open settings" kind="secondary" onPress={() => void Linking.openSettings()} />
+          </Card>
+        ) : push === 'unconfigured' ? (
+          <T kind="footnote" tone="caption">
+            This build of the app can’t receive notifications.
+          </T>
+        ) : null}
+
+        {list.status === 'loading' ? (
+          <T tone="secondary">Loading…</T>
+        ) : list.status === 'error' ? (
+          <T tone="danger" role="alert">
+            {list.message}
+          </T>
+        ) : list.items.length === 0 ? (
+          <Card>
+            <T kind="headline">Nothing yet</T>
+            <T tone="secondary">Builds, sites going live and votes will show up here.</T>
+          </Card>
+        ) : (
+          <>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: t.space(2) }}>
+              <AsOf loadedAt={list.loadedAt} offline={list.offline} />
+              {list.unread > 0 && !list.offline ? (
+                <Pressable accessibilityRole="button" onPress={() => markRead('all')} style={{ minHeight: 44, justifyContent: 'center' }}>
+                  <T tone="accent" style={{ fontWeight: '600' }}>
+                    Mark all read
+                  </T>
+                </Pressable>
+              ) : null}
+            </View>
+            {list.items.map((n) => {
+              const target = targetFor(n.type, n.data, n.orgId);
+              const unread = !n.readAt;
+              const content = (
+                <Card style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <View style={{ flex: 1, gap: t.space(1) }}>
+                    {unread ? (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.colors.accent }} />
+                        <T kind="footnote" tone="accent" style={{ fontWeight: '700' }}>
+                          New
+                        </T>
+                      </View>
+                    ) : null}
+                    <T kind="headline" style={{ fontWeight: unread ? '700' : '500' }}>
+                      {n.title}
+                    </T>
+                    <T tone="secondary">{n.body}</T>
+                    <T kind="footnote" tone="caption">
+                      {ago(n.createdAt)}
+                    </T>
+                  </View>
+                  {target ? <ChevronRight color={t.colors.caption} size={20} /> : null}
+                </Card>
+              );
+              return target || unread ? (
+                <Pressable
+                  key={n.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${unread ? 'New. ' : ''}${n.title}. ${n.body}`}
+                  onPress={() => {
+                    if (unread) markRead([n.id]);
+                    if (target) openTarget(target);
+                  }}
+                >
+                  {content}
+                </Pressable>
+              ) : (
+                <View key={n.id}>{content}</View>
+              );
+            })}
+            {list.items.length < list.total ? <Button label="Show more" kind="secondary" busy={more} onPress={() => void loadMore()} /> : null}
+          </>
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}

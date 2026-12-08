@@ -44,6 +44,12 @@ on EAS, never in GitHub Actions.
   a proposal (`(app)/proposal/[id]`) is pushed above the tabs. A vote is cast
   only after a confirming tap that names what it does, and only by the
   campaign's admins and owners (the server checks this too).
+- **Notifications:** Activity (`(tabs)/activity.tsx`) lists the person's
+  notifications and is where the app asks to send pushes, never at launch
+  (`src/lib/push.ts`). A tapped push or notification opens its item, in its
+  campaign (`src/lib/notification-link.ts`); its data is only used to
+  navigate, and only ids that look like ids. Push needs a build with
+  `EAS_PROJECT_ID`; without one Activity says the build can't receive them.
 - **Theme:** `src/theme`, built from `packages/design-tokens`. A typed
   `StyleSheet` theme, not NativeWind (plan §5.3): NativeWind's stable 4.x
   predates React Native 0.88. The campaign colour is the accent, made readable
@@ -64,5 +70,7 @@ on EAS, never in GitHub Actions.
   App Links for anything that matters.
 - **Fixing a failed build happens on the web.** Sites shows the failure's
   first line and opens the site's page at campaign-sites.com.
+- **iOS push needs an APNs key** in the Expo project's credentials, and
+  Android push an FCM key: both come with the Apple and Google accounts.
 - **Store privacy forms** must declare the device name the app sends at
   sign-in (it is shown in the person's device list).

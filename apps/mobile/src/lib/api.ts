@@ -35,6 +35,7 @@ export type Api = {
   get<T>(path: string): Promise<T>;
   post<T>(path: string, body?: unknown, opts?: { token?: string | null }): Promise<T>;
   put<T>(path: string, body?: unknown): Promise<T>;
+  patch<T>(path: string, body?: unknown): Promise<T>;
 };
 
 export function createApi(options: ApiOptions): Api {
@@ -78,5 +79,6 @@ export function createApi(options: ApiOptions): Api {
     get: (path) => request('GET', path),
     post: (path, body, opts) => request('POST', path, body ?? {}, opts?.token),
     put: (path, body) => request('PUT', path, body ?? {}),
+    patch: (path, body) => request('PATCH', path, body ?? {}),
   };
 }
