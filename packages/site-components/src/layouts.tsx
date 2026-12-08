@@ -1,7 +1,7 @@
 import { version as reactVersion, type CSSProperties, type ReactNode } from 'react';
 import type { Background, LayoutFormat, LayoutSection } from '@campaignsites/site-spec';
 import { CardView } from './cards';
-import { Eyebrow, Media, Section, SectionHead } from './primitives';
+import { Eyebrow, Media, Section, SectionHead, SectionHeading } from './primitives';
 
 /**
  * `inert` is a boolean prop from React 19; React 18 only passes it through as a
@@ -175,7 +175,7 @@ export function LayoutView({ section: s }: { section: LayoutSection }) {
         <div className="cs-l-manifesto">
           <header className="cs-head cs-l-manifesto__head">
             <Eyebrow>{c.eyebrow}</Eyebrow>
-            {c.heading && <h2 className="cs-h2 cs-l-manifesto__line">{c.heading}</h2>}
+            {c.heading && <SectionHeading className="cs-h2 cs-l-manifesto__line">{c.heading}</SectionHeading>}
             {c.intro && <p className="cs-lede">{c.intro}</p>}
           </header>
           <ol className="cs-l-manifesto__list" data-count={c.cards.length}>

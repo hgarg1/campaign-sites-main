@@ -137,6 +137,11 @@ export function lintComposition(spec: SiteSpec): SpecIssue[] {
     if (p.slug === '' && p.sections[0]?.type !== 'hero') {
       issues.push({ severity: 'error', path: at(0), message: 'The home page starts with a hero' });
     }
+    // SEO-13: the hero holds the page's h1, so it comes first; a warning, so older drafts still publish.
+    const heroAt = p.sections.findIndex((s) => s.type === 'hero');
+    if (p.slug !== '' && heroAt > 0) {
+      issues.push({ severity: 'warning', path: at(heroAt), message: 'Move the hero to the top of the page: it holds the page’s main heading' });
+    }
 
     const exotic = p.sections.filter(
       (s) => s.type === 'layout' && (EXOTIC_LAYOUTS as readonly string[]).includes(s.variant)

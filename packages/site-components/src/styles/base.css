@@ -47,6 +47,11 @@
   text-wrap: balance;
 }
 .cs-h1 { font-size: var(--cs-h1); }
+/* SEO-13: the hero's h1 holds the eyebrow and the headline, which lay out as if it were not there. */
+.cs-hero-title { display: contents; font: inherit; color: inherit; }
+:where(.cs-hero-title) > :where(.cs-eyebrow, .cs-h1) { display: block; }
+/* SEO-13: the h1 of a page whose first section has no heading: its title, quietly. */
+.cs-page-title { padding-top: clamp(1.5rem, 3vw, 2.25rem); font-size: .82rem; font-weight: var(--cs-eyebrow-weight); letter-spacing: var(--cs-eyebrow-tracking); text-transform: var(--cs-eyebrow-case); color: var(--muted); }
 .cs-h2 { font-size: var(--cs-h2); }
 .cs-h3 { font-size: var(--cs-h3); line-height: 1.2; letter-spacing: calc(var(--cs-display-tracking) / 2); }
 .cs-eyebrow {

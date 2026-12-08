@@ -36,6 +36,8 @@
 .cs-card--cta { align-content: center; }
 .cs-card--cta .cs-btn { justify-self: start; margin-top: .5rem; }
 .cs-card--cta p, .cs-card--signup p, .cs-card--countdown p { color: var(--muted); }
+/* SEO-13: stat and countdown labels are paragraphs, not h3s; they keep the heading's color. */
+.cs-card .cs-card__label { color: inherit; }
 .cs-card--media { padding: 0; overflow: hidden; border: 0; grid-template-rows: 1fr auto; gap: 0; }
 .cs-card--media .cs-media { border-radius: 0; height: 100%; min-height: 11rem; }
 .cs-card--media figcaption { padding: .75rem 1rem; font-size: .88rem; color: var(--muted); background: var(--card-bg); }

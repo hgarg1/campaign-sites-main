@@ -1,19 +1,35 @@
 import type { SectionOf } from '@campaignsites/site-spec';
 import { useSite } from '#site-context';
-import { Button, daysBetween, Eyebrow, formatDate, Media, Section } from '../primitives';
+import { Button, daysBetween, formatDate, Media, Section } from '../primitives';
 
 type Hero = SectionOf<'hero'>;
 
-/** PW-239: the headline, with the words the writer chose marked; the direction decides how they look. */
+/**
+ * PW-239: the headline, with the words the writer chose marked; the direction decides how they look.
+ * SEO-13: the eyebrow ("Maria Ruiz for Sheriff") is part of the h1, so the page's main heading
+ * names the candidate. The h1 is `display: contents`: eyebrow and headline lay out as before.
+ */
 function Headline({ c }: { c: Hero['content'] }) {
   const e = c.emphasis;
   const at = e ? c.headline.indexOf(e) : -1;
-  if (!e || at < 0) return <h1 className="cs-h1">{c.headline}</h1>;
+  const text =
+    !e || at < 0 ? (
+      c.headline
+    ) : (
+      <>
+        {c.headline.slice(0, at)}
+        <em className="cs-mark">{e}</em>
+        {c.headline.slice(at + e.length)}
+      </>
+    );
   return (
-    <h1 className="cs-h1">
-      {c.headline.slice(0, at)}
-      <em className="cs-mark">{e}</em>
-      {c.headline.slice(at + e.length)}
+    <h1 className="cs-hero-title">
+      {c.eyebrow && (
+        <>
+          <span className="cs-eyebrow">{c.eyebrow}</span>{' '}
+        </>
+      )}
+      <span className="cs-h1">{text}</span>
     </h1>
   );
 }
@@ -32,7 +48,6 @@ function Statement({ s }: { s: Hero }) {
   return (
     <Section type="hero" variant="statement" style={s.style} defaultBg="brand" id={s.id}>
       <div className="cs-hero-statement">
-        <Eyebrow>{c.eyebrow}</Eyebrow>
         <Headline c={c} />
         <div className="cs-hero-statement__rule" aria-hidden="true" />
         {c.subhead && <p className="cs-lede">{c.subhead}</p>}
@@ -48,7 +63,6 @@ function SplitPortrait({ s }: { s: Hero }) {
     <Section type="hero" variant="splitPortrait" style={s.style} defaultBg="surface" id={s.id}>
       <div className="cs-hero-split">
         <div className="cs-hero-split__copy">
-          <Eyebrow>{c.eyebrow}</Eyebrow>
           <Headline c={c} />
           {c.subhead && <p className="cs-lede">{c.subhead}</p>}
           <Ctas c={c} />
@@ -70,7 +84,6 @@ function FullBleed({ s }: { s: Hero }) {
         <Media media={c.media} priority className="cs-hero-bleed__bg" />
         <div className="cs-hero-bleed__scrim" aria-hidden="true" />
         <div className="cs-container cs-hero-bleed__copy">
-          <Eyebrow>{c.eyebrow}</Eyebrow>
           <Headline c={c} />
           {c.subhead && <p className="cs-lede">{c.subhead}</p>}
           <Ctas c={c} />
@@ -87,7 +100,6 @@ function Collage({ s }: { s: Hero }) {
     <Section type="hero" variant="collage" style={s.style} defaultBg="alt" id={s.id}>
       <div className="cs-hero-collage">
         <div className="cs-hero-collage__copy">
-          <Eyebrow>{c.eyebrow}</Eyebrow>
           <Headline c={c} />
           {c.subhead && <p className="cs-lede">{c.subhead}</p>}
           <Ctas c={c} />
@@ -111,7 +123,6 @@ function Countdown({ s }: { s: Hero }) {
     <Section type="hero" variant="countdown" style={s.style} defaultBg="deep" id={s.id}>
       <div className="cs-hero-countdown">
         <div className="cs-hero-countdown__copy">
-          <Eyebrow>{c.eyebrow}</Eyebrow>
           <Headline c={c} />
           {c.subhead && <p className="cs-lede">{c.subhead}</p>}
           <Ctas c={c} />
@@ -146,7 +157,6 @@ function Poster({ s }: { s: Hero }) {
         <Media media={c.media} priority className="cs-hero-poster__bg" />
         <div className="cs-hero-poster__tint" aria-hidden="true" />
         <div className="cs-container cs-hero-poster__copy">
-          <Eyebrow>{c.eyebrow}</Eyebrow>
           <Headline c={c} />
           <div className="cs-hero-poster__foot">
             {c.subhead && <p className="cs-lede">{c.subhead}</p>}
@@ -172,7 +182,6 @@ function Editorial({ s }: { s: Hero }) {
         {c.dateline && <p className="cs-hero-ed__dateline">{c.dateline}</p>}
         <div className="cs-hero-ed__grid">
           <div className="cs-hero-ed__copy">
-            <Eyebrow>{c.eyebrow}</Eyebrow>
             <Headline c={c} />
             {c.subhead && <p className="cs-lede">{c.subhead}</p>}
             <Ctas c={c} />

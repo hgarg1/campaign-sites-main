@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { siteNav, type Page, type PageSection, type SectionOf, type SectionType, type SiteSpec } from '@campaignsites/site-spec';
 import { AnnouncementBar, Footer, Header, MobileDonateBar } from './chrome';
 import { defaultSiteContext, SiteContextProvider, type SiteContextValue } from '#site-context';
@@ -105,11 +105,34 @@ export function SiteFrame({ spec, theme, context, children, current }: FrameProp
 }
 
 /** A whole page: chrome around the page's sections. */
+/** SEO-13: ends the first section's claim on the page's h1, whether or not it used it. */
+function EndLead({ lead }: { lead: { pending: boolean } }) {
+  lead.pending = false;
+  return null;
+}
+
+/**
+ * SEO-13: every page has one h1. A hero holds it; on a page that opens with
+ * another section, that section's heading is promoted to h1 (same look); a page
+ * whose first section has no heading gets its title as a quiet h1.
+ */
 export function SitePage({ page, ...frame }: FrameProps & { page: Page }) {
+  const first = page.sections[0];
+  const heading = first && first.type !== 'hero' ? (first.content as { heading?: unknown }).heading : undefined;
+  const promote = typeof heading === 'string' && heading.trim() !== '';
+  const lead = { pending: promote };
   return (
-    <SiteFrame {...frame} current={`/${page.slug}`}>
+    <SiteFrame {...frame} context={{ ...frame.context, lead }} current={`/${page.slug}`}>
+      {first && first.type !== 'hero' && !promote && (
+        <div className="cs-container">
+          <h1 className="cs-page-title">{page.title}</h1>
+        </div>
+      )}
       {page.sections.map((s, i) => (
-        <SectionView key={s.id ?? i} section={s} />
+        <Fragment key={s.id ?? i}>
+          <SectionView section={s} />
+          {i === 0 && <EndLead lead={lead} />}
+        </Fragment>
       ))}
     </SiteFrame>
   );

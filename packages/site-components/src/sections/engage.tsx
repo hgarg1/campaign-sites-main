@@ -1,7 +1,7 @@
 import { formConsent, instanceOf, optionKeys, type LiveFeedData, type SectionOf } from '@campaignsites/site-spec';
 import { Icon } from '../icons';
 import { useLiveFeed } from '../live';
-import { formatDate, formatShortDate, Media, parseLocal, Section, SectionHead } from '../primitives';
+import { formatDate, formatShortDate, Media, parseLocal, Section, SectionHead, SectionHeading } from '../primitives';
 import { ClosedNote, EngageForm, fmt, FormShell, safeHref } from './engage-form';
 
 /**
@@ -42,7 +42,7 @@ export function PetitionSection({ section: s }: { section: SectionOf<'petition'>
     <Section type="petition" variant="progress" style={s.style} id={s.id}>
       <div className="cs-petition-box">
         <div className="cs-petition__copy">
-          <h2 className="cs-h2">{c.heading}</h2>
+          <SectionHeading>{c.heading}</SectionHeading>
           <p className="cs-lede">{c.body}</p>
           <div className="cs-petition__meter">
             {signed !== undefined ? (
@@ -80,7 +80,7 @@ export function PledgeSection({ section: s }: { section: SectionOf<'pledge'> }) 
     <Section type="pledge" variant="banner" style={s.style} defaultBg="brand" id={s.id}>
       <div className="cs-pledge-banner">
         <div className="cs-pledge__copy">
-          <h2 className="cs-h2">{c.heading}</h2>
+          <SectionHeading>{c.heading}</SectionHeading>
           {c.body && <p className="cs-lede">{c.body}</p>}
           <blockquote className="cs-pledge__oath">
             <Icon name="check" size={28} />
@@ -201,7 +201,7 @@ export function IssuePollSection({ section: s }: { section: SectionOf<'issuePoll
   return (
     <Section type="issuePoll" variant="ballot" style={s.style} id={s.id}>
       <div className="cs-poll" data-bg="surface">
-        <h2 className="cs-eyebrow">{c.heading}</h2>
+        <SectionHeading className="cs-eyebrow">{c.heading}</SectionHeading>
         <p className="cs-poll__q">{c.question}</p>
         {c.closed ? (
           <>
@@ -422,7 +422,7 @@ export function EventRsvpSection({ section: s }: { section: SectionOf<'eventRsvp
             <span>{d.weekday}</span>
           </div>
           <div className="cs-ticket__info">
-            <h2 className="cs-h2">{c.title}</h2>
+            <SectionHeading>{c.title}</SectionHeading>
             <ul className="cs-ticket__facts">
               <li>
                 <Icon name="calendar" size={20} />

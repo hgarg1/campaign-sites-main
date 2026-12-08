@@ -76,11 +76,11 @@ describe('the marked words of the headline (PW-239)', () => {
 
   it('marks the words where they stand in the headline', () => {
     const html = render(<SectionView section={hero({ headline: 'Clean water for every home', emphasis: 'every home' })} />);
-    expect(html).toContain('<h1 class="cs-h1">Clean water for <em class="cs-mark">every home</em></h1>');
+    expect(html).toContain('<span class="cs-h1">Clean water for <em class="cs-mark">every home</em></span></h1>');
   });
 
   it('shows the headline as it is when the words are not in it', () => {
     const html = render(<SectionView section={hero({ headline: 'Clean water for every home', emphasis: 'schools' })} />);
-    expect(html).toContain('<h1 class="cs-h1">Clean water for every home</h1>');
+    expect(html).toContain('<span class="cs-h1">Clean water for every home</span></h1>');
   });
 });

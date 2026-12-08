@@ -26,6 +26,11 @@ export interface SiteContextValue {
    * data shows a placeholder instead, so staff can still see and edit it.
    */
   preview?: boolean;
+  /**
+   * SEO-13: set by SitePage on a page that does not start with a hero. The
+   * first section heading rendered while it is pending becomes the page's h1.
+   */
+  lead?: { pending: boolean };
 }
 
 export const defaultSiteContext: SiteContextValue = {

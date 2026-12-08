@@ -13,7 +13,7 @@ function StatCard({ c }: { c: CardOf<'stat'> }) {
   return (
     <article className="cs-card cs-card--stat">
       <p className="cs-card__value">{c.value}</p>
-      <h3 className="cs-card__label">{c.label}</h3>
+      <p className="cs-card__label">{c.label}</p>
       {c.note && <p className="cs-card__note">{c.note}</p>}
     </article>
   );
@@ -133,9 +133,9 @@ function CountdownCard({ c }: { c: CardOf<'countdown'> }) {
   return (
     <article className="cs-card cs-card--countdown" data-bg="deep">
       <p className="cs-card__value">{days}</p>
-      <h3 className="cs-card__label">
+      <p className="cs-card__label">
         {days === 1 ? 'day' : 'days'} {c.label}
-      </h3>
+      </p>
       <p className="cs-card__note">{c.note ?? formatDate(c.date)}</p>
     </article>
   );

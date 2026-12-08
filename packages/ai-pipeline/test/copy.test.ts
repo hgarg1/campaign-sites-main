@@ -407,3 +407,21 @@ describe('SEO-2: a description for every page', () => {
     expect(r.ok && r.pageDescription).toBeFalsy();
   });
 });
+
+describe('SEO-13: the home hero names the candidate in its h1', () => {
+  it('sets the eyebrow of every option to "{Name} for {Office}" on the home page only', async () => {
+    const r = await writeSection(ctx, brief(planned({})), { model: answering(HERO) });
+    if (!r.ok) throw new Error(r.error);
+    expect((r.section.content as { eyebrow?: string }).eyebrow).toBe('Jordan Rivera for State Senate');
+    expect(r.heroOptions?.every((o) => o.eyebrow === 'Jordan Rivera for State Senate')).toBe(true);
+    const inner = await writeSection(ctx, brief(planned({}), { page: { slug: 'about', title: 'About' } }), { model: answering(HERO) });
+    if (!inner.ok) throw new Error(inner.error);
+    expect((inner.section.content as { eyebrow?: string }).eyebrow).toBe('State Senate');
+  });
+
+  it("keeps the writer's eyebrow when the name and office do not fit", async () => {
+    const r = await writeSection(ctx, brief(planned({}), { site: { ...SITE, office: 'Superintendent of Public Instruction' } }), { model: answering(HERO) });
+    if (!r.ok) throw new Error(r.error);
+    expect((r.section.content as { eyebrow?: string }).eyebrow).toBe('State Senate');
+  });
+});

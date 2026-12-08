@@ -53,6 +53,22 @@ export function Eyebrow({ children }: { children?: ReactNode }) {
   return <p className="cs-eyebrow">{children}</p>;
 }
 
+/** SEO-13: the tag of a section heading: h1 for the first one on a page without a hero, else h2. */
+export function useHeadingTag(): 'h1' | 'h2' {
+  const lead = useSite().lead;
+  if (lead?.pending) {
+    lead.pending = false;
+    return 'h1';
+  }
+  return 'h2';
+}
+
+/** A section's heading (SEO-13: the page's h1 when it opens a page without a hero). */
+export function SectionHeading({ className = 'cs-h2', children }: { className?: string; children: ReactNode }) {
+  const Tag = useHeadingTag();
+  return <Tag className={className}>{children}</Tag>;
+}
+
 export function SectionHead({
   eyebrow,
   heading,
@@ -66,11 +82,17 @@ export function SectionHead({
   as?: 'h1' | 'h2' | 'h3';
   className?: string;
 }) {
+  const lead = useSite().lead;
   if (!heading && !intro && !eyebrow) return null;
+  let Level = Tag;
+  if (heading && Tag === 'h2' && lead?.pending) {
+    lead.pending = false;
+    Level = 'h1';
+  }
   return (
     <header className={cx('cs-head', className)}>
       <Eyebrow>{eyebrow}</Eyebrow>
-      {heading && <Tag className="cs-h2">{heading}</Tag>}
+      {heading && <Level className="cs-h2">{heading}</Level>}
       {intro && <p className="cs-lede">{intro}</p>}
     </header>
   );

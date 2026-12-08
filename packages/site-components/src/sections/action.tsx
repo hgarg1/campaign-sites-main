@@ -2,7 +2,7 @@ import { consentHash, donateLink, FORM_FIELDS, goalKey, HONEYPOT_FIELD, type Sec
 import { useSite } from '#site-context';
 import { useLiveFeed } from '../live';
 import { Icon } from '../icons';
-import { Button, daysBetween, formatDate, formatMoney, Media, Section, SectionHead } from '../primitives';
+import { Button, daysBetween, formatDate, formatMoney, Media, Section, SectionHead, SectionHeading } from '../primitives';
 
 type Donate = SectionOf<'donate'>;
 type Signup = SectionOf<'signup'>;
@@ -26,7 +26,7 @@ export function DonateSection({ section: s }: { section: Donate }) {
       <Section type="donate" variant="band" style={s.style} defaultBg="brand" id={s.id}>
         <div className="cs-donate-band">
           <div>
-            <h2 className="cs-h2">{c.heading}</h2>
+            <SectionHeading>{c.heading}</SectionHeading>
             {c.body && <p className="cs-lede">{c.body}</p>}
           </div>
           <div className="cs-donate-band__cta">
@@ -68,7 +68,7 @@ export function DonateSection({ section: s }: { section: Donate }) {
       <div className="cs-donate-split">
         <Media media={c.media} className="cs-donate-split__media" />
         <div className="cs-donate-split__panel" data-bg="accent">
-          <h2 className="cs-h2">{c.heading}</h2>
+          <SectionHeading>{c.heading}</SectionHeading>
           {c.body && <p className="cs-lede">{c.body}</p>}
           {c.amounts && (
             <ul className="cs-chips">
@@ -159,7 +159,7 @@ export function SignupSection({ section: s }: { section: Signup }) {
       <Section type="signup" variant="inline" style={s.style} defaultBg="accent" id={s.id}>
         <div className="cs-signup-inline">
           <div>
-            <h2 className="cs-h2">{c.heading}</h2>
+            <SectionHeading>{c.heading}</SectionHeading>
             {c.body && <p>{c.body}</p>}
           </div>
           <SignupForm content={c} compact />
@@ -230,7 +230,7 @@ export function DonationGoalSection({ section: s }: { section: Goal }) {
       <Section type="donationGoal" variant="bar" style={s.style} defaultBg="alt" id={s.id}>
         <div className="cs-goal-bar">
           <div>
-            <h2 className="cs-h2">{c.heading}</h2>
+            <SectionHeading>{c.heading}</SectionHeading>
             {c.body && <p>{c.body}</p>}
           </div>
           <div className="cs-goal-bar__meter">
@@ -261,7 +261,7 @@ export function DonationGoalSection({ section: s }: { section: Goal }) {
           <div className="cs-thermo__bulb">{pct}%</div>
         </div>
         <div>
-          <h2 className="cs-h2">{c.heading}</h2>
+          <SectionHeading>{c.heading}</SectionHeading>
           {c.body && <p className="cs-lede">{c.body}</p>}
           {meta}
           <Button cta={cta} size="lg" icon />

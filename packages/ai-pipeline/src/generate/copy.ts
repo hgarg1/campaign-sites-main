@@ -145,6 +145,13 @@ interface CopyJob {
   build: (answer: Obj) => { content: Obj; heroOptions?: HeroOption[]; extra?: Obj[] };
 }
 
+/** SEO-13: "{Name} for {Office}" for the home hero's eyebrow, when it fits; else the writer's. */
+export function homeEyebrow(b: Pick<SectionBrief, 'page' | 'site'>, max: number): string | undefined {
+  if (b.page.slug !== '' || !b.site.candidateName?.trim() || !b.site.office?.trim()) return undefined;
+  const e = `${b.site.candidateName.trim()} for ${b.site.office.trim()}`;
+  return e.length <= max ? e : undefined;
+}
+
 /** PW-241: the editorial hero's cover line: office, district and election day, from the facts. */
 function dateline(site: SiteFacts): string | undefined {
   const day = site.electionDate ? `Election Day, ${longDate(site.electionDate).split(', ').slice(1).join(', ')}` : null;
@@ -176,7 +183,7 @@ function jobFor(b: SectionBrief): CopyJob | null {
       return {
         task: [
           `Write the hero for ${who}'s campaign site: three alternative versions for the campaign to choose from.`,
-          `eyebrow: up to ${L('eyebrow', 40)} characters, for example the office sought. headline: up to ${L('headline', 90)} characters, why ${who} is running, in plain words. subhead: up to ${L('subhead', 220)} characters, one sentence on who the candidate is and what they will do.`,
+          `eyebrow: up to ${L('eyebrow', 40)} characters, for example the office sought${homeEyebrow(b, L('eyebrow', 40)) ? ' (on this page code replaces it with the candidate and office)' : ''}. headline: up to ${L('headline', 90)} characters, why ${who} is running, in plain words. subhead: up to ${L('subhead', 220)} characters, one sentence on who the candidate is and what they will do.`,
           'emphasis: one to three words of that headline, copied exactly, that carry its point; the design marks them. Or null.',
           'The three versions must differ in angle, not just wording.',
           ...(variant === 'countdown' ? [`countdownLabel: up to 40 characters, what the countdown is to (election day).`] : []),
@@ -198,8 +205,11 @@ function jobFor(b: SectionBrief): CopyJob | null {
             ...(variant === 'collage' ? { gallery: b.section.media.map((_, i) => media(i, `${who} on the campaign trail`)).filter(Boolean) } : {}),
             ...(variant === 'countdown' && b.site.electionDate ? { countdownTo: b.site.electionDate, countdownLabel: opt(a.countdownLabel) ?? 'Until election day' } : {}),
           };
-          const [first, ...rest] = options.map((o) => ({ ...o, ...fixed }));
-          return { content: first, extra: rest, heroOptions: options };
+          // SEO-13: the home hero's eyebrow is part of the page's h1, so it names the candidate.
+          const kicker = homeEyebrow(b, L('eyebrow', 40));
+          const named = kicker ? options.map((o) => ({ ...o, eyebrow: kicker })) : options;
+          const [first, ...rest] = named.map((o) => ({ ...o, ...fixed }));
+          return { content: first, extra: rest, heroOptions: named };
         },
       };
     }
