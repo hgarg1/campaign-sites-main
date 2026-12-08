@@ -45,8 +45,11 @@ on EAS, never in GitHub Actions.
   `GET /api/tenant/{orgId}/mobile/overview`. When the phone is offline the
   last data stays on screen, marked with the time it was loaded.
 - **Screens:** `src/app`. `(app)/(tabs)` holds Home, Sites, Votes, Activity
-  and More; a proposal (`(app)/proposal/[id]`), a site (`(app)/site/[id]`) and
-  settings (`(app)/settings/…`) are pushed above the tabs. A vote, a publish
+  and More; a proposal (`(app)/proposal/[id]`), a site (`(app)/site/[id]`), the
+  team (`(app)/team`) and settings (`(app)/settings/…`) are pushed above the
+  tabs. Everyone sees the team; owners and admins invite, change roles, remove
+  people and cancel invites, and only owners touch an owner (the server
+  enforces it). A vote, a publish
   or an approval happens only after a confirming tap that names what it does,
   and only for those the server allows (it checks too).
 - **Notifications:** Activity (`(tabs)/activity.tsx`) lists the person's

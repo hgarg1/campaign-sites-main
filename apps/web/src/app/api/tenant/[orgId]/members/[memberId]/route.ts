@@ -34,6 +34,9 @@ export async function PATCH(
     const { role } = body as { role: string };
 
     if (!role) return NextResponse.json({ error: 'role is required' }, { status: 400 });
+    if (!['OWNER', 'ADMIN', 'MEMBER'].includes(role)) {
+      return NextResponse.json({ error: 'role must be OWNER, ADMIN or MEMBER' }, { status: 400 });
+    }
 
     const target = await prisma.organizationMember.findUnique({
       where: { id: params.memberId },
@@ -44,6 +47,11 @@ export async function PATCH(
     }
 
     const fromRole = target.role;
+
+    // An owner's role is for owners to change (MOB-16): an admin can't demote one.
+    if (fromRole === 'OWNER' && caller.role !== 'OWNER') {
+      return NextResponse.json({ error: "Only an OWNER can change another OWNER's role." }, { status: 403 });
+    }
 
     // Only OWNER can promote someone to OWNER
     if (role === 'OWNER' && caller.role !== 'OWNER') {
@@ -116,6 +124,11 @@ export async function DELETE(
     });
     if (!target || target.organizationId !== params.orgId) {
       return NextResponse.json({ error: 'Member not found' }, { status: 404 });
+    }
+
+    // Owners are removed only by owners (MOB-16).
+    if (target.role === 'OWNER' && caller.role !== 'OWNER') {
+      return NextResponse.json({ error: 'Only an OWNER can remove another OWNER.' }, { status: 403 });
     }
 
     // Prevent removing the last OWNER

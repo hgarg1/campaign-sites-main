@@ -60,7 +60,7 @@ function fakeApi(initial: ActivityItem[]) {
     items = items.map((n) => (body.all || body.ids?.includes(n.id) ? { ...n, readAt: n.readAt ?? now } : n));
     return { updated: 1 };
   });
-  const api: Api = { get: get as Api['get'], post: jest.fn(), put: jest.fn(), patch: patch as Api['patch'] };
+  const api: Api = { get: get as Api['get'], post: jest.fn(), put: jest.fn(), del: jest.fn(), patch: patch as Api['patch'] };
   return { api, patch };
 }
 
@@ -109,6 +109,7 @@ describe('where a notification leads', () => {
     expect(targetFor('GOVERNANCE_VOTE_REQUESTED', { proposalId: '../../sign-in?x=1' }, 'o1')).toEqual({ orgId: 'o1', path: '/votes' });
     expect(targetFor('WEBSITE_PUBLISHED', { websiteId: 'w1' }, 'o1/../x')).toEqual({ orgId: null, path: '/site/w1' });
     expect(targetFor('USER_CREATED', { proposalId: 'p1' }, 'o1')).toBeNull();
+    expect(targetFor('ORG_ROLE_CHANGED', {}, 'o1')).toEqual({ orgId: 'o1', path: '/team' });
     expect(targetFor(42, null)).toBeNull();
   });
 

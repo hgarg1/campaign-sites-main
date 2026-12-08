@@ -71,7 +71,7 @@ function fakeApi(history: SiteReleases) {
     if (path.endsWith('/approve')) return { status: 'APPROVED' };
     throw new Error(`unexpected ${path}`);
   });
-  const api: Api = { get: get as Api['get'], post: post as Api['post'], put: jest.fn(), patch: jest.fn() };
+  const api: Api = { get: get as Api['get'], post: post as Api['post'], put: jest.fn(), del: jest.fn(), patch: jest.fn() };
   return { api, get, post };
 }
 

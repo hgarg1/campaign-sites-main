@@ -47,7 +47,7 @@ function fakeApi(settings: NotificationSettings, needsPassword = false) {
     }
     return { ok: true };
   });
-  const api: Api = { get: get as Api['get'], post: post as unknown as Api['post'], put: jest.fn(), patch: patch as unknown as Api['patch'] };
+  const api: Api = { get: get as Api['get'], post: post as unknown as Api['post'], put: jest.fn(), del: jest.fn(), patch: patch as unknown as Api['patch'] };
   return { api, get, patch, post };
 }
 

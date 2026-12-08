@@ -6,6 +6,9 @@ import { notifyOrgMembers } from '@/lib/notifications';
 
 export const dynamic = 'force-dynamic';
 
+const ROLES = ['OWNER', 'ADMIN', 'MEMBER'] as const;
+const isRole = (r: unknown): r is (typeof ROLES)[number] => typeof r === 'string' && (ROLES as readonly string[]).includes(r);
+
 export async function GET(req: NextRequest, { params }: { params: { orgId: string } }) {
   if (!isDatabaseEnabled()) {
     return NextResponse.json({ error: 'Database unavailable' }, { status: 503 });
@@ -34,17 +37,8 @@ export async function GET(req: NextRequest, { params }: { params: { orgId: strin
       })),
     });
   } catch {
-    return NextResponse.json({
-      data: [
-        {
-          id: 'mock-member-1',
-          userId: userId,
-          role: 'OWNER',
-          user: { id: userId, name: 'Current User', email: 'user@example.com' },
-          joinedAt: new Date().toISOString(),
-        },
-      ],
-    });
+    // Never a stand-in list: a made-up owner would be shown as real (MOB-16).
+    return NextResponse.json({ error: 'Could not load the team. Try again.' }, { status: 500 });
   }
 }
 
@@ -64,9 +58,11 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
 
   try {
     const body = await req.json();
-    const { email, role = 'MEMBER' } = body;
+    const { role = 'MEMBER' } = body;
+    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
 
     if (!email) return NextResponse.json({ error: 'Email required' }, { status: 400 });
+    if (!isRole(role)) return NextResponse.json({ error: 'role must be OWNER, ADMIN or MEMBER' }, { status: 400 });
 
     // Only OWNER can add another OWNER directly
     if (role === 'OWNER' && caller.role !== 'OWNER') {

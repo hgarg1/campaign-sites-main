@@ -80,6 +80,33 @@ export type PasskeyRegistration = {
   registrationToken: string;
 };
 
+export type MemberRole = 'OWNER' | 'ADMIN' | 'MEMBER';
+
+/** GET /api/tenant/{orgId}/members → { data: TeamMember[] }: any member may read it. */
+export type TeamMember = {
+  id: string;
+  userId: string;
+  role: MemberRole;
+  user: { id: string; name: string | null; email: string };
+};
+
+/** GET /api/tenant/{orgId}/invites → { data: TeamInvite[] }: owners and admins. The link's token never leaves the server. */
+export type TeamInvite = {
+  id: string;
+  email: string;
+  role: MemberRole;
+  status: 'PENDING' | 'ACCEPTED' | 'REVOKED' | 'EXPIRED';
+  createdAt: string;
+  expiresAt: string;
+};
+
+/**
+ * POST /api/tenant/{orgId}/invites { email, role }. `added`: they already had
+ * an account and are on the team now. Otherwise the link was emailed, or, if
+ * the email failed, `link` is given this once to share another way.
+ */
+export type InviteResult = TeamInvite & { added: boolean; emailed: boolean; link: string | null };
+
 /** GET and PATCH /api/notifications/settings: the person's notification preferences. */
 export type NotificationSettings = {
   /** Off: notifications arrive already read. */

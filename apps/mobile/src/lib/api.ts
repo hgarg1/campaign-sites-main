@@ -36,6 +36,8 @@ export type Api = {
   post<T>(path: string, body?: unknown, opts?: { token?: string | null }): Promise<T>;
   put<T>(path: string, body?: unknown): Promise<T>;
   patch<T>(path: string, body?: unknown): Promise<T>;
+  /** DELETE; a 204 resolves to null. */
+  del<T = null>(path: string): Promise<T>;
 };
 
 export function createApi(options: ApiOptions): Api {
@@ -82,5 +84,6 @@ export function createApi(options: ApiOptions): Api {
     post: (path, body, opts) => request('POST', path, body ?? {}, opts?.token),
     put: (path, body) => request('PUT', path, body ?? {}),
     patch: (path, body) => request('PATCH', path, body ?? {}),
+    del: (path) => request('DELETE', path),
   };
 }

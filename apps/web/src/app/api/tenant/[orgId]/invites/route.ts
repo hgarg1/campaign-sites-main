@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { isDatabaseEnabled } from '@/lib/runtime-config';
-import { getAuthUserId, verifyOrgAdmin, verifyOrgMember, writeAuditLog } from '@/app/api/tenant/auth-utils';
+import { getAuthUserId, verifyOrgAdmin, verifyOrgMember, enforceSystemPolicy, writeAuditLog } from '@/app/api/tenant/auth-utils';
 import { MemberRole } from '@prisma/client';
 import { createOrgInvite, publicInvite } from '@/lib/org-invites';
 
 export const dynamic = 'force-dynamic';
+
+const ROLES = ['OWNER', 'ADMIN', 'MEMBER'] as const;
+const isRole = (r: unknown): r is (typeof ROLES)[number] => typeof r === 'string' && (ROLES as readonly string[]).includes(r);
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function GET(
   _req: NextRequest,
@@ -46,12 +50,19 @@ export async function POST(
   const caller = await verifyOrgMember(userId, params.orgId, ['OWNER', 'ADMIN']);
   if (!caller) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
+  // The same policy as adding a member directly: a blocked invite is blocked here too.
+  const denied = await enforceSystemPolicy(params.orgId, 'members', 'invite');
+  if (denied) return denied;
+
   try {
-    const body = await req.json() as { email?: string; role?: string };
-    const { email, role: roleStr = 'MEMBER' } = body;
-    const role = roleStr as MemberRole;
+    const body = (await req.json().catch(() => ({}))) as { email?: unknown; role?: unknown };
+    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const roleIn = body.role ?? 'MEMBER';
 
     if (!email) return NextResponse.json({ error: 'Email required' }, { status: 400 });
+    if (email.length > 254 || !EMAIL.test(email)) return NextResponse.json({ error: 'Enter a valid email address.' }, { status: 400 });
+    if (!isRole(roleIn)) return NextResponse.json({ error: 'role must be OWNER, ADMIN or MEMBER' }, { status: 400 });
+    const role = roleIn as MemberRole;
 
     // Only OWNER can invite another OWNER
     if (role === 'OWNER' && caller.role !== 'OWNER') {

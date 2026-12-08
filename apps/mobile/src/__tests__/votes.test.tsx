@@ -77,7 +77,7 @@ function fakeApi({ canVote = true, post = jest.fn() }: { canVote?: boolean; post
     current = proposal([{ id: 'v1', voterOrgId: 'o1', decision: body.decision, comment: body.comment ?? null, votedAt: new Date().toISOString() }]);
     return current;
   });
-  const api: Api = { get: get as Api['get'], post: post as Api['post'], put: jest.fn(), patch: jest.fn() };
+  const api: Api = { get: get as Api['get'], post: post as Api['post'], put: jest.fn(), del: jest.fn(), patch: jest.fn() };
   return { api, get, post };
 }
 

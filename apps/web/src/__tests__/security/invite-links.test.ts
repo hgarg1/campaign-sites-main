@@ -15,6 +15,7 @@ jest.mock('@/app/api/tenant/auth-utils', () => ({
   getAuthUserId: jest.fn(),
   verifyOrgAdmin: jest.fn(),
   verifyOrgMember: jest.fn(),
+  enforceSystemPolicy: jest.fn(async () => null),
   writeAuditLog: jest.fn(async () => undefined),
 }));
 jest.mock('@/lib/password-hash', () => ({ hashPassword: jest.fn(async () => 'hashed') }));

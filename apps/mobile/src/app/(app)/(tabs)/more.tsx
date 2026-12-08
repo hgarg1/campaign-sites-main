@@ -34,6 +34,19 @@ export default function More() {
       </Card>
       <Card style={{ gap: 0, paddingVertical: t.space(1) }}>
         <Tap
+          track="more.team"
+          accessibilityLabel="Team"
+          accessibilityHint="See who is on this campaign; owners and admins invite and manage people"
+          onPress={() => router.push('/team')}
+          style={{ flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: t.space(3) }}
+        >
+          <View style={{ flex: 1 }}>
+            <T>Team</T>
+          </View>
+          <ChevronRight color={t.colors.caption} size={20} />
+        </Tap>
+        <View style={{ height: 1, backgroundColor: t.colors.border }} />
+        <Tap
           track="more.notifications"
           accessibilityLabel="Notifications"
           accessibilityHint="Choose what you're told about, and whether it's pushed to your phones"
