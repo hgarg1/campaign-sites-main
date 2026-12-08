@@ -1,8 +1,10 @@
 # Mobile app plan: builds and releases through Expo
 
-Status: proposal, December 2026. Nothing below is built yet except the
-system admin **Mobile App Operations** page, which shows this plan's status and
-which parts are configured.
+Status, December 2026: phase 1 (backend for mobile) is built and deployed.
+Phase 2 is under way: the app's skeleton in `apps/mobile` signs in with a
+password or passkey, and Mobile App Operations lists the builds and store
+submissions Expo reports. The styling decision in §5.3 is made: a typed
+`StyleSheet` theme (see `apps/mobile/README.md`).
 
 This replaces the system-admin desktop app's place in the admin portal. The
 tenant desktop app and the desktop release workflow are unchanged.

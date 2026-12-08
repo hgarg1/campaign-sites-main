@@ -71,6 +71,40 @@ jobs:
           AUTH_SESSION_SECRET: ci-placeholder-secret
         run: pnpm --filter @campaignsites/web build
 
+  # MOB-9: the mobile app's fast checks. Builds, store submissions and OTA
+  # updates run on EAS (docs/MOBILE_APP_PLAN.md §6), not here.
+  mobile:
+    name: Mobile app (typecheck, lint, test)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --filter "@campaignsites/mobile..."
+
+      - name: Typecheck the app and the shared packages
+        run: |
+          pnpm --filter @campaignsites/mobile typecheck
+          pnpm --filter @campaignsites/api-types typecheck
+          pnpm --filter @campaignsites/design-tokens typecheck
+
+      - name: Lint
+        run: pnpm --filter @campaignsites/mobile exec eslint . --max-warnings 0
+
+      - name: Test
+        run: pnpm --filter @campaignsites/mobile exec jest --ci
+
   # PW-117: the design QA harness. Every section variant and layout, in each
   # direction × token set (base, longest and shortest copy, darkest and
   # lightest brand), checked with axe, for overflow and against the pixel

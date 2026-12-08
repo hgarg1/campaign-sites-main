@@ -14,6 +14,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import type { AuthenticationResponseJSON } from '@simplewebauthn/types';
+import type { PasskeyChallenge } from '@campaignsites/api-types';
 import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { createPasskeyChallenge, getRpConfig, verifyPasskeySignIn } from '@/lib/passkey-sign-in';
 import { issueMobileSession, readDeviceInput } from '@/lib/mobile-sign-in';
@@ -24,7 +25,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   const { rpID } = getRpConfig(request);
-  return NextResponse.json(await createPasskeyChallenge(rpID));
+  return NextResponse.json((await createPasskeyChallenge(rpID)) satisfies PasskeyChallenge);
 }
 
 export async function POST(request: NextRequest) {

@@ -136,6 +136,18 @@ describe('password sign-in on the app', () => {
     expect(db.user.update).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['a temporary password', { passwordChangedAt: null }],
+  ])('gives no session to %s: it must be changed on the web first', async (_label, over) => {
+    db.user.findUnique.mockResolvedValue(account(over));
+    const res = await signIn();
+    expect(res.status).toBe(403);
+    const body = await res.json();
+    expect(body.code).toBe('password_change_required');
+    expect(body.token).toBeUndefined();
+    expect(db.mobileDevice.create).not.toHaveBeenCalled();
+  });
+
   it('signs out the phone’s previous device, scoped to the same person', async () => {
     db.user.findUnique.mockResolvedValue(account());
     await signIn({ device: { platform: 'android', previousDeviceId: 'olddev' } });

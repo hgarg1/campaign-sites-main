@@ -4,6 +4,7 @@ import { prisma } from '@/lib/database';
 import { logger } from '../../../../lib/logger';
 import { isDatabaseEnabled } from '../../../../lib/runtime-config';
 import { getRequestSession } from '@/lib/request-session';
+import type { Me } from '@campaignsites/api-types';
 
 export const dynamic = 'force-dynamic';
 
@@ -91,7 +92,7 @@ export async function GET() {
         // How this session was signed in (recorded in the signed session token).
         signedInWith: session?.method ?? null,
         organizations: activeOrganizations,
-      },
+      } satisfies Me,
       { status: 200 }
     );
 

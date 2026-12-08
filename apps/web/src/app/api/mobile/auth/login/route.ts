@@ -9,7 +9,10 @@
  *
  * An account that requires a passkey but has none yet is sent to passkey setup on
  * the web; the app cannot do that step, so it gets no session (passkeySetup:
- * 'refuse').
+ * 'refuse'). Likewise a temporary password, or one past the expiry an admin
+ * set: the web sends that person to change it first, and the app cannot, so it
+ * gets no session either (password_change_required) rather than a token whose
+ * only safeguard would be the app's own good behaviour.
  */
 
 import { NextRequest, NextResponse } from 'next/server';
@@ -45,15 +48,18 @@ export async function POST(request: NextRequest) {
         { status: outcome.status, headers }
       );
     }
-    return NextResponse.json(
-      await issueMobileSession({
-        user: outcome.user,
-        method: 'password',
-        device,
-        requiresPasswordChange: outcome.requiresPasswordChange,
-        passwordExpired: outcome.passwordExpired,
-      })
-    );
+    if (outcome.requiresPasswordChange) {
+      return NextResponse.json(
+        {
+          error: outcome.passwordExpired
+            ? 'Your password has expired. Change it at campaign-sites.com, then sign in here with the new one.'
+            : 'Your password has to be changed before you can sign in. Change it at campaign-sites.com, then sign in here with the new one.',
+          code: 'password_change_required',
+        },
+        { status: 403 }
+      );
+    }
+    return NextResponse.json(await issueMobileSession({ user: outcome.user, method: 'password', device }));
   } catch (error) {
     logger.error('Mobile sign-in failed with exception', 'auth', error);
     return NextResponse.json({ error: 'Sign-in failed. Please try again.' }, { status: 500 });

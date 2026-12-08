@@ -17,6 +17,7 @@ import { createSessionToken, type SessionMethod } from './session-auth';
 import { sessionMaxAgeSeconds } from './security-config';
 import { isMobilePlatform, registerMobileDevice, revokeMobileDevice, type MobilePlatform } from './mobile-devices';
 import type { SignedInUser } from './password-sign-in';
+import type { MobileSession } from '@campaignsites/api-types';
 
 export type DeviceInput = {
   platform: MobilePlatform;
@@ -39,15 +40,8 @@ export function readDeviceInput(raw: unknown): DeviceInput | null {
   return { platform: device.platform, name: device.name, appVersion: device.appVersion, previousDeviceId: previous };
 }
 
-export type MobileSession = {
-  token: string;
-  expiresAt: string;
-  device: { id: string; platform: string; name: string | null };
-  user: SignedInUser;
-  signedInWith: SessionMethod;
-  requiresPasswordChange: boolean;
-  passwordExpired: boolean;
-};
+/** The app reads the same type (packages/api-types), so the two cannot drift. */
+export type { MobileSession };
 
 export async function issueMobileSession(input: {
   user: SignedInUser;

@@ -1,0 +1,58 @@
+# CampaignSites app
+
+The app for campaign staff (and, later, platform admins). Plan and decisions:
+[docs/MOBILE_APP_PLAN.md](../../docs/MOBILE_APP_PLAN.md).
+
+Expo SDK 58 (React Native 0.88, React 19.3), Expo Router, TypeScript. Needs
+Node 22.13 or later.
+
+## Run it
+
+```sh
+pnpm install                                  # from the repo root
+pnpm --filter @campaignsites/mobile start     # Expo dev server
+```
+
+Native passkeys and secure storage need a development build (EAS), not Expo
+Go. `EXPO_PUBLIC_API_URL` points the app at a web server (default:
+production; a development build may use a local `http://` server).
+
+## Checks
+
+```sh
+pnpm --filter @campaignsites/mobile typecheck
+pnpm --filter @campaignsites/mobile lint
+pnpm --filter @campaignsites/mobile test
+```
+
+CI runs the same three. Builds, store submissions and over-the-air updates run
+on EAS, never in GitHub Actions.
+
+## How it fits together
+
+- **API:** the web app's existing routes, with the session token as
+  `Authorization: Bearer` (`src/lib/api.ts`). Request and response shapes come
+  from `packages/api-types`, which the web routes use too.
+- **Sign-in:** `src/lib/session.tsx`. The token is kept in the keychain /
+  keystore (`expo-secure-store`, this device only). A temporary or expired
+  password has to be changed on the web first.
+- **Theme:** `src/theme`, built from `packages/design-tokens`. A typed
+  `StyleSheet` theme, not NativeWind (plan §5.3): NativeWind's stable 4.x
+  predates React Native 0.88. The campaign colour is the accent, made readable
+  by the same contrast rule as the web; status colours never change.
+- **Web build:** only a preview of the screens for development. It calls the
+  API on its own origin and stores the session in `sessionStorage`.
+
+## Known gaps (tracked for later phases)
+
+- **iOS keeps keychain items after the app is deleted**, so a reinstall can
+  find the old session. Wipe the keys on first run after install (a flag kept
+  outside the keychain) before the beta.
+- **Over-the-air updates must be code-signed** (`updates.codeSigningCertificate`)
+  before `updates.url` is used for production, so an Expo account alone can't
+  ship code that reads the token.
+- **Deep links never carry tokens or trigger actions.** The
+  `campaignsites://` scheme can be claimed by other apps; use universal links /
+  App Links for anything that matters.
+- **Store privacy forms** must declare the device name the app sends at
+  sign-in (it is shown in the person's device list).

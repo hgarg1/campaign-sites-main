@@ -22,6 +22,7 @@
   "dependencies": {
     "@campaignsites/ai-pipeline": "workspace:*",
     "@campaignsites/database": "workspace:*",
+    "@campaignsites/api-types": "workspace:*",
     "@campaignsites/design-tokens": "workspace:*",
     "@campaignsites/provisioning-core": "workspace:*",
     "@campaignsites/site-components": "workspace:*",
