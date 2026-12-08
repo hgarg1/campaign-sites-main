@@ -32,11 +32,12 @@ const PIPELINE: { name: string; when: string; does: string }[] = [
 ];
 
 const PHASES = [
-  'Accounts: Expo, Apple Developer (organization), Google Play Console',
-  'Backend for mobile: bearer sessions, devices, push, passkey domain files',
+  'Accounts and design: Expo, Apple Developer (organization), Google Play Console; prototypes tested with campaign staff',
+  'Backend for mobile: one session helper for cookie or bearer tokens, devices, push, passkey domain files, shared theme',
   'App and pipeline: internal builds to testers; build history on this page',
-  'First version: websites, governance votes, notifications, contributions',
+  'Campaign workspace: websites, governance votes, notifications, contributions; light and dark themes',
   'Store release: listings, privacy, review; release buttons on this page',
+  'Platform-admin workspace: alerts, users, organizations, sites; passkey-only, with step-up for destructive actions',
 ];
 
 export default function MobileAppOperationsPage() {
@@ -54,7 +55,7 @@ export default function MobileAppOperationsPage() {
   }, []);
 
   return (
-    <AdminLayout title="Mobile App Operations" subtitle="Builds and releases of the campaign-staff app, through Expo">
+    <AdminLayout title="Mobile App Operations" subtitle="Builds and releases of the CampaignSites app (campaign staff and platform admins), through Expo">
       <div className="max-w-4xl space-y-6">
         <section className="bg-white rounded-xl border border-gray-200 p-6">
           <div className="flex items-start justify-between gap-4">
