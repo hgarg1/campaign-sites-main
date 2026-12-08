@@ -1530,3 +1530,25 @@ key in the web project's environment.
       and mentions cut-outs where they can be made.
 
 **Status 2026-12-08: built.** No migration.
+
+### PW-245 · Two more complex briefs, built live — S
+- [x] Two briefs from the corpus, rewritten to be harder than the first two built: 01 Ruiz-Halvorsen
+      (Arizona Senate primary, v5) and 06 Delacroix-Byrne (congressional, v2). Each has corrections
+      that contradict the intake form, figures that changed, bilingual asks, and traps: text that
+      must not reach the site. The live-run verifier now checks those traps.
+- [x] Both built on production after the deploy and are live as test sites; both pass verify.
+      Committee details had to be set from the briefs before the auditor would pass them.
+- [x] What came out right: each site has its own party and organization colors, the corrected
+      figures, "seeking the nomination" for the primary, the paid-for and disclaimer text, and no
+      trap text.
+
+**Findings (open):**
+- The Ruiz banner reads "Sunday, November 5, 2028". The intake form's date won over the brief's
+  correction, and the day of the week was never checked against an election day.
+- Neither brief came with photos, so both picked the swiss direction and a statement hero, and they
+  look more alike than they should. Without photos the director needs a way to tell sites apart.
+- On Ruiz, the slant edge of the last strong band leaves a white wedge above the footer.
+- Ruiz is thin: no About, endorsements or events page, although the brief has material for each.
+- Bilingual support is partial: some sections are translated, not the whole site.
+
+**Status 2026-12-08: done.** The findings above are the next work for this epic.
