@@ -37,16 +37,6 @@ export function WebsiteOverview({ website, onTriggerRebuild, onDelete, rebuildin
         <div>
           <h3 className="text-2xl font-bold text-gray-900">{website.name}</h3>
           <p className="text-gray-600 font-mono text-sm mt-1">{website.slug}</p>
-          {website.domain && (
-            <a
-              href={`https://${website.domain}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-blue-600 hover:text-blue-700 text-sm mt-1 inline-block"
-            >
-              {website.domain} ↗
-            </a>
-          )}
         </div>
 
         <span className={`inline-flex items-center px-3 py-1.5 rounded-full text-sm font-medium ${

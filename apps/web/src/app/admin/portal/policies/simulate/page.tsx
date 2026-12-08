@@ -22,7 +22,7 @@ const RESOURCES = [
   'hierarchy',
 ];
 
-const ACTIONS = ['create', 'read', 'update', 'delete', 'publish', 'auto_publish', 'invite', 'propose'];
+const ACTIONS = ['create', 'read', 'update', 'delete', 'publish', 'auto_publish', 'preview', 'invite', 'propose'];
 
 interface Gate {
   name: string;

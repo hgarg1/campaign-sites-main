@@ -505,6 +505,29 @@ export async function GET(request: NextRequest, { params }: { params: { slug: st
     return NextResponse.json({ data: [] });
   }
 
+  // A website's pages and integrations come straight from their tables. These
+  // answered `{ data: [] }` for every site, so the admin page showed "Pages (0)".
+  if (first === 'websites' && second && (third === 'pages' || third === 'integrations') && !path[3]) {
+    if (!isDatabaseEnabled()) return NextResponse.json({ error: 'Database unavailable' }, { status: 503 });
+    const site = await prisma.website.findUnique({ where: { id: second }, select: { id: true } });
+    if (!site) return NextResponse.json({ error: 'Website not found' }, { status: 404 });
+    if (third === 'pages') {
+      const pages = await prisma.page.findMany({
+        where: { websiteId: site.id },
+        orderBy: { path: 'asc' },
+        select: { id: true, path: true, title: true, createdAt: true, updatedAt: true },
+      });
+      return NextResponse.json({ data: pages });
+    }
+    // Never `config`: it holds provider credentials.
+    const integrations = await prisma.integration.findMany({
+      where: { websiteId: site.id },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, type: true, provider: true, isActive: true, healthStatus: true, createdAt: true, updatedAt: true },
+    });
+    return NextResponse.json({ data: integrations });
+  }
+
   let snapshot: Awaited<ReturnType<typeof getAdminSnapshot>>;
   // getAdminSnapshot never throws — it returns an empty snapshot on DB failure
   snapshot = await getAdminSnapshot(searchParams.get('refresh') === 'true');
@@ -523,14 +546,6 @@ export async function GET(request: NextRequest, { params }: { params: { slug: st
     const website = snapshot.websites.find((w) => w.id === second);
     if (!website) return NextResponse.json({ error: 'Website not found' }, { status: 404 });
     return NextResponse.json(website);
-  }
-
-  if (first === 'websites' && second && third === 'pages') {
-    return NextResponse.json({ data: [] });
-  }
-
-  if (first === 'websites' && second && third === 'integrations') {
-    return NextResponse.json({ data: [] });
   }
 
   if (first === 'organizations' && !second) {

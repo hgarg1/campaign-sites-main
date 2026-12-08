@@ -26,7 +26,7 @@ const ACTIONS_BY_RESOURCE: Record<string, string[]> = {
   members:      ['invite', 'remove', 'update'],
   branding:     ['update'],
   integrations: ['create', 'update', 'delete'],
-  websites:     ['create', 'publish', 'auto_publish', 'delete'],
+  websites:     ['create', 'publish', 'auto_publish', 'preview', 'delete'],
   settings:     ['update'],
   governance:   ['create', 'vote'],
   hierarchy:    ['add-parent', 'remove-parent', 'add-child'],

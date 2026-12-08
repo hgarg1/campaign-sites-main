@@ -707,6 +707,11 @@
               "claim": "system_admin_portal:websites:write",
               "type": "WRITE",
               "description": "Create, update and rebuild websites"
+            },
+            {
+              "claim": "system_admin_portal:websites:preview",
+              "type": "WRITE",
+              "description": "Issue preview links to a website's unpublished release"
             }
           ]
         },

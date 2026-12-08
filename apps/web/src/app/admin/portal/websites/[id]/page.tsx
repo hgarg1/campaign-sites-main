@@ -11,6 +11,7 @@ import {
   WebsiteIntegrationsSection,
   LLMLogsViewer,
   TestSiteControl,
+  WebsiteLinksPanel,
 } from '@/components/admin/websites';
 import {
   useWebsite,
@@ -120,6 +121,8 @@ export default function WebsiteDetailPage() {
             onDelete={() => setDeleteModal(true)}
             rebuilding={rebuilding}
           />
+
+          <WebsiteLinksPanel websiteId={websiteId} />
 
           {/* PW-415 */}
           <TestSiteControl websiteId={websiteId} />

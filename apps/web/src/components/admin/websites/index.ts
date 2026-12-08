@@ -6,3 +6,4 @@ export { WebsitePagesSection } from './WebsitePagesSection';
 export { WebsiteIntegrationsSection } from './WebsiteIntegrationsSection';
 export { LLMLogsViewer } from './LLMLogsViewer';
 export { TestSiteControl } from './TestSiteControl';
+export { WebsiteLinksPanel } from './WebsiteLinksPanel';
