@@ -26,6 +26,8 @@ function files(dir: string, keep: (name: string) => boolean = () => true): strin
 const sources = [
   ...files(APP, (name) => !PRIVATE.test(name)),
   ...files(COMPONENTS, (name) => !/^(admin|tenant|editor|portal)/.test(name)),
+  // SEO-22: what AI assistants read about us is held to the same rule.
+  join(__dirname, '..', '..', '..', 'public', 'llms.txt'),
 ].map((f) => ({ f, text: readFileSync(f, 'utf8') }));
 
 const NOT_TRUE_TODAY: Array<[RegExp, string]> = [
@@ -44,6 +46,16 @@ describe('marketing pages claim only what is true', () => {
   it('reads the public pages', () => {
     expect(sources.length).toBeGreaterThan(10);
     expect(sources.some((s) => s.f.includes(join('app', 'integrations')))).toBe(true);
+  });
+
+  it('llms.txt quotes the prices the pricing page shows (SEO-22)', () => {
+    const llms = sources.find((s) => s.f.endsWith('llms.txt'))!.text;
+    const pricing = readFileSync(join(APP, 'pricing', 'page.tsx'), 'utf8');
+    for (const price of llms.match(/\$\d+/g) ?? []) expect(pricing).toContain(`price: '${price}'`);
+    for (const path of llms.match(/campaign-sites\.com\/[a-z-]+/g) ?? []) {
+      const route = path.split('/')[1];
+      expect(statSync(join(APP, route)).isDirectory()).toBe(true);
+    }
   });
 
   for (const [pattern, why] of NOT_TRUE_TODAY) {

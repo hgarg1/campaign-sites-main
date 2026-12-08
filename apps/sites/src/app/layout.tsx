@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { SpeedInsights } from '@vercel/speed-insights/next';
 // Fonts for all seven design directions. @font-face is lazy, so a site only
 // downloads the families its direction uses.
 import '@fontsource-variable/source-serif-4';
@@ -26,7 +27,11 @@ import './notice.css';
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body style={{ margin: 0 }}>{children}</body>
+      <body style={{ margin: 0 }}>
+        {children}
+        {/* SEO-22: field Core Web Vitals, anonymous and cookieless (the privacy notice says so). */}
+        <SpeedInsights />
+      </body>
     </html>
   );
 }

@@ -21,8 +21,8 @@
   },
   "dependencies": {
     "@campaignsites/ai-pipeline": "workspace:*",
-    "@campaignsites/database": "workspace:*",
     "@campaignsites/api-types": "workspace:*",
+    "@campaignsites/database": "workspace:*",
     "@campaignsites/design-tokens": "workspace:*",
     "@campaignsites/provisioning-core": "workspace:*",
     "@campaignsites/site-components": "workspace:*",
@@ -36,6 +36,7 @@
     "@tanstack/react-query": "^5.17.19",
     "@vercel/analytics": "^1.6.1",
     "@vercel/functions": "^3.12.1",
+    "@vercel/speed-insights": "^1",
     "autoprefixer": "^10.4.17",
     "axios": "^1.6.5",
     "expo-server-sdk": "^8.0.0",

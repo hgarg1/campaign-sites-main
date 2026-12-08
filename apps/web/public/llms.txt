@@ -1,0 +1,26 @@
+# CampaignSites
+
+> CampaignSites is a party-neutral website builder for political campaigns. A campaign answers a short intake or uploads a brief; AI drafts the site from designer-built sections; automated checks look for the "Paid for by" disclaimer, accessibility and contrast problems; the campaign approves every page before anything goes live.
+
+Everything below is true of the product today. Plans and prices are in US dollars.
+
+## Product
+
+- [How it works](https://campaign-sites.com/product): from brief to a reviewed, published site
+- [Features](https://campaign-sites.com/features): AI drafting, accessibility and quality checks, donations, CRM sync, team review
+- [Templates](https://campaign-sites.com/templates): four page layouts, each in seven designer-built looks
+- [Integrations](https://campaign-sites.com/integrations): donate buttons for ActBlue, WinRed and Anedot (links checked hourly); contributions sent to Salesforce or HubSpot
+- [Security](https://campaign-sites.com/security): passkey sign-in, role-based access, audit logs
+
+## Pricing
+
+- [Pricing](https://campaign-sites.com/pricing)
+- Starter, $99 a month: one campaign site, drafted from your brief, donate buttons, forms, email support
+- Growth, $299 a month: up to five sites, your own domain, contributions sent to Salesforce or HubSpot, team roles and approvals, priority support
+- Enterprise, custom: unlimited sites, white-label, party and caucus hierarchies, custom onboarding
+
+## Company
+
+- [About](https://campaign-sites.com/about): party-neutral; we build for candidates and causes of every party
+- [Contact](https://campaign-sites.com/contact)
+- [Privacy](https://campaign-sites.com/privacy)

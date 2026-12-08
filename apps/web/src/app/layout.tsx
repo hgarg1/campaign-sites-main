@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Analytics } from '@vercel/analytics/next';
+import { SpeedInsights } from '@vercel/speed-insights/next';
 import './globals.css';
 import { ToastProvider } from '@/components/admin/shared/ToastContext';
 import { MotionProvider } from '@/components/ui/MotionProvider';
@@ -103,6 +104,8 @@ export default function RootLayout({
           </ToastProvider>
         </MotionProvider>
         <Analytics />
+        {/* SEO-22: field Core Web Vitals. */}
+        <SpeedInsights />
       </body>
     </html>
   );

@@ -70,7 +70,8 @@ function Privacy({ spec }: { spec: SiteSpec }) {
       <p>
         Like any website, the servers that deliver this site process your IP address and browser details to send you
         pages and to protect the site from abuse. To limit automated form spam we keep a one-way hash of your IP
-        address with each form submission, not the address itself. This site sets no advertising or tracking cookies.
+        address with each form submission, not the address itself. To keep pages fast we measure how quickly they load,
+        as anonymous figures with no cookies. This site sets no advertising or tracking cookies.
       </p>
       <H>Donations</H>
       <p>
