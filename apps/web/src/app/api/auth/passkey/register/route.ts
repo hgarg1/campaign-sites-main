@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { sessionMaxAgeSeconds } from '@/lib/security-config';
 import {
   generateRegistrationOptions,
   verifyRegistrationResponse,
@@ -6,7 +7,7 @@ import {
 import type { RegistrationResponseJSON } from '@simplewebauthn/types';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { prisma } from '@/lib/database';
-import { createSessionToken, SESSION_MAX_AGE_SECONDS } from '@/lib/session-auth';
+import { createSessionToken } from '@/lib/session-auth';
 import { PASSKEY_DEVICE_COOKIE, passkeyDeviceCookieOptions, rememberPasskeyDevice } from '@/lib/passkey-device';
 import { getRequestSession } from '@/lib/request-session';
 import { SESSION_COOKIE } from '@/lib/session-cookie';
@@ -172,7 +173,7 @@ export async function POST(request: NextRequest) {
       sameSite: 'lax',
       secure: process.env.NODE_ENV === 'production',
       path: '/',
-      maxAge: SESSION_MAX_AGE_SECONDS,
+      maxAge: await sessionMaxAgeSeconds(),
     });
     response.cookies.delete('passkey_required');
     // The device that registered the passkey holds it: the sign-in page may point at it next time.

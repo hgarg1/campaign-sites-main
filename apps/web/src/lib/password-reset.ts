@@ -6,6 +6,8 @@ import { passwordResetTemplate } from '@/lib/email-templates/templates';
 import { platformDomain } from '@/lib/build-notifications';
 import { hashPassword } from '@/lib/password-hash';
 import { newPasswordProblem } from '@/lib/password-policy';
+import { currentPasswordPolicy } from '@/lib/security-config';
+import { rememberReplacedPassword, reusesEarlierPassword } from '@/lib/password-history';
 import { notifyPasswordChanged } from '@/lib/password-notice';
 
 /**
@@ -124,7 +126,7 @@ export async function findUsableResetToken(raw: string): Promise<{ id: string; u
 export type ResetResult =
   | { ok: true }
   | { ok: false; reason: 'invalid_link' }
-  | { ok: false; reason: 'weak_password' | 'whitespace' };
+  | { ok: false; reason: 'weak_password' | 'whitespace' | 'reused' };
 
 /**
  * Sets a new password from a reset link. The link is claimed with a
@@ -134,8 +136,10 @@ export async function resetPasswordWithToken(raw: string, newPassword: string): 
   const token = await findUsableResetToken(raw);
   if (!token) return { ok: false, reason: 'invalid_link' };
 
-  const problem = newPasswordProblem(newPassword);
+  const problem = newPasswordProblem(newPassword, await currentPasswordPolicy());
   if (problem) return { ok: false, reason: problem };
+  const current = await prisma.user.findUnique({ where: { id: token.userId }, select: { passwordHash: true } });
+  if (await reusesEarlierPassword(token.userId, newPassword, current?.passwordHash ?? null)) return { ok: false, reason: 'reused' };
 
   const passwordHash = await hashPassword(newPassword);
   const now = new Date();
@@ -150,6 +154,7 @@ export async function resetPasswordWithToken(raw: string, newPassword: string): 
     return true;
   });
   if (!claimed) return { ok: false, reason: 'invalid_link' };
+  await rememberReplacedPassword(token.userId, current?.passwordHash ?? null);
 
   logger.info('Password reset completed', 'auth', { userId: token.userId });
   // Every earlier session is now refused (issued before passwordChangedAt); tell the owner.

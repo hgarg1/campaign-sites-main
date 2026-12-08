@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { sessionMaxAgeSeconds } from '@/lib/security-config';
 import {
   generateAuthenticationOptions,
   verifyAuthenticationResponse,
@@ -151,7 +152,7 @@ export async function POST(request: NextRequest) {
     httpOnly: true,
     sameSite: 'strict',
     secure: process.env.NODE_ENV === 'production',
-    maxAge: 60 * 60 * 24 * 7,
+    maxAge: await sessionMaxAgeSeconds(),
     path: '/',
   });
   // Signed in with a passkey, so there is no passkey setup left to send pages to.
@@ -161,7 +162,7 @@ export async function POST(request: NextRequest) {
     httpOnly: true,
     sameSite: 'strict',
     secure: process.env.NODE_ENV === 'production',
-    maxAge: 60 * 60 * 24 * 7,
+    maxAge: await sessionMaxAgeSeconds(),
     path: '/',
   });
   res.cookies.delete(CHALLENGE_COOKIE);

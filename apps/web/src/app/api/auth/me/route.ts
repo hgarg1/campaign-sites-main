@@ -1,3 +1,4 @@
+import { sessionMaxAgeSeconds } from '@/lib/security-config';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { logger } from '../../../../lib/logger';
@@ -99,7 +100,7 @@ export async function GET() {
       sameSite: 'lax',
       secure: process.env.NODE_ENV === 'production',
       path: '/',
-      maxAge: 60 * 60 * 24 * 7,
+      maxAge: await sessionMaxAgeSeconds(),
     });
 
     return response;

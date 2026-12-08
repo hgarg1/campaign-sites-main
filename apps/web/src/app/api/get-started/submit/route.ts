@@ -4,7 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { hashPassword, verifyPassword } from '../../../../lib/password-hash';
-import { parsePasswordPolicy, validatePasswordAgainstPolicy } from '../../../../lib/password-policy';
+import { validatePasswordAgainstPolicy } from '../../../../lib/password-policy';
+import { currentPasswordPolicy } from '../../../../lib/security-config';
 import { checkThrottle, clientIp, recordFailure, retryMessage } from '../../../../lib/auth-throttle';
 import { isDatabaseEnabled } from '../../../../lib/runtime-config';
 import {
@@ -72,9 +73,8 @@ function toBoolean(value: FormDataEntryValue | null) {
   return normalized === '1' || normalized === 'true' || normalized === 'yes' || normalized === 'on';
 }
 
-function getConfiguredPasswordPolicy() {
-  return parsePasswordPolicy(process.env.PASSWORD_POLICY_JSON ?? process.env.NEXT_PUBLIC_PASSWORD_POLICY_JSON ?? null);
-}
+/** The policy in force (System Settings → Security), the same one every password path checks. */
+const getConfiguredPasswordPolicy = currentPasswordPolicy;
 
 export async function POST(request: NextRequest) {
   try {
@@ -130,7 +130,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Passwords do not match.' }, { status: 400 });
     }
 
-    const passwordPolicy = getConfiguredPasswordPolicy();
+    const passwordPolicy = await getConfiguredPasswordPolicy();
     const passwordValidation = validatePasswordAgainstPolicy(password, passwordPolicy);
 
     if (!existingUserMode && !passwordValidation.valid) {

@@ -1,4 +1,4 @@
-import { configuredPasswordPolicy } from '@/lib/password-policy';
+import { currentPasswordPolicy } from '@/lib/security-config';
 import { PasswordSettings } from './password-settings';
 
 export const dynamic = 'force-dynamic';
@@ -8,6 +8,6 @@ export const dynamic = 'force-dynamic';
  * checklist shows exactly the rules /api/auth/change-password enforces (the
  * same ones the reset flow uses), not a copy that can drift.
  */
-export default function PasswordPage() {
-  return <PasswordSettings policy={configuredPasswordPolicy()} />;
+export default async function PasswordPage() {
+  return <PasswordSettings policy={await currentPasswordPolicy()} />;
 }

@@ -7,7 +7,11 @@
  * Wrong current passwords are limited, the device that changed it gets a fresh
  * session (every older one is refused), and the owner is emailed.
  */
-const db = { user: { findUnique: jest.fn(), update: jest.fn() } };
+const db = {
+  user: { findUnique: jest.fn(), update: jest.fn() },
+  systemConfig: { findUnique: jest.fn() },
+  passwordHistory: { findMany: jest.fn(), create: jest.fn(), deleteMany: jest.fn() },
+};
 let cookie: string | undefined = 'session';
 jest.mock('next/headers', () => ({ cookies: async () => ({ get: () => (cookie ? { value: cookie } : undefined) }), headers: async () => ({ get: () => null }) }));
 jest.mock('@/lib/database', () => ({ prisma: db }));
@@ -35,6 +39,13 @@ jest.mock('@/lib/password-hash', () => ({
 import { POST } from '@/app/api/auth/change-password/route';
 import { checkThrottle, clearFailures, recordFailure } from '@/lib/auth-throttle';
 import { notifyPasswordChanged } from '@/lib/password-notice';
+import { clearSecurityConfigCache } from '@/lib/security-config';
+
+/** The security rules as the admin settings page saved them. */
+const stored = (value: unknown) => {
+  db.systemConfig.findUnique.mockResolvedValue({ value });
+  clearSecurityConfigCache();
+};
 
 const STRONG = 'Correct-Horse-9';
 const user = { id: 'u1', email: 'jordan@example.com', name: 'Jordan', passwordHash: 'hash:Old-Password-1', passwordChangedAt: new Date('2026-11-01'), deletedAt: null, suspendedAt: null };
@@ -52,6 +63,9 @@ beforeEach(() => {
   delete process.env.NEXT_PUBLIC_PASSWORD_POLICY_JSON;
   db.user.findUnique.mockResolvedValue(user);
   db.user.update.mockResolvedValue({});
+  db.systemConfig.findUnique.mockResolvedValue(null);
+  db.passwordHistory.findMany.mockResolvedValue([]);
+  clearSecurityConfigCache();
 });
 
 it('changes the password, keeps this device signed in, and tells the owner', async () => {
@@ -79,9 +93,29 @@ it('enforces the configured policy, not just a length', async () => {
   const res = await change('lowercaseonly1');
   expect(res).toMatchObject({ status: 400, body: { code: 'weak_password' } });
   expect(res.body.requirements).toContain('One special character');
-  process.env.PASSWORD_POLICY_JSON = JSON.stringify({ minLength: 20 });
-  expect((await change(STRONG)).body.code).toBe('weak_password');
+  // The policy the settings page saved, not one fixed in code.
+  stored({ password: { minLength: 20 } });
+  const longer = await change(STRONG);
+  expect(longer.body.code).toBe('weak_password');
+  expect(longer.body.requirements).toContain('At least 20 characters');
   expect(db.user.update).not.toHaveBeenCalled();
+});
+
+it('refuses an earlier password while history is remembered, and keeps the one replaced', async () => {
+  stored({ password: { historyCount: 3 } });
+  db.passwordHistory.findMany.mockResolvedValueOnce([{ passwordHash: 'hash:Older-Password-2' }]);
+  expect((await change('Older-Password-2')).body.code).toBe('reused_password');
+  expect(db.user.update).not.toHaveBeenCalled();
+
+  db.passwordHistory.findMany.mockResolvedValue([]);
+  expect((await change(STRONG)).status).toBe(200);
+  expect(db.passwordHistory.create).toHaveBeenCalledWith({ data: { userId: 'u1', passwordHash: 'hash:Old-Password-1' } });
+});
+
+it('remembers nothing while the history setting is off', async () => {
+  expect((await change(STRONG)).status).toBe(200);
+  expect(db.passwordHistory.findMany).not.toHaveBeenCalled();
+  expect(db.passwordHistory.create).not.toHaveBeenCalled();
 });
 
 it('refuses a new password with edge spaces instead of trimming it', async () => {

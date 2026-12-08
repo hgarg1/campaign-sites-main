@@ -25,7 +25,6 @@ import { notifyAdmins, notifyOrgMembers } from '@/lib/notifications';
 import { monitoringAlerts, monitoringHealth } from '@/lib/site-monitor';
 import { usageReport } from '@/lib/usage';
 import { analyticsEngagement, analyticsGrowth, analyticsUsage, toCsv } from '@/lib/admin-analytics';
-import { enforcedSecuritySettings } from '@/lib/security-settings';
 import { changeMemberRole, listOrgMembers, removeOrgMember, type MemberChange } from '@/lib/admin-org-members';
 
 export const dynamic = 'force-dynamic';
@@ -380,12 +379,9 @@ export async function GET(request: NextRequest, { params }: { params: { slug: st
 
   }
 
-  // Settings: the security rules in force, read-only (lib/security-settings). Email delivery has
-  // its own routes (app/api/admin/settings/email). The API keys, webhooks, rate limits,
-  // retention, backup and feature flags served here were invented, so they are gone.
-  if (first === 'settings' && second === 'security' && !third) {
-    return NextResponse.json(enforcedSecuritySettings());
-  }
+  // Settings live in their own routes: app/api/admin/settings/security (the sign-in and
+  // password rules, editable) and app/api/admin/settings/email. The API keys, webhooks,
+  // retention, backup and feature flags once served here were invented, so they are gone.
 
   // ─── Hierarchy: global tree ─────────────────────────────────────────────────
   if (first === 'hierarchy') {

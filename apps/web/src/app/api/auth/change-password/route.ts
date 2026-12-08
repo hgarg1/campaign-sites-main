@@ -1,10 +1,12 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { isDatabaseEnabled } from '@/lib/runtime-config';
-import { createSessionToken, SESSION_MAX_AGE_SECONDS } from '@/lib/session-auth';
+import { createSessionToken } from '@/lib/session-auth';
 import { hashPassword, verifyPassword } from '@/lib/password-hash';
 import { logger } from '@/lib/logger';
-import { configuredPasswordPolicy, EDGE_WHITESPACE_MESSAGE, newPasswordProblem, passwordPolicyRequirementText } from '@/lib/password-policy';
+import { EDGE_WHITESPACE_MESSAGE, newPasswordProblem, passwordPolicyRequirementText } from '@/lib/password-policy';
+import { currentPasswordPolicy, sessionMaxAgeSeconds } from '@/lib/security-config';
+import { rememberReplacedPassword, REUSED_PASSWORD_MESSAGE, reusesEarlierPassword } from '@/lib/password-history';
 import { checkThrottle, clearFailures, clientIp, recordFailure, retryMessage } from '@/lib/auth-throttle';
 import { notifyPasswordChanged } from '@/lib/password-notice';
 import { getRequestSession } from '@/lib/request-session';
@@ -55,7 +57,7 @@ export async function POST(request: Request) {
 
     if (!newPassword) return fail(400, 'new_required', 'Enter a new password.');
     if (newPassword !== confirmPassword) return fail(400, 'mismatch', 'The new password and its confirmation don’t match.');
-    const policy = configuredPasswordPolicy();
+    const policy = await currentPasswordPolicy();
     const problem = newPasswordProblem(newPassword, policy);
     if (problem === 'whitespace') return fail(400, 'whitespace', EDGE_WHITESPACE_MESSAGE);
     if (problem === 'weak_password') {
@@ -91,12 +93,17 @@ export async function POST(request: Request) {
     if (await verifyPassword(newPassword, user.passwordHash)) {
       return fail(400, 'same_password', 'Choose a password different from your current one.');
     }
+    // The admin setting: earlier passwords cannot be used again.
+    if (await reusesEarlierPassword(user.id, newPassword, null)) {
+      return fail(400, 'reused_password', REUSED_PASSWORD_MESSAGE);
+    }
 
     const changedAt = new Date();
     await prisma.user.update({
       where: { id: user.id },
       data: { passwordHash: await hashPassword(newPassword), passwordChangedAt: changedAt },
     });
+    if (!temporary) await rememberReplacedPassword(user.id, user.passwordHash);
     await clearFailures('change_password', user.id);
     logger.info('Password changed', 'auth', { userId: user.id, firstChange: temporary });
     await notifyPasswordChanged(user, 'changed', changedAt);
@@ -109,8 +116,10 @@ export async function POST(request: Request) {
       sameSite: 'lax',
       secure: process.env.NODE_ENV === 'production',
       path: '/',
-      maxAge: SESSION_MAX_AGE_SECONDS,
+      maxAge: await sessionMaxAgeSeconds(),
     });
+    // A temporary or expired password is now replaced: pages stop sending here.
+    response.cookies.delete('password_change_required');
     return response;
   } catch (error) {
     logger.error('Password change failed', 'auth', error);

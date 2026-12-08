@@ -32,7 +32,7 @@ export default function SettingsPage() {
   return (
     <AdminLayout
       title="System Settings"
-      subtitle="Email delivery and the security rules in force"
+      subtitle="Email delivery, and the password, session and sign-in rules"
     >
       {/* Tabs */}
       <div className="mb-6 border-b border-gray-200 overflow-x-auto">
@@ -65,10 +65,10 @@ export default function SettingsPage() {
         </div>
       )}
 
-      {/* Security Tab: the rules in force, read-only */}
+      {/* Security Tab: the rules in force, editable within bounds */}
       {activeTab === 'security' && (
         <div className="space-y-6">
-          <SecurityRulesPanel settings={security.data} loading={security.loading} error={security.error} />
+          <SecurityRulesPanel settings={security.data} loading={security.loading} error={security.error} onSave={security.save} />
           <NotConfigurableHere />
         </div>
       )}

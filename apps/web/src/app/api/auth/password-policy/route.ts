@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { configuredPasswordPolicy } from '../../../../lib/password-policy';
+import { currentPasswordPolicy } from '../../../../lib/security-config';
 import { parseIntakeStep4Policy } from '../../../../lib/intake-policy';
 
 export const dynamic = 'force-dynamic';
@@ -12,7 +12,7 @@ function getConfiguredIntakeStep4Policy() {
 
 export async function GET() {
   return NextResponse.json({
-    policy: configuredPasswordPolicy(),
+    policy: await currentPasswordPolicy(),
     intakeStep4Policy: getConfiguredIntakeStep4Policy(),
   });
 }

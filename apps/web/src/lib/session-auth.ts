@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { prisma } from './database';
 import { isDatabaseEnabled } from './runtime-config';
+import { sessionMaxAgeSeconds } from './security-config';
 
 function decodeBase64Url(input: string) {
   const normalized = input.replace(/-/g, '+').replace(/_/g, '/');
@@ -106,8 +107,8 @@ function readSignedToken(token: string): SignedToken | null {
 /**
  * The user a session token belongs to, or null when the token is not valid.
  *
- * A token is valid when its signature checks, it is under SESSION_MAX_AGE_SECONDS
- * old (the cookie's lifetime used to be the only limit, so a copied token never
+ * A token is valid when its signature checks, it is younger than a sign-in lasts
+ * (an admin setting, lib/security-config; SESSION_MAX_AGE_SECONDS by default) (the cookie's lifetime used to be the only limit, so a copied token never
  * expired), and it was issued no earlier than the account's last password
  * change: changing or resetting a password signs out every other session. The
  * change-password route hands the device that made the change a fresh token.
@@ -141,7 +142,9 @@ export async function parseAndVerifySessionToken(
 ): Promise<VerifiedSession | null> {
   const signed = readSignedToken(token);
   if (!signed) return null;
-  if (signed.issuedAt > now + 60_000 || now - signed.issuedAt > SESSION_MAX_AGE_SECONDS * 1000) return null;
+  // How long a sign-in lasts is an admin setting (System Settings → Security); this constant is its default.
+  const maxAge = isDatabaseEnabled() ? await sessionMaxAgeSeconds() : SESSION_MAX_AGE_SECONDS;
+  if (signed.issuedAt > now + 60_000 || now - signed.issuedAt > maxAge * 1000) return null;
   const session: VerifiedSession = { userId: signed.userId, method: signed.method, deviceId: signed.deviceId };
   if (!isDatabaseEnabled()) return session;
 

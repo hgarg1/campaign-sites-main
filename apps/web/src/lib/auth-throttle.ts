@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
+import { getSecurityConfig } from '@/lib/security-config';
 
 /**
  * Limits on password guessing, counted from failed attempts (AuthFailure).
@@ -21,6 +22,10 @@ import { logger } from '@/lib/logger';
 
 export type ThrottleKind = 'login' | 'change_password';
 
+/**
+ * The defaults. The limits in force are admin settings (System Settings → Security,
+ * lib/security-config), read on every check; these are what they start as.
+ */
 export const THROTTLE_WINDOW_MS = 15 * 60 * 1000;
 export const LIMITS = {
   login: { perSubjectAndIp: 10, perSubject: 50 },
@@ -46,12 +51,14 @@ export type ThrottleState = { limited: false } | { limited: true; retryAfterSeco
 
 export async function checkThrottle(kind: ThrottleKind, raw: string, ip: string | null, now = Date.now()): Promise<ThrottleState> {
   const subject = throttleSubject(kind, raw);
-  const since = new Date(now - THROTTLE_WINDOW_MS);
   try {
+    const { attempts } = await getSecurityConfig(now);
+    const windowMs = attempts.windowMinutes * 60_000;
+    const since = new Date(now - windowMs);
     const rules: Array<{ limit: number; ip?: string | null }> =
       kind === 'login'
-        ? [{ limit: LIMITS.login.perSubject }, ...(ip ? [{ limit: LIMITS.login.perSubjectAndIp, ip: ipHash(ip) }] : [])]
-        : [{ limit: LIMITS.change_password.perSubject }];
+        ? [{ limit: attempts.loginPerEmail }, ...(ip ? [{ limit: attempts.loginPerEmailAndIp, ip: ipHash(ip) }] : [])]
+        : [{ limit: attempts.changePasswordPerAccount }];
 
     for (const rule of rules) {
       const where = { kind, subject, createdAt: { gt: since }, ...(rule.ip ? { ip: rule.ip } : {}) };
@@ -59,7 +66,7 @@ export async function checkThrottle(kind: ThrottleKind, raw: string, ip: string 
       if (recent.length >= rule.limit) {
         // Allowed again once the oldest of the counted failures leaves the window.
         const oldest = recent[recent.length - 1].createdAt.getTime();
-        return { limited: true, retryAfterSeconds: Math.max(1, Math.ceil((oldest + THROTTLE_WINDOW_MS - now) / 1000)) };
+        return { limited: true, retryAfterSeconds: Math.max(1, Math.ceil((oldest + windowMs - now) / 1000)) };
       }
     }
     return { limited: false };

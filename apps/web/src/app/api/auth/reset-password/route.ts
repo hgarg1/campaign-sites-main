@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { logger } from '@/lib/logger';
 import { resetPasswordWithToken } from '@/lib/password-reset';
-import { configuredPasswordPolicy, EDGE_WHITESPACE_MESSAGE, passwordPolicyRequirementText } from '@/lib/password-policy';
+import { EDGE_WHITESPACE_MESSAGE, passwordPolicyRequirementText } from '@/lib/password-policy';
+import { currentPasswordPolicy } from '@/lib/security-config';
+import { REUSED_PASSWORD_MESSAGE } from '@/lib/password-history';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,8 +36,11 @@ export async function POST(request: NextRequest) {
     if (result.reason === 'whitespace') {
       return NextResponse.json({ error: EDGE_WHITESPACE_MESSAGE, code: 'whitespace' }, { status: 400 });
     }
+    if (result.reason === 'reused') {
+      return NextResponse.json({ error: REUSED_PASSWORD_MESSAGE, code: 'reused_password' }, { status: 400 });
+    }
     if (result.reason === 'weak_password') {
-      const requirements = passwordPolicyRequirementText(configuredPasswordPolicy());
+      const requirements = passwordPolicyRequirementText(await currentPasswordPolicy());
       return NextResponse.json(
         { error: `The password must have: ${requirements.join(', ').toLowerCase()}.`, code: 'weak_password', requirements },
         { status: 400 },

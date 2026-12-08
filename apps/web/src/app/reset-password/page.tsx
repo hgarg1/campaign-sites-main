@@ -1,6 +1,6 @@
 import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { findUsableResetToken } from '@/lib/password-reset';
-import { configuredPasswordPolicy } from '@/lib/password-policy';
+import { currentPasswordPolicy } from '@/lib/security-config';
 import { ResetPasswordForm } from './reset-password-form';
 
 export const dynamic = 'force-dynamic';
@@ -15,5 +15,5 @@ export default async function ResetPasswordPage({ searchParams }: { searchParams
   const token = typeof searchParams.token === 'string' ? searchParams.token : '';
   const usable = token && isDatabaseEnabled() ? await findUsableResetToken(token) : null;
 
-  return <ResetPasswordForm token={token} email={usable?.email ?? null} policy={configuredPasswordPolicy()} />;
+  return <ResetPasswordForm token={token} email={usable?.email ?? null} policy={await currentPasswordPolicy()} />;
 }

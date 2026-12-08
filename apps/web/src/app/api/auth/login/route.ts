@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { passwordExpired, sessionMaxAgeSeconds } from '@/lib/security-config';
 import { prisma } from '@/lib/database';
 import { verifyPassword } from '../../../../lib/password-hash';
 import { logger } from '../../../../lib/logger';
@@ -139,10 +140,14 @@ export async function POST(request: NextRequest) {
       timestamp: new Date().toISOString(),
     });
 
+    // An admin setting can make passwords expire; an expired one must be changed before anything else.
+    const expired = passwordChangedAt !== null && (await passwordExpired(new Date(passwordChangedAt)));
+    const mustChange = passwordChangedAt === null || expired;
     const response = NextResponse.json({
       success: true,
       message: 'Logged in successfully.',
-      requiresPasswordChange: passwordChangedAt === null,
+      requiresPasswordChange: mustChange,
+      passwordExpired: expired,
       user: {
         id: user.id,
         name: user.name,
@@ -157,7 +162,7 @@ export async function POST(request: NextRequest) {
         sameSite: 'lax',
         secure: process.env.NODE_ENV === 'production',
         path: '/',
-        maxAge: 60 * 60 * 24 * 7,
+        maxAge: await sessionMaxAgeSeconds(),
       });
     } catch (err) {
       logger.error('Failed to set session cookie', 'auth', err);
@@ -173,7 +178,7 @@ export async function POST(request: NextRequest) {
         sameSite: 'lax',
         secure: process.env.NODE_ENV === 'production',
         path: '/',
-        maxAge: 60 * 60 * 24 * 7,
+        maxAge: await sessionMaxAgeSeconds(),
       });
     } catch (err) {
       logger.error('Failed to set userRole cookie', 'auth', err);
@@ -188,7 +193,7 @@ export async function POST(request: NextRequest) {
           sameSite: 'lax',
           secure: process.env.NODE_ENV === 'production',
           path: '/',
-          maxAge: 60 * 60 * 24 * 7,
+          maxAge: await sessionMaxAgeSeconds(),
         });
       } catch (err) {
         logger.error('Failed to set passkey_required cookie', 'auth', err);
@@ -201,15 +206,15 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // If user hasn't changed their password yet, flag it
-    if (passwordChangedAt === null) {
+    // A temporary or expired password: flag it, and middleware sends every page to /change-password.
+    if (mustChange) {
       try {
         response.cookies.set('password_change_required', '1', {
           httpOnly: true,
           sameSite: 'lax',
           secure: process.env.NODE_ENV === 'production',
           path: '/',
-          maxAge: 60 * 60 * 24 * 7,
+          maxAge: await sessionMaxAgeSeconds(),
         });
       } catch (err) {
         logger.error('Failed to set password_change_required cookie', 'auth', err);

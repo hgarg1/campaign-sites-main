@@ -11,9 +11,32 @@ export interface EmailDeliverySettings {
   missing: string[];
 }
 
-/** GET /api/admin/settings/security: the rules sign-in enforces (lib/security-settings), read-only. */
-export type { EnforcedSecuritySettings } from '@/lib/security-settings';
-import type { EnforcedSecuritySettings } from '@/lib/security-settings';
+/** The sign-in and password rules (lib/security-config), as the settings API shows them. */
+export interface SecurityConfigValues {
+  password: {
+    minLength: number;
+    requireUppercase: boolean;
+    requireLowercase: boolean;
+    requireNumber: boolean;
+    requireSpecial: boolean;
+    expiryDays: number;
+    historyCount: number;
+  };
+  session: { maxAgeDays: number };
+  attempts: { windowMinutes: number; loginPerEmailAndIp: number; loginPerEmail: number; changePasswordPerAccount: number };
+}
+
+/** GET and PUT /api/admin/settings/security. */
+export interface SecuritySettingsView {
+  config: SecurityConfigValues;
+  defaults: SecurityConfigValues;
+  bounds: Record<string, [number, number]>;
+  requirements: string[];
+  always: { sessionEndsWhen: string[]; password: string[] };
+  updatedAt: string | null;
+  updatedBy: string | null;
+  canEdit: boolean;
+}
 
 // Hook for email configuration
 export function useEmailSettings() {
@@ -63,9 +86,9 @@ export function useEmailSettings() {
   return { data, loading, error, testEmail, refetch: fetchSettings };
 }
 
-// Hook for the enforced security rules (read-only)
+// Hook for the sign-in and password rules: read them, and save a change with a reason.
 export function useSecuritySettings(enabled = true) {
-  const [data, setData] = useState<EnforcedSecuritySettings | null>(null);
+  const [data, setData] = useState<SecuritySettingsView | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
 
@@ -89,5 +112,18 @@ export function useSecuritySettings(enabled = true) {
     if (enabled) fetchSettings();
   }, [fetchSettings, enabled]);
 
-  return { data, loading, error, refetch: fetchSettings };
+  /** Saves; resolves to null, or the server's message when it refused. */
+  const save = useCallback(async (config: SecurityConfigValues, justification: string): Promise<string | null> => {
+    const response = await globalThis.fetch('/api/admin/settings/security', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ config, justification }),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) return (body as { error?: string }).error ?? `HTTP ${response.status}`;
+    setData(body as SecuritySettingsView);
+    return null;
+  }, []);
+
+  return { data, loading, error, refetch: fetchSettings, save };
 }

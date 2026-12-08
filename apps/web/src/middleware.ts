@@ -13,6 +13,16 @@ const PASSKEY_SETUP_PATH = '/admin/portal/security/passkeys';
 const TENANT_EXEMPT_PATHS = ['/tenant/suspended', '/tenant-chooser'];
 
 /**
+ * Set at sign-in for a temporary password or one past the expiry an admin set
+ * (System Settings → Security); cleared when the password is changed. Until then
+ * admin and tenant pages send the person to change it. A routing hint only:
+ * the password rules themselves are enforced by the APIs.
+ */
+function mustChangePassword(request: NextRequest): boolean {
+  return request.cookies.get('password_change_required')?.value === '1';
+}
+
+/**
  * Redirect helper, NOT a security boundary.
  *
  * Middleware runs on the edge runtime, where the node:crypto HMAC used to sign
@@ -55,6 +65,9 @@ export function middleware(request: NextRequest) {
     if (needsPasskeySetup && !path.startsWith(PASSKEY_SETUP_PATH)) {
       return NextResponse.redirect(new URL(`${PASSKEY_SETUP_PATH}?setup=required`, request.url));
     }
+    if (mustChangePassword(request) && !path.startsWith('/admin/portal/password')) {
+      return NextResponse.redirect(new URL('/change-password', request.url));
+    }
   }
 
   if (TENANT_PATHS.some((p) => path.startsWith(p))) {
@@ -67,6 +80,10 @@ export function middleware(request: NextRequest) {
 
     if (!sessionToken) {
       return NextResponse.redirect(new URL('/login', request.url));
+    }
+
+    if (mustChangePassword(request)) {
+      return NextResponse.redirect(new URL('/change-password', request.url));
     }
 
     // Cross-org view-as sessions: /tenant/[id]/view-as/[targetOrgId]

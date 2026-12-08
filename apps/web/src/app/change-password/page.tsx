@@ -17,13 +17,24 @@ interface PasswordStrength {
   };
 }
 
-function calculatePasswordStrength(password: string): PasswordStrength {
+interface Policy {
+  minLength: number;
+  requireUppercase: boolean;
+  requireLowercase: boolean;
+  requireNumber: boolean;
+  requireSpecial: boolean;
+}
+
+/** Until the policy in force has loaded: the strictest default, so nothing weaker looks fine. */
+const DEFAULT_POLICY: Policy = { minLength: 8, requireUppercase: true, requireLowercase: true, requireNumber: true, requireSpecial: true };
+
+function calculatePasswordStrength(password: string, minLength = 8): PasswordStrength {
   const requirements = {
-    minLength: password.length >= 8,
+    minLength: password.length >= minLength,
     hasUppercase: /[A-Z]/.test(password),
     hasLowercase: /[a-z]/.test(password),
     hasNumbers: /[0-9]/.test(password),
-    hasSpecial: /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password),
+    hasSpecial: /[^A-Za-z0-9]/.test(password),
   };
 
   const metRequirements = Object.values(requirements).filter(Boolean).length;
@@ -67,34 +78,44 @@ export default function ChangePasswordPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
-  const [isFirstTimeChange, setIsFirstTimeChange] = useState(true);
   const [showPasswords, setShowPasswords] = useState(false);
+  const [policy, setPolicy] = useState<Policy>(DEFAULT_POLICY);
+  // A temporary password can be replaced without it; any other needs the current one.
+  const [needsCurrent, setNeedsCurrent] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [expired, setExpired] = useState(false);
 
-  const passwordStrength = calculatePasswordStrength(newPassword);
+  const passwordStrength = calculatePasswordStrength(newPassword, policy.minLength);
+  const checklist = [
+    { met: passwordStrength.requirements.minLength, label: `At least ${policy.minLength} characters`, on: true },
+    { met: passwordStrength.requirements.hasUppercase, label: 'Uppercase letter (A-Z)', on: policy.requireUppercase },
+    { met: passwordStrength.requirements.hasLowercase, label: 'Lowercase letter (a-z)', on: policy.requireLowercase },
+    { met: passwordStrength.requirements.hasNumbers, label: 'Number (0-9)', on: policy.requireNumber },
+    { met: passwordStrength.requirements.hasSpecial, label: 'Special character (!@#$…)', on: policy.requireSpecial },
+  ].filter((r) => r.on);
   const passwordsMatch = newPassword && confirmPassword && newPassword === confirmPassword;
   const passwordsVisible = newPassword && confirmPassword;
 
   useEffect(() => {
-    // Check if user is authenticated and if password change is required
-    const checkPasswordChangeStatus = async () => {
-      try {
-        const res = await fetch('/api/auth/me');
-        if (res.ok) {
-          const user = await res.json();
-          if (user.passwordChangedAt !== null && user.passwordChangedAt !== undefined) {
-            // Password already changed, redirect
-            router.push('/admin/portal');
-          }
-        } else {
-          // Not authenticated, redirect to login
-          router.push('/auth/signin');
+    setExpired(new URLSearchParams(window.location.search).get('expired') === '1');
+    // The rules in force (System Settings → Security), so the checklist matches what the server checks.
+    fetch('/api/auth/password-policy')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { policy?: Policy } | null) => d?.policy && setPolicy(d.policy))
+      .catch(() => {});
+    // Signed in? And still on a temporary password (no current password needed)?
+    // Someone whose password has expired stays here: sending them on would only
+    // bring them back, since every page sends them here until it is changed.
+    fetch('/api/auth/me')
+      .then(async (res) => {
+        if (!res.ok) {
+          router.push('/login');
+          return;
         }
-      } catch {
-        router.push('/auth/signin');
-      }
-    };
-
-    checkPasswordChangeStatus();
+        const user = await res.json();
+        setNeedsCurrent(user.passwordChangedAt !== null && user.passwordChangedAt !== undefined);
+      })
+      .catch(() => router.push('/login'));
   }, [router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -106,8 +127,13 @@ export default function ChangePasswordPage() {
       return;
     }
 
-    if (newPassword.length < 8) {
-      setError('Password must be at least 8 characters');
+    if (needsCurrent && !currentPassword) {
+      setError('Enter your current password');
+      return;
+    }
+
+    if (newPassword.length < policy.minLength) {
+      setError(`Password must be at least ${policy.minLength} characters`);
       return;
     }
 
@@ -123,7 +149,7 @@ export default function ChangePasswordPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          currentPassword: '', // Not needed for first-time change
+          currentPassword: needsCurrent ? currentPassword : '',
           newPassword,
           confirmPassword,
         }),
@@ -139,9 +165,9 @@ export default function ChangePasswordPage() {
       setNewPassword('');
       setConfirmPassword('');
 
-      // Redirect after 2 seconds
+      // On to the signed-in home, which sends each person where they belong.
       setTimeout(() => {
-        router.push('/admin/portal');
+        router.push('/welcome');
       }, 2000);
     } catch {
       setError('An error occurred. Please try again.');
@@ -149,10 +175,6 @@ export default function ChangePasswordPage() {
       setLoading(false);
     }
   };
-
-  if (!isFirstTimeChange) {
-    return null;
-  }
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-blue-900 to-purple-900 flex items-center justify-center px-4 py-12 relative overflow-hidden">
@@ -173,8 +195,14 @@ export default function ChangePasswordPage() {
                 </svg>
               </div>
             </div>
-            <h1 className="text-3xl md:text-4xl font-bold text-white text-center mb-2">Secure Your Account</h1>
-            <p className="text-blue-100 text-center">Set a strong password to protect your account</p>
+            <h1 className="text-3xl md:text-4xl font-bold text-white text-center mb-2">
+              {expired ? 'Time for a new password' : 'Secure Your Account'}
+            </h1>
+            <p className="text-blue-100 text-center">
+              {expired
+                ? 'Your password has expired under your organization’s security settings. Choose a new one to continue.'
+                : 'Set a strong password to protect your account'}
+            </p>
           </div>
 
           {success ? (
@@ -188,11 +216,29 @@ export default function ChangePasswordPage() {
                   </div>
                   <p className="text-green-200 font-semibold">Password changed successfully!</p>
                 </div>
-                <p className="text-green-100/80 text-sm">Redirecting to admin portal in a moment...</p>
+                <p className="text-green-100/80 text-sm">Taking you back in a moment…</p>
               </div>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-6">
+              {needsCurrent && (
+                <div className="space-y-2">
+                  <label htmlFor="currentPassword" className="block text-sm font-semibold text-white">
+                    Current Password
+                  </label>
+                  <input
+                    id="currentPassword"
+                    type={showPasswords ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    disabled={loading}
+                    className="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-transparent text-white placeholder-blue-200/50 disabled:opacity-50 transition"
+                    placeholder="The password you signed in with"
+                  />
+                </div>
+              )}
+
               {/* New Password Field */}
               <div className="space-y-2">
                 <label htmlFor="newPassword" className="block text-sm font-semibold text-white">
@@ -252,69 +298,23 @@ export default function ChangePasswordPage() {
                       ></div>
                     </div>
 
-                    {/* Requirements */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3">
-                      <div className="flex items-center gap-2">
-                        <div className={`w-4 h-4 rounded-full flex items-center justify-center text-xs ${
-                          passwordStrength.requirements.minLength 
-                            ? 'bg-green-400/30 text-green-300' 
-                            : 'bg-white/10 text-gray-400'
-                        }`}>
-                          {passwordStrength.requirements.minLength && '✓'}
-                        </div>
-                        <span className={`text-xs ${passwordStrength.requirements.minLength ? 'text-green-200' : 'text-blue-300'}`}>
-                          At least 8 characters
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <div className={`w-4 h-4 rounded-full flex items-center justify-center text-xs ${
-                          passwordStrength.requirements.hasUppercase 
-                            ? 'bg-green-400/30 text-green-300' 
-                            : 'bg-white/10 text-gray-400'
-                        }`}>
-                          {passwordStrength.requirements.hasUppercase && '✓'}
-                        </div>
-                        <span className={`text-xs ${passwordStrength.requirements.hasUppercase ? 'text-green-200' : 'text-blue-300'}`}>
-                          Uppercase letter (A-Z)
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <div className={`w-4 h-4 rounded-full flex items-center justify-center text-xs ${
-                          passwordStrength.requirements.hasLowercase 
-                            ? 'bg-green-400/30 text-green-300' 
-                            : 'bg-white/10 text-gray-400'
-                        }`}>
-                          {passwordStrength.requirements.hasLowercase && '✓'}
-                        </div>
-                        <span className={`text-xs ${passwordStrength.requirements.hasLowercase ? 'text-green-200' : 'text-blue-300'}`}>
-                          Lowercase letter (a-z)
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <div className={`w-4 h-4 rounded-full flex items-center justify-center text-xs ${
-                          passwordStrength.requirements.hasNumbers 
-                            ? 'bg-green-400/30 text-green-300' 
-                            : 'bg-white/10 text-gray-400'
-                        }`}>
-                          {passwordStrength.requirements.hasNumbers && '✓'}
-                        </div>
-                        <span className={`text-xs ${passwordStrength.requirements.hasNumbers ? 'text-green-200' : 'text-blue-300'}`}>
-                          Number (0-9)
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <div className={`w-4 h-4 rounded-full flex items-center justify-center text-xs ${
-                          passwordStrength.requirements.hasSpecial 
-                            ? 'bg-green-400/30 text-green-300' 
-                            : 'bg-white/10 text-gray-400'
-                        }`}>
-                          {passwordStrength.requirements.hasSpecial && '✓'}
-                        </div>
-                        <span className={`text-xs ${passwordStrength.requirements.hasSpecial ? 'text-green-200' : 'text-blue-300'}`}>
-                          Special character (!@#$%^&*)
-                        </span>
-                      </div>
-                    </div>
+                    {/* Requirements: the policy in force */}
+                    <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3">
+                      {checklist.map((r) => (
+                        <li key={r.label} className="flex items-center gap-2">
+                          <span
+                            aria-hidden="true"
+                            className={`w-4 h-4 rounded-full flex items-center justify-center text-xs ${r.met ? 'bg-green-400/30 text-green-300' : 'bg-white/10 text-gray-400'}`}
+                          >
+                            {r.met && '✓'}
+                          </span>
+                          <span className={`text-xs ${r.met ? 'text-green-200' : 'text-blue-300'}`}>
+                            {r.label}
+                            <span className="sr-only">{r.met ? ' (met)' : ' (not yet)'}</span>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 )}
               </div>

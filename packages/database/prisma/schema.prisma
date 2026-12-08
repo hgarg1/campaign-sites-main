@@ -31,6 +31,7 @@ model User {
   intakes         GetStartedIntake[]
   passkeyCredentials PasskeyCredential[]
   mobileDevices      MobileDevice[]
+  passwordHistory    PasswordHistory[]
   webauthnChallenge  WebauthnChallenge?
   passwordResetTokens PasswordResetToken[]
 
@@ -1652,6 +1653,20 @@ enum LogLevel {
 // ─── Passkeys (WebAuthn / FIDO2) ──────────────────────────────────────────────
 
 // WebAuthn credential per user device. Multiple credentials allowed per user.
+// Earlier password hashes of an account, so the admin setting "earlier passwords
+// cannot be used again" can be enforced (lib/password-history). Newest kept only.
+model PasswordHistory {
+  id           String   @id @default(cuid())
+  userId       String
+  passwordHash String
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("password_history")
+}
+
 model PasskeyCredential {
   id              String    @id @default(cuid())
   userId          String

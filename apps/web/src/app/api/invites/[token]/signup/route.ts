@@ -3,6 +3,7 @@ import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { logger } from '@/lib/logger';
 import { hashPassword } from '@/lib/password-hash';
 import { EDGE_WHITESPACE_MESSAGE, newPasswordProblem } from '@/lib/password-policy';
+import { currentPasswordPolicy, sessionMaxAgeSeconds } from '@/lib/security-config';
 import { createSessionToken } from '@/lib/session-auth';
 import { recordLastLogin } from '@/lib/last-login';
 import { findInviteByToken, signUpWithInvite } from '@/lib/org-invites';
@@ -31,7 +32,7 @@ export async function POST(req: NextRequest, { params }: { params: { token: stri
   if (!name || name.length > 120) return NextResponse.json({ error: 'Enter your full name.' }, { status: 400 });
   if (password !== body.confirmPassword) return NextResponse.json({ error: 'Passwords do not match.' }, { status: 400 });
   // Login trims what is typed, so a password with edge spaces could never be used.
-  const problem = newPasswordProblem(password);
+  const problem = newPasswordProblem(password, await currentPasswordPolicy());
   if (problem === 'whitespace') return NextResponse.json({ error: EDGE_WHITESPACE_MESSAGE }, { status: 400 });
   if (problem) return NextResponse.json({ error: 'Password does not meet the security requirements.' }, { status: 400 });
 
@@ -46,7 +47,7 @@ export async function POST(req: NextRequest, { params }: { params: { token: stri
   // The new account is signed in below, so this is its first login.
   await recordLastLogin(result.userId);
   const response = NextResponse.json({ organizationId: result.organizationId }, { status: 201 });
-  const cookie = { httpOnly: true, sameSite: 'lax' as const, secure: process.env.NODE_ENV === 'production', path: '/', maxAge: 60 * 60 * 24 * 7 };
+  const cookie = { httpOnly: true, sameSite: 'lax' as const, secure: process.env.NODE_ENV === 'production', path: '/', maxAge: await sessionMaxAgeSeconds() };
   response.cookies.set(SESSION_COOKIE, createSessionToken(result.userId), cookie);
   // Routing hint for middleware only, as the login route sets it.
   response.cookies.set('userRole', 'USER', cookie);

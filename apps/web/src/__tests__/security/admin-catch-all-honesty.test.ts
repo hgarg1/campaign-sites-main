@@ -6,8 +6,8 @@
  * success for things that never happened. It served invented data too: alert
  * rules, an ops@example.com channel, API keys, rate limits, billing and
  * reports. Now an unknown mutation is a 404 with an error, the inventions are
- * gone, and what remains reads real rows: an organization's members, and the
- * security rules sign-in enforces.
+ * gone, and what remains reads real rows, such as an organization's members.
+ * (The security rules have their own route: security-settings-route.test.ts.)
  */
 import { NextRequest } from 'next/server';
 
@@ -27,9 +27,6 @@ jest.mock('@/lib/notifications', () => ({ notifyAdmins: jest.fn(async () => {}),
 jest.mock('@/lib/domain-events', () => ({ emitDomainEvent: jest.fn(async () => {}) }));
 
 import { DELETE, GET, PATCH, POST } from '@/app/api/admin/[...slug]/route';
-import { LIMITS, THROTTLE_WINDOW_MS } from '@/lib/auth-throttle';
-import { SESSION_MAX_AGE_SECONDS } from '@/lib/session-auth';
-import { configuredPasswordPolicy } from '@/lib/password-policy';
 
 const url = (slug: string[]) => `https://web.test/api/admin/${slug.join('/')}`;
 const call = (handler: typeof POST, method: string, slug: string[], body?: unknown) =>
@@ -78,21 +75,10 @@ describe('invented data is no longer served', () => {
     [['settings', 'security', 'password-policy']],
     [['settings', 'feature-flags']],
     [['settings', 'data-retention', 'backup']],
+    // Served by its own route (api/admin/settings/security), never by this one.
+    [['settings', 'security']],
   ])('GET %j is a 404', async (slug) => {
     expect((await get(slug)).status).toBe(404);
-  });
-
-  it('serves the security rules sign-in enforces, from the code that enforces them', async () => {
-    const res = await get(['settings', 'security']);
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.password).toMatchObject(configuredPasswordPolicy());
-    expect(body.session.maxAgeSeconds).toBe(SESSION_MAX_AGE_SECONDS);
-    expect(body.attempts).toEqual({
-      windowMinutes: THROTTLE_WINDOW_MS / 60_000,
-      login: { perEmailAndIp: LIMITS.login.perSubjectAndIp, perEmail: LIMITS.login.perSubject },
-      changePassword: { perAccount: LIMITS.change_password.perSubject },
-    });
   });
 });
 

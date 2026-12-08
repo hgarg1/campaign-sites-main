@@ -218,7 +218,7 @@ export default function LoginPage() {
 
       // Check if user needs to change password (first login)
       if (data.requiresPasswordChange) {
-        router.push('/change-password');
+        router.push(data.passwordExpired ? '/change-password?expired=1' : '/change-password');
       } else {
         router.push(safeNext(window.location.search) ?? '/welcome');
       }
