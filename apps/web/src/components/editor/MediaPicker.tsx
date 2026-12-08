@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { MEDIA_KINDS, mediaPath } from '@campaignsites/site-spec';
+import { MEDIA_KINDS, mediaInventory, mediaPath, photoGuide, type PhotoSuggestion } from '@campaignsites/site-spec';
 
 /** PW-115: choose an uploaded image for a field, or upload one (PW-114 routes). */
 
@@ -11,6 +11,36 @@ export interface PickedAsset {
   alt: string | null;
   width: number;
   height: number;
+}
+
+/** PW-244: what to upload, in words. */
+function suggestion(s: PhotoSuggestion): string {
+  if (s.add === 'portrait') return 'A portrait of the candidate (taller than wide)';
+  if (s.add === 'landscape') return 'A wide photo (a rally, a town hall, the district)';
+  return `${s.count} more photo${s.count === 1 ? '' : 's'} of any kind`;
+}
+
+/** PW-244: what the site's photos make possible, and what to upload next. */
+export function PhotoGuidePanel({ assets, canCut }: { assets: ReadonlyArray<{ kind: string }>; canCut: boolean }) {
+  const guide = photoGuide(mediaInventory(assets));
+  if (!guide.open.length && !guide.next.length) return null;
+  return (
+    <section className="mt-5 rounded-lg bg-gray-50 p-3 text-sm text-gray-700" aria-labelledby="photo-guide-title">
+      <h3 id="photo-guide-title" className="font-semibold text-gray-900">What your photos make possible</h3>
+      {guide.open.length > 0 && <p className="mt-1">Already: {guide.open.join('; ')}.</p>}
+      {guide.next.length > 0 && (
+        <ul className="mt-2 list-disc space-y-1 pl-5">
+          {guide.next.map((s) => (
+            <li key={s.add}>
+              {suggestion(s)} would add {s.unlocks.join('; ')}.
+            </li>
+          ))}
+        </ul>
+      )}
+      {canCut && <p className="mt-2">A cut-out of a portrait sets the candidate over a shape in the campaign&apos;s colors.</p>}
+      <p className="mt-2 text-xs text-gray-500">The next build of the site chooses among these.</p>
+    </section>
+  );
 }
 
 export function thumbUrl(mediaBase: string, id: string) {
@@ -130,6 +160,8 @@ export function MediaPicker({
           ))}
           {assets?.length === 0 && <p className="col-span-4 text-sm text-gray-500">No images yet. Upload one below.</p>}
         </div>
+
+        {assets && <PhotoGuidePanel assets={assets} canCut={canCut} />}
 
         <fieldset className="mt-6 space-y-3 border-t border-gray-100 pt-4">
           <legend className="text-sm font-semibold text-gray-900">Upload</legend>

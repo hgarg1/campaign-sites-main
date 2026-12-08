@@ -18,3 +18,4 @@ export * from './composition';
 export * from './video';
 export * from './ai-edit';
 export * from './looks';
+export * from './photo-guide';

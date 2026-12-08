@@ -1519,3 +1519,14 @@ key in the web project's environment.
       pair. QA's short set uses it; axe and overflow pass.
 
 **Status 2026-12-08: built.** No migration.
+
+### PW-244 · Photo guidance: what a photo unlocks — S
+- [x] `photoGuide(inventory)` (site-spec): the designs the site's photos already allow, and what to
+      upload next (one portrait, one wide photo, or N more photos of any kind) with what each
+      would add, most useful first. Computed from the composition rules' media requirements, the
+      ones the art director obeys, so the advice cannot drift from what a build will do; a test
+      keeps the labels in step with the rules.
+- [x] The editor's media picker shows it under the images ("What your photos make possible"),
+      and mentions cut-outs where they can be made.
+
+**Status 2026-12-08: built.** No migration.
