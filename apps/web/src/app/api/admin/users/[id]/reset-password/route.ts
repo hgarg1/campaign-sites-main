@@ -4,6 +4,7 @@ import { parseAndVerifySessionToken } from '@/lib/session-auth';
 import { prisma } from '@/lib/database';
 import { hasSystemAdminPermission } from '@/lib/rbac';
 import { logSystemAdminAction } from '@/lib/audit-log';
+import { issuePasswordReset, type IssueOutcome } from '@/lib/password-reset';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,15 +51,12 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       );
     }
 
-    const body = await request.json();
-    const { justification } = body;
-
-    if (!justification || typeof justification !== 'string') {
-      return NextResponse.json(
-        { error: 'justification is required' },
-        { status: 400 }
-      );
-    }
+    // The portal's button sends no body; a caller may still give a reason for the audit log.
+    const body = (await request.json().catch(() => ({}))) as { justification?: unknown };
+    const justification =
+      typeof body.justification === 'string' && body.justification.trim()
+        ? body.justification.trim()
+        : 'Password reset email sent from the admin portal';
 
     // Verify user exists
     const targetUser = await prisma.user.findUnique({
@@ -84,25 +82,32 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       );
     }
 
-    // Generate reset token (in production, this should be saved with expiration)
-    // For now, return a message that email would be sent
-    // TODO: Integrate with email service to send actual reset email
+    const outcome = await issuePasswordReset({ userId: targetUser.id }, { requestedBy: adminId });
+    const failures: Record<Exclude<IssueOutcome, 'sent'>, { status: number; error: string }> = {
+      no_account: { status: 409, error: 'This account is suspended or deleted, so it cannot reset its password.' },
+      throttled: { status: 429, error: 'Too many reset emails for this account. Wait 15 minutes and try again.' },
+      send_failed: { status: 502, error: 'The reset email could not be sent. Check Email Configuration in System Settings.' },
+    };
+    const failure = outcome === 'sent' ? null : failures[outcome];
 
     await logSystemAdminAction({
-      action: 'RESET_PASSWORD',
+      action: failure ? 'RESET_PASSWORD_FAILED' : 'RESET_PASSWORD',
       resourceType: 'User',
       resourceId: targetUser.id,
       resourceName: `${targetUser.name} (${targetUser.email})`,
       performedBy: adminId,
       justification,
-      status: 'success',
+      status: failure ? 'failure' : 'success',
+      ...(failure ? { errorMessage: failure.error } : {}),
     });
 
+    if (failure) {
+      return NextResponse.json({ error: failure.error }, { status: failure.status });
+    }
     return NextResponse.json(
       {
-        message: 'Password reset email would be sent to ' + targetUser.email,
+        message: `Password reset email sent to ${targetUser.email}`,
         data: { id: targetUser.id, email: targetUser.email },
-        note: 'Email integration not yet implemented',
       },
       { status: 200 }
     );

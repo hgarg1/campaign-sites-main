@@ -203,10 +203,12 @@ export function useUser(userId: string) {
       const response = await globalThis.fetch(`/api/admin/users/${userId}/reset-password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        body: '{}',
       });
 
       if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
+        const body = (await response.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(body?.error ?? `HTTP ${response.status}`);
       }
 
       return await response.json();

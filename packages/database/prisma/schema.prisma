@@ -30,6 +30,7 @@ model User {
   intakes         GetStartedIntake[]
   passkeyCredentials PasskeyCredential[]
   webauthnChallenge  WebauthnChallenge?
+  passwordResetTokens PasswordResetToken[]
 
   governanceProxiesHeld   GovernanceProxy[]         @relation("ProxyHolder")
   notificationsReceived   Notification[]            @relation("NotificationsReceived")
@@ -1023,6 +1024,23 @@ model OwnershipStakeChange {
 }
 
 // System-wide key-value config store (admin-managed)
+// A password reset link (/reset-password). Only the SHA-256 of the link's token
+// is stored. A link works once, until expiresAt; a newer link for the same
+// account retires it (usedAt is set either way).
+model PasswordResetToken {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  usedAt      DateTime?
+  requestedBy String?   // null: the account holder asked; otherwise the admin's userId
+  createdAt   DateTime  @default(now())
+
+  @@index([userId, createdAt])
+  @@map("password_reset_tokens")
+}
+
 model SystemConfig {
   key             String   @id
   value           Json

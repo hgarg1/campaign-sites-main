@@ -33,6 +33,7 @@
     "@simplewebauthn/types": "^12.0.0",
     "@tanstack/react-query": "^5.17.19",
     "@vercel/analytics": "^1.6.1",
+    "@vercel/functions": "^3.12.1",
     "autoprefixer": "^10.4.17",
     "axios": "^1.6.5",
     "framer-motion": "^11.0.3",

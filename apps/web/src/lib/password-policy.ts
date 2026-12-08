@@ -52,6 +52,11 @@ export function parsePasswordPolicy(input?: string | null): PasswordPolicy {
   }
 }
 
+/** The deployment's policy: PASSWORD_POLICY_JSON, else the public copy, else the default. */
+export function configuredPasswordPolicy(): PasswordPolicy {
+  return parsePasswordPolicy(process.env.PASSWORD_POLICY_JSON ?? process.env.NEXT_PUBLIC_PASSWORD_POLICY_JSON ?? null);
+}
+
 export function validatePasswordAgainstPolicy(password: string, policy: PasswordPolicy): PasswordPolicyValidation {
   const checks = {
     minLength: password.length >= policy.minLength,

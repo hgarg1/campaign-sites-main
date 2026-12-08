@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, KeyboardEvent, useState } from 'react';
+import { FormEvent, KeyboardEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { MarketingLayout } from '../../components/marketing-layout';
@@ -88,6 +88,12 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [capsLockOn, setCapsLockOn] = useState(false);
+  const [justReset, setJustReset] = useState(false);
+
+  // Arriving from /reset-password: confirm the new password took.
+  useEffect(() => {
+    setJustReset(new URLSearchParams(window.location.search).get('reset') === 'success');
+  }, []);
 
   const updateCapsLockState = (event: KeyboardEvent<HTMLInputElement>) => {
     setCapsLockOn(event.getModifierState('CapsLock'));
@@ -134,6 +140,12 @@ export default function LoginPage() {
           <h1 className="text-3xl md:text-4xl font-bold mb-2">Log in</h1>
           <p className="text-gray-600 mb-6">Existing user? Sign in and continue your intake.</p>
 
+          {justReset && (
+            <p role="status" className="mb-6 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+              Your password has been changed. Log in with the new one.
+            </p>
+          )}
+
           {/*
            * Labelled, not placeholder-only.
            *
@@ -161,12 +173,14 @@ export default function LoginPage() {
             </div>
 
             <div>
-              <label
-                htmlFor="login-password"
-                className="mb-1.5 block text-sm font-medium text-gray-700"
-              >
-                Password
-              </label>
+              <div className="mb-1.5 flex items-baseline justify-between gap-3">
+                <label htmlFor="login-password" className="block text-sm font-medium text-gray-700">
+                  Password
+                </label>
+                <Link href="/forgot-password" className="text-sm font-medium text-blue-600 hover:text-blue-700">
+                  Forgot password?
+                </Link>
+              </div>
               <input
                 id="login-password"
                 name="password"
