@@ -192,6 +192,25 @@
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)' opacity='.35'/%3E%3C/svg%3E");
   background-blend-mode: soft-light;
 }
-/* Not under the header, nor over the footer: the first and last sections keep their place. */
+/* Not under the header, nor over the footer: the first and last sections keep their place,
+   and their edge on that side is straight. With no section beyond it to show in the corner,
+   a slant or a curve there left a wedge of bare page above the footer (PW-248). */
 .cs-site[data-edge] .cs-section:not(.cs-hero):is([data-bg]):first-child { margin-top: 0; }
 .cs-site[data-edge] .cs-section:not(.cs-hero):is([data-bg]):last-child { margin-bottom: 0; }
+.cs-site[data-edge] .cs-section:not(.cs-hero):is([data-bg="brand"], [data-bg="deep"], [data-bg="accent"]):first-child { padding-top: var(--cs-space); }
+.cs-site[data-edge] .cs-section:not(.cs-hero):is([data-bg="brand"], [data-bg="deep"], [data-bg="accent"]):last-child { padding-bottom: var(--cs-space); }
+.cs-site[data-edge="slant"] .cs-section:not(.cs-hero):is([data-bg="brand"], [data-bg="deep"], [data-bg="accent"]):first-child {
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cs-edge)), 0 100%);
+}
+.cs-site[data-edge="slant"] .cs-section:not(.cs-hero):is([data-bg="brand"], [data-bg="deep"], [data-bg="accent"]):last-child {
+  clip-path: polygon(0 var(--cs-edge), 100% 0, 100% 100%, 0 100%);
+}
+.cs-site[data-edge="slant"] .cs-section:not(.cs-hero):is([data-bg="brand"], [data-bg="deep"], [data-bg="accent"]):only-child { clip-path: none; }
+.cs-site[data-edge="curve"] .cs-section:not(.cs-hero):is([data-bg="brand"], [data-bg="deep"], [data-bg="accent"]):first-child { border-radius: 0 0 50% 50% / 0 0 var(--cs-edge) var(--cs-edge); }
+.cs-site[data-edge="curve"] .cs-section:not(.cs-hero):is([data-bg="brand"], [data-bg="deep"], [data-bg="accent"]):last-child { border-radius: 50% 50% 0 0 / var(--cs-edge) var(--cs-edge) 0 0; }
+.cs-site[data-edge="curve"] .cs-section:not(.cs-hero):is([data-bg="brand"], [data-bg="deep"], [data-bg="accent"]):only-child { border-radius: 0; }
+/* Two strong bands in a row: the upper one ends straight, so the lower one's curve shows its color
+   in the corners, not bare page. */
+.cs-site[data-edge="curve"] .cs-section:not(.cs-hero):is([data-bg="brand"], [data-bg="deep"], [data-bg="accent"]):has(+ .cs-section:is([data-bg="brand"], [data-bg="deep"], [data-bg="accent"])) {
+  border-bottom-left-radius: 0; border-bottom-right-radius: 0;
+}
