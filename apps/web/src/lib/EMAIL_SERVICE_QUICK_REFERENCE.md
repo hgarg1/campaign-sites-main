@@ -103,8 +103,8 @@ try {
     case 'RATE_LIMIT_EXCEEDED':
       console.error('Too many emails to this recipient');
       break;
-    case 'SMTP_ERROR':
-      console.error('SMTP connection failed (will retry automatically)');
+    case 'PROVIDER_UNREACHABLE':
+      console.error('Could not reach Resend (retried automatically)');
       break;
     default:
       console.error(`Send failed: ${emailError?.message}`);
@@ -121,8 +121,9 @@ try {
 | `RATE_LIMIT_EXCEEDED` | Too many emails | ✅ | 429 |
 | `MISSING_VARIABLES` | Missing template vars | ❌ | 400 |
 | `TEMPLATE_NOT_FOUND` | Template doesn't exist | ❌ | 404 |
-| `MISSING_CONFIG` | SMTP not configured | ❌ | 500 |
-| `SMTP_ERROR` | SMTP connection failed | ✅ | 500 |
+| `MISSING_CONFIG` | `RESEND_API_KEY` or `EMAIL_FROM` not set | ❌ | 500 |
+| `RESEND_<NAME>` | Resend rejected the send | 429/5xx only | Resend's |
+| `PROVIDER_UNREACHABLE` | Could not reach Resend | ✅ | 502 |
 
 ## Rate Limits
 
@@ -141,7 +142,7 @@ emailService.clearRateLimit('test@example.com');
 Automatic retry logic:
 - **Retries**: Up to 3 times
 - **Backoff**: Exponential (1s, 2s, 4s delays)
-- **Retryable errors**: SMTP, connection, timeouts
+- **Retryable errors**: network failures, Resend 429 and 5xx
 - **Non-retryable**: Validation, configuration, format
 
 ## Logging
@@ -155,14 +156,14 @@ Four levels (automatically logged):
 ## Performance Tips
 
 ### For Bulk Sends
-- Increase `delayMs` to prevent SMTP overload
+- Increase `delayMs` to stay under Resend's API rate limit
 - Default: 100ms
 - For high-volume: start with 100ms, increase if needed
 
 ### For Frequently Used Templates
 - Templates are auto-cached in DB connection pool
 - No manual caching needed
-- SMTP settings retrieved at send time (allows runtime reconfiguration)
+- `RESEND_API_KEY` and `EMAIL_FROM` are read at send time
 
 ### For Large Variable Sets
 - XSS escaping is automatic but can add ~1-2ms per send

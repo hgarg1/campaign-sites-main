@@ -182,20 +182,17 @@ async function getAnalyticsEngagement() {
 }
 
 /**
- * Placeholder settings. Every value below is invented, including the SMTP
- * host and the API key. Marked so the UI can say so.
+ * Placeholder settings. Every value below is invented, including the
+ * sender address and the API key. Marked so the UI can say so.
  */
 function getSettingsDefaults() {
   const now = new Date().toISOString();
   return {
     email: {
-      host: 'smtp.example.com',
-      port: 587,
-      username: 'noreply@example.com',
-      password: '••••••••',
-      tls: true,
-      ssl: false,
-      fromEmail: 'noreply@example.com',
+      provider: 'resend',
+      configured: false,
+      from: 'Example <noreply@example.com>',
+      missing: [],
     },
     emailTemplates: {
       data: [

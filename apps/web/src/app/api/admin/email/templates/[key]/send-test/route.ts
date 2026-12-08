@@ -106,9 +106,6 @@ export async function POST(
       );
     }
 
-    // Initialize email service
-    await emailService.initializeTransporter();
-
     // Send test email
     const result = await emailService.send({
       templateKey: params.key,

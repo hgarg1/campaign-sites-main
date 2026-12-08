@@ -1,4 +1,4 @@
-export { SmtpSettingsForm } from './SmtpSettingsForm';
+export { EmailDeliveryPanel } from './EmailDeliveryPanel';
 export { ApiKeysManager } from './ApiKeysManager';
 export { PasswordPolicyForm } from './PasswordPolicyForm';
 export { SessionPolicyForm } from './SessionPolicyForm';

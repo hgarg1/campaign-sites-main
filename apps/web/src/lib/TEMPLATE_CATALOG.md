@@ -589,7 +589,7 @@ await emailService.sendFromTemplate('notification', {
 
 const stats = emailService.getStats();
 console.log(`Password Reset Emails Sent: ${stats.successCount}`);
-console.log(`Failed Sends: ${stats.errorCounts['SMTP_ERROR']}`);
+console.log(`Failed Sends: ${stats.failed}`);
 ```
 
 ### Common Issues & Solutions
@@ -600,7 +600,7 @@ console.log(`Failed Sends: ${stats.errorCounts['SMTP_ERROR']}`);
 | "Missing required variables" | Check template documentation |
 | "Rate limit exceeded" | Wait 60 seconds or use different recipient |
 | "Invalid email" | Validate email format before sending |
-| "SMTP error" | Check SMTP credentials in env vars |
+| "Email is not configured" or "Resend rejected the email" | Check `RESEND_API_KEY`, and that `EMAIL_FROM`'s domain is verified in Resend |
 | "No support contact" | Add supportEmail to optional variables |
 
 ---

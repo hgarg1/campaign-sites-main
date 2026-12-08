@@ -53,7 +53,7 @@ export default function EmailPortalPage() {
     },
     {
       title: 'Email Settings',
-      description: 'Configure sender email, SMTP settings, and preferences',
+      description: 'Check email delivery (Resend) and send a test email',
       href: '/admin/portal/email/settings',
       icon: '⚙️',
       color: 'bg-purple-50 text-purple-600',

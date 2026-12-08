@@ -665,8 +665,8 @@ export async function sendEmailWithErrorHandling(
           // Will auto-retry, but let caller know
           return { success: false, error: 'Too many emails, please wait' };
 
-        case 'SMTP_ERROR':
-          logger.error(`SMTP error for ${templateKey}:`, error.message);
+        case 'PROVIDER_UNREACHABLE':
+          logger.error(`Could not reach Resend for ${templateKey}:`, error.message);
           // Will auto-retry
           return { success: false, error: 'Email service temporarily unavailable' };
 

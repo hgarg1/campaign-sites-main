@@ -26,10 +26,10 @@ jest.mock('./database', () => ({
   },
 }));
 
-// Mock NodeMailer
-jest.mock('nodemailer', () => ({
-  createTransport: jest.fn(() => ({
-    sendMail: jest.fn().mockResolvedValue({ messageId: 'test-message-id' }),
+// Mock Resend
+jest.mock('resend', () => ({
+  Resend: jest.fn(() => ({
+    emails: { send: jest.fn().mockResolvedValue({ data: { id: 'test-message-id' }, error: null, headers: null }) },
   })),
 }));
 
@@ -129,11 +129,8 @@ describe('Email Template Integration Tests', () => {
     jest.clearAllMocks();
     emailService = new EmailService();
     // Mock environment
-    process.env.SMTP_HOST = 'smtp.test.com';
-    process.env.SMTP_PORT = '587';
-    process.env.SMTP_USER = 'test@test.com';
-    process.env.SMTP_PASS = 'password';
-    process.env.SMTP_FROM = 'noreply@test.com';
+    process.env.RESEND_API_KEY = 're_test_key';
+    process.env.EMAIL_FROM = 'Test <noreply@test.com>';
   });
 
   afterEach(() => {

@@ -1,12 +1,30 @@
+import { randomUUID } from 'node:crypto';
+import { Resend } from 'resend';
 import { prisma } from './database';
-import nodemailer from 'nodemailer';
 import Handlebars from 'handlebars';
+
+/**
+ * Email goes out through Resend (https://resend.com). Configuration is two
+ * environment variables, both required:
+ *
+ *   RESEND_API_KEY  a Resend API key with sending access (a Vercel Secret)
+ *   EMAIL_FROM      the sender, e.g. "Campaign Sites <noreply@campaign-sites.com>";
+ *                   its domain must be verified in Resend
+ *
+ * Nothing about delivery is stored in the database. Templates still are
+ * (EmailTemplate), and every send is still logged (EmailSendLog).
+ */
 
 interface SendEmailOptions {
   templateKey: string;
   recipient: string;
   variables: Record<string, any>;
   abTestVariant?: string;
+  /**
+   * Variables to keep out of EmailSendLog, which admins can read: anything
+   * that grants access on its own, such as a password reset link.
+   */
+  secretVariables?: string[];
 }
 
 interface PreviewEmailOptions {
@@ -20,11 +38,49 @@ interface EmailError extends Error {
   retryable?: boolean;
 }
 
+export interface OutgoingEmail {
+  to: string;
+  subject: string;
+  html: string;
+  text?: string;
+}
+
+export interface EmailDeliveryStatus {
+  provider: 'resend';
+  configured: boolean;
+  from: string | null;
+  /** Names of the environment variables still to set. */
+  missing: string[];
+}
+
+/** What the admin settings page shows. Never includes the key itself. */
+export function getEmailDeliveryStatus(): EmailDeliveryStatus {
+  const missing = ['RESEND_API_KEY', 'EMAIL_FROM'].filter((name) => !process.env[name]?.trim());
+  return {
+    provider: 'resend',
+    configured: missing.length === 0,
+    from: process.env.EMAIL_FROM?.trim() || null,
+    missing,
+  };
+}
+
+/** The variables as EmailSendLog stores them, with secret ones replaced. */
+function loggableVariables(options: SendEmailOptions): Record<string, any> {
+  if (!options.secretVariables?.length) return options.variables;
+  const copy = { ...options.variables };
+  for (const name of options.secretVariables) if (name in copy) copy[name] = '[redacted]';
+  return copy;
+}
+
+function emailError(message: string, fields: Pick<EmailError, 'code' | 'statusCode' | 'retryable'>): EmailError {
+  return Object.assign(new Error(message), fields);
+}
+
 // Rate limiting store (in-memory, can be replaced with Redis for distributed deployments)
 const rateLimitStore = new Map<string, { count: number; resetAt: number }>();
 
 export class EmailService {
-  private transporter: nodemailer.Transporter | null = null;
+  private client: { key: string; resend: Resend } | null = null;
   private lastError: EmailError | null = null;
   private sendAttempts = 0;
   private readonly MAX_RETRIES = 3;
@@ -34,57 +90,54 @@ export class EmailService {
   private readonly RATE_LIMIT_WINDOW = 60000; // 1 minute
   private readonly RATE_LIMIT_MAX_PER_RECIPIENT = 5; // Max 5 emails per recipient per minute
 
-  /**
-   * Initialize the SMTP transporter from SystemConfig settings
-   */
-  async initializeTransporter(): Promise<void> {
-    try {
-      const smtpConfig = await prisma.systemConfig.findUnique({
-        where: { key: 'smtp_settings' },
+  /** The Resend client and sender, or a non-retryable MISSING_CONFIG error. */
+  private delivery(): { resend: Resend; from: string } {
+    const status = getEmailDeliveryStatus();
+    if (!status.configured) {
+      throw emailError(`Email is not configured: set ${status.missing.join(' and ')}`, {
+        code: 'MISSING_CONFIG',
+        statusCode: 500,
+        retryable: false,
       });
-
-      if (!smtpConfig) {
-        throw new Error('SMTP settings not configured in SystemConfig');
-      }
-
-      const settings = smtpConfig.value as unknown as {
-        host: string;
-        port: number;
-        username: string;
-        password: string;
-        tls?: boolean;
-        ssl?: boolean;
-        fromEmail: string;
-      };
-
-      if (!settings.host || !settings.port || !settings.username || !settings.password) {
-        throw new Error('SMTP settings are incomplete');
-      }
-
-      this.transporter = nodemailer.createTransport({
-        host: settings.host,
-        port: settings.port,
-        secure: settings.ssl || false, // true for 465, false for other ports
-        requireTLS: settings.tls || false,
-        auth: {
-          user: settings.username,
-          pass: settings.password,
-        },
-      });
-    } catch (error) {
-      console.error('Failed to initialize email transporter:', error);
-      throw error;
     }
+    const key = process.env.RESEND_API_KEY!.trim();
+    if (this.client?.key !== key) this.client = { key, resend: new Resend(key) };
+    return { resend: this.client.resend, from: status.from! };
   }
 
   /**
-   * Get transporter, initializing if necessary
+   * Sends one already-rendered email. Resend's errors become EmailErrors:
+   * rate limits and server errors are retryable, everything else (a bad key,
+   * an unverified sender, an invalid address, a spent quota) is not.
+   * `idempotencyKey` makes a retry of the same message safe: Resend sends it
+   * at most once even if an earlier attempt succeeded but its reply was lost.
    */
-  async getTransporter(): Promise<nodemailer.Transporter> {
-    if (!this.transporter) {
-      await this.initializeTransporter();
+  async deliver(email: OutgoingEmail, idempotencyKey: string = randomUUID()): Promise<{ messageId: string }> {
+    const { resend, from } = this.delivery();
+    let result: Awaited<ReturnType<Resend['emails']['send']>>;
+    try {
+      result = await resend.emails.send(
+        { from, to: email.to, subject: email.subject, html: email.html, text: email.text },
+        { idempotencyKey },
+      );
+    } catch (error) {
+      // Network failures surface here rather than as an error response.
+      throw emailError(`Resend request failed: ${error instanceof Error ? error.message : String(error)}`, {
+        code: 'PROVIDER_UNREACHABLE',
+        statusCode: 502,
+        retryable: true,
+      });
     }
-    return this.transporter!;
+    if (result.error) {
+      const status = result.error.statusCode ?? 0;
+      const quota = result.error.name === 'daily_quota_exceeded' || result.error.name === 'monthly_quota_exceeded';
+      throw emailError(`Resend rejected the email (${result.error.name}): ${result.error.message}`, {
+        code: `RESEND_${result.error.name.toUpperCase()}`,
+        statusCode: status || 502,
+        retryable: !quota && (status === 0 || status === 429 || status >= 500),
+      });
+    }
+    return { messageId: result.data.id };
   }
 
   /**
@@ -117,6 +170,21 @@ export class EmailService {
       return compiled(safeVariables);
     } catch (error) {
       console.error('Failed to render template:', error);
+      throw new Error(
+        `Template rendering failed: ${error instanceof Error ? error.message : 'Unknown error'}`
+      );
+    }
+  }
+
+  /**
+   * Render a plain-text part (subject or text body). Nothing is HTML-escaped:
+   * this is not HTML, and escaping would put `&#x3D;` in place of every `=`
+   * in a link, breaking it for anyone reading the text version.
+   */
+  renderPlainText(content: string, variables: Record<string, any>): string {
+    try {
+      return Handlebars.compile(content, { noEscape: true })(variables);
+    } catch (error) {
       throw new Error(
         `Template rendering failed: ${error instanceof Error ? error.message : 'Unknown error'}`
       );
@@ -264,10 +332,10 @@ export class EmailService {
     const template = await this.getTemplate(options.templateKey);
 
     return {
-      subject: this.renderTemplate(template.subject, options.variables),
+      subject: this.renderPlainText(template.subject, options.variables),
       html: this.renderTemplate(template.htmlContent, options.variables),
       text: template.textContent
-        ? this.renderTemplate(template.textContent, options.variables)
+        ? this.renderPlainText(template.textContent, options.variables)
         : undefined,
     };
   }
@@ -337,7 +405,9 @@ export class EmailService {
    */
   private async sendWithRetry(
     options: SendEmailOptions,
-    attempt: number = 1
+    attempt: number = 1,
+    // One key for every attempt at this message, so a retry cannot send it twice.
+    idempotencyKey: string = randomUUID()
   ): Promise<{ messageId: string; logId: string }> {
     try {
       const template = await this.getTemplate(options.templateKey);
@@ -355,36 +425,13 @@ export class EmailService {
       }
 
       // Render template
-      const subject = this.renderTemplate(template.subject, options.variables);
+      const subject = this.renderPlainText(template.subject, options.variables);
       const html = this.renderTemplate(template.htmlContent, options.variables);
       const text = template.textContent
-        ? this.renderTemplate(template.textContent, options.variables)
+        ? this.renderPlainText(template.textContent, options.variables)
         : undefined;
 
-      // Get SMTP config for fromEmail
-      const smtpConfig = await prisma.systemConfig.findUnique({
-        where: { key: 'smtp_settings' },
-      });
-
-      const fromEmail = (smtpConfig?.value as unknown as { fromEmail: string })?.fromEmail;
-
-      if (!fromEmail) {
-        const error: EmailError = new Error('From email not configured in SMTP settings');
-        error.code = 'MISSING_CONFIG';
-        error.statusCode = 500;
-        error.retryable = false;
-        throw error;
-      }
-
-      // Send email
-      const transporter = await this.getTransporter();
-      const result = await transporter.sendMail({
-        from: fromEmail,
-        to: options.recipient,
-        subject,
-        html,
-        text,
-      });
+      const result = await this.deliver({ to: options.recipient, subject, html, text }, idempotencyKey);
 
       // Log successful send
       const log = await prisma.emailSendLog.create({
@@ -394,8 +441,8 @@ export class EmailService {
           recipient: options.recipient,
           subject,
           status: 'sent',
-          messageId: result.messageId || undefined,
-          variables: options.variables as any,
+          messageId: result.messageId,
+          variables: loggableVariables(options) as any,
           abTestVariant: options.abTestVariant,
           sentAt: new Date(),
         },
@@ -409,7 +456,7 @@ export class EmailService {
       });
 
       return {
-        messageId: result.messageId || '',
+        messageId: result.messageId,
         logId: log.id,
       };
     } catch (error) {
@@ -432,7 +479,7 @@ export class EmailService {
         this.log('info', `Retrying in ${delayMs}ms`, { attempt: attempt + 1 });
 
         await new Promise((resolve) => setTimeout(resolve, delayMs));
-        return this.sendWithRetry(options, attempt + 1);
+        return this.sendWithRetry(options, attempt + 1, idempotencyKey);
       }
 
       // Log permanent failure
@@ -446,7 +493,7 @@ export class EmailService {
             subject: 'FAILED TO SEND',
             status: 'failed',
             errorMessage: `${emailError.message} (attempt ${attempt}/${this.MAX_RETRIES})`,
-            variables: options.variables as any,
+            variables: loggableVariables(options) as any,
             abTestVariant: options.abTestVariant,
           },
         });
@@ -528,7 +575,7 @@ export class EmailService {
           logId: result.logId,
         });
 
-        // Add delay between sends to avoid overwhelming SMTP server
+        // Space out sends to stay under Resend's API rate limit
         if (i < recipients.length - 1) {
           await new Promise((resolve) => setTimeout(resolve, delayMs));
         }

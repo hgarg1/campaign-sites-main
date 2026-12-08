@@ -1,5 +1,6 @@
-import { EmailService } from './email-service';
+import { EmailService, getEmailDeliveryStatus } from './email-service';
 import { prisma } from './database';
+import { Resend } from 'resend';
 
 // Mock prisma
 jest.mock('./database', () => ({
@@ -17,35 +18,123 @@ jest.mock('./database', () => ({
   },
 }));
 
-// Mock nodemailer
-jest.mock('nodemailer', () => ({
-  createTransport: jest.fn(),
+// Mock Resend: every client shares one `send`, so tests can script its replies.
+const resendSend = jest.fn();
+jest.mock('resend', () => ({
+  Resend: jest.fn(() => ({ emails: { send: (...args: unknown[]) => resendSend(...args) } })),
 }));
+
+const TEMPLATE = {
+  id: 'template-1',
+  key: 'password-reset',
+  isActive: true,
+  subject: 'Reset for {{userName}}',
+  htmlContent: '<p>Hi {{userName}}, <a href="{{resetLink}}">reset</a></p>',
+  textContent: 'Hi {{userName}}: {{resetLink}}',
+  requiredVars: ['userName', 'resetLink'],
+  version: 3,
+};
 
 describe('EmailService', () => {
   let emailService: EmailService;
-  let mockTransporter: any;
 
   beforeEach(() => {
     emailService = new EmailService();
-    mockTransporter = {
-      sendMail: jest.fn(),
-    };
 
     // Reset all mocks
     jest.clearAllMocks();
+    emailService.clearRateLimit();
 
-    // Setup default mock responses
-    (prisma.systemConfig.findUnique as jest.Mock).mockResolvedValue({
-      key: 'smtp_settings',
-      value: {
-        host: 'smtp.test.com',
-        port: 587,
-        username: 'test@example.com',
-        password: 'password123',
-        tls: true,
-        fromEmail: 'noreply@example.com',
-      },
+    process.env.RESEND_API_KEY = 're_test_key';
+    process.env.EMAIL_FROM = 'Campaign Sites <noreply@example.com>';
+    resendSend.mockResolvedValue({ data: { id: 'msg-1' }, error: null, headers: null });
+    (prisma.emailTemplate.findUnique as jest.Mock).mockResolvedValue(TEMPLATE);
+    (prisma.emailSendLog.create as jest.Mock).mockResolvedValue({ id: 'log-1' });
+  });
+
+  afterAll(() => {
+    delete process.env.RESEND_API_KEY;
+    delete process.env.EMAIL_FROM;
+  });
+
+  describe('Resend delivery', () => {
+    const send = () =>
+      emailService.send({
+        templateKey: 'password-reset',
+        recipient: 'user@example.com',
+        variables: { userName: 'Ann', resetLink: 'https://x.test/reset?token=secret' },
+        secretVariables: ['resetLink'],
+      });
+
+    test('sends the rendered template from EMAIL_FROM and logs it', async () => {
+      await expect(send()).resolves.toEqual({ messageId: 'msg-1', logId: 'log-1' });
+
+      expect(Resend).toHaveBeenCalledWith('re_test_key');
+      const [payload, options] = resendSend.mock.calls[0];
+      expect(payload).toEqual({
+        from: 'Campaign Sites <noreply@example.com>',
+        to: 'user@example.com',
+        subject: 'Reset for Ann',
+        html: '<p>Hi Ann, <a href="https://x.test/reset?token&#x3D;secret">reset</a></p>',
+        // The text part is not HTML: the link must arrive exactly as given.
+        text: 'Hi Ann: https://x.test/reset?token=secret',
+      });
+      expect(options.idempotencyKey).toEqual(expect.any(String));
+      const logged = (prisma.emailSendLog.create as jest.Mock).mock.calls[0][0].data;
+      expect(logged).toMatchObject({ status: 'sent', messageId: 'msg-1', templateVersion: 3 });
+    });
+
+    test('keeps secret variables out of the send log', async () => {
+      await send();
+      const logged = (prisma.emailSendLog.create as jest.Mock).mock.calls[0][0].data;
+      expect(logged.variables).toEqual({ userName: 'Ann', resetLink: '[redacted]' });
+      expect(JSON.stringify(logged)).not.toContain('secret');
+    });
+
+    test('refuses to send, without retrying, when Resend is not configured', async () => {
+      delete process.env.RESEND_API_KEY;
+      await expect(send()).rejects.toMatchObject({ code: 'MISSING_CONFIG', retryable: false });
+      expect(resendSend).not.toHaveBeenCalled();
+      expect(getEmailDeliveryStatus()).toEqual({
+        provider: 'resend',
+        configured: false,
+        from: 'Campaign Sites <noreply@example.com>',
+        missing: ['RESEND_API_KEY'],
+      });
+    });
+
+    test('does not retry a rejection such as an unverified sender', async () => {
+      resendSend.mockResolvedValue({
+        data: null,
+        error: { name: 'validation_error', message: 'The example.com domain is not verified', statusCode: 403 },
+        headers: null,
+      });
+      await expect(send()).rejects.toMatchObject({ code: 'RESEND_VALIDATION_ERROR', retryable: false });
+      expect(resendSend).toHaveBeenCalledTimes(1);
+      const failed = (prisma.emailSendLog.create as jest.Mock).mock.calls[0][0].data;
+      expect(failed).toMatchObject({ status: 'failed', variables: { resetLink: '[redacted]' } });
+    });
+
+    test('retries server errors with the same idempotency key, so the email goes once', async () => {
+      resendSend
+        .mockResolvedValueOnce({ data: null, error: { name: 'internal_server_error', message: 'boom', statusCode: 500 }, headers: null })
+        .mockRejectedValueOnce(new TypeError('fetch failed'))
+        .mockResolvedValueOnce({ data: { id: 'msg-3' }, error: null, headers: null });
+
+      await expect(send()).resolves.toMatchObject({ messageId: 'msg-3' });
+      const keys = resendSend.mock.calls.map(([, options]) => options.idempotencyKey);
+      expect(keys).toHaveLength(3);
+      expect(new Set(keys).size).toBe(1);
+    });
+
+    test('does not retry a spent quota', async () => {
+      resendSend.mockResolvedValue({
+        data: null,
+        error: { name: 'daily_quota_exceeded', message: 'quota', statusCode: 429 },
+        headers: null,
+      });
+      await expect(send()).rejects.toMatchObject({ retryable: false });
+      expect(resendSend).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -350,8 +439,11 @@ describe('EmailService', () => {
         };
       });
 
-      // Note: This is a simplified test. Full integration would require
-      // mocking nodemailer.createTransport and transport.sendMail
+      const results = await emailService.sendBulk('test-template', recipients, { delayMs: 0 });
+      expect(results).toEqual([
+        { email: 'user1@example.com', messageId: 'msg-1', logId: 'log-1' },
+        { email: 'user2@example.com', messageId: 'msg-1', logId: 'log-2' },
+      ]);
     });
   });
 });

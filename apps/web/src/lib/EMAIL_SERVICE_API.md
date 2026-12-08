@@ -2,7 +2,7 @@
 
 ## Overview
 
-`EmailService` is a robust, production-ready email sending service that handles template rendering, SMTP communication, error recovery, rate limiting, and comprehensive logging.
+`EmailService` is a robust, production-ready email sending service that handles template rendering, delivery through Resend, error recovery, rate limiting, and comprehensive logging.
 
 ## Installation
 
@@ -23,7 +23,7 @@ Send a single email using a template.
 - `abTestVariant` (string, optional): A/B test variant identifier
 
 **Returns:**
-- `messageId`: SMTP message ID (for tracking with email provider)
+- `messageId`: Resend email ID (look it up in the Resend dashboard)
 - `logId`: EmailSendLog ID (for database tracking)
 
 **Error Handling:**
@@ -83,7 +83,7 @@ Send emails to multiple recipients with progress tracking.
 - `recipients` (Array): List of recipients with individual variables
 - `options` (optional):
   - `abTestVariant` (string): Variant for A/B testing
-  - `delayMs` (number, default: 100): Delay between sends (prevents overwhelming SMTP)
+  - `delayMs` (number, default: 100): Delay between sends (stays under Resend's API rate limit)
 
 **Returns:**
 Array of results, one per recipient:
@@ -239,10 +239,11 @@ The EmailService returns errors with specific codes for programmatic handling:
 | `INVALID_TEMPLATE_KEY` | 400 | No | Template key format invalid |
 | `RATE_LIMIT_EXCEEDED` | 429 | Yes | Too many emails sent to recipient |
 | `MISSING_VARIABLES` | 400 | No | Required template variables missing |
-| `MISSING_CONFIG` | 500 | No | SMTP settings not configured |
+| `MISSING_CONFIG` | 500 | No | `RESEND_API_KEY` or `EMAIL_FROM` not set |
 | `TEMPLATE_NOT_FOUND` | 404 | No | Template doesn't exist or not active |
 | `RENDERING_ERROR` | 500 | No | Handlebars template rendering failed |
-| `SMTP_ERROR` | 500 | Yes | SMTP connection or send error |
+| `RESEND_<NAME>` | Resend's | 429 and 5xx only | Resend rejected the send, e.g. `RESEND_VALIDATION_ERROR` for an unverified sender domain, `RESEND_DAILY_QUOTA_EXCEEDED` (not retried) |
+| `PROVIDER_UNREACHABLE` | 502 | Yes | The request to Resend failed (network) |
 
 ### Getting Last Error
 
@@ -294,14 +295,14 @@ Every email operation is logged with metadata:
 - **Status**: `sent`, `failed`, `pending`, `bounced`
 - **Variables**: Actual values used (for debugging)
 - **Error Message**: Failure reason if applicable
-- **Message ID**: From SMTP provider (for tracking)
+- **Message ID**: From Resend (for tracking)
 - **A/B Test Variant**: Which variant was sent (if applicable)
 
 Log levels:
 - `debug`: Template rendering, config retrieval (dev only)
 - `info`: Email sent successfully, bulk send progress
 - `warn`: Rate limit warnings, partial failures
-- `error`: Critical failures, SMTP errors
+- `error`: Critical failures, delivery errors
 
 ### 5. Template Validation
 
@@ -411,31 +412,19 @@ res.render('preview', { html: preview.html });
 
 ## Configuration
 
-EmailService reads SMTP settings from the database:
+Email is sent through [Resend](https://resend.com), configured by two environment variables:
 
-```typescript
-// Settings stored in SystemConfig table with key: 'smtp_settings'
-const smtpSettings = {
-  host: 'smtp.gmail.com',
-  port: 587,
-  username: 'noreply@example.com',
-  password: 'app-specific-password',
-  tls: true,
-  ssl: false,
-  fromEmail: 'noreply@example.com',
-};
+| Variable | Example | Notes |
+|----------|---------|-------|
+| `RESEND_API_KEY` | `re_...` | A key with sending access. On Vercel, a Sensitive variable. |
+| `EMAIL_FROM` | `Campaign Sites <noreply@campaign-sites.com>` | Its domain must be verified in Resend. |
 
-// Stored as:
-await prisma.systemConfig.upsert({
-  where: { key: 'smtp_settings' },
-  create: { key: 'smtp_settings', value: smtpSettings },
-  update: { value: smtpSettings },
-});
-```
+Both are read at send time. Nothing about delivery is stored in the database, and the admin
+portal's Email Configuration tab only shows the status and sends a test.
 
-### Dynamic Reconfiguration
-
-SMTP settings are retrieved at send time, allowing live reconfiguration without server restart.
+Each send carries an idempotency key that stays the same across its retries, so a retry after a
+lost reply cannot deliver the email twice. Pass `secretVariables` to keep variables that grant
+access on their own (a reset link) out of `EmailSendLog`.
 
 ---
 
@@ -443,13 +432,13 @@ SMTP settings are retrieved at send time, allowing live reconfiguration without 
 
 ### 1. Bulk Send Delays
 
-Default 100ms delay between bulk sends. Adjust based on your SMTP provider's limits:
+Default 100ms delay between bulk sends. Adjust to stay within Resend's API rate limit:
 
 ```typescript
-// For high-volume sends with dedicated SMTP, reduce delay
+// For small batches, reduce delay
 await emailService.sendBulk(templateKey, recipients, { delayMs: 50 });
 
-// For shared SMTP or rate-limited providers, increase delay
+// For large batches, increase delay
 await emailService.sendBulk(templateKey, recipients, { delayMs: 500 });
 ```
 
@@ -522,13 +511,12 @@ test('should send email end-to-end', async () => {
 
 ### Emails Not Sending
 
-1. **Check SMTP Settings**
+1. **Check the configuration**
    ```typescript
-   const config = await prisma.systemConfig.findUnique({
-     where: { key: 'smtp_settings' },
-   });
-   console.log(config?.value);
+   import { getEmailDeliveryStatus } from '@/lib/email-service';
+   console.log(getEmailDeliveryStatus()); // { configured, from, missing }
    ```
+   Or open System Settings → Email Configuration and send a test.
 
 2. **Check Last Error**
    ```typescript

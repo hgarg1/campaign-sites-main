@@ -10,7 +10,7 @@
  * they are a member, minus anyone who turned that notification type off. Each
  * gets an in-app notification and an email. Sending is once per run: a retried
  * step finds the run's notification and stops. Email failures are logged, not
- * thrown: SMTP being down must not fail a build that already finished.
+ * thrown: email being down must not fail a build that already finished.
  *
  * Emails use the `notification` template. Nothing seeds templates, so the
  * built-in definition is installed the first time it is needed; a row that

@@ -3,7 +3,7 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { AdminLayout } from '@/components/admin/shared';
 import {
-  SmtpSettingsForm,
+  EmailDeliveryPanel,
   ApiKeysManager,
   PasswordPolicyForm,
   SessionPolicyForm,
@@ -86,10 +86,9 @@ export default function SettingsPage() {
       {/* Email Configuration Tab */}
       {activeTab === 'email' && (
         <div className="space-y-6">
-          <SmtpSettingsForm
+          <EmailDeliveryPanel
             settings={emailSettings.data}
             loading={emailSettings.loading}
-            onUpdate={emailSettings.updateSettings}
             onTest={emailSettings.testEmail}
           />
         </div>

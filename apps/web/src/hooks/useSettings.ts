@@ -3,14 +3,12 @@
 import { useEffect, useState, useCallback } from 'react';
 
 // Email Configuration Types
-export interface SmtpSettings {
-  host: string;
-  port: number;
-  username: string;
-  password: string;
-  tls: boolean;
-  ssl: boolean;
-  fromEmail: string;
+/** GET /api/admin/settings/email: Resend delivery status (read-only; set by environment variables). */
+export interface EmailDeliverySettings {
+  provider: 'resend';
+  configured: boolean;
+  from: string | null;
+  missing: string[];
 }
 
 export interface EmailTemplate {
@@ -118,7 +116,7 @@ export interface FeatureFlag {
 
 // Hook for email configuration
 export function useEmailSettings() {
-  const [data, setData] = useState<SmtpSettings | null>(null);
+  const [data, setData] = useState<EmailDeliverySettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
 
@@ -142,20 +140,6 @@ export function useEmailSettings() {
     }
   }, []);
 
-  const updateSettings = useCallback(async (updates: Partial<SmtpSettings>) => {
-    const response = await globalThis.fetch('/api/admin/settings/email', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(updates),
-    });
-
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
-    }
-
-    await fetchSettings();
-  }, [fetchSettings]);
-
   const testEmail = useCallback(async (recipientEmail: string) => {
     const response = await globalThis.fetch('/api/admin/settings/email/test', {
       method: 'POST',
@@ -164,7 +148,8 @@ export function useEmailSettings() {
     });
 
     if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
+      const body = (await response.json().catch(() => null)) as { error?: string; details?: string } | null;
+      throw new Error(body?.details ?? body?.error ?? `HTTP ${response.status}`);
     }
 
     return response.json();
@@ -174,7 +159,7 @@ export function useEmailSettings() {
     fetchSettings();
   }, [fetchSettings]);
 
-  return { data, loading, error, updateSettings, testEmail, refetch: fetchSettings };
+  return { data, loading, error, testEmail, refetch: fetchSettings };
 }
 
 // Hook for email templates
