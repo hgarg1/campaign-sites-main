@@ -13,12 +13,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { getRequestSession } from '@/lib/request-session';
 import { hasSystemAdminPermission } from '@/lib/rbac';
+import { logger } from '@/lib/logger';
 
 async function getAdminSession(request: NextRequest) {
   return getRequestSession(request);
 }
 
-export async function GET(request: NextRequest, { params }: { params: { slug?: string[] } }) {
+// `context` is optional: Next gives this route, which has no dynamic segment, no params at all,
+// and reading params.slug threw, so the Security page always said "Failed to load admin users".
+export async function GET(request: NextRequest, context?: { params?: { slug?: string[] } }) {
   try {
     const session = await getAdminSession(request);
     if (!session) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
@@ -29,7 +32,7 @@ export async function GET(request: NextRequest, { params }: { params: { slug?: s
     );
     if (!hasPermission) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
-    const slug = params.slug ?? [];
+    const slug = context?.params?.slug ?? [];
     const [userId] = slug;
 
     if (userId) {
@@ -79,7 +82,8 @@ export async function GET(request: NextRequest, { params }: { params: { slug?: s
         lastUsedAt: u.passkeyCredentials[0]?.lastUsedAt ?? null,
       })),
     });
-  } catch {
+  } catch (error) {
+    logger.error('Listing admin passkeys failed', 'admin-passkeys', error);
     return NextResponse.json({ error: 'Failed to load admin users' }, { status: 500 });
   }
 }
