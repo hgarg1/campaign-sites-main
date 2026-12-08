@@ -40,7 +40,7 @@ import { buildTheme, LayoutView, SectionView, SitePage, SiteRoot } from '../src'
 import { markedPage, previewDocument } from '../src/editor';
 import { annotatePreview, EDITOR_PREVIEW_CSS, valueAtPath } from '../src/editor-bridge';
 import { sampleLayouts, sampleSections, sampleSite, SAMPLE, SECTION_KEYS, sampleLive } from '../src/fixtures';
-import { EXTREME_THEMES, extremeSection, TOKEN_SETS, type TokenSet } from './extremes';
+import { EXTREME_BANDS, EXTREME_THEMES, extremeSection, TOKEN_SETS, type TokenSet } from './extremes';
 import { buildPreviewAssets, OUT as PREVIEW_DIR } from './preview-assets';
 
 const ROOT = resolve(__dirname, '..');
@@ -107,6 +107,7 @@ function siteFor({ party, direction }: QaLook, set: TokenSet, sections: Array<Se
   const input = sampleSite(party, sections);
   if (direction) input.theme = { ...input.theme, direction };
   if (set === 'dark' || set === 'light') input.theme = { ...input.theme, ...EXTREME_THEMES[set] };
+  if (set === 'long' || set === 'short') input.theme = { ...input.theme, ...EXTREME_BANDS[set] };
   return siteSpec.parse(input);
 }
 

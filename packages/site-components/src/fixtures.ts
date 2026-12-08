@@ -95,6 +95,8 @@ export function sampleSections(party: Party): Record<string, Section> {
       headline: 'Built by neighbors, for neighbors.',
       gallery: [ph('rally', 'Rally'), ph('mainstreet', 'Main Street'), ph('meeting', 'Town hall'), ph('neighborhood', 'Neighborhood'), ph('portrait', 'Jordan Avery')],
     }),
+    'hero.poster': hero('poster', { media: ph('rally', 'Supporters at a rally', 'landscape'), headline: 'Fix it first.', emphasis: 'first', subhead: 'Forty bridges are rated poor in District 14. Jordan Avery has a costed plan to repair every one before building anything new.' }),
+    'hero.editorial': hero('editorial', { media: ph('portrait', 'Jordan Avery', 'portrait'), headline: 'The engineer who wants the budget fixed.', emphasis: 'budget', dateline: 'State Senate · District 14 · Election Day, November 7' }),
     'hero.countdown': hero('countdown', { headline: 'Every day counts now.', countdownTo: SAMPLE.electionDate, countdownLabel: 'until Election Day', primaryCta: { label: 'Make a plan to vote', target: 'page', href: '/vote' } }),
 
     'bio.longform': {
@@ -583,6 +585,7 @@ export function sampleLayouts(): Record<LayoutFormat, LayoutSection> {
     overlap: L('overlap', { eyebrow: 'Our district', heading: 'Twelve towns. One district.', intro: 'From the riverfront to Pine Ridge.', media: ph('hills', 'Rolling farmland in District 14'), cards: [c.issue(8), c.issue(7), c.issue(3)] }),
     diagonal: L('diagonal', { heading: 'Moving up', intro: 'A campaign that keeps climbing.', cards: [c.stat('1,200', 'Donors in June'), c.stat('3,100', 'Donors in August'), c.stat('4,812', 'Donors today')] }),
     mosaic: L('mosaic', { heading: 'The people behind the campaign', cards: [c.media('rally'), c.quote(1), c.media('mainstreet'), c.stat('600', 'Volunteers'), c.media('meeting'), c.media('neighborhood'), c.cta('Be in the next photo', 'Volunteer', 'volunteer')] }),
+    manifesto: L('manifesto', { eyebrow: 'What we stand for', heading: 'Repair what we have before we build what we can’t afford.', cards: [c.issue(0), c.issue(1), c.issue(2)] }),
     ticker: L('ticker', { eyebrow: 'Live', heading: 'Endorsements keep coming', cards: [0, 1, 2, 3, 4, 5, 6].map(c.endorsement) }),
   };
 }

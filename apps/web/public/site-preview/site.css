@@ -970,6 +970,40 @@ li.cs-poll__opt { cursor: default; }
   .cs-cal__ev { font-size: 0; height: 6px; padding: 0; }
 }
 
+/* ---- PW-241: showpiece heroes -------------------------------------------- */
+/*
+ * Poster: the headline very large over a photo graded in the brand color. The photo is gray and
+ * darkened, then takes the brand's hue over a brand backdrop (luminosity blend), so it stays as dark
+ * as the gray photo whatever the brand; a scrim of the band's own color darkens it toward the copy.
+ * The eyebrow and the marked words use the band's text color here, as the scrim is not opaque.
+ */
+.cs-hero--poster { padding: 0; }
+.cs-hero-poster { position: relative; isolation: isolate; min-height: min(92vh, 52rem); display: grid; align-items: end; overflow: hidden; background: var(--cs-brand); }
+.cs-hero-poster__bg { position: absolute; inset: 0; border-radius: 0; filter: grayscale(1) contrast(1.1) brightness(.6); mix-blend-mode: luminosity; }
+.cs-hero-poster__tint { position: absolute; inset: 0; background-image: linear-gradient(0deg, var(--bg) 0%, color-mix(in oklab, var(--bg) 94%, transparent) 30%, color-mix(in oklab, var(--bg) 82%, transparent) 58%, color-mix(in oklab, var(--bg) 35%, transparent) 85%, transparent 100%); }
+.cs-hero-poster__copy { position: relative; padding-block: clamp(6rem, 14vw, 10rem) clamp(2.5rem, 6vw, 4.5rem); }
+.cs-site:not([data-direction="bold-grassroots"]) .cs-hero--poster .cs-eyebrow { color: var(--fg); }
+.cs-site:not([data-direction="bold-grassroots"]) .cs-hero--poster .cs-h1 .cs-mark { color: var(--fg); background: none; -webkit-text-fill-color: currentColor; text-decoration: underline .07em var(--hl); text-underline-offset: .09em; text-decoration-skip-ink: none; }
+.cs-hero--poster .cs-h1 { font-size: clamp(3.25rem, 10.5vw, 9.75rem); line-height: .9; letter-spacing: -.04em; max-width: 12ch; hyphens: auto; text-wrap: balance; }
+.cs-hero-poster__foot { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: clamp(1.25rem, 4vw, 3rem); align-items: end; margin-top: clamp(1.5rem, 3vw, 2.5rem); padding-top: clamp(1.25rem, 2.5vw, 1.75rem); border-top: 1px solid color-mix(in oklab, var(--fg) 35%, transparent); }
+.cs-hero-poster__foot .cs-lede { margin: 0; max-width: 38rem; color: var(--fg); }
+.cs-hero-poster__foot .cs-actions { margin: 0; }
+
+/* Editorial: a magazine cover. */
+.cs-hero--editorial { padding-block: clamp(1.5rem, 3.5vw, 3rem) clamp(3rem, 6vw, 5rem); }
+.cs-hero-ed__dateline { margin: 0 0 clamp(1.75rem, 4.5vw, 3.5rem); padding-block: .6rem; border-top: 3px solid var(--fg); border-bottom: 1px solid var(--fg); font-size: .78rem; font-weight: 750; letter-spacing: .16em; text-transform: uppercase; }
+.cs-hero-ed__grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: clamp(2rem, 5vw, 4.5rem); align-items: end; }
+.cs-hero--editorial .cs-h1 { font-size: clamp(2.75rem, 7vw, 6.5rem); line-height: .95; letter-spacing: -.03em; max-width: 13ch; hyphens: auto; text-wrap: balance; }
+.cs-hero-ed__art { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: clamp(.75rem, 1.5vw, 1.25rem); align-items: end; }
+.cs-hero-ed__photo { border-radius: var(--cs-radius); box-shadow: clamp(10px, 1.4vw, 18px) clamp(10px, 1.4vw, 18px) 0 var(--cs-brand); }
+.cs-hero-ed__name { margin: 0; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; font-family: var(--cs-font-display); font-weight: var(--cs-display-weight); font-stretch: var(--cs-display-stretch, 100%); font-size: clamp(1rem, 1.5vw, 1.3rem); letter-spacing: .22em; text-transform: uppercase; color: var(--hl); }
+
+@media (max-width: 900px) {
+  .cs-hero-poster__foot { grid-template-columns: minmax(0, 1fr); }
+  .cs-hero-ed__grid { grid-template-columns: minmax(0, 1fr); }
+  .cs-hero-ed__art { max-width: 26rem; width: 100%; justify-self: center; }
+}
+
 
 /* ==========================================================================
    Cards. They take the context of whatever section holds them and size
@@ -1192,6 +1226,24 @@ li.cs-poll__opt { cursor: default; }
   .cs-l-mosaic { grid-auto-rows: 8rem; }
 }
 
+/* ---- PW-241: manifesto. One line the campaign stands on, over its numbered principles. */
+.cs-l-manifesto { display: grid; gap: clamp(2.5rem, 6vw, 5rem); }
+.cs-l-manifesto__head { max-width: none; }
+.cs-l-manifesto .cs-l-manifesto__line { font-size: clamp(2.4rem, 6.2vw, 5.6rem); line-height: .98; letter-spacing: -.03em; max-width: 17ch; text-wrap: balance; hyphens: auto; }
+.cs-l-manifesto__list { --n: 3; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: clamp(1.5rem, 3vw, 2.5rem); counter-reset: cs-principle; }
+.cs-l-manifesto__list[data-count="2"] { --n: 2; } .cs-l-manifesto__list[data-count="4"] { --n: 4; }
+.cs-l-manifesto__list > .cs-cell { counter-increment: cs-principle; align-content: start; gap: .75rem; padding-top: 1rem; border-top: 2px solid var(--fg); }
+.cs-l-manifesto__list > .cs-cell::before { content: counter(cs-principle, decimal-leading-zero); font-family: var(--cs-font-display); font-weight: var(--cs-display-weight); font-stretch: var(--cs-display-stretch, 100%); font-size: clamp(2.25rem, 4.5vw, 3.5rem); line-height: 1; letter-spacing: -.02em; color: var(--hl); }
+.cs-l-manifesto__list > .cs-cell > .cs-card { --card-bg: transparent; background: transparent; border: 0; border-radius: 0; box-shadow: none; padding: 0; }
+.cs-l-manifesto__list > .cs-cell > .cs-card .cs-card__icon { display: none; }
+
+@media (max-width: 900px) {
+  .cs-l-manifesto__list, .cs-l-manifesto__list[data-count="4"] { --n: 2; }
+}
+@media (max-width: 640px) {
+  .cs-l-manifesto__list, .cs-l-manifesto__list[data-count] { --n: 1; }
+}
+
 
 /* ==========================================================================
    Chrome: announcement bar, header, footer, mobile donate bar.
@@ -1361,7 +1413,8 @@ li.cs-poll__opt { cursor: default; }
 /* ---- PW-239: the marked words of the headline, per direction -------------- */
 .cs-mark { font-style: inherit; color: var(--hl); }
 [data-direction="civic-classic"] .cs-mark { font-style: italic; font-weight: 560; color: inherit; }
-[data-direction="bold-grassroots"] .cs-mark {
+/* On every band: the stamped block carries its own colors (the band rule below would recolor its text). */
+.cs-site[data-direction="bold-grassroots"] .cs-mark {
   color: var(--btn-fg); background: var(--btn-bg); padding: 0 .12em; box-decoration-break: clone; -webkit-box-decoration-break: clone;
   display: inline; line-height: 1.1;
 }
@@ -1445,6 +1498,38 @@ li.cs-poll__opt { cursor: default; }
 [data-direction="newsprint"] .cs-mark { font-style: italic; color: inherit; }
 [data-direction="swiss"] .cs-mark { color: inherit; text-decoration: underline .1em var(--hl); text-underline-offset: .1em; text-decoration-skip-ink: none; }
 
+/* ---- PW-241: band edges and textures --------------------------------------
+   Strong color bands (brand, deep, accent) after the hero may meet their
+   neighbors on a slant or a curve, and may carry a faint texture. The theme
+   says which (theme.edge, theme.texture); the art direction step picks them
+   from what suits the direction. A slanted or curved band overlaps the
+   sections around it by the depth of its edge and pads its own content by as
+   much, so nothing is cut and the neighbors show in the corners. */
+.cs-site[data-edge] .cs-section:not(.cs-hero):is([data-bg="brand"], [data-bg="deep"], [data-bg="accent"]) {
+  margin-block: calc(var(--cs-edge) * -1); padding-block: calc(var(--cs-space) + var(--cs-edge)); z-index: 1;
+}
+.cs-site[data-edge="slant"] { --cs-edge: clamp(1.5rem, 4vw, 3.5rem); }
+.cs-site[data-edge="slant"] .cs-section:not(.cs-hero):is([data-bg="brand"], [data-bg="deep"], [data-bg="accent"]) {
+  clip-path: polygon(0 var(--cs-edge), 100% 0, 100% calc(100% - var(--cs-edge)), 0 100%);
+}
+.cs-site[data-edge="curve"] { --cs-edge: clamp(1.25rem, 3vw, 2.75rem); }
+.cs-site[data-edge="curve"] .cs-section:not(.cs-hero):is([data-bg="brand"], [data-bg="deep"], [data-bg="accent"]) {
+  border-radius: 50% / var(--cs-edge); overflow: clip;
+}
+.cs-site[data-texture="dots"] .cs-section:not(.cs-hero):is([data-bg="brand"], [data-bg="deep"], [data-bg="accent"]) {
+  background-image: radial-gradient(color-mix(in oklab, var(--fg) 16%, transparent) 1.1px, transparent 1.6px); background-size: 15px 15px;
+}
+.cs-site[data-texture="lines"] .cs-section:not(.cs-hero):is([data-bg="brand"], [data-bg="deep"], [data-bg="accent"]) {
+  background-image: repeating-linear-gradient(-45deg, color-mix(in oklab, var(--fg) 8%, transparent) 0 1px, transparent 1px 10px);
+}
+.cs-site[data-texture="grain"] .cs-section:not(.cs-hero):is([data-bg="brand"], [data-bg="deep"], [data-bg="accent"]) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)' opacity='.35'/%3E%3C/svg%3E");
+  background-blend-mode: soft-light;
+}
+/* Not under the header, nor over the footer: the first and last sections keep their place. */
+.cs-site[data-edge] .cs-section:not(.cs-hero):is([data-bg]):first-child { margin-top: 0; }
+.cs-site[data-edge] .cs-section:not(.cs-hero):is([data-bg]):last-child { margin-bottom: 0; }
+
 
 /* ==========================================================================
    PW-238: motion without JavaScript. The hero arrives, sections rise into
@@ -1485,8 +1570,8 @@ li.cs-poll__opt { cursor: default; }
   .cs-hero .cs-h1 { animation-delay: .08s; }
   .cs-hero :is(.cs-lede, .cs-hero-statement__rule) { animation-delay: .18s; }
   .cs-hero :is(.cs-actions, .cs-hero-countdown__clock) { animation-delay: .28s; }
-  .cs-hero :is(.cs-hero-split__art, .cs-hero-collage__tiles) { animation: cs-fade 1.1s ease-out .15s both; }
-  .cs-hero-bleed__bg img { animation: cs-drift 2.4s var(--cs-motion-ease) both; }
+  .cs-hero :is(.cs-hero-split__art, .cs-hero-collage__tiles, .cs-hero-ed__art, .cs-hero-ed__dateline) { animation: cs-fade 1.1s ease-out .15s both; }
+  .cs-hero :is(.cs-hero-bleed__bg, .cs-hero-poster__bg) img { animation: cs-drift 2.4s var(--cs-motion-ease) both; }
 
   /* Sections rise as they come into view, where the browser can tie motion to scrolling. */
   @supports (animation-timeline: view()) {

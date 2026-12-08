@@ -37,8 +37,8 @@
   .cs-hero .cs-h1 { animation-delay: .08s; }
   .cs-hero :is(.cs-lede, .cs-hero-statement__rule) { animation-delay: .18s; }
   .cs-hero :is(.cs-actions, .cs-hero-countdown__clock) { animation-delay: .28s; }
-  .cs-hero :is(.cs-hero-split__art, .cs-hero-collage__tiles) { animation: cs-fade 1.1s ease-out .15s both; }
-  .cs-hero-bleed__bg img { animation: cs-drift 2.4s var(--cs-motion-ease) both; }
+  .cs-hero :is(.cs-hero-split__art, .cs-hero-collage__tiles, .cs-hero-ed__art, .cs-hero-ed__dateline) { animation: cs-fade 1.1s ease-out .15s both; }
+  .cs-hero :is(.cs-hero-bleed__bg, .cs-hero-poster__bg) img { animation: cs-drift 2.4s var(--cs-motion-ease) both; }
 
   /* Sections rise as they come into view, where the browser can tie motion to scrolling. */
   @supports (animation-timeline: view()) {

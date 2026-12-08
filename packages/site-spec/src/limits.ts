@@ -34,6 +34,17 @@ export const VARIANT_LIMITS: Record<string, VariantLimit> = {
   },
   'hero.collage': { text: { headline: 60 }, required: ['gallery'], count: { gallery: [3, 5] } },
   'hero.countdown': { text: { headline: 60 }, required: ['countdownTo'] },
+  // PW-241: the poster sets the headline very large, so it is short.
+  'hero.poster': {
+    text: { headline: 48, subhead: 160 },
+    required: ['media'],
+    mediaKinds: { media: ['landscape', 'portrait'] },
+  },
+  'hero.editorial': {
+    text: { headline: 64, subhead: 200 },
+    required: ['media'],
+    mediaKinds: { media: ['portrait', 'cutout'] },
+  },
 
   'bio.longform': { count: { paragraphs: [2, 6] } },
   'bio.timeline': { required: ['milestones'], count: { milestones: [3, 8], paragraphs: [1, 2] } },
@@ -125,6 +136,7 @@ export const VARIANT_LIMITS: Record<string, VariantLimit> = {
   'layout.diagonal': { count: { cards: [2, 4] } },
   'layout.mosaic': { count: { cards: [5, 9] } },
   'layout.ticker': { count: { cards: [3, 12] } },
+  'layout.manifesto': { required: ['heading'], count: { cards: [2, 4] } },
 };
 
 export interface LimitIssue {

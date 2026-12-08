@@ -127,7 +127,7 @@ export function assembleGenerated(input: {
   if (look) {
     // PW-233: the planned colors replace the draft's whole palette, its deep ink too.
     delete theme.ink;
-    Object.assign(theme, { brand: look.brand, accent: look.accent, ...(look.ink ? { ink: look.ink } : {}), imageTreatment: look.imageTreatment });
+    Object.assign(theme, { brand: look.brand, accent: look.accent, ...(look.ink ? { ink: look.ink } : {}), imageTreatment: look.imageTreatment, edge: look.edge, texture: look.texture });
   }
   return {
     ok: true,

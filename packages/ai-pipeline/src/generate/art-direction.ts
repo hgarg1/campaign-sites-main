@@ -51,6 +51,8 @@ export const VARIANT_NOTES: Record<string, string> = {
   'hero.fullBleed': 'headline over a wide photo',
   'hero.collage': 'headline with a collage of 3 to 5 photos',
   'hero.countdown': 'headline with a countdown to election day',
+  'hero.poster': 'a short headline set very large over a photo graded in the brand color, like a poster',
+  'hero.editorial': 'a magazine cover: a dateline, a large headline beside a tall portrait of the candidate',
   'bio.photoLed': 'a photo with a short biography',
   'bio.longform': 'a biography in several paragraphs',
   'issues.cardGrid': '3 to 9 priorities as cards',
@@ -74,6 +76,7 @@ export const VARIANT_NOTES: Record<string, string> = {
   'layout.diagonal': 'the priorities as staggered cards on a slanted color band',
   'layout.mosaic': "a mosaic of the campaign's photos with one line and a call to action",
   'layout.zigzag': 'the priorities as numbered steps along a zigzag path',
+  'layout.manifesto': 'one sentence the campaign stands on, set very large, over its priorities as numbered principles',
 };
 
 export const HEADER_NOTES: Record<(typeof HEADER_VARIANTS)[number], string> = {

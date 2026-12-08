@@ -98,8 +98,10 @@ export function annotatePreview(
     const real = chain && follow(doc.body, chain);
     const value = valueOf(field);
     if (!real || real.tagName !== holder.tagName || typeof value !== 'string' || norm(real.textContent) !== norm(value)) continue;
-    // One text node only: the element shows the field and nothing else.
-    if (real.children.length > 0) continue;
+    // The element shows the field and nothing else: text only, or text with the words the design
+    // marks (PW-239), which are part of the same text. Editing is plain text; the mark returns on
+    // the next render while its words are still in the headline.
+    if (Array.from(real.children).some((c) => !c.matches('em.cs-mark') || c.children.length > 0)) continue;
     const key = `${field.section}|${field.path}`;
     real.setAttribute(FIELD_ATTR, key);
     out.fields.push(key);

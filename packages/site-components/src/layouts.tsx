@@ -1,7 +1,7 @@
 import { version as reactVersion, type CSSProperties, type ReactNode } from 'react';
 import type { Background, LayoutFormat, LayoutSection } from '@campaignsites/site-spec';
 import { CardView } from './cards';
-import { Media, Section, SectionHead } from './primitives';
+import { Eyebrow, Media, Section, SectionHead } from './primitives';
 
 /**
  * `inert` is a boolean prop from React 19; React 18 only passes it through as a
@@ -12,7 +12,7 @@ const INERT = (Number(reactVersion.split('.')[0]) >= 19 ? { inert: true } : { in
 /**
  * Layouts arrange cards. Standard formats (stack, split, grid, sidebar, rail,
  * zigzag) are safe anywhere. Exotic formats (bento, masonry, editorial,
- * scrolly, overlap, diagonal, mosaic, ticker) are premium and limited to two
+ * scrolly, overlap, diagonal, mosaic, ticker, manifesto) are premium and limited to two
  * per page by the composition lint. Every format is pure CSS: no JavaScript.
  */
 
@@ -22,6 +22,7 @@ const DEFAULT_BG: Partial<Record<LayoutFormat, Background>> = {
   ticker: 'accent',
   scrolly: 'surface',
   mosaic: 'deep',
+  manifesto: 'brand',
 };
 
 const Cell = ({ i, children, style }: { i: number; children: ReactNode; style?: CSSProperties }) => (
@@ -167,6 +168,20 @@ export function LayoutView({ section: s }: { section: LayoutSection }) {
           </div>
         </div>,
         { bleed: true }
+      );
+    case 'manifesto':
+      // PW-241: one line the campaign stands on, very large, over its numbered principles.
+      return wrap(
+        <div className="cs-l-manifesto">
+          <header className="cs-head cs-l-manifesto__head">
+            <Eyebrow>{c.eyebrow}</Eyebrow>
+            {c.heading && <h2 className="cs-h2 cs-l-manifesto__line">{c.heading}</h2>}
+            {c.intro && <p className="cs-lede">{c.intro}</p>}
+          </header>
+          <ol className="cs-l-manifesto__list" data-count={c.cards.length}>
+            {cards}
+          </ol>
+        </div>
       );
     case 'mosaic':
       return wrap(

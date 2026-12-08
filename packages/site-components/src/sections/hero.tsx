@@ -133,6 +133,64 @@ function Countdown({ s }: { s: Hero }) {
   );
 }
 
+/**
+ * PW-241: a poster. The headline set very large over a photo graded in the
+ * brand color (grayscale, then multiplied by the brand), darkened toward the
+ * copy so the words always read.
+ */
+function Poster({ s }: { s: Hero }) {
+  const c = s.content;
+  return (
+    <Section type="hero" variant="poster" style={s.style} defaultBg="deep" id={s.id} bleed>
+      <div className="cs-hero-poster">
+        <Media media={c.media} priority className="cs-hero-poster__bg" />
+        <div className="cs-hero-poster__tint" aria-hidden="true" />
+        <div className="cs-container cs-hero-poster__copy">
+          <Eyebrow>{c.eyebrow}</Eyebrow>
+          <Headline c={c} />
+          <div className="cs-hero-poster__foot">
+            {c.subhead && <p className="cs-lede">{c.subhead}</p>}
+            <Ctas c={c} />
+          </div>
+        </div>
+      </div>
+    </Section>
+  );
+}
+
+/**
+ * PW-241: a magazine cover. A ruled dateline, a very large headline beside a
+ * tall portrait set on a block of the brand color, the candidate's name run
+ * up its edge.
+ */
+function Editorial({ s }: { s: Hero }) {
+  const c = s.content;
+  const { candidateName } = useSite();
+  return (
+    <Section type="hero" variant="editorial" style={s.style} defaultBg="surface" id={s.id}>
+      <div className="cs-hero-ed">
+        {c.dateline && <p className="cs-hero-ed__dateline">{c.dateline}</p>}
+        <div className="cs-hero-ed__grid">
+          <div className="cs-hero-ed__copy">
+            <Eyebrow>{c.eyebrow}</Eyebrow>
+            <Headline c={c} />
+            {c.subhead && <p className="cs-lede">{c.subhead}</p>}
+            <Ctas c={c} />
+          </div>
+          <div className="cs-hero-ed__art">
+            <Media media={c.media} ratio="3/4" priority className="cs-hero-ed__photo" />
+            {candidateName && (
+              <p className="cs-hero-ed__name" aria-hidden="true">
+                {candidateName}
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+    </Section>
+  );
+}
+
 export function HeroSection({ section }: { section: Hero }) {
   switch (section.variant) {
     case 'statement':
@@ -145,5 +203,9 @@ export function HeroSection({ section }: { section: Hero }) {
       return <Collage s={section} />;
     case 'countdown':
       return <Countdown s={section} />;
+    case 'poster':
+      return <Poster s={section} />;
+    case 'editorial':
+      return <Editorial s={section} />;
   }
 }

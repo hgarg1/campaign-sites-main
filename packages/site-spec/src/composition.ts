@@ -78,6 +78,7 @@ export const DEFAULT_BACKGROUNDS: Readonly<Record<string, Background>> = {
   'hero.fullBleed': 'deep',
   'hero.collage': 'alt',
   'hero.countdown': 'deep',
+  'hero.poster': 'deep',
   'bio.timeline': 'alt',
   'issues.iconList': 'alt',
   'donate.band': 'brand',
@@ -107,6 +108,7 @@ export const DEFAULT_BACKGROUNDS: Readonly<Record<string, Background>> = {
   'layout.masonry': 'alt',
   'layout.ticker': 'accent',
   'layout.mosaic': 'deep',
+  'layout.manifesto': 'brand',
 };
 
 export function defaultBackground(type: string, variant: string): Background {

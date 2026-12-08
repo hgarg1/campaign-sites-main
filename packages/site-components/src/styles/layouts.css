@@ -161,3 +161,21 @@
   .cs-l-overlap__head { padding-bottom: 8rem; }
   .cs-l-mosaic { grid-auto-rows: 8rem; }
 }
+
+/* ---- PW-241: manifesto. One line the campaign stands on, over its numbered principles. */
+.cs-l-manifesto { display: grid; gap: clamp(2.5rem, 6vw, 5rem); }
+.cs-l-manifesto__head { max-width: none; }
+.cs-l-manifesto .cs-l-manifesto__line { font-size: clamp(2.4rem, 6.2vw, 5.6rem); line-height: .98; letter-spacing: -.03em; max-width: 17ch; text-wrap: balance; hyphens: auto; }
+.cs-l-manifesto__list { --n: 3; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: clamp(1.5rem, 3vw, 2.5rem); counter-reset: cs-principle; }
+.cs-l-manifesto__list[data-count="2"] { --n: 2; } .cs-l-manifesto__list[data-count="4"] { --n: 4; }
+.cs-l-manifesto__list > .cs-cell { counter-increment: cs-principle; align-content: start; gap: .75rem; padding-top: 1rem; border-top: 2px solid var(--fg); }
+.cs-l-manifesto__list > .cs-cell::before { content: counter(cs-principle, decimal-leading-zero); font-family: var(--cs-font-display); font-weight: var(--cs-display-weight); font-stretch: var(--cs-display-stretch, 100%); font-size: clamp(2.25rem, 4.5vw, 3.5rem); line-height: 1; letter-spacing: -.02em; color: var(--hl); }
+.cs-l-manifesto__list > .cs-cell > .cs-card { --card-bg: transparent; background: transparent; border: 0; border-radius: 0; box-shadow: none; padding: 0; }
+.cs-l-manifesto__list > .cs-cell > .cs-card .cs-card__icon { display: none; }
+
+@media (max-width: 900px) {
+  .cs-l-manifesto__list, .cs-l-manifesto__list[data-count="4"] { --n: 2; }
+}
+@media (max-width: 640px) {
+  .cs-l-manifesto__list, .cs-l-manifesto__list[data-count] { --n: 1; }
+}

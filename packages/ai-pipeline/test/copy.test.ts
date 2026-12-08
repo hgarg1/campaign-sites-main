@@ -245,6 +245,43 @@ describe('writeSection', () => {
     expect(sent(model, 0)).toContain('priority \\"Water\\"');
   });
 
+  it('gives the showpiece heroes their photo, and the editorial cover its dateline from the facts (PW-241)', async () => {
+    const photo = 'p'.repeat(24);
+    for (const variant of ['poster', 'editorial'] as const) {
+      const model = answering(HERO);
+      const r = await writeSection(ctx, brief(planned({ variant, background: variant === 'poster' ? 'deep' : 'surface', media: [photo] })), { model });
+      expect(r.ok, !r.ok ? r.error : '').toBe(true);
+      if (!r.ok) throw new Error('unreachable');
+      const content = r.section.content as Record<string, unknown>;
+      expect(content.media).toMatchObject({ src: `asset:${photo}` });
+      if (variant === 'editorial') expect(content.dateline).toBe('State Senate · District 14 · Election Day, November 3, 2026');
+      else expect(content.dateline).toBeUndefined();
+      expect(sent(model, 0)).toContain(variant === 'poster' ? 'like a poster' : 'magazine cover');
+    }
+  });
+
+  it('writes a manifesto: one large line over the stated priorities as numbered principles (PW-241)', async () => {
+    const words = {
+      eyebrow: 'What we stand for',
+      heading: 'Every child in District 14 deserves a funded school.',
+      intro: null,
+      cards: [
+        { eyebrow: null, heading: 'Fund schools', body: 'Fully fund public schools.', icon: 'school' },
+        { eyebrow: null, heading: 'Replace lead pipes', body: 'Clean water in every home.', icon: null },
+        { eyebrow: null, heading: 'Clean energy jobs', body: 'Train workers for them.', icon: null },
+      ],
+    };
+    const model = answering(words);
+    const r = await writeSection(ctx, brief(planned({ type: 'layout', variant: 'manifesto', background: 'brand', role: 'priorities' })), { model });
+    expect(r.ok, !r.ok ? r.error : '').toBe(true);
+    if (!r.ok) throw new Error('unreachable');
+    const content = r.section.content as { heading: string; cards: Array<Record<string, unknown>> };
+    expect(content.heading).toBe(words.heading);
+    expect(content.cards.map((c) => c.kind)).toEqual(['issue', 'issue', 'issue']);
+    expect(sent(model, 0)).toContain('one sentence the campaign stands on');
+    expect(sent(model, 0)).toContain('cards: exactly 3');
+  });
+
   it('sends back a layout answer with the wrong number of cards', async () => {
     const short = { eyebrow: null, heading: 'Plan', intro: null, cards: [{ eyebrow: null, heading: 'One', body: 'x', icon: null }] };
     const r = await writeSection(ctx, brief(planned({ type: 'layout', variant: 'diagonal', background: 'surface', role: 'priorities' })), { model: answering(short) });

@@ -17,8 +17,6 @@ export const SHOWPIECES = new Set<string>([
   'stats.counters',
   'donate.split',
   'bio.photoLed',
-  'quote.statement',
-  'manifesto.statement',
 ]);
 
 const STRONG = new Set(['brand', 'deep', 'accent']);

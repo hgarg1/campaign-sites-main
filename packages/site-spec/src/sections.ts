@@ -19,7 +19,8 @@ import { section } from './section-base';
 import { VIDEO_PROVIDERS } from './video';
 import { ENGAGE_SECTIONS, ENGAGE_VARIANTS } from './engage';
 
-export const HERO_VARIANTS = ['statement', 'splitPortrait', 'fullBleed', 'collage', 'countdown'] as const;
+/** PW-241: poster (huge type over a photo graded in the brand color) and editorial (a magazine cover). */
+export const HERO_VARIANTS = ['statement', 'splitPortrait', 'fullBleed', 'collage', 'countdown', 'poster', 'editorial'] as const;
 export const hero = section(
   'hero',
   HERO_VARIANTS,
@@ -34,6 +35,8 @@ export const hero = section(
     /** countdown only: the date counted down to (usually election day, from config). */
     countdownTo: isoDate.optional(),
     countdownLabel: text(40).optional(),
+    /** editorial only: the cover line over the headline (office, place, election date), from the campaign's facts. */
+    dateline: text(80).optional(),
     primaryCta: cta,
     secondaryCta: cta.optional(),
   })

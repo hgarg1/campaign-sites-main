@@ -72,7 +72,13 @@ export function SiteRoot({ spec, theme, context, children, inlineTheme = true }:
   return (
     <SiteContextProvider value={value}>
       {inlineTheme && <style dangerouslySetInnerHTML={{ __html: t.css }} />}
-      <div className="cs-site" data-direction={spec.theme.direction} data-allow-dark={spec.theme.allowDark || undefined}>
+      <div
+        className="cs-site"
+        data-direction={spec.theme.direction}
+        data-allow-dark={spec.theme.allowDark || undefined}
+        data-edge={spec.theme.edge && spec.theme.edge !== 'straight' ? spec.theme.edge : undefined}
+        data-texture={spec.theme.texture && spec.theme.texture !== 'none' ? spec.theme.texture : undefined}
+      >
         {children}
       </div>
     </SiteContextProvider>

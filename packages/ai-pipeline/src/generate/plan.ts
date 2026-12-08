@@ -27,7 +27,10 @@ import {
   paletteOf,
   palettesFor,
   seededIndex,
+  DIRECTION_BANDS,
   EXOTIC_LAYOUTS,
+  type BandEdge,
+  type BandTexture,
   type ImageTreatment,
   type Party,
   COMPOSITION_RULES,
@@ -166,6 +169,9 @@ export interface LookOption {
   palette: string | null;
   imageTreatment: ImageTreatment;
   header: HeaderVariant;
+  /** PW-241: the edges and texture of its color bands. */
+  edge?: BandEdge;
+  texture?: BandTexture;
 }
 
 export interface PlannedLook {
@@ -177,6 +183,9 @@ export interface PlannedLook {
   colorSource: 'lock' | 'campaign' | 'brief' | 'logo' | 'model' | 'seed';
   imageTreatment: ImageTreatment;
   header: HeaderVariant;
+  /** PW-241: the edges and texture of the strong color bands, from what suits the direction. */
+  edge: BandEdge;
+  texture: BandTexture;
   /** Added to the chrome when the draft has none. */
   announcement: { text: string; tone: 'brand' | 'accent' | 'deep' } | null;
 }
@@ -411,6 +420,7 @@ export const LAYOUT_PHOTOS: Record<string, [number, number]> = {
   diagonal: [0, 0],
   mosaic: [3, 4],
   zigzag: [0, 0],
+  manifesto: [0, 0],
 };
 
 function photoSlots(type: string, variant: string): { count: number; kinds: string[] } {
@@ -643,7 +653,13 @@ function chooseLook(look: LookInput, proposal: Proposal, pages: PlannedPage[], d
     !look.hasAnnouncement && look.electionDate
       ? { text: `Election day is ${longDate(look.electionDate)}.`, tone: (['deep', 'accent', 'brand'] as const)[seededIndex(seed, 'announce', 3)] }
       : null;
-  return { ...colors, imageTreatment, header, announcement };
+  return { ...colors, imageTreatment, header, ...bandsFor(direction, seed), announcement };
+}
+
+/** PW-241: the band edges and texture for a direction: the campaign's seed picks among those that suit it. */
+export function bandsFor(direction: Direction, seed: string): { edge: BandEdge; texture: BandTexture } {
+  const { edges, textures } = DIRECTION_BANDS[direction];
+  return { edge: edges[seededIndex(seed, 'edge', edges.length)], texture: textures[seededIndex(seed, 'texture', textures.length)] };
 }
 
 /** The proposal code makes on its own: the draft as it stands. Used when the model's plan cannot be used. */
@@ -852,6 +868,8 @@ function withLookOptions(input: PlanInput, direction: Direction, look: PlannedLo
     palette: look.palette,
     imageTreatment: look.imageTreatment,
     header: look.header,
+    edge: look.edge,
+    texture: look.texture,
   };
   const options: Array<Omit<LookOption, 'label'>> = [current];
   const key = (o: Omit<LookOption, 'label'>) => [o.direction, o.brand, o.accent, o.imageTreatment, o.header].join('|');
@@ -871,6 +889,7 @@ function withLookOptions(input: PlanInput, direction: Direction, look: PlannedLo
       palette: palette?.id ?? look.palette,
       imageTreatment: k % 2 === 1 ? suits[0] : treatment,
       header,
+      ...(d === direction ? { edge: look.edge, texture: look.texture } : bandsFor(d, seed)),
     };
     if (!options.some((o) => key(o) === key(option))) options.push(option);
   }

@@ -76,14 +76,15 @@ export function copyAnswer(prompt: string): Record<string, unknown> {
   if (type === 'signup') return { heading: 'Join us', body: null, submitLabel: 'Sign up' };
   if (type === 'contact') return { heading: 'Get in touch', body: null };
   if (type === 'faq') return { heading: 'Questions', items: Array.from({ length: n }, (_, i) => ({ q: `Question ${i + 1}?`, a: 'A straight answer.' })) };
-  // PW-231: a layout the plan chose is written as cards, as many as the prompt asks for.
+  // PW-231: a layout the plan chose is written as cards, as many as the prompt asks for (lettered:
+  // a digit the facts do not give would fail the grounding audit).
   const cards = /cards: exactly (\d+)/.exec(prompt);
   if (type === 'layout' && cards) {
     return {
       eyebrow: null,
       heading: 'What Jordan will do',
       intro: null,
-      cards: Array.from({ length: Number(cards[1]) }, (_, i) => ({ eyebrow: null, heading: `Card ${i + 1}`, body: 'Jordan will fund the schools.', icon: null })),
+      cards: Array.from({ length: Number(cards[1]) }, (_, i) => ({ eyebrow: null, heading: `Card ${String.fromCharCode(65 + i)}`, body: 'Jordan will fund the schools.', icon: null })),
     };
   }
   if (type === 'layout') return { texts: Array.from({ length: (prompt.match(/\\n\d+\. /g) ?? []).length }, (_, i) => `Text ${i + 1}`) };

@@ -80,7 +80,8 @@
 /* ---- PW-239: the marked words of the headline, per direction -------------- */
 .cs-mark { font-style: inherit; color: var(--hl); }
 [data-direction="civic-classic"] .cs-mark { font-style: italic; font-weight: 560; color: inherit; }
-[data-direction="bold-grassroots"] .cs-mark {
+/* On every band: the stamped block carries its own colors (the band rule below would recolor its text). */
+.cs-site[data-direction="bold-grassroots"] .cs-mark {
   color: var(--btn-fg); background: var(--btn-bg); padding: 0 .12em; box-decoration-break: clone; -webkit-box-decoration-break: clone;
   display: inline; line-height: 1.1;
 }
@@ -163,3 +164,35 @@
 [data-direction="swiss"] .cs-footer { border-top: 12px solid var(--cs-accent); }
 [data-direction="newsprint"] .cs-mark { font-style: italic; color: inherit; }
 [data-direction="swiss"] .cs-mark { color: inherit; text-decoration: underline .1em var(--hl); text-underline-offset: .1em; text-decoration-skip-ink: none; }
+
+/* ---- PW-241: band edges and textures --------------------------------------
+   Strong color bands (brand, deep, accent) after the hero may meet their
+   neighbors on a slant or a curve, and may carry a faint texture. The theme
+   says which (theme.edge, theme.texture); the art direction step picks them
+   from what suits the direction. A slanted or curved band overlaps the
+   sections around it by the depth of its edge and pads its own content by as
+   much, so nothing is cut and the neighbors show in the corners. */
+.cs-site[data-edge] .cs-section:not(.cs-hero):is([data-bg="brand"], [data-bg="deep"], [data-bg="accent"]) {
+  margin-block: calc(var(--cs-edge) * -1); padding-block: calc(var(--cs-space) + var(--cs-edge)); z-index: 1;
+}
+.cs-site[data-edge="slant"] { --cs-edge: clamp(1.5rem, 4vw, 3.5rem); }
+.cs-site[data-edge="slant"] .cs-section:not(.cs-hero):is([data-bg="brand"], [data-bg="deep"], [data-bg="accent"]) {
+  clip-path: polygon(0 var(--cs-edge), 100% 0, 100% calc(100% - var(--cs-edge)), 0 100%);
+}
+.cs-site[data-edge="curve"] { --cs-edge: clamp(1.25rem, 3vw, 2.75rem); }
+.cs-site[data-edge="curve"] .cs-section:not(.cs-hero):is([data-bg="brand"], [data-bg="deep"], [data-bg="accent"]) {
+  border-radius: 50% / var(--cs-edge); overflow: clip;
+}
+.cs-site[data-texture="dots"] .cs-section:not(.cs-hero):is([data-bg="brand"], [data-bg="deep"], [data-bg="accent"]) {
+  background-image: radial-gradient(color-mix(in oklab, var(--fg) 16%, transparent) 1.1px, transparent 1.6px); background-size: 15px 15px;
+}
+.cs-site[data-texture="lines"] .cs-section:not(.cs-hero):is([data-bg="brand"], [data-bg="deep"], [data-bg="accent"]) {
+  background-image: repeating-linear-gradient(-45deg, color-mix(in oklab, var(--fg) 8%, transparent) 0 1px, transparent 1px 10px);
+}
+.cs-site[data-texture="grain"] .cs-section:not(.cs-hero):is([data-bg="brand"], [data-bg="deep"], [data-bg="accent"]) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)' opacity='.35'/%3E%3C/svg%3E");
+  background-blend-mode: soft-light;
+}
+/* Not under the header, nor over the footer: the first and last sections keep their place. */
+.cs-site[data-edge] .cs-section:not(.cs-hero):is([data-bg]):first-child { margin-top: 0; }
+.cs-site[data-edge] .cs-section:not(.cs-hero):is([data-bg]):last-child { margin-bottom: 0; }

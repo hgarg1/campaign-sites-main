@@ -29,11 +29,11 @@ import {
 } from '@campaignsites/site-spec';
 import { callModel, type CallContext, type CallOptions } from '../gateway';
 import type { CampaignFacts } from '../ingest/facts';
-import type { DraftSection, PlanAsset, PlannedSection } from './plan';
+import { longDate, type DraftSection, type PlanAsset, type PlannedSection } from './plan';
 
 export const MAX_ATTEMPTS = 3;
 /** Bump when the prompts or the builders change. */
-export const COPY_VERSION = 4;
+export const COPY_VERSION = 5;
 
 export interface SiteFacts {
   name: string;
@@ -140,6 +140,13 @@ interface CopyJob {
   build: (answer: Obj) => { content: Obj; heroOptions?: HeroOption[]; pageDescription?: string; extra?: Obj[] };
 }
 
+/** PW-241: the editorial hero's cover line: office, district and election day, from the facts. */
+function dateline(site: SiteFacts): string | undefined {
+  const day = site.electionDate ? `Election Day, ${longDate(site.electionDate).split(', ').slice(1).join(', ')}` : null;
+  const parts = [site.office, site.district, day].filter((p): p is string => !!p);
+  return parts.length ? parts.join(' · ').slice(0, 80) : undefined;
+}
+
 function candidateLabel(site: SiteFacts): string {
   return site.candidateName ?? 'the candidate';
 }
@@ -168,6 +175,8 @@ function jobFor(b: SectionBrief): CopyJob | null {
           'emphasis: one to three words of that headline, copied exactly, that carry its point; the design marks them. Or null.',
           'The three versions must differ in angle, not just wording.',
           ...(variant === 'countdown' ? [`countdownLabel: up to 40 characters, what the countdown is to (election day).`] : []),
+          ...(variant === 'poster' ? ['The headline is set very large across a photo, like a poster: a few strong words.'] : []),
+          ...(variant === 'editorial' ? ['The headline is set like a magazine cover line over a portrait of the candidate.'] : []),
           'pageDescription: up to 155 characters, a plain description of the site for search results and link previews.',
         ].join('\n'),
         schema: z.object({ options: z.array(shape).min(2).max(3), countdownLabel: z.string().nullable(), pageDescription: z.string() }),
@@ -180,7 +189,8 @@ function jobFor(b: SectionBrief): CopyJob | null {
           const fixed: Obj = {
             primaryCta: cta(primary),
             ...(primary === 'volunteer' ? { secondaryCta: cta('donate') } : volunteer ? { secondaryCta: cta('volunteer') } : {}),
-            ...(variant === 'splitPortrait' || variant === 'fullBleed' ? { media: media(0, `${who}`) } : {}),
+            ...(variant === 'splitPortrait' || variant === 'fullBleed' || variant === 'poster' || variant === 'editorial' ? { media: media(0, `${who}`) } : {}),
+            ...(variant === 'editorial' && dateline(b.site) ? { dateline: dateline(b.site) } : {}),
             ...(variant === 'collage' ? { gallery: b.section.media.map((_, i) => media(i, `${who} on the campaign trail`)).filter(Boolean) } : {}),
             ...(variant === 'countdown' && b.site.electionDate ? { countdownTo: b.site.electionDate, countdownLabel: opt(a.countdownLabel) ?? 'Until election day' } : {}),
           };
@@ -354,6 +364,7 @@ function layoutSlots(variant: string, b: SectionBrief, photos: Obj[]): Slot[] {
     }
     case 'overlap':
     case 'diagonal':
+    case 'manifesto':
       return issues(3);
     case 'scrolly':
     case 'zigzag':
@@ -421,10 +432,15 @@ function newLayoutJob(b: SectionBrief): CopyJob | null {
     story: `The section tells ${who}'s story in three parts, from the biography.`,
     people: "The section is a wall of the campaign's photos with one line about its people and a call to action.",
   };
+  const manifesto = variant === 'manifesto';
   return {
     task: [
-      `Write the words for a ${variant} layout on ${who}'s campaign site. ${roleLine[role]}`,
-      `eyebrow: up to 30 characters, or null. heading: up to 60 characters. intro: up to 200 characters, or null.`,
+      manifesto
+        ? `Write the words for a manifesto layout on ${who}'s campaign site: one sentence the campaign stands on, set very large, over its stated priorities as numbered principles.`
+        : `Write the words for a ${variant} layout on ${who}'s campaign site. ${roleLine[role]}`,
+      manifesto
+        ? "eyebrow: up to 30 characters, or null. heading: up to 70 characters, that one sentence, in plain words from the campaign's own message and priorities; no slogan it did not use. intro: null."
+        : `eyebrow: up to 30 characters, or null. heading: up to 60 characters. intro: up to 200 characters, or null.`,
       `cards: exactly ${writable.length}, in this order:`,
       ...writable.map((s, i) => describe(s, i + 1)),
     ].join('\n'),

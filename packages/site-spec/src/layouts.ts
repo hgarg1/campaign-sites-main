@@ -90,7 +90,8 @@ export function isStaffCard(value: unknown): boolean {
 
 /** Standard formats are safe anywhere. Exotic formats are premium and limited per page (see limits). */
 export const STANDARD_LAYOUTS = ['stack', 'split', 'grid', 'sidebar', 'rail', 'zigzag'] as const;
-export const EXOTIC_LAYOUTS = ['bento', 'masonry', 'editorial', 'scrolly', 'overlap', 'diagonal', 'mosaic', 'ticker'] as const;
+/** PW-241: manifesto, one line the campaign stands on over its numbered principles. */
+export const EXOTIC_LAYOUTS = ['bento', 'masonry', 'editorial', 'scrolly', 'overlap', 'diagonal', 'mosaic', 'ticker', 'manifesto'] as const;
 export const LAYOUT_FORMATS = [...STANDARD_LAYOUTS, ...EXOTIC_LAYOUTS] as const;
 export type LayoutFormat = (typeof LAYOUT_FORMATS)[number];
 

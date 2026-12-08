@@ -1462,3 +1462,28 @@ run does not exercise.
       five token sets. Their pixel baselines come from the next CI run.
 
 **Status 2026-12-08: built.** No migration: a direction is a string in the draft.
+
+### PW-241 · Showpiece heroes and statement sections — M
+- [x] `hero.poster`: a short headline set very large over a photo graded in the brand color. The
+      photo is gray and darkened, then takes the brand's hue (luminosity blend over the brand),
+      so the words read on any brand, pale ones included; a scrim of the band's color darkens it
+      toward the copy. Needs a landscape or portrait photo; headline up to 48 characters.
+- [x] `hero.editorial`: a magazine cover. A ruled dateline (office, district, election day, from
+      the facts, never the writer), a very large headline, a tall portrait on a block of the
+      brand color with the candidate's name run up its edge. Needs a portrait or cut-out.
+- [x] `layout.manifesto`: one sentence the campaign stands on, set very large, over its stated
+      priorities as numbered principles, on a strong band. A showpiece and a signature choice
+      (third in line), with role priorities; needs three stated priorities.
+- [x] Band edges and textures: `theme.edge` (straight, slant, curve) and `theme.texture` (none,
+      grain, dots, lines) on strong bands after the hero. A slanted or curved band overlaps its
+      neighbors by the depth of its edge and pads its own content by as much. Each direction
+      offers some (`DIRECTION_BANDS`); the campaign's seed picks, so two sites of one direction
+      can differ; look options carry the bands of their direction.
+- [x] The art director's menu, the writer (a poster and a cover line for the hero, the one
+      sentence for the manifesto) and the showcase measures know them.
+- [x] QA: all seven looks pass axe and overflow at both widths in every set; the long and short
+      sets carry slanted and curved bands with grain and dots.
+- [x] Fixed on the way: in bold grassroots the marked word lost its stamp colors on dark and
+      brand bands (PW-239); a headline with a marked word could not be edited in place.
+
+**Status 2026-12-08: built.** `COPY_VERSION` 5. No migration: the new theme fields are optional.

@@ -36,6 +36,9 @@ export interface LookOptionIn {
   palette: string | null;
   imageTreatment: string;
   header: string;
+  /** PW-241: the band edges and texture that go with the option's direction. */
+  edge?: string;
+  texture?: string;
 }
 
 export async function applyGeneratedDraft(

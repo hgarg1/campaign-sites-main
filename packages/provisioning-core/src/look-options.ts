@@ -77,6 +77,8 @@ export async function chooseLookOption(websiteId: string, index: number): Promis
       accent: option.accent,
       ...(option.ink ? { ink: option.ink } : {}),
       imageTreatment: option.imageTreatment,
+      ...(option.edge ? { edge: option.edge } : {}),
+      ...(option.texture ? { texture: option.texture } : {}),
     };
     const parsed = themeInput.safeParse(theme);
     if (!parsed.success || !(HEADER_VARIANTS as readonly string[]).includes(option.header)) {

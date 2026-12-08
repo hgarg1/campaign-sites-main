@@ -288,8 +288,8 @@ export type CapabilityRegistry = { [T in SectionType]: Capability<T> };
 export const CAPABILITIES: CapabilityRegistry = {
   hero: {
     summary: 'The opening statement: headline, portrait or collage, and the main call to action.',
-    // The countdown date is election day from configuration.
-    origins: { countdownTo: 'fact' },
+    // The countdown date is election day from configuration; the editorial dateline is office, place and date.
+    origins: { countdownTo: 'fact', dateline: 'fact' },
   },
   bio: { summary: 'The candidate’s story, as prose, a timeline or photo-led.' },
   issues: { summary: 'Where the candidate stands, issue by issue.' },

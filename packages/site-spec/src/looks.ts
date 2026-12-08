@@ -1,4 +1,4 @@
-import type { ImageTreatment, Party } from './theme';
+import type { BandEdge, BandTexture, Direction, ImageTreatment, Party } from './theme';
 
 /**
  * PW-233: the looks a campaign's site can take within its party's styling.
@@ -112,6 +112,20 @@ export const TREATMENT_NOTES: Partial<Record<ImageTreatment, string>> = {
   duotone: 'photos in two brand colors, graphic and bold',
   mono: 'black-and-white photos, serious and documentary',
   warm: 'a warm, sunlit grade',
+};
+
+/**
+ * PW-241: the band edges and textures that suit each direction, the first the most. A campaign's
+ * seed picks one of each, so two sites of one direction need not have the same bands.
+ */
+export const DIRECTION_BANDS: Record<Direction, { edges: BandEdge[]; textures: BandTexture[] }> = {
+  'civic-classic': { edges: ['straight', 'slant'], textures: ['none', 'lines'] },
+  'bold-grassroots': { edges: ['slant', 'straight'], textures: ['dots', 'grain'] },
+  'modern-minimal': { edges: ['curve', 'straight'], textures: ['none'] },
+  hometown: { edges: ['curve', 'straight'], textures: ['grain', 'dots'] },
+  newsprint: { edges: ['straight'], textures: ['lines', 'none'] },
+  cinematic: { edges: ['straight', 'slant'], textures: ['none'] },
+  swiss: { edges: ['straight', 'slant'], textures: ['none', 'lines'] },
 };
 
 /** Deterministic choice from a seed: the same campaign always gets the same pick. */
