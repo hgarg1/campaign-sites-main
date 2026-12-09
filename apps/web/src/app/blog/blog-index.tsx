@@ -1,6 +1,8 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
+import { optimizableCover } from '@/lib/cover-images';
 import { FormEvent, useEffect, useState } from 'react';
 import { MarketingLayout } from '../../components/marketing-layout';
 import { FullScreenHero } from '../../components/full-screen-hero';
@@ -192,11 +194,23 @@ export function BlogIndex({ initialPosts }: { initialPosts: BlogPost[] }) {
                 >
                   {post.coverImage && (
                     <div className="h-48 overflow-hidden bg-gray-200">
-                      <img
-                        src={post.coverImage}
-                        alt={post.title}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                      />
+                      {optimizableCover(post.coverImage) ? (
+                        <Image
+                          src={post.coverImage}
+                          alt=""
+                          width={800}
+                          height={400}
+                          sizes="(min-width: 768px) 33vw, 100vw"
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        />
+                      ) : (
+                        // eslint-disable-next-line @next/next/no-img-element -- a host next.config.js does not allow
+                        <img
+                          src={post.coverImage}
+                          alt=""
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        />
+                      )}
                     </div>
                   )}
                   <div className="p-6">

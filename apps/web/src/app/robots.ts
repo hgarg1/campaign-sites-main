@@ -12,11 +12,12 @@ import { SITE_URL } from '@/lib/seo';
  * Preview deployments are kept out of the index by Vercel's own
  * `X-Robots-Tag: noindex`, and production *.vercel.app aliases redirect to the
  * canonical host in middleware, so this file can be the same everywhere.
+ * SEO-30: no `Host:` line; only Yandex ever read it, and the canonical host is
+ * already settled by redirects and canonical tags.
  */
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [{ userAgent: '*', allow: '/', disallow: ['/admin', '/tenant', '/api/'] }],
     sitemap: `${SITE_URL}/sitemap.xml`,
-    host: SITE_URL,
   };
 }

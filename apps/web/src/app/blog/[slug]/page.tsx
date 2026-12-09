@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
@@ -6,7 +7,8 @@ import ReactMarkdown, { type Components } from 'react-markdown';
 import { DEFAULT_OG_IMAGE, LOGO, SITE_NAME, SITE_URL, breadcrumbLd, jsonLd } from '@/lib/seo';
 import remarkGfm from 'remark-gfm';
 import { prisma } from '@/lib/database';
-import { cacheGet, cacheSet } from '../../../lib/redis';
+import { getPublishedPosts } from '@/lib/public-content';
+import { optimizableCover } from '@/lib/cover-images';
 import { MarketingLayout } from '../../../components/marketing-layout';
 import { isDatabaseEnabled } from '../../../lib/runtime-config';
 
@@ -60,42 +62,41 @@ const markdownComponents: Components = {
 
 type Params = { params: { slug: string } };
 
-/** Shared by generateMetadata and the page, so the post is read once per request. */
+/**
+ * SEO-30: posts are static pages regenerated hourly (ISR), built ahead for
+ * every published post; a post published later is rendered on its first
+ * visit. This replaces a per-request read through Redis.
+ */
+export const revalidate = 3600;
+
+export async function generateStaticParams() {
+  return (await getPublishedPosts()).map((p) => ({ slug: p.slug }));
+}
+
+/** Shared by generateMetadata and the page, so the post is read once per render. */
 const getPost = cache(async (slug: string): Promise<BlogPost | null> => {
   if (!isDatabaseEnabled()) {
     return null;
   }
 
-  const cacheKey = `blog:post:v3:${slug}`;
-
-  let post = await cacheGet<BlogPost>(cacheKey);
-
-  if (!post) {
-    post = await prisma.blogPost.findFirst({
-      where: {
-        slug,
-        published: true,
-      },
-      select: {
-        id: true,
-        slug: true,
-        title: true,
-        excerpt: true,
-        content: true,
-        author: true,
-        coverImage: true,
-        tags: true,
-        publishedAt: true,
-        updatedAt: true,
-      },
-    });
-
-    if (post) {
-      await cacheSet(cacheKey, post, 3600);
-    }
-  }
-
-  return post;
+  return prisma.blogPost.findFirst({
+    where: {
+      slug,
+      published: true,
+    },
+    select: {
+      id: true,
+      slug: true,
+      title: true,
+      excerpt: true,
+      content: true,
+      author: true,
+      coverImage: true,
+      tags: true,
+      publishedAt: true,
+      updatedAt: true,
+    },
+  });
 });
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
@@ -212,7 +213,20 @@ export default async function BlogPostPage({ params }: Params) {
 
           {post.coverImage && (
             <div className="rounded-2xl overflow-hidden border border-gray-200 mb-10 md:mb-14 shadow-sm">
-              <img src={post.coverImage} alt={post.title} className="w-full h-auto object-cover" />
+              {optimizableCover(post.coverImage) ? (
+                <Image
+                  src={post.coverImage}
+                  alt={post.title}
+                  width={1200}
+                  height={600}
+                  priority
+                  sizes="(min-width: 1024px) 960px, 100vw"
+                  className="w-full h-auto object-cover"
+                />
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element -- a host next.config.js does not allow
+                <img src={post.coverImage} alt={post.title} className="w-full h-auto object-cover" />
+              )}
             </div>
           )}
 

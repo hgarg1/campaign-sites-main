@@ -4,10 +4,22 @@ import { isDatabaseEnabled } from './runtime-config';
 
 /**
  * Server-side reads of the public blog and careers content, for the pages that
- * must render it into HTML (the indexes and the sitemap). Both return an empty
- * list rather than throw, so a database outage degrades these pages instead of
- * failing them; the filters match /api/blog and /api/careers.
+ * must render it into HTML (the indexes and the sitemap); the filters match
+ * /api/blog and /api/careers.
+ *
+ * SEO-30: a failed read throws. These pages are regenerated in the background
+ * (ISR), and Next keeps serving the last good page when a regeneration throws;
+ * an empty list instead replaced it with an empty, noindex index and a sitemap
+ * without the posts. Only a build, which may run without a database, gets the
+ * empty list, and the first regeneration fills the page in.
  */
+const IN_BUILD = () => process.env.NEXT_PHASE === 'phase-production-build';
+
+function failed(what: string, error: unknown): [] {
+  logger.error(`Failed to load ${what}`, 'lib/public-content', error);
+  if (IN_BUILD()) return [];
+  throw error instanceof Error ? error : new Error(`Failed to load ${what}`);
+}
 
 export type PublicPostSummary = {
   id: string;
@@ -61,8 +73,7 @@ export async function getPublishedPosts(): Promise<PublicPostSummary[]> {
       updatedAt: post.updatedAt.toISOString(),
     }));
   } catch (error) {
-    logger.error('Failed to load published posts', 'lib/public-content', error);
-    return [];
+    return failed('published posts', error);
   }
 }
 
@@ -89,7 +100,6 @@ export async function getActiveJobs(): Promise<PublicJobSummary[]> {
 
     return jobs.map((job) => ({ ...job, updatedAt: job.updatedAt.toISOString() }));
   } catch (error) {
-    logger.error('Failed to load job openings', 'lib/public-content', error);
-    return [];
+    return failed('job openings', error);
   }
 }

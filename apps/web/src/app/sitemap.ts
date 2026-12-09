@@ -8,7 +8,8 @@ import { SITE_URL } from '@/lib/seo';
  * Static marketing routes plus every published blog post and active job
  * opening, read from Postgres. Regenerated at most hourly (ISR), so a new post
  * appears within the hour without a deploy. If the database is unreachable the
- * content lists come back empty and the sitemap still serves the static routes.
+ * regeneration fails and the last good sitemap keeps being served (SEO-30);
+ * a build without a database lists only the static routes.
  *
  * Only indexable pages belong here: sign-in, onboarding and account pages carry
  * `noindex` and are left out, and /admin, /tenant and /api are disallowed in

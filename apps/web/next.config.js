@@ -8,6 +8,11 @@ const nextConfig = {
   transpilePackages: ["@campaignsites/design-tokens", "@campaignsites/site-spec", "@campaignsites/site-components", "@campaignsites/database", "@campaignsites/provisioning-core", "@campaignsites/ai-pipeline"],
   images: {
     domains: ['localhost'],
+    // SEO-30: blog cover hosts; keep in step with src/lib/cover-images.ts.
+    remotePatterns: [
+      { protocol: 'https', hostname: 'images.unsplash.com' },
+      { protocol: 'https', hostname: 'picsum.photos' },
+    ],
   },
   experimental: {
     instrumentationHook: true,

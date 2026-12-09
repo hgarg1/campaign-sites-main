@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import { cache } from 'react';
 import { pageMetadata } from '@/lib/seo';
 import { prisma } from '@/lib/database';
-import { cacheGet, cacheSet } from '../../../lib/redis';
+import { getActiveJobs } from '@/lib/public-content';
 import { MarketingLayout } from '../../../components/marketing-layout';
 import { isDatabaseEnabled } from '../../../lib/runtime-config';
 import { ApplicationWizard } from './application-wizard';
@@ -29,46 +29,45 @@ interface JobDetail {
 
 type Params = { params: { slug: string } };
 
-/** Shared by generateMetadata and the page, so the opening is read once per request. */
+/**
+ * SEO-30: openings are static pages regenerated hourly (ISR), built ahead for
+ * every open role, instead of a per-request read through Redis.
+ */
+export const revalidate = 3600;
+
+export async function generateStaticParams() {
+  return (await getActiveJobs()).map((j) => ({ slug: j.slug }));
+}
+
+/**
+ * Shared by generateMetadata and the page, so the opening is read once per
+ * render. Closed openings are read too: their address says the role closed
+ * (and is noindex) rather than a bare 404, for applicants following an old link.
+ */
 const getJob = cache(async (slug: string): Promise<JobDetail | null> => {
   if (!isDatabaseEnabled()) {
     return null;
   }
 
-  const cacheKey = `careers:job:v1:${slug}`;
-
-  let job = await cacheGet<JobDetail>(cacheKey);
-
-  if (!job) {
-    job = await prisma.jobOpening.findFirst({
-      where: {
-        slug,
-        active: true,
-      },
-      select: {
-        id: true,
-        slug: true,
-        title: true,
-        department: true,
-        location: true,
-        type: true,
-        description: true,
-        responsibilities: true,
-        qualifications: true,
-        salary: true,
-        applyUrl: true,
-        featured: true,
-        active: true,
-        createdAt: true,
-      },
-    });
-
-    if (job) {
-      await cacheSet(cacheKey, job, 3600);
-    }
-  }
-
-  return job;
+  return prisma.jobOpening.findFirst({
+    where: { slug },
+    select: {
+      id: true,
+      slug: true,
+      title: true,
+      department: true,
+      location: true,
+      type: true,
+      description: true,
+      responsibilities: true,
+      qualifications: true,
+      salary: true,
+      applyUrl: true,
+      featured: true,
+      active: true,
+      createdAt: true,
+    },
+  });
 });
 
 /*
@@ -81,6 +80,9 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const job = await getJob(params.slug);
   if (!job) {
     return { title: 'Role not found', robots: { index: false, follow: true } };
+  }
+  if (!job.active) {
+    return { title: `${job.title} (closed) · Careers`, robots: { index: false, follow: true } };
   }
 
   const summary = job.description.replace(/\s+/g, ' ').trim();
@@ -99,6 +101,25 @@ export default async function CareerDetailPage({ params }: Params) {
 
   if (!job) {
     notFound();
+  }
+
+  if (!job.active) {
+    return (
+      <MarketingLayout>
+        <section className="px-6 pt-32 pb-24 bg-gradient-to-b from-white via-green-50/20 to-white">
+          <div className="max-w-2xl mx-auto text-center">
+            <h1 className="text-3xl md:text-4xl font-bold tracking-tight mb-4">{job.title}</h1>
+            <p className="text-lg text-gray-600 mb-8">This role has closed and is no longer taking applications.</p>
+            <Link
+              href="/careers"
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-green-600 text-white font-semibold hover:bg-green-700 transition"
+            >
+              See open roles
+            </Link>
+          </div>
+        </section>
+      </MarketingLayout>
+    );
   }
 
   return (

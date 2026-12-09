@@ -18,12 +18,6 @@ export default function NotFound() {
         >
           Go to home
         </Link>
-        <Link
-          href="/tenant-chooser"
-          className="rounded-lg px-4 py-2 text-sm font-medium text-gray-700 transition-colors duration-fast hover:bg-gray-100"
-        >
-          Choose an organization
-        </Link>
       </div>
     </main>
   );
