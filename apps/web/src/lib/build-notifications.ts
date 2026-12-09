@@ -70,7 +70,13 @@ export async function notifyRunOutcome(input: {
 
   const site = await prisma.website.findUnique({
     where: { id: input.websiteId },
-    select: { name: true, slug: true, domains: { where: { status: 'ACTIVE', isPrimary: true }, select: { hostname: true }, take: 1 } },
+    select: {
+      name: true,
+      slug: true,
+      domains: { where: { status: 'ACTIVE', isPrimary: true }, select: { hostname: true }, take: 1 },
+      // SEO-12: one published release means this run launched the site.
+      _count: { select: { releases: { where: { publishedAt: { not: null } } } } },
+    },
   });
   if (!site) return { sent: 0, type };
 
@@ -86,9 +92,15 @@ export async function notifyRunOutcome(input: {
 
   const siteUrl = `https://${site.domains[0]?.hostname ?? platformSiteHost(site.slug)}`;
   const dashboardUrl = `https://${platformDomain()}/tenant/${input.organizationId}/websites/${input.websiteId}`;
-  const message = outcome.ok
-    ? { title: `${site.name} is live`, body: `The new version of ${site.name} is live at ${siteUrl}.` }
-    : { title: `The build of ${site.name} failed`, body: `The build of ${site.name} failed: ${outcome.error}` };
+  const launched = outcome.ok && site._count?.releases === 1;
+  const message = !outcome.ok
+    ? { title: `The build of ${site.name} failed`, body: `The build of ${site.name} failed: ${outcome.error}` }
+    : launched
+      ? {
+          title: `${site.name} is live`,
+          body: `${site.name} is live at ${siteUrl}. A few things only you can do will help people find it when they search for the candidate: your launch checklist lists them.`,
+        }
+      : { title: `${site.name} is live`, body: `The new version of ${site.name} is live at ${siteUrl}.` };
 
   await createNotification({
     type,
@@ -119,8 +131,8 @@ export async function notifyRunOutcome(input: {
         variables: {
           title: message.title,
           message: message.body,
-          actionUrl: dashboardUrl,
-          actionText: outcome.ok ? 'View the site' : 'See what went wrong',
+          actionUrl: launched ? `${dashboardUrl}/launch` : dashboardUrl,
+          actionText: launched ? 'Open your launch checklist' : outcome.ok ? 'View the site' : 'See what went wrong',
         },
       });
       sent++;

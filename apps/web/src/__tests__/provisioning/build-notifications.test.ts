@@ -125,3 +125,36 @@ describe('PW-210 build notifications', () => {
     expect(logger.warn).toHaveBeenCalledWith('Could not email a build notification', 'provisioning', expect.objectContaining({ error: 'SMTP settings not configured' }));
   });
 });
+
+describe('the launch email (SEO-12)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    db.notification.findFirst.mockResolvedValue(null);
+    db.organizationMember.findMany.mockResolvedValue([member('u_owner', 'owner@example.test')]);
+    send.mockResolvedValue({ messageId: 'm', logId: 'l' });
+    db.emailTemplate.upsert.mockResolvedValue({ id: 't1' });
+  });
+
+  it('points the first publish at the launch checklist', async () => {
+    db.website.findUnique.mockResolvedValue({ name: 'Jordan for Senate', slug: 'jordan', domains: [], _count: { releases: 1 } });
+    await notifyRunOutcome({ ...base, outcome: { ok: true, releaseId: 'rel_1', live: true } });
+    expect(db.website.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ select: expect.objectContaining({ _count: { select: { releases: { where: { publishedAt: { not: null } } } } } }) }),
+    );
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        variables: expect.objectContaining({
+          message: expect.stringContaining('launch checklist'),
+          actionUrl: 'https://campaign-sites.com/tenant/o1/websites/w1/launch',
+          actionText: 'Open your launch checklist',
+        }),
+      }),
+    );
+  });
+
+  it('keeps later publishes plain', async () => {
+    db.website.findUnique.mockResolvedValue({ name: 'Jordan for Senate', slug: 'jordan', domains: [], _count: { releases: 4 } });
+    await notifyRunOutcome({ ...base, outcome: { ok: true, releaseId: 'rel_4', live: true } });
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ variables: expect.objectContaining({ actionText: 'View the site' }) }));
+  });
+});
