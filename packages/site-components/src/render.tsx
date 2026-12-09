@@ -74,6 +74,8 @@ export function SiteRoot({ spec, theme, context, children, inlineTheme = true }:
       {inlineTheme && <style dangerouslySetInnerHTML={{ __html: t.css }} />}
       <div
         className="cs-site"
+        // SEO-5: the page's language, for search engines, screen readers and hyphenation.
+        lang={spec.site.locale}
         data-direction={spec.theme.direction}
         data-allow-dark={spec.theme.allowDark || undefined}
         data-edge={spec.theme.edge && spec.theme.edge !== 'straight' ? spec.theme.edge : undefined}
@@ -93,7 +95,7 @@ export function SiteFrame({ spec, theme, context, children, current }: FrameProp
   return (
     <SiteRoot spec={spec} theme={theme} context={context}>
       <a className="cs-skip" href="#main">
-        Skip to content
+        {spec.site.locale === 'es-US' ? 'Saltar al contenido' : 'Skip to content'}
       </a>
       {chrome.announcement && <AnnouncementBar bar={chrome.announcement} />}
       <Header header={chrome.header} name={spec.site.name} office={spec.site.office} items={siteNav(spec)} current={current} />
@@ -142,7 +144,8 @@ export function SitePage({ page, ...frame }: FrameProps & { page: Page }) {
 export function SiteSystemPage({ kind, ...frame }: FrameProps & { kind: RendererPageKind }) {
   return (
     <SiteFrame {...frame} current={`/${rendererPage(kind).slug}`}>
-      <SystemContent kind={kind} />
+      {/* SEO-5: platform text is English; on a Spanish site it says so. */}
+      <SystemContent kind={kind} lang={frame.spec.site.locale.startsWith('en') ? undefined : 'en-US'} />
     </SiteFrame>
   );
 }

@@ -50,10 +50,10 @@ export function rendererPage(kind: RendererPageKind): { slug: string; title: str
   return kind in TEST_SITE_PAGES ? TEST_SITE_PAGES[kind as TestSitePageKind] : { slug: kind, ...SYSTEM_PAGES[kind as SystemPageKind] };
 }
 
-export function SystemContent({ kind }: { kind: RendererPageKind }) {
+export function SystemContent({ kind, lang }: { kind: RendererPageKind; lang?: string }) {
   const p = rendererPage(kind);
   return (
-    <Section type="system" variant={kind}>
+    <Section type="system" variant={kind} lang={lang}>
       <SectionHead as="h1" heading={p.heading} />
       <div className="cs-prose">
         <p>{p.body}</p>

@@ -26,9 +26,12 @@ export function Section({
   id,
   children,
   bleed,
+  lang,
 }: {
   type: string;
   variant: string;
+  /** SEO-5: a section in another language than the site's (platform text on a Spanish site). */
+  lang?: string;
   style?: SectionStyle;
   defaultBg?: Background;
   id?: string;
@@ -39,6 +42,7 @@ export function Section({
   return (
     <section
       id={id}
+      lang={lang}
       className={cx('cs-section', `cs-${type}`, `cs-${type}--${variant}`)}
       data-bg={style?.background ?? defaultBg}
       data-align={style?.align ?? undefined}

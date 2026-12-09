@@ -84,3 +84,21 @@ describe('the marked words of the headline (PW-239)', () => {
     expect(html).toContain('<span class="cs-h1">Clean water for every home</span></h1>');
   });
 });
+
+describe('page language (SEO-5)', () => {
+  it('marks the site with its locale, and English platform text on a Spanish site', async () => {
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { siteSpec } = await import('@campaignsites/site-spec');
+    const { sampleSections, sampleSite } = await import('../src/fixtures');
+    const { SiteLegalPage, SitePage } = await import('../src/render');
+    const s = sampleSections('GREEN');
+    const en = siteSpec.parse(sampleSite('GREEN', [s['hero.statement']]));
+    const es = siteSpec.parse({ ...en, site: { ...en.site, locale: 'es-US' } });
+    expect(renderToStaticMarkup(<SitePage spec={en} page={en.pages[0]} />)).toContain('class="cs-site" lang="en-US"');
+    const spanish = renderToStaticMarkup(<SitePage spec={es} page={es.pages[0]} />);
+    expect(spanish).toContain('lang="es-US"');
+    expect(spanish).toContain('Saltar al contenido');
+    expect(renderToStaticMarkup(<SiteLegalPage spec={es} kind="privacy" />)).toMatch(/<section[^>]*lang="en-US"/);
+    expect(renderToStaticMarkup(<SiteLegalPage spec={en} kind="privacy" />)).not.toMatch(/<section[^>]*lang=/);
+  });
+});

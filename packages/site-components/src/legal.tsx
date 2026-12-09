@@ -113,7 +113,7 @@ function Accessibility({ spec }: { spec: SiteSpec }) {
 
 export function LegalContent({ spec, kind }: { spec: SiteSpec; kind: LegalPageKind }) {
   return (
-    <Section type="legal" variant={kind}>
+    <Section type="legal" variant={kind} lang={spec.site.locale.startsWith('en') ? undefined : 'en-US'}>
       <SectionHead as="h1" heading={LEGAL_PAGES[kind].title} />
       <div className="cs-prose">{kind === 'privacy' ? <Privacy spec={spec} /> : <Accessibility spec={spec} />}</div>
     </Section>
