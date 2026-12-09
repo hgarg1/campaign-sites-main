@@ -3,6 +3,7 @@ import { getActiveJobs, getPublishedPosts, getShowcaseSites } from '@/lib/public
 import { SITE_URL } from '@/lib/seo';
 import { PUBLISHED_RACES } from '@/content/races';
 import { PUBLISHED_GUIDES } from '@/content/guides';
+import { PUBLISHED_COMPARISONS } from '@/content/comparisons';
 import { GUIDE_PATH, disclaimerGuides } from '@/lib/disclaimer-guides';
 
 /**
@@ -71,6 +72,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...[...new Set(PUBLISHED_GUIDES.map((g) => g.author!))].map((slug) => ({ url: `${SITE_URL}/authors/${slug}`, changeFrequency: 'yearly' as const, priority: 0.3 })),
     // SEO-27: the examples gallery, while a campaign is listed in it (it is a 404 when empty).
     ...(showcase.length === 0 ? [] : [{ url: `${SITE_URL}/examples`, changeFrequency: 'weekly' as const, priority: 0.6 }]),
+    // SEO-26: comparisons, once a person has checked every source (they do not exist before).
+    ...PUBLISHED_COMPARISONS.map((c) => ({ url: `${SITE_URL}/compare/${c.slug}`, lastModified: c.checked!, changeFrequency: 'monthly' as const, priority: 0.6 })),
     // SEO-23: race pages, once reviewed (content/races.ts).
     ...PUBLISHED_RACES.map((race) => ({
       url: `${SITE_URL}/for/${race.slug}`,
