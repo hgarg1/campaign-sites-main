@@ -8,7 +8,7 @@
  *     host is crawlable; previews, deployments and unknown hosts never are
  *   - the Open Graph image path, keyed by release so it can be cached for good
  */
-import type { Page, SiteSpec } from '@campaignsites/site-spec';
+import { assetIdOf, mediaPath, type Page, type SiteSpec } from '@campaignsites/site-spec';
 import { sitesDomainFromEnv, type HostTarget } from './host';
 import type { LiveSite } from './site-data';
 import type { Decision } from './site-state';
@@ -140,24 +140,38 @@ function absolute(origin: string, href: string | undefined): string | undefined 
 
 type JsonLd = Record<string, unknown>;
 
-/** Campaign events on this page, as schema.org Events organised by the campaign. */
-function pageEvents(page: Page | null, origin: string, orgId: string): JsonLd[] {
+/** SEO-6: "Denver, CO" → locality and region; anything else is the locality. */
+function postalAddress(city: string): JsonLd {
+  const m = /^(.+?),\s*([A-Z]{2})$/.exec(city.trim());
+  return { '@type': 'PostalAddress', addressLocality: m ? m[1] : city.trim(), ...(m ? { addressRegion: m[2] } : {}), addressCountry: 'US' };
+}
+
+/**
+ * Campaign events on this page, as schema.org Events organised by the campaign.
+ * SEO-6: events that have ended are left out (Google drops them anyway, and a
+ * past event in the markup reads as stale); an all-day event gives its date only.
+ */
+function pageEvents(page: Page | null, origin: string, orgId: string, now: Date): JsonLd[] {
   if (!page) return [];
   const out: JsonLd[] = [];
+  const today = now.toISOString().slice(0, 10);
   for (const section of page.sections) {
     if (section.type !== 'events') continue;
     for (const item of section.content.items) {
+      const ends = item.end ?? item.start;
+      const past = item.allDay ? ends.slice(0, 10) < today : Date.parse(ends) < now.getTime();
+      if (past) continue;
       out.push({
         '@type': 'Event',
         name: item.title,
-        startDate: item.start,
-        ...(item.end ? { endDate: item.end } : {}),
+        startDate: item.allDay ? item.start.slice(0, 10) : item.start,
+        ...(item.end ? { endDate: item.allDay ? item.end.slice(0, 10) : item.end } : {}),
         eventStatus: 'https://schema.org/EventScheduled',
         eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
         location: {
           '@type': 'Place',
           name: item.venue,
-          ...(item.city ? { address: item.city } : {}),
+          ...(item.city ? { address: postalAddress(item.city) } : {}),
         },
         url: absolute(origin, item.href) ?? pageUrl(origin, page.slug),
         organizer: { '@id': orgId },
@@ -167,11 +181,37 @@ function pageEvents(page: Page | null, origin: string, orgId: string): JsonLd[] 
   return out;
 }
 
-export function structuredData(spec: SiteSpec, origin: string, page: Page | null): JsonLd {
+const PARTY_NAMES: Partial<Record<NonNullable<SiteSpec['site']['party']>, string>> = {
+  DEMOCRAT: 'Democratic Party',
+  REPUBLICAN: 'Republican Party',
+  LIBERTARIAN: 'Libertarian Party',
+  GREEN: 'Green Party',
+};
+
+/** An image URL search engines can fetch: uploaded assets through /cs-media, else an absolute URL. */
+function imageUrl(origin: string, src: string | undefined): string | undefined {
+  if (!src) return undefined;
+  const id = assetIdOf(src);
+  if (id) return `${origin}${mediaPath('/cs-media', { id, ratio: 'orig', fx: 50, fy: 50, width: 960, format: 'jpeg' })}`;
+  return absolute(origin, src);
+}
+
+/** SEO-6: the candidate's portrait: the bio's photo, else the home hero's. */
+function portrait(spec: SiteSpec): string | undefined {
+  const all = spec.pages.flatMap((p) => p.sections);
+  const bio = all.find((s) => s.type === 'bio' && (s.content as { media?: { src: string } }).media);
+  const hero = spec.pages.find((p) => p.slug === '')?.sections.find((s) => s.type === 'hero' && (s.content as { media?: { src: string } }).media);
+  return ((bio ?? hero)?.content as { media?: { src: string } } | undefined)?.media?.src;
+}
+
+export function structuredData(spec: SiteSpec, origin: string, page: Page | null, now = new Date()): JsonLd {
   const orgId = `${origin}/#campaign`;
   const personId = `${origin}/#candidate`;
   const sameAs = spec.chrome.footer.socials.map((s) => s.href);
-  const logo = absolute(origin, spec.chrome.header.logo?.src);
+  const logo = imageUrl(origin, spec.chrome.header.logo?.src);
+  const image = imageUrl(origin, portrait(spec));
+  const party = spec.site.party ? PARTY_NAMES[spec.site.party] : undefined;
+  const homeDescription = spec.pages.find((p) => p.slug === '')?.description;
   return {
     '@context': 'https://schema.org',
     '@graph': [
@@ -190,10 +230,26 @@ export function structuredData(spec: SiteSpec, origin: string, page: Page | null
         name: spec.site.candidateName,
         jobTitle: `Candidate for ${spec.site.office}`,
         url: `${origin}/`,
-        affiliation: { '@id': orgId },
+        // SEO-6: the campaign, and the party when the brief names one of the national parties.
+        affiliation: party ? [{ '@id': orgId }, { '@type': 'PoliticalParty', name: party }] : { '@id': orgId },
+        ...(image ? { image } : {}),
+        ...(spec.site.jurisdiction ? { homeLocation: { '@type': 'Place', name: spec.site.jurisdiction } } : {}),
+        ...(homeDescription ? { description: homeDescription } : {}),
         ...(sameAs.length ? { sameAs } : {}),
       },
-      ...pageEvents(page, origin, orgId),
+      // SEO-6: where an inner page sits, for the breadcrumb in results.
+      ...(page && page.slug
+        ? [
+            {
+              '@type': 'BreadcrumbList',
+              itemListElement: [
+                { '@type': 'ListItem', position: 1, name: spec.site.name, item: `${origin}/` },
+                { '@type': 'ListItem', position: 2, name: page.navLabel ?? page.title, item: pageUrl(origin, page.slug) },
+              ],
+            },
+          ]
+        : []),
+      ...pageEvents(page, origin, orgId, now),
     ],
   };
 }

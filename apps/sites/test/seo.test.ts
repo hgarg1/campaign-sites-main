@@ -98,14 +98,50 @@ describe('structured data', () => {
       '@type': 'Person',
       name: spec.site.candidateName,
       jobTitle: `Candidate for ${spec.site.office}`,
-      affiliation: { '@id': `${origin}/#campaign` },
     });
+    const affiliation = [person.affiliation].flat();
+    expect(affiliation[0]).toEqual({ '@id': `${origin}/#campaign` });
     expect(rest).toEqual([]);
+  });
+
+  it('names the party, the place and the portrait when the site has them (SEO-6)', () => {
+    const rich = { ...spec, site: { ...spec.site, party: 'DEMOCRAT' as const, jurisdiction: 'Denver County, CO' } };
+    const person = (structuredData(rich, origin, rich.pages[0]) as { '@graph': Array<Record<string, unknown>> })['@graph'][1];
+    expect(person.affiliation).toEqual([{ '@id': `${origin}/#campaign` }, { '@type': 'PoliticalParty', name: 'Democratic Party' }]);
+    expect(person.homeLocation).toEqual({ '@type': 'Place', name: 'Denver County, CO' });
+    const plain = { ...spec, site: { ...spec.site, party: 'NONPARTISAN' as const } };
+    expect((structuredData(plain, origin, plain.pages[0]) as { '@graph': Array<Record<string, unknown>> })['@graph'][1].affiliation).toEqual({ '@id': `${origin}/#campaign` });
+  });
+
+  it('places an inner page under home in a breadcrumb (SEO-6)', () => {
+    const page = spec.pages.find((p) => p.slug === 'events')!;
+    const crumbs = (structuredData(spec, origin, page) as { '@graph': Array<Record<string, unknown>> })['@graph'].find((n) => n['@type'] === 'BreadcrumbList');
+    expect(crumbs).toEqual({
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: spec.site.name, item: `${origin}/` },
+        { '@type': 'ListItem', position: 2, name: page.navLabel ?? page.title, item: `${origin}/events` },
+      ],
+    });
+  });
+
+  it('leaves out events that have ended, dates all-day ones, and splits city and state (SEO-6)', () => {
+    const events = (items: Array<Record<string, unknown>>) =>
+      ({ ...spec.pages[0], slug: 'events', sections: [{ type: 'events', variant: 'list', content: { heading: 'Events', items } }] }) as never;
+    const page = events([
+      { title: 'Past', kind: 'rally', start: '2026-11-01T18:00:00-07:00', venue: 'Hall' },
+      { title: 'Town hall', kind: 'townHall', start: '2026-12-20T18:00:00-07:00', venue: 'Library', city: 'Denver, CO' },
+      { title: 'Canvass day', kind: 'canvass', start: '2026-12-10T00:00:00-07:00', allDay: true, venue: 'Office' },
+    ]);
+    const got = (structuredData(spec, origin, page, new Date('2026-12-09T12:00:00Z')) as { '@graph': Array<Record<string, unknown>> })['@graph'].filter((n) => n['@type'] === 'Event');
+    expect(got.map((e) => e.name)).toEqual(['Town hall', 'Canvass day']);
+    expect(got[0].location).toEqual({ '@type': 'Place', name: 'Library', address: { '@type': 'PostalAddress', addressLocality: 'Denver', addressRegion: 'CO', addressCountry: 'US' } });
+    expect(got[1].startDate).toBe('2026-12-10');
   });
 
   it('adds the page\'s campaign events, organised by the campaign', () => {
     const page = spec.pages.find((p) => p.slug === 'events')!;
-    const ld = structuredData(spec, origin, page) as { '@graph': Array<Record<string, unknown>> };
+    const ld = structuredData(spec, origin, page, new Date('2020-01-01T00:00:00Z')) as { '@graph': Array<Record<string, unknown>> };
     const evts = ld['@graph'].filter((n) => n['@type'] === 'Event');
     expect(evts.length).toBeGreaterThan(0);
     expect(evts[0]).toMatchObject({
