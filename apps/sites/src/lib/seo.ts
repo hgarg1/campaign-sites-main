@@ -8,7 +8,6 @@
  *     host is crawlable; previews, deployments and unknown hosts never are
  *   - the Open Graph image path, keyed by release so it can be cached for good
  */
-import { LEGAL_PAGES } from '@campaignsites/site-components';
 import type { Page, SiteSpec } from '@campaignsites/site-spec';
 import { sitesDomainFromEnv, type HostTarget } from './host';
 import type { LiveSite } from './site-data';
@@ -100,12 +99,31 @@ function xmlEscape(s: string): string {
 }
 
 /** Every page of the live release, plus the standard legal pages the site does not replace. */
+/**
+ * SEO-14: a /vote page whose only official source is Vote.gov says what every
+ * other campaign's /vote page says. It stays readable, but out of the index,
+ * until it carries local facts (a state or county election office link).
+ */
+export function isThinPage(page: Page): boolean {
+  if (page.slug !== 'vote') return false;
+  const external: string[] = [];
+  const walk = (v: unknown): void => {
+    if (typeof v === 'string') {
+      if (/^https?:\/\//i.test(v)) external.push(v);
+    } else if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === 'object') Object.values(v).forEach(walk);
+  };
+  walk(page.sections);
+  return external.every((href) => /^https?:\/\/(www\.)?vote\.gov(\/|$)/i.test(href));
+}
+
 export function sitemapXml(site: FoundSite & { release: NonNullable<FoundSite['release']> }): string {
   const origin = canonicalOrigin(site);
   const spec = site.release.spec;
   const lastmod = site.release.createdAt ? site.release.createdAt.slice(0, 10) : null;
-  const slugs = spec.pages.map((p) => p.slug);
-  for (const legal of Object.keys(LEGAL_PAGES)) if (!slugs.includes(legal)) slugs.push(legal);
+  // SEO-14: the standard privacy and accessibility pages are the same on every site, and a
+  // /vote page with no local facts is thin; both are noindex and stay out of the sitemap.
+  const slugs = spec.pages.filter((p) => !isThinPage(p)).map((p) => p.slug);
   const urls = slugs.map(
     (slug) =>
       `  <url><loc>${xmlEscape(pageUrl(origin, slug))}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}</url>`,

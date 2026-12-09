@@ -17,7 +17,7 @@ import {
   type RendererPageKind,
 } from '@campaignsites/site-components';
 import type { LiveData, Page, SiteSpec } from '@campaignsites/site-spec';
-import { awaitsIdentity, canonicalOrigin, isTestSite, jsonLdText, ogImagePath, pageUrl, structuredData } from './seo';
+import { awaitsIdentity, canonicalOrigin, isThinPage, isTestSite, jsonLdText, ogImagePath, pageUrl, structuredData } from './seo';
 import { TestSiteBanner, TestSiteDialog } from './test-site-notice';
 import { getPageLive, type LiveSite } from './site-data';
 
@@ -144,7 +144,9 @@ function baseMetadata(site: LiveSite, path: string[] | undefined): Metadata {
     description: page.description,
     alternates: { canonical: url },
     // SEO-16: large image previews in Discover and image results (test sites override robots).
-    robots: { 'max-image-preview': 'large' },
+    // SEO-14: the standard legal pages, and a /vote page with no local facts, are the same on
+    // every site: read and followed, never listed.
+    robots: resolved.kind === 'legal' || (resolved.kind === 'page' && isThinPage(resolved.page)) ? { index: false, follow: true } : { 'max-image-preview': 'large' },
     openGraph: {
       title,
       description: page.description,

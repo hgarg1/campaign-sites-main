@@ -171,7 +171,9 @@ function SignupCard({ c }: { c: CardOf<'signup'> }) {
         <button className="cs-btn cs-btn--primary" type="submit">
           <span>{c.submitLabel}</span>
         </button>
-        <p className="cs-consent">{c.consent}</p>
+        <p className="cs-consent">
+          <span data-nosnippet="">{c.consent}</span>
+        </p>
       </form>
     </article>
   );

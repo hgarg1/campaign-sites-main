@@ -97,7 +97,8 @@ export function Footer({ footer: spec, name }: { footer: Chrome['footer']; name:
   const legalHrefs = new Set(LEGAL_LINKS.map((l) => l.href));
   const footer = { ...spec, links: spec.links.filter((l) => !legalHrefs.has(l.href)) };
   const legal = (
-    <div className="cs-footer__legal">
+    // SEO-14: the legal lines are on every page; they must never be the search snippet.
+    <div className="cs-footer__legal" data-nosnippet="">
       <p className="cs-paidfor">{footer.paidForBy}</p>
       {footer.disclaimers.map((d, i) => (
         <p key={i} className="cs-disclaimer">
@@ -153,7 +154,9 @@ export function Footer({ footer: spec, name }: { footer: Chrome['footer']; name:
               <button className="cs-btn cs-btn--primary" type="submit">
                 <span>{footer.signup.submitLabel}</span>
               </button>
-              <p className="cs-consent">{footer.signup.consent}</p>
+              <p className="cs-consent">
+                <span data-nosnippet="">{footer.signup.consent}</span>
+              </p>
             </form>
           </div>
         )}

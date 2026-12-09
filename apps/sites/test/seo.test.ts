@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { siteSpec } from '@campaignsites/site-spec';
 import { sampleSections, sampleSite } from '@campaignsites/site-components/src/fixtures';
 import { siteMetadata } from '../src/lib/render-site';
-import { isIndexableHost, jsonLdText, ogImagePath, robotsTxt, sitemapXml, slugFromOgFile, structuredData } from '../src/lib/seo';
+import { isIndexableHost, isThinPage, jsonLdText, ogImagePath, robotsTxt, sitemapXml, slugFromOgFile, structuredData } from '../src/lib/seo';
 import type { HostTarget } from '../src/lib/host';
 import { GET as robotsGET } from '../src/app/robots.txt/route';
 import { GET as sitemapGET } from '../src/app/sitemap.xml/route';
@@ -61,17 +61,29 @@ describe('robots.txt rules', () => {
 });
 
 describe('sitemap.xml', () => {
-  it('lists the release\'s pages and the standard legal pages on the canonical origin', () => {
+  it('lists the release\'s pages on the canonical origin, not the standard legal pages (SEO-14)', () => {
     const xml = sitemapXml({ ...live, primaryHost: 'jordanforcouncil.com' });
     const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    expect(locs).toEqual([
-      'https://jordanforcouncil.com/',
-      'https://jordanforcouncil.com/events',
-      'https://jordanforcouncil.com/privacy',
-      'https://jordanforcouncil.com/accessibility',
-    ]);
+    expect(locs).toEqual(['https://jordanforcouncil.com/', 'https://jordanforcouncil.com/events']);
     expect(xml).toContain('<lastmod>2026-12-01</lastmod>');
     expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
+  });
+});
+
+describe('thin pages (SEO-14)', () => {
+  const vote = (hrefs: string[]) => ({ slug: 'vote', title: 'How to vote', sections: [{ type: 'x', content: { officialLinks: hrefs.map((href) => ({ label: 'l', href })) } }] }) as never;
+
+  it('a /vote page that only points at Vote.gov is thin; one with local facts is not', () => {
+    expect(isThinPage(vote(['https://vote.gov']))).toBe(true);
+    expect(isThinPage(vote(['https://www.vote.gov/register/']))).toBe(true);
+    expect(isThinPage(vote(['https://vote.gov', 'https://sos.state.co.us/voter']))).toBe(false);
+    expect(isThinPage({ ...(vote(['https://vote.gov']) as object), slug: 'about' } as never)).toBe(false);
+  });
+
+  it('keeps it out of the sitemap', () => {
+    const spec2 = { ...live.release.spec, pages: [...live.release.spec.pages, vote(['https://vote.gov'])] };
+    const xml = sitemapXml({ ...live, release: { ...live.release, spec: spec2 } });
+    expect(xml).not.toContain('/vote<');
   });
 });
 

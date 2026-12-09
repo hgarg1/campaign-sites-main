@@ -59,7 +59,9 @@ function WallForm({ content: c }: { content: Wall['content'] }) {
         <span>{c.submitLabel}</span>
         <Icon name="arrow" size={18} />
       </button>
-      <p className="cs-consent">{consent}</p>
+      <p className="cs-consent">
+        <span data-nosnippet="">{consent}</span>
+      </p>
     </form>
   );
 }

@@ -107,7 +107,11 @@ export function FormShell({
         <span>{submitLabel}</span>
         <Icon name="arrow" size={18} />
       </button>
-      {consent && <p className="cs-consent">{consent}</p>}
+      {consent && (
+        <p className="cs-consent">
+          <span data-nosnippet="">{consent}</span>
+        </p>
+      )}
     </form>
   );
 }

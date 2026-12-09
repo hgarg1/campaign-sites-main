@@ -147,7 +147,9 @@ export function SignupForm({ content: c, compact }: { content: Signup['content']
         <span>{c.submitLabel}</span>
         <Icon name="arrow" size={18} />
       </button>
-      <p className="cs-consent">{c.consent.email}</p>
+      <p className="cs-consent">
+        <span data-nosnippet="">{c.consent.email}</span>
+      </p>
     </form>
   );
 }

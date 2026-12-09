@@ -104,6 +104,8 @@ describe('siteMetadata', () => {
     expect(siteMetadata({ found: false }, undefined).robots).toEqual({ index: false });
     expect(siteMetadata(live, ['nope']).robots).toEqual({ index: false });
     expect(siteMetadata(live, ['privacy']).title).toBe('Privacy notice | ' + spec.site.name);
+    // SEO-14: the standard legal pages are read and followed, never listed.
+    expect(siteMetadata(live, ['privacy']).robots).toEqual({ index: false, follow: true });
     expect(siteMetadata(live, ['thanks']).robots).toEqual({ index: false });
   });
 
