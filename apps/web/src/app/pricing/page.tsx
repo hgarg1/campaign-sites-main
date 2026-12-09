@@ -1,10 +1,6 @@
-'use client';
-
 import Link from 'next/link';
-import { useState } from 'react';
 import { MarketingLayout } from '../../components/marketing-layout';
 import { FullScreenHero } from '../../components/full-screen-hero';
-import { PricingModal } from '../../components/pricing-modal';
 import { breadcrumbLd, jsonLd, SITE_NAME, SITE_URL, LOGO } from '@/lib/seo';
 
 /**
@@ -34,8 +30,6 @@ const PRODUCT_LD = {
 };
 
 export default function PricingPage() {
-  const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
-
   const plans = [
     {
       name: 'Starter',
@@ -108,7 +102,6 @@ export default function PricingPage() {
     },
   ];
 
-  const selectedPlanData = plans.find((p) => p.name === selectedPlan) || null;
 
   return (
     <MarketingLayout>
@@ -136,12 +129,11 @@ export default function PricingPage() {
               <article
                 key={plan.name}
                 className={[
-                  'rounded-3xl border transition duration-300 cursor-pointer hover:shadow-2xl',
+                  'rounded-3xl border transition duration-300 hover:shadow-2xl',
                   plan.highlight
                     ? 'border-blue-400 shadow-2xl shadow-blue-200/50 scale-105 bg-gradient-to-br from-white to-blue-50 dark:from-gray-800 dark:to-blue-900/10'
                     : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 hover:shadow-xl hover:border-gray-300',
                 ].join(' ')}
-                onClick={() => setSelectedPlan(plan.name)}
               >
                 <div className="p-10">
                   <div className="flex items-center justify-between mb-4">
@@ -165,20 +157,40 @@ export default function PricingPage() {
                       </li>
                     ))}
                   </ul>
-                  <button type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedPlan(plan.name);
-                    }}
+                  {/*
+                    SEO-31: what each plan includes is on the page, folded, and
+                    the button is a link: both were behind a click into a modal.
+                  */}
+                  <details className="group mb-8 text-sm text-gray-700 dark:text-gray-300">
+                    <summary className="cursor-pointer font-semibold text-blue-600 dark:text-blue-400 list-none [&::-webkit-details-marker]:hidden">
+                      What&apos;s included <span className="inline-block group-open:rotate-180 transition-transform" aria-hidden="true">⌄</span>
+                    </summary>
+                    <p className="mt-4 mb-4 leading-relaxed">{plan.details.description}</p>
+                    <ul className="mb-4 list-disc pl-5 space-y-1">
+                      {plan.details.includes.map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
+                    <p>
+                      <span className="font-semibold">Support: </span>
+                      {plan.details.support}
+                    </p>
+                    <p>
+                      <span className="font-semibold">Best for: </span>
+                      {plan.details.bestFor}
+                    </p>
+                  </details>
+                  <Link
+                    href={plan.name === 'Enterprise' ? '/contact' : `/get-started?plan=${plan.name.toLowerCase()}`}
                     className={[
-                      'w-full rounded-full px-6 py-3 font-semibold transition-colors',
+                      'block w-full text-center rounded-full px-6 py-3 font-semibold transition-colors',
                       plan.highlight
                         ? 'bg-gradient-to-r from-blue-600 to-purple-600 text-white hover:shadow-xl'
                         : 'border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700',
                     ].join(' ')}
                   >
-                    View Details
-                  </button>
+                    {plan.cta}
+                  </Link>
                 </div>
               </article>
             ))}
@@ -277,12 +289,6 @@ export default function PricingPage() {
           </div>
         </div>
       </section>
-
-      <PricingModal
-        plan={selectedPlanData}
-        isOpen={!!selectedPlan}
-        onClose={() => setSelectedPlan(null)}
-      />
     </MarketingLayout>
   );
 }

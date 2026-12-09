@@ -1,10 +1,6 @@
-'use client';
-
 import Link from 'next/link';
-import { useState } from 'react';
 import { MarketingLayout } from '../../components/marketing-layout';
 import { FullScreenHero } from '../../components/full-screen-hero';
-import { IntegrationModal, type Integration } from '../../components/integration-modal';
 import { breadcrumbLd, jsonLd } from '@/lib/seo';
 
 /**
@@ -18,6 +14,19 @@ const PROCESSOR_FEATURES = [
   'Contributions, refunds and cancellations recorded as they happen, by webhook',
   'Live fundraising goals on your site, from real contributions',
 ];
+
+interface Integration {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  features: string[];
+  useCases: string[];
+  icon: string;
+  setupTime: string;
+}
+
+const CATEGORY_LABELS: Record<string, string> = { fundraising: 'Fundraising', crm: 'CRM' };
 
 const integrations: Integration[] = [
   {
@@ -81,15 +90,9 @@ const integrations: Integration[] = [
 ];
 
 export default function FeaturesPage() {
-  const [selectedIntegration, setSelectedIntegration] = useState<Integration | null>(null);
   return (
     <MarketingLayout>
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(breadcrumbLd([{ name: 'Features', path: '/features' }]))} />
-      <IntegrationModal
-        integration={selectedIntegration}
-        isOpen={!!selectedIntegration}
-        onClose={() => setSelectedIntegration(null)}
-      />
 
       <FullScreenHero
         eyebrow="Platform Features"
@@ -201,32 +204,47 @@ export default function FeaturesPage() {
             </div>
             <h2 className="text-4xl md:text-5xl font-bold mb-4">Integrations That Matter</h2>
             <p className="text-lg text-gray-600">
-              Connect your existing stack in minutes. Click any integration to see details and get started.
+              Connect your existing stack in minutes. Open any integration for what it does and how long it takes to set up.
             </p>
           </div>
 
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {/*
+            SEO-31: each integration's details are on the page, folded in a
+            <details>, so search engines read them; they were in a modal that
+            only a click put in the document.
+          */}
+          <div className="grid md:grid-cols-2 gap-4 items-start">
             {integrations.map((integration) => (
-              <button
-                type="button"
+              <details
                 key={integration.id}
-                onClick={() => setSelectedIntegration(integration)}
-                // Lift, don't zoom: `hover:scale-105` resampled the card's text on
-                // every hover, and it fought a framer `whileHover` lift and
-                // a blanket `transition-colors` for control of the same gesture.
-                className="group rounded-xl bg-white border-2 border-gray-200 p-5 text-left shadow-raised transition-[transform,box-shadow,border-color] duration-base ease-enter hover:-translate-y-0.5 hover:border-blue-400 hover:shadow-floating active:translate-y-0"
+                id={integration.id}
+                className="group rounded-xl bg-white border-2 border-gray-200 p-5 shadow-raised transition-[box-shadow,border-color] duration-base ease-enter hover:border-blue-400 hover:shadow-floating open:border-blue-400"
               >
-                <div className="text-4xl mb-3">{integration.icon}</div>
-                <h3 className="font-semibold text-gray-900 group-hover:text-blue-600 transition-colors mb-1">
-                  {integration.name}
-                </h3>
-                <p className="text-xs text-gray-600 group-hover:text-gray-700">
-                  {integration.category}
-                </p>
-                <div className="mt-3 text-xs font-semibold text-blue-600 opacity-0 group-hover:opacity-100 transition-opacity">
-                  Click to explore →
+                <summary className="flex items-center gap-4 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+                  <span className="text-4xl" aria-hidden="true">
+                    {integration.icon}
+                  </span>
+                  <h3 className="flex-1 font-semibold text-gray-900 group-hover:text-blue-600 transition-colors">{integration.name}</h3>
+                  <span className="text-blue-600 text-xl group-open:rotate-180 transition-transform" aria-hidden="true">
+                    ⌄
+                  </span>
+                </summary>
+                <div className="mt-4 text-sm text-gray-700">
+                  <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                    {CATEGORY_LABELS[integration.category] ?? integration.category} · set up in {integration.setupTime}
+                  </p>
+                  <p className="mb-3">{integration.description}.</p>
+                  <ul className="mb-3 list-disc pl-5 space-y-1">
+                    {integration.features.map((f) => (
+                      <li key={f}>{f}</li>
+                    ))}
+                  </ul>
+                  <p className="text-gray-600">
+                    <span className="font-semibold text-gray-800">Used for: </span>
+                    {integration.useCases.join(', ')}
+                  </p>
                 </div>
-              </button>
+              </details>
             ))}
           </div>
         </div>

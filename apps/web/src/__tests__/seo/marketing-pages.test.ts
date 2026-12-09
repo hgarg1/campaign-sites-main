@@ -114,6 +114,22 @@ describe('marketing pages that read without JavaScript (SEO-29)', () => {
   });
 });
 
+describe('content that crawlers can read (SEO-31)', () => {
+  it('puts every plan detail and integration detail on the page, not behind a click', () => {
+    for (const p of ['pricing/page.tsx', 'features/page.tsx']) {
+      const src = read(p);
+      expect([p, src]).not.toEqual([p, expect.stringMatching(/onClick|Modal|useState|^'use client'/m)]);
+      expect(src).toContain('<details');
+    }
+    expect(read('pricing/page.tsx')).toContain('{plan.details.includes.map(');
+    expect(read('features/page.tsx')).toContain('{integration.features.map(');
+  });
+
+  it('pricing buttons are links a crawler can follow', () => {
+    expect(read('pricing/page.tsx')).toContain("href={plan.name === 'Enterprise' ? '/contact' : `/get-started?plan=${plan.name.toLowerCase()}`}");
+  });
+});
+
 describe('structured data on the marketing site (SEO-21)', () => {
   it('the offers on /pricing are the prices on the cards', () => {
     const page = read('pricing/page.tsx');
