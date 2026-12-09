@@ -5,7 +5,7 @@ import { purgeSite } from './site-purge';
 import { notifyIndexNow } from './indexnow';
 import { createRelease, upgradeStoredSpec } from './site-release';
 import { auditForPublish } from './publish-audit';
-import { findPlaceholders, type SiteSpec, type SpecIssue } from '@campaignsites/site-spec';
+import { findPlaceholders, seoFindings, type SiteSpec, type SpecIssue } from '@campaignsites/site-spec';
 
 /**
  * PW-108: publish, unpublish and rollback are pointer moves over immutable
@@ -93,15 +93,22 @@ export async function publishWebsite(
 
   // Template copy and placeholder art may be previewed but never go live (PW-106).
   const spec = upgradeStoredSpec(target.spec) as unknown as SiteSpec;
-  const placeholders = findPlaceholders(spec);
+  // SEO-10: template text inside a sentence blocks too; the other search findings are warnings.
+  const facts = await prisma.website.findUnique({ where: { id: site.id }, select: { name: true, testSite: true } });
+  const seo = seoFindings(spec, { testSite: facts?.testSite === true, slug: site.slug, name: facts?.name });
+  const placeholders = [
+    ...findPlaceholders(spec).map((p) => ({ severity: 'error' as const, path: p.path, message: p.message })),
+    ...seo.filter((f) => f.severity === 'error'),
+  ];
   if (placeholders.length) {
     return {
       ok: false,
       status: 422,
       error: 'Replace the template text and placeholder images before publishing',
-      issues: placeholders.map((p) => ({ severity: 'error' as const, path: p.path, message: p.message })),
+      issues: placeholders,
     };
   }
+  warnings = [...warnings, ...seo.filter((f) => f.severity === 'warning')];
 
   // PW-215: a release made from the editor's draft is audited before it first goes live.
   // A run's release was audited by the run; one that was live before is a rollback.

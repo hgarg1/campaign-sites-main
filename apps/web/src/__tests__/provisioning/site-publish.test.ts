@@ -4,7 +4,7 @@
 
 const db = {
   siteRelease: { findFirst: jest.fn(), findUnique: jest.fn(), updateMany: jest.fn(), update: jest.fn() },
-  website: { updateMany: jest.fn() },
+  website: { updateMany: jest.fn(), findUnique: jest.fn(async () => ({ name: 'Avery for Senate', testSite: false })) },
   siteDomain: { findMany: jest.fn() },
   opsJob: { create: jest.fn(async () => ({})) },
   $transaction: jest.fn(),
@@ -70,7 +70,8 @@ describe('publishWebsite (PW-108)', () => {
   });
 
   it('audits a release made from the editor draft before it first goes live (PW-215)', async () => {
-    const edited = { ...draft, runId: null, spec: { site: { name: 'Avery' }, pages: [{ slug: '', sections: [] }] } };
+    const description = 'Avery Lee is running for state senate to fund schools, fix roads and keep rents fair for working families.';
+    const edited = { ...draft, runId: null, spec: { site: { name: 'Avery' }, pages: [{ slug: '', description, sections: [] }] } };
     (createRelease as jest.Mock).mockResolvedValue({ ok: true, release: edited, warnings: [] });
     (auditForPublish as jest.Mock).mockResolvedValueOnce({
       blocking: [{ severity: 'error', path: 'pages[0].sections[0].content.primaryCta.href', message: 'The "Read more" button links to /platform, which is not a page of this site.' }],
@@ -183,5 +184,20 @@ describe('unpublishWebsite (PW-108)', () => {
     db.website.updateMany.mockResolvedValue({ count: 0 });
     expect(await unpublishWebsite(site)).toMatchObject({ ok: false, status: 409 });
     expect(revalidateSite).not.toHaveBeenCalled();
+  });
+});
+
+describe('search checks at publish (SEO-10)', () => {
+  it('blocks template text inside a sentence, and passes the other findings on as warnings', async () => {
+    const page = { slug: '', title: 'Home', description: undefined as string | undefined, sections: [{ type: 'hero', content: { headline: "Meet [Candidate Name]'s plan" } }] };
+    (createRelease as jest.Mock).mockResolvedValue({ ok: true, release: { ...draft, runId: 'run_1', spec: { site: { name: 'Avery' }, pages: [page] } }, warnings: [] });
+    const blocked = await publishWebsite(site, 'u1');
+    expect(blocked).toMatchObject({ ok: false, status: 422, issues: [{ severity: 'error', message: 'Replace the template text [Candidate Name]' }] });
+
+    page.sections[0].content.headline = 'Meet Avery';
+    const done = await publishWebsite(site, 'u1');
+    expect(done).toMatchObject({ ok: true });
+    if (!done.ok) throw new Error('unreachable');
+    expect(done.warnings.map((w) => w.message)).toContainEqual(expect.stringMatching(/has no search description/));
   });
 });
