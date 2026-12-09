@@ -42,6 +42,12 @@ const ruleSet = z.object({
       name: z.string(),
       reviewed: z.object({ by: z.string(), on: z.string() }).nullable(),
       authorizations: z.object({ 'candidate-committee': rule, 'authorized-by-candidate': rule, 'not-authorized': rule }),
+      /** SEO-24: the statute or official guidance the rule comes from. */
+      source: z.object({ title: z.string().min(1), url: z.string().url() }).optional(),
+      /** SEO-24: when counsel last checked the rule against the source (YYYY-MM-DD). */
+      checked: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      /** SEO-24: what this jurisdiction asks beyond the template, in plain words (size, placement, and so on). */
+      notes: z.array(z.string().min(1)).optional(),
     }),
   ),
   messages: z.record(z.string()),
@@ -97,4 +103,22 @@ export function checkCompliance(
   }
   if (!j.reviewed) issues.push({ severity: 'warning', path: 'compliance', message: msg('unreviewed', j.name) });
   return issues;
+}
+
+export type JurisdictionRule = ComplianceRules['jurisdictions'][string];
+
+/**
+ * SEO-24: the jurisdictions whose disclaimer guide may be published at
+ * /guides/paid-for-by-disclaimer: reviewed by counsel, with a cited source and
+ * a date checked. A state whose rule says nothing the DEFAULT rule does not
+ * (same templates, same facts, no notes) is left out: its page would differ
+ * from the others only in the state's name.
+ */
+export function publishableGuides(rules: ComplianceRules = COMPLIANCE_RULES): Array<{ key: string; rule: JurisdictionRule }> {
+  const base = rules.jurisdictions.DEFAULT;
+  const same = (a: JurisdictionRule, b: JurisdictionRule | undefined) => !!b && JSON.stringify(a.authorizations) === JSON.stringify(b.authorizations);
+  return Object.entries(rules.jurisdictions)
+    .filter(([key, rule]) => key !== 'DEFAULT' && rule.reviewed && rule.source && rule.checked)
+    .filter(([key, rule]) => key === 'US-FED' || (rule.notes?.length ?? 0) > 0 || !same(rule, base))
+    .map(([key, rule]) => ({ key, rule }));
 }

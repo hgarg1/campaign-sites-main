@@ -2,6 +2,7 @@ import type { MetadataRoute } from 'next';
 import { getActiveJobs, getPublishedPosts } from '@/lib/public-content';
 import { SITE_URL } from '@/lib/seo';
 import { PUBLISHED_RACES } from '@/content/races';
+import { GUIDE_PATH, disclaimerGuides } from '@/lib/disclaimer-guides';
 
 /**
  * /sitemap.xml
@@ -53,6 +54,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   return [
     ...staticEntries,
+    // SEO-24: the disclaimer guides, once counsel has reviewed a rule.
+    ...(() => {
+      const guides = disclaimerGuides();
+      if (guides.length === 0) return [];
+      return [GUIDE_PATH, ...guides.map((g) => `${GUIDE_PATH}/${g.slug}`)].map((path) => ({
+        url: `${SITE_URL}${path}`,
+        changeFrequency: 'monthly' as const,
+        priority: 0.6,
+      }));
+    })(),
     // SEO-23: race pages, once reviewed (content/races.ts).
     ...PUBLISHED_RACES.map((race) => ({
       url: `${SITE_URL}/for/${race.slug}`,
