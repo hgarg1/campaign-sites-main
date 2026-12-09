@@ -53,6 +53,8 @@ const STATE: Record<Setup['records'][number]['state'], [string, string]> = {
   unknown: ['Not checked yet', 'text-gray-500'],
 };
 const NEEDS_SETUP: Status[] = ['AWAITING_DNS', 'VERIFYING', 'MISCONFIGURED'];
+/** SEO-45: statuses that still serve the site (a MISCONFIGURED domain does for 14 days). */
+const SERVING: Status[] = ['ACTIVE', 'MISCONFIGURED'];
 const POLL_MS = 15_000;
 
 function CopyButton({ text }: { text: string }) {
@@ -255,12 +257,19 @@ export default function DomainsPage() {
   const remove = (d: Domain) =>
     call(d.id, `${api}/${d.id}`, { method: 'DELETE' }, (r) => {
       const recs = (r.recordsToDelete as DnsRecord[] | undefined) ?? [];
+      // SEO-45: a main address that moves loses its search rankings unless Google is told.
+      const moved = d.isPrimary && d.status === 'ACTIVE' ? ' If the site was found in search at this address, use "Change of Address" in Google Search Console to tell Google where it went.' : '';
       setNotice(
-        recs.length
+        (recs.length
           ? `Removed. At your DNS provider, delete: ${recs.map((x) => `${x.type} ${x.name} ${x.value}`).join('; ')}. Your email records stay as they are.`
-          : 'Removed.',
+          : 'Removed.') + moved,
       );
     });
+  const primary = domains?.find((d) => d.isPrimary && SERVING.includes(d.status));
+  const makeMain = (d: Domain) =>
+    call(d.id, `${api}/${d.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ primary: true }) }, () =>
+      setNotice(`${d.hostname} is now the main address. Your other addresses redirect to it.`),
+    );
 
   return (
     <TenantLayout title="Custom domains" subtitle="Put the site on a domain you own" orgId={orgId}>
@@ -301,11 +310,17 @@ export default function DomainsPage() {
               <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${BADGE[d.status][1]}`}>{BADGE[d.status][0]}</span>
               {d.isPrimary && <span className="text-xs text-gray-500">Main address</span>}
               {d.redirectTo && <span className="text-xs text-gray-500">Redirects to {d.redirectTo}</span>}
+              {!d.redirectTo && primary && !d.isPrimary && SERVING.includes(d.status) && <span className="text-xs text-gray-500">Redirects to {primary.hostname}</span>}
               <span className="ml-auto flex gap-2">
                 {NEEDS_SETUP.includes(d.status) && <ConnectButton api={api} domain={d} onError={setError} />}
                 {NEEDS_SETUP.includes(d.status) && (
                   <button type="button" disabled={busy === d.id} onClick={() => check(d)} className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50">
                     Check again
+                  </button>
+                )}
+                {!d.isPrimary && d.status === 'ACTIVE' && (
+                  <button type="button" disabled={busy === d.id} onClick={() => makeMain(d)} className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+                    Make main address
                   </button>
                 )}
                 {d.status !== 'REMOVING' && (

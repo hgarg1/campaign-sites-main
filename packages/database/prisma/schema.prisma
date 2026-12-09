@@ -385,6 +385,8 @@ model SiteDomain {
   verification     Json?
   lastCheckedAt    DateTime?
   activatedAt      DateTime?
+  /// SEO-45: when it went MISCONFIGURED. It keeps serving, canonical unchanged, for 14 days from here.
+  misconfiguredAt  DateTime?
   createdAt        DateTime             @default(now())
   updatedAt        DateTime             @updatedAt
 

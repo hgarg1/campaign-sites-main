@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { writeAuditLog } from '@/app/api/tenant/auth-utils';
-import { removeDomain } from '@/lib/domains/site-domains';
+import { listDomains, removeDomain } from '@/lib/domains/site-domains';
+import { makePrimary, serves } from '@/lib/domains/serving';
+import { prisma } from '@/lib/database';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,6 +13,30 @@ export const dynamic = 'force-dynamic';
  * hosting provider could not be reached: the domain stays REMOVING, is no
  * longer served, and the sweep finishes it.
  */
+/**
+ * SEO-45: PATCH { primary: true } makes a working domain the site's main
+ * address. Every other address of the site then redirects to it.
+ */
+export async function PATCH(req: NextRequest, { params }: { params: { orgId: string; websiteId: string; domainId: string } }) {
+  const access = await authorizeWebsiteRequest({ orgId: params.orgId, websiteId: params.websiteId, permission: { resource: 'websites', action: 'publish' } });
+  if (!access.ok) return access.response;
+  const body = (await req.json().catch(() => null)) as { primary?: unknown } | null;
+  if (body?.primary !== true) return NextResponse.json({ error: 'Send { "primary": true }' }, { status: 400 });
+  try {
+    const websiteId = access.website!.id;
+    const domain = await prisma.siteDomain.findFirst({ where: { websiteId: access.website!.id, id: params.domainId }, select: { id: true, hostname: true, status: true, misconfiguredAt: true, isPrimary: true } });
+    if (!domain) return NextResponse.json({ error: 'Domain not found' }, { status: 404 });
+    if (!serves(domain)) return NextResponse.json({ error: 'Only a working domain can be the main address.' }, { status: 409 });
+    if (!domain.isPrimary) {
+      await makePrimary(websiteId, domain.id);
+      await writeAuditLog({ orgId: params.orgId, actorUserId: access.userId, action: 'website.domain.primary', extra: { websiteId, hostname: domain.hostname } });
+    }
+    return NextResponse.json(await listDomains(websiteId));
+  } catch {
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  }
+}
+
 export async function DELETE(_req: NextRequest, { params }: { params: { orgId: string; websiteId: string; domainId: string } }) {
   const access = await authorizeWebsiteRequest({ orgId: params.orgId, websiteId: params.websiteId, permission: { resource: 'websites', action: 'publish' } });
   if (!access.ok) return access.response;

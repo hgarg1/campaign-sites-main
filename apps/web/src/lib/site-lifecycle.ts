@@ -2,6 +2,7 @@ import { purgeSite, unpublishWebsite } from '@campaignsites/provisioning-core';
 import { prisma } from '@/lib/database';
 import { removeDomain } from '@/lib/domains/site-domains';
 import { platformSiteHost } from '@/lib/site-address';
+import { servingWhere } from '@/lib/domains/serving';
 import { tombstoneKey } from '@/lib/site-state';
 
 /**
@@ -69,7 +70,7 @@ export async function renameSlug<T>(
     });
     await prisma.siteTombstone.updateMany({ where: { websiteId: site.id, reason: 'renamed', redirectTo: platformSiteHost(site.slug) }, data: { redirectTo: to } });
   }
-  const hostnames = (await prisma.siteDomain.findMany({ where: { websiteId: site.id, status: 'ACTIVE' }, select: { hostname: true } })).map((d) => d.hostname);
+  const hostnames = (await prisma.siteDomain.findMany({ where: { websiteId: site.id, ...servingWhere() }, select: { hostname: true } })).map((d) => d.hostname);
   await purgeSite({ id: site.id, slug: site.slug, hostnames });
   await purgeSite({ id: site.id, slug, hostnames: [] });
   return { ok: true, value };

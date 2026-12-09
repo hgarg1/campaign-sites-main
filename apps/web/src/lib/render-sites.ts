@@ -1,6 +1,7 @@
 import { upgradeStoredSpec } from '@campaignsites/provisioning-core';
 import type { SiteSpec } from '@campaignsites/site-spec';
 import { prisma } from '@/lib/database';
+import { serves } from '@/lib/domains/serving';
 
 /**
  * How the renderer-only routes (/api/render/*) find the site a request is
@@ -28,8 +29,8 @@ export async function findLiveSite(target: { slug?: string; host?: string }): Pr
   let websiteId: string | null = null;
   if (target.slug) websiteId = (await prisma.website.findUnique({ where: { slug: target.slug }, select: { id: true } }))?.id ?? null;
   else if (target.host) {
-    const d = await prisma.siteDomain.findUnique({ where: { hostname: target.host }, select: { websiteId: true, status: true } });
-    websiteId = d?.status === 'ACTIVE' ? d.websiteId : null;
+    const d = await prisma.siteDomain.findUnique({ where: { hostname: target.host }, select: { websiteId: true, status: true, misconfiguredAt: true } });
+    websiteId = d && serves(d) ? d.websiteId : null;
   }
   if (!websiteId) return null;
   const site = await prisma.website.findUnique({ where: { id: websiteId }, select: { id: true, mode: true, testSite: true, liveRelease: { select: { id: true, spec: true } } } });

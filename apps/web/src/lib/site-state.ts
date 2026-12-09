@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/database';
+import { serves, servingWhere } from '@/lib/domains/serving';
 
 /**
  * SEO-42: what an address of a campaign site should tell search engines, for
@@ -10,7 +11,9 @@ import { prisma } from '@/lib/database';
  *   suspended    503 for 14 days from `since`, then 404
  *   archived     the page (SEO-8 keeps archived sites readable)
  *   gone         410: this address served a live site that is no longer there
- *   redirect     308 to `to` (a renamed slug or a moved domain, SEO-43/45)
+ *   redirect     308 to `to` (a renamed slug or a moved domain, SEO-43/45; and,
+ *                for a live site with a custom domain, every other host of it
+ *                and its <slug> subdomain, so there is one canonical copy)
  *   none         404: nothing was ever here
  *
  * Keep the shape in step with apps/sites/src/lib/site-state.ts.
@@ -33,15 +36,25 @@ export async function siteState(target: { slug: string } | { host: string }): Pr
   if ('slug' in target) {
     websiteId = (await prisma.website.findUnique({ where: { slug: target.slug }, select: { id: true } }))?.id ?? null;
   } else {
-    const domain = await prisma.siteDomain.findUnique({ where: { hostname: target.host }, select: { websiteId: true, status: true } });
-    websiteId = domain?.status === 'ACTIVE' ? domain.websiteId : null;
+    const domain = await prisma.siteDomain.findUnique({ where: { hostname: target.host }, select: { websiteId: true, status: true, misconfiguredAt: true } });
+    websiteId = domain && serves(domain) ? domain.websiteId : null;
   }
 
   if (websiteId) {
     const site = await prisma.website.findUnique({
       where: { id: websiteId },
-      select: { id: true, mode: true, modeChangedAt: true, liveReleaseId: true },
+      select: {
+        id: true,
+        mode: true,
+        modeChangedAt: true,
+        liveReleaseId: true,
+        domains: { where: { AND: [servingWhere(), { isPrimary: true }] }, select: { hostname: true }, take: 1 },
+      },
     });
+    // SEO-45: one canonical copy. Other hosts and the subdomain of a readable site send people there.
+    const primary = site?.domains[0]?.hostname;
+    const elsewhere = primary && ('slug' in target || target.host !== primary);
+    if (site?.liveReleaseId && elsewhere && (site.mode === 'NORMAL' || site.mode === 'ARCHIVED')) return { state: 'redirect', to: primary };
     if (site) {
       if (!site.liveReleaseId) {
         // Unpublished: gone if it was ever live here, else never anything.

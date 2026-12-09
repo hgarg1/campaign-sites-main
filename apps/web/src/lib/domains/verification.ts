@@ -4,6 +4,7 @@ import { logger } from '@/lib/logger';
 import { notifyOrgAdmins } from '@/lib/org-notices';
 import { recordDcEvent } from './domain-connect-flow';
 import { detailsOf, moveDomain, type DnsRecord, type DomainDetails } from './site-domains';
+import { ensurePrimary } from './serving';
 import {
   getDomainConfig,
   getProjectDomain,
@@ -244,6 +245,8 @@ export async function recheckDomains(
       }
       continue;
     }
+    // SEO-45: a primary that has failed for 14 days stops serving; another domain takes over.
+    if (row.status === 'MISCONFIGURED') await ensurePrimary(row.websiteId, now);
     await prisma.siteDomain.updateMany({ where: { id: row.id, status: row.status as DomainStatus }, data: { lastCheckedAt: now, verification } });
     if (row.status === 'ACTIVE' && ok(check) && check.recordsChanged) {
       summary.recordsChanged++;

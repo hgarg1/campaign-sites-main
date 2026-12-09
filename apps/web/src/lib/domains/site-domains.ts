@@ -1,5 +1,6 @@
 import type { DomainStatus, Prisma } from '@prisma/client';
 import { revalidateSite } from '@campaignsites/provisioning-core';
+import { ensurePrimary } from './serving';
 import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
 import { parseHostname } from './hostnames';
@@ -78,7 +79,7 @@ const GUIDANCE: Record<DomainStatus, string> = {
   AWAITING_DNS: 'Add these records at your DNS provider. Leave your email (MX) records alone.',
   VERIFYING: 'Checking your DNS. This usually takes a few minutes, sometimes up to a day.',
   ACTIVE: 'Live.',
-  MISCONFIGURED: 'Your DNS records changed, so the site is not reachable here. Put the records below back.',
+  MISCONFIGURED: 'Our checks can no longer find the records below. If visitors still reach the site here, it keeps working for 14 days, then stops. Put the records back before then.',
   CONFLICT: 'This domain is connected to another Vercel project.',
   REMOVING: 'Being removed.',
 };
@@ -175,11 +176,19 @@ export async function moveDomain(
   if (!row || !canMove(row.status, to)) return false;
   const { count } = await prisma.siteDomain.updateMany({
     where: { id: domainId, status: row.status },
-    data: { ...data, status: to, ...(to === 'ACTIVE' ? { activatedAt: new Date() } : {}) },
+    data: {
+      ...data,
+      status: to,
+      ...(to === 'ACTIVE' ? { activatedAt: new Date(), misconfiguredAt: null } : {}),
+      // SEO-45: the 14 days a MISCONFIGURED domain keeps serving start now.
+      ...(to === 'MISCONFIGURED' ? { misconfiguredAt: new Date() } : {}),
+    },
   });
   if (!count) return false;
   await recordTransition(domainId, row.status, to, note);
   if (row.status === 'ACTIVE' || to === 'ACTIVE') await purgeHost(row.websiteId, row.hostname);
+  // SEO-45: the first domain to go ACTIVE becomes primary; a removed primary hands over.
+  if (row.status === 'ACTIVE' || to === 'ACTIVE' || to === 'REMOVING') await ensurePrimary(row.websiteId);
   return true;
 }
 

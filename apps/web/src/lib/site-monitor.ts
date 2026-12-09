@@ -31,6 +31,7 @@ import { purgeSite } from '@campaignsites/provisioning-core';
 import { createNotification } from '@/lib/notifications';
 import { notifyOrgAdmins } from '@/lib/org-notices';
 import { platformSiteHost } from '@/lib/site-address';
+import { servingWhere } from '@/lib/domains/serving';
 
 export const CHECK_INTERVAL_MS = 15 * 60_000;
 export const TLS_WARN_DAYS = 14;
@@ -226,7 +227,7 @@ async function liveSites(now: Date, limit: number): Promise<{ due: LiveSite[]; l
       organizationId: true,
       liveReleaseId: true,
       liveRelease: { select: { spec: true } },
-      domains: { where: { status: 'ACTIVE', isPrimary: true }, select: { hostname: true } },
+      domains: { where: { AND: [servingWhere(now), { isPrimary: true }] }, select: { hostname: true } },
       monitor: { select: { status: true, incidentStartedAt: true, lastCheckedAt: true, servedReleaseId: true } },
     },
   });

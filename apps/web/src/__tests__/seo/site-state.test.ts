@@ -18,7 +18,7 @@ import { GET } from '@/app/api/render/state/route';
 import { siteState } from '@/lib/site-state';
 
 const since = new Date('2026-12-01T00:00:00Z');
-const site = (over: Record<string, unknown> = {}) => ({ id: 'w1', mode: 'NORMAL', modeChangedAt: null, liveReleaseId: 'r1', ...over });
+const site = (over: Record<string, unknown> = {}) => ({ id: 'w1', mode: 'NORMAL', modeChangedAt: null, liveReleaseId: 'r1', domains: [], ...over });
 
 beforeEach(() => {
   jest.resetAllMocks();
@@ -62,6 +62,35 @@ describe('siteState', () => {
     db.siteDomain.findUnique.mockResolvedValue({ websiteId: 'w1', status: 'REMOVING' });
     expect(await siteState({ host: 'jordanforcouncil.com' })).toEqual({ state: 'none' });
     expect(db.siteTombstone.findUnique).toHaveBeenLastCalledWith({ where: { key: 'host:jordanforcouncil.com' }, select: { redirectTo: true } });
+  });
+});
+
+describe('one canonical copy (SEO-45)', () => {
+  const withPrimary = (over: Record<string, unknown> = {}) =>
+    db.website.findUnique.mockImplementation(async (q: { where: { slug?: string } }) => (q.where.slug ? { id: 'w1' } : site({ domains: [{ hostname: 'jordanforcouncil.com' }], ...over })));
+
+  it('the subdomain and other hosts of a live site redirect to its main address', async () => {
+    withPrimary();
+    expect(await siteState({ slug: 'jordan' })).toEqual({ state: 'redirect', to: 'jordanforcouncil.com' });
+    db.siteDomain.findUnique.mockResolvedValue({ websiteId: 'w1', status: 'ACTIVE' });
+    expect(await siteState({ host: 'www.jordanforcouncil.com' })).toEqual({ state: 'redirect', to: 'jordanforcouncil.com' });
+    expect(await siteState({ host: 'jordanforcouncil.com' })).toEqual({ state: 'live' });
+  });
+
+  it('an archived site redirects too; maintenance and suspension keep their own answer', async () => {
+    withPrimary({ mode: 'ARCHIVED' });
+    expect(await siteState({ slug: 'jordan' })).toEqual({ state: 'redirect', to: 'jordanforcouncil.com' });
+    withPrimary({ mode: 'MAINTENANCE' });
+    expect(await siteState({ slug: 'jordan' })).toEqual({ state: 'maintenance' });
+    withPrimary({ liveReleaseId: null });
+    expect(await siteState({ slug: 'jordan' })).toEqual({ state: 'none' });
+  });
+
+  it('a MISCONFIGURED domain keeps serving for 14 days', async () => {
+    db.siteDomain.findUnique.mockResolvedValue({ websiteId: 'w1', status: 'MISCONFIGURED', misconfiguredAt: new Date(Date.now() - 3 * 86_400_000) });
+    expect(await siteState({ host: 'jordanforcouncil.com' })).toEqual({ state: 'live' });
+    db.siteDomain.findUnique.mockResolvedValue({ websiteId: 'w1', status: 'MISCONFIGURED', misconfiguredAt: new Date(Date.now() - 15 * 86_400_000) });
+    expect(await siteState({ host: 'jordanforcouncil.com' })).toEqual({ state: 'none' });
   });
 });
 

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { hasRendererAuth, rendererSecret, upgradeStoredSpec } from '@campaignsites/provisioning-core';
 import { redirectsFor } from '@/lib/page-redirects';
+import { serves, servingWhere } from '@/lib/domains/serving';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,8 +33,8 @@ export async function GET(req: NextRequest) {
     if (slug) {
       websiteId = (await prisma.website.findUnique({ where: { slug }, select: { id: true } }))?.id ?? null;
     } else {
-      const domain = await prisma.siteDomain.findUnique({ where: { hostname: host! }, select: { websiteId: true, status: true } });
-      websiteId = domain?.status === 'ACTIVE' ? domain.websiteId : null;
+      const domain = await prisma.siteDomain.findUnique({ where: { hostname: host! }, select: { websiteId: true, status: true, misconfiguredAt: true } });
+      websiteId = domain && serves(domain) ? domain.websiteId : null;
     }
 
     const website = websiteId
@@ -45,7 +46,7 @@ export async function GET(req: NextRequest) {
             mode: true,
             testSite: true,
             liveRelease: { select: { id: true, spec: true, createdAt: true } },
-            domains: { where: { status: 'ACTIVE' }, select: { hostname: true, isPrimary: true } },
+            domains: { where: servingWhere(), select: { hostname: true, isPrimary: true } },
           },
         })
       : null;
