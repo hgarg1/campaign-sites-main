@@ -4,7 +4,7 @@ import { listTemplates } from '@campaignsites/site-components/src/templates';
 import { DIRECTION_SPECS } from '@campaignsites/site-components/src/theme/directions';
 import { MarketingLayout } from '../../components/marketing-layout';
 import { FullScreenHero } from '../../components/full-screen-hero';
-import { pageMetadata } from '@/lib/seo';
+import { pageMetadata, breadcrumbLd, jsonLd } from '@/lib/seo';
 
 /**
  * SEO-40 / SEO-31: the templates and design directions the product really has,
@@ -25,6 +25,7 @@ export default function TemplatesPage() {
   const directions = Object.values(DIRECTION_SPECS);
   return (
     <MarketingLayout>
+      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(breadcrumbLd([{ name: 'Templates', path: '/templates' }]))} />
       <FullScreenHero
         eyebrow="Templates"
         title="Campaign website templates"

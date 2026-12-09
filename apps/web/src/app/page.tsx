@@ -14,7 +14,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { MarketingLayout } from '../components/marketing-layout';
 import { HomeHero } from '../components/home-hero';
-import { DEFAULT_DESCRIPTION, SITE_ALTERNATE_NAME, SITE_NAME, SITE_URL, jsonLd, pageMetadata } from '@/lib/seo';
+import { DEFAULT_DESCRIPTION, SITE_ALTERNATE_NAME, SITE_NAME, SITE_URL, jsonLd, pageMetadata, LOGO } from '@/lib/seo';
 
 const HOME_DESCRIPTION =
   'Campaign website builder for candidates: launch an accessible, party-neutral site in minutes. AI drafts it and you approve every page before it goes live.';
@@ -31,8 +31,8 @@ export const metadata: Metadata = {
 
 /*
  * Organization and WebSite tell search engines the brand name and home URL
- * (WebSite is what feeds the site name shown above results). No logo: Google
- * wants a raster logo and the brand mark only exists as SVG.
+ * (WebSite is what feeds the site name shown above results). SEO-21: the logo
+ * is the brand mark as a 512-pixel PNG. No sameAs: we have no social profiles.
  */
 const structuredData = {
   '@context': 'https://schema.org',
@@ -42,6 +42,7 @@ const structuredData = {
       '@id': `${SITE_URL}/#organization`,
       name: SITE_NAME,
       url: SITE_URL,
+      logo: LOGO,
       description: DEFAULT_DESCRIPTION,
     },
     {

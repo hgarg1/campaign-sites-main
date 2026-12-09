@@ -71,6 +71,19 @@ export function pageMetadata({ title, description, path, noindex }: PageMetadata
  * Serialise JSON-LD for a <script> tag. Escapes `<` so content that comes from
  * the database (a blog title, say) cannot close the script element.
  */
+/** SEO-21: the brand mark as a raster image; Google does not take an SVG logo. */
+export const LOGO = { '@type': 'ImageObject', url: `${SITE_URL}/logo-512.png`, width: 512, height: 512 } as const;
+
+/** SEO-21: where a marketing page sits, for the breadcrumb shown in results. */
+export function breadcrumbLd(trail: Array<{ name: string; path: string }>): Record<string, unknown> {
+  const items = [{ name: SITE_NAME, path: '/' }, ...trail];
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: items.map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.name, item: `${SITE_URL}${c.path === '/' ? '' : c.path}` })),
+  };
+}
+
 export function jsonLd(data: Record<string, unknown>) {
   return { __html: JSON.stringify(data).replace(/</g, '\\u003c') };
 }

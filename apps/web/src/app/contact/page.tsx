@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { MarketingLayout } from '../../components/marketing-layout';
+import { breadcrumbLd, jsonLd } from '@/lib/seo';
 
 export default function ContactPage() {
   const [isTimelineOpen, setIsTimelineOpen] = useState(false);
@@ -29,6 +30,7 @@ export default function ContactPage() {
 
   return (
     <MarketingLayout>
+      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(breadcrumbLd([{ name: 'Contact', path: '/contact' }]))} />
       <section className="px-6 pt-24 md:pt-32 pb-16 bg-gradient-to-b from-blue-50 via-white to-purple-50">
         <div className="max-w-6xl mx-auto">
           <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-white px-4 py-2 text-sm font-semibold text-blue-700 mb-6">

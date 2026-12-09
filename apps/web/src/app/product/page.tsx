@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { MarketingLayout } from '../../components/marketing-layout';
 import { FullScreenHero } from '../../components/full-screen-hero';
-import { pageMetadata } from '@/lib/seo';
+import { pageMetadata, breadcrumbLd, jsonLd } from '@/lib/seo';
 
 export const metadata = pageMetadata({
   title: "AI campaign website builder: from brief to site",
@@ -12,6 +12,7 @@ export const metadata = pageMetadata({
 export default function ProductPage() {
   return (
     <MarketingLayout>
+      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(breadcrumbLd([{ name: 'How it works', path: '/product' }]))} />
       <FullScreenHero
         eyebrow="Product Overview"
         title="An AI campaign website builder, from brief to reviewed site"

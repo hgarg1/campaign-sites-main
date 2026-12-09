@@ -1,7 +1,7 @@
 import { MarketingLayout } from '../../components/marketing-layout';
 import Link from 'next/link';
 import { FullScreenHero } from '../../components/full-screen-hero';
-import { pageMetadata } from '@/lib/seo';
+import { pageMetadata, breadcrumbLd, jsonLd } from '@/lib/seo';
 
 /**
  * SEO-40: every sentence on this page describes something the product does
@@ -79,6 +79,7 @@ const FAQ = [
 export default function IntegrationsPage() {
   return (
     <MarketingLayout>
+      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(breadcrumbLd([{ name: 'Integrations', path: '/integrations' }]))} />
       <FullScreenHero
         eyebrow="Integrations"
         title="ActBlue, WinRed and Anedot integrations for campaign sites"

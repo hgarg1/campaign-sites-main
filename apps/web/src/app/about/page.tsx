@@ -4,10 +4,12 @@ import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { MarketingLayout } from '../../components/marketing-layout';
 import { FullScreenHero } from '../../components/full-screen-hero';
+import { breadcrumbLd, jsonLd } from '@/lib/seo';
 
 export default function AboutPage() {
   return (
     <MarketingLayout>
+      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(breadcrumbLd([{ name: 'About', path: '/about' }]))} />
       <FullScreenHero
         eyebrow="About CampaignSites"
         title="Party-neutral campaign websites for every candidate"

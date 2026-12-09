@@ -6,6 +6,7 @@ import { motion } from 'framer-motion';
 import { MarketingLayout } from '../../components/marketing-layout';
 import { FullScreenHero } from '../../components/full-screen-hero';
 import { IntegrationModal, type Integration } from '../../components/integration-modal';
+import { breadcrumbLd, jsonLd } from '@/lib/seo';
 
 /**
  * SEO-40: only integrations the product has today (packages/integrations,
@@ -84,6 +85,7 @@ export default function FeaturesPage() {
   const [selectedIntegration, setSelectedIntegration] = useState<Integration | null>(null);
   return (
     <MarketingLayout>
+      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(breadcrumbLd([{ name: 'Features', path: '/features' }]))} />
       <IntegrationModal
         integration={selectedIntegration}
         isOpen={!!selectedIntegration}

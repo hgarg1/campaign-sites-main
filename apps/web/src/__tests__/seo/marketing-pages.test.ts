@@ -76,3 +76,27 @@ describe('the brand', () => {
     expect(read('page.tsx')).toContain('alternateName: SITE_ALTERNATE_NAME');
   });
 });
+
+describe('structured data on the marketing site (SEO-21)', () => {
+  it('the offers on /pricing are the prices on the cards', () => {
+    const page = read('pricing/page.tsx');
+    const offers = [...page.matchAll(/\{ name: '(\w+)', price: '(\d+)' \}/g)].map((m) => [m[1], m[2]]);
+    expect(offers).toEqual([
+      ['Starter', '99'],
+      ['Growth', '299'],
+    ]);
+    for (const [name, price] of offers) expect(page).toMatch(new RegExp(`name: '${name}',\\s+price: '\\$${price}'`));
+  });
+
+  it('every marketing page carries a breadcrumb', () => {
+    for (const p of ['about', 'features', 'product', 'pricing', 'security', 'templates', 'integrations', 'contact']) {
+      expect(read(`${p}/page.tsx`)).toContain('breadcrumbLd([{ name: ');
+    }
+  });
+
+  it('the logo is a 512-pixel PNG', () => {
+    const png = readFileSync(join(APP, '../../public/logo-512.png'));
+    expect(png.subarray(1, 4).toString()).toBe('PNG');
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([512, 512]);
+  });
+});

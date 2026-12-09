@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
-import { DEFAULT_OG_IMAGE, SITE_NAME, SITE_URL, jsonLd } from '@/lib/seo';
+import { DEFAULT_OG_IMAGE, LOGO, SITE_NAME, SITE_URL, breadcrumbLd, jsonLd } from '@/lib/seo';
 import remarkGfm from 'remark-gfm';
 import { prisma } from '@/lib/database';
 import { cacheGet, cacheSet } from '../../../lib/redis';
@@ -20,6 +20,7 @@ interface BlogPost {
   coverImage: string | null;
   tags: string[];
   publishedAt: Date | null;
+  updatedAt?: Date;
 }
 
 function normalizeMarkdown(content: string) {
@@ -65,7 +66,7 @@ const getPost = cache(async (slug: string): Promise<BlogPost | null> => {
     return null;
   }
 
-  const cacheKey = `blog:post:v2:${slug}`;
+  const cacheKey = `blog:post:v3:${slug}`;
 
   let post = await cacheGet<BlogPost>(cacheKey);
 
@@ -85,6 +86,7 @@ const getPost = cache(async (slug: string): Promise<BlogPost | null> => {
         coverImage: true,
         tags: true,
         publishedAt: true,
+        updatedAt: true,
       },
     });
 
@@ -146,10 +148,12 @@ export default async function BlogPostPage({ params }: Params) {
     description: post.excerpt,
     url: postUrl,
     mainEntityOfPage: postUrl,
-    ...(post.coverImage ? { image: [post.coverImage] } : {}),
+    // SEO-21: an image is required for the article rich result; the post's social card stands in.
+    image: [post.coverImage ?? `${SITE_URL}${DEFAULT_OG_IMAGE.url}`],
     ...(post.publishedAt ? { datePublished: new Date(post.publishedAt).toISOString() } : {}),
+    ...(post.updatedAt ? { dateModified: new Date(post.updatedAt).toISOString() } : {}),
     author: { '@type': 'Person', name: post.author },
-    publisher: { '@type': 'Organization', name: SITE_NAME, url: SITE_URL },
+    publisher: { '@type': 'Organization', name: SITE_NAME, url: SITE_URL, logo: LOGO },
     keywords: post.tags.join(', '),
   };
   const readTime = Math.max(
@@ -167,6 +171,10 @@ export default async function BlogPostPage({ params }: Params) {
   return (
     <MarketingLayout>
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(structuredData)} />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={jsonLd(breadcrumbLd([{ name: 'Blog', path: '/blog' }, { name: post.title, path: `/blog/${encodeURIComponent(post.slug)}` }]))}
+      />
       <article className="px-4 sm:px-6 pt-24 md:pt-28 pb-12 md:pb-16 bg-gradient-to-b from-white via-blue-50/20 to-white">
         <div className="max-w-5xl mx-auto">
           <div className="mb-6 md:mb-8">

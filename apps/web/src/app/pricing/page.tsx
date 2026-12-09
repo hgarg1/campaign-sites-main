@@ -5,6 +5,33 @@ import { useState } from 'react';
 import { MarketingLayout } from '../../components/marketing-layout';
 import { FullScreenHero } from '../../components/full-screen-hero';
 import { PricingModal } from '../../components/pricing-modal';
+import { breadcrumbLd, jsonLd, SITE_NAME, SITE_URL, LOGO } from '@/lib/seo';
+
+/**
+ * SEO-21: the plans as offers, for search engines. Prices match the cards below exactly
+ * (marketing-pages.test checks); Enterprise has no list price, so it is not an offer.
+ */
+const OFFERS = [
+  { name: 'Starter', price: '99' },
+  { name: 'Growth', price: '299' },
+];
+const PRODUCT_LD = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: SITE_NAME,
+  applicationCategory: 'BusinessApplication',
+  operatingSystem: 'Web',
+  url: `${SITE_URL}/pricing`,
+  publisher: { '@type': 'Organization', name: SITE_NAME, url: SITE_URL, logo: LOGO },
+  offers: OFFERS.map((o) => ({
+    '@type': 'Offer',
+    name: o.name,
+    price: o.price,
+    priceCurrency: 'USD',
+    priceSpecification: { '@type': 'UnitPriceSpecification', price: o.price, priceCurrency: 'USD', unitCode: 'MON', referenceQuantity: { '@type': 'QuantitativeValue', value: 1, unitCode: 'MON' } },
+    url: `${SITE_URL}/pricing`,
+  })),
+};
 
 export default function PricingPage() {
   const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
@@ -85,6 +112,8 @@ export default function PricingPage() {
 
   return (
     <MarketingLayout>
+      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(breadcrumbLd([{ name: 'Pricing', path: '/pricing' }]))} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(PRODUCT_LD)} />
       <FullScreenHero
         eyebrow="Pricing"
         title="Campaign website pricing for campaigns of every size"
