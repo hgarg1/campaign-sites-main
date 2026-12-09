@@ -29,6 +29,8 @@ export type LiveSite =
       identityPending?: boolean;
       /** SEO-15: the campaign's own search-engine verification codes, for the home page. */
       verification?: { google: string | null; bing: string | null };
+      /** SEO-27: a "Site by CampaignSites" link in the footer, which the campaign chose. */
+      footerCredit?: boolean;
       /** SEO-44: renamed pages, old slug to new slug. */
       redirects?: Record<string, string>;
     };

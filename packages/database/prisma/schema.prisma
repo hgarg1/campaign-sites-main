@@ -247,6 +247,13 @@ model Website {
   /// home page so a campaign on its own domain can verify it without touching DNS.
   googleVerification  String?
   bingVerification    String?
+  /// SEO-27: when (and by whom) the campaign agreed to be listed in the examples gallery on
+  /// campaign-sites.com. Null: not listed. Withdrawing clears both.
+  showcaseConsentAt   DateTime?
+  showcaseConsentBy   String?
+  /// SEO-27: a plain "Site by CampaignSites" link in the site's footer. Off unless the campaign
+  /// turns it on; never on a test site.
+  footerCredit        Boolean   @default(false)
   /// PW-302: the mode to go back to when the org cascade lifts a suspension it
   /// set. Null when the site was not suspended by the cascade (a site suspended
   /// by hand stays suspended when its org is reactivated).

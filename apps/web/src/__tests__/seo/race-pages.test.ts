@@ -10,7 +10,7 @@ import { RACES } from '@/content/races';
 import { SITE_NAME, TITLE_MAX } from '@/lib/seo';
 import { generateMetadata, generateStaticParams } from '@/app/for/[race]/page';
 
-jest.mock('@/lib/public-content', () => ({ getPublishedPosts: jest.fn(async () => []), getActiveJobs: jest.fn(async () => []) }));
+jest.mock('@/lib/public-content', () => ({ getPublishedPosts: jest.fn(async () => []), getActiveJobs: jest.fn(async () => []), getShowcaseSites: jest.fn(async () => []) }));
 import sitemap from '@/app/sitemap';
 
 const read = (p: string) => readFileSync(join(__dirname, '../..', p), 'utf8');

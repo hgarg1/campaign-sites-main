@@ -3,11 +3,12 @@
  */
 import sitemap from '@/app/sitemap';
 import robots from '@/app/robots';
-import { getActiveJobs, getPublishedPosts } from '@/lib/public-content';
+import { getActiveJobs, getPublishedPosts, getShowcaseSites } from '@/lib/public-content';
 
 jest.mock('@/lib/public-content', () => ({
   getPublishedPosts: jest.fn(),
   getActiveJobs: jest.fn(),
+  getShowcaseSites: jest.fn(async () => []),
 }));
 
 const posts = getPublishedPosts as jest.MockedFunction<typeof getPublishedPosts>;
@@ -38,6 +39,16 @@ const job = (slug: string, updatedAt: string) => ({
 });
 
 describe('sitemap.xml', () => {
+  it('lists the examples gallery only while a campaign is listed in it (SEO-27)', async () => {
+    posts.mockResolvedValue([]);
+    jobs.mockResolvedValue([]);
+    const showcase = getShowcaseSites as jest.MockedFunction<typeof getShowcaseSites>;
+    showcase.mockResolvedValueOnce([]);
+    expect((await sitemap()).map((e) => e.url)).not.toContain('https://campaign-sites.com/examples');
+    showcase.mockResolvedValueOnce([{ name: 'Jordan Avery for Council', office: 'City Council', url: 'https://jordan.example/', image: 'https://jordan.example/cs-og/r/home.png' }]);
+    expect((await sitemap()).map((e) => e.url)).toContain('https://campaign-sites.com/examples');
+  });
+
   beforeEach(() => {
     posts.mockResolvedValue([]);
     jobs.mockResolvedValue([]);

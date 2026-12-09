@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { TenantLayout } from '@/components/tenant/shared';
 import { LAUNCH_STEPS } from '@/lib/launch-checklist';
+import { ShowcaseSettings } from '@/components/tenant/ShowcaseSettings';
 
 /** SEO-12: the launch checklist: what only the campaign can do to be found. */
 export default function LaunchChecklistPage() {
@@ -41,6 +42,7 @@ export default function LaunchChecklistPage() {
           </li>
         ))}
       </ol>
+      <ShowcaseSettings api={`/api/tenant/${orgId}/websites/${websiteId}/showcase`} />
     </TenantLayout>
   );
 }

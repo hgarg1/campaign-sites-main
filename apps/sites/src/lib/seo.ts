@@ -49,10 +49,20 @@ export function isLive(site: LiveSite): site is FoundSite & { release: NonNullab
 
 /**
  * The spec as served: an archived site without what asks visitors to act
- * (SEO-8), and with a page for each issue that says enough (SEO-9).
+ * (SEO-8), with a page for each issue that says enough (SEO-9), and the
+ * footer credit when the campaign chose it (SEO-27).
  */
 export function servedSpec(site: FoundSite & { release: NonNullable<FoundSite['release']> }): SiteSpec {
-  return withIssuePages(site.mode === 'ARCHIVED' ? archivedSpec(site.release.spec) : site.release.spec);
+  const spec = withIssuePages(site.mode === 'ARCHIVED' ? archivedSpec(site.release.spec) : site.release.spec);
+  return site.footerCredit && !site.testSite ? withFooterCredit(spec) : spec;
+}
+
+/** SEO-27: where the credit links. A plain link: it is not paid for, so it is not nofollow. */
+export const CREDIT_LINK = { label: 'Site by CampaignSites', href: 'https://campaign-sites.com/' } as const;
+
+function withFooterCredit(spec: SiteSpec): SiteSpec {
+  const links = spec.chrome.footer.links.filter((l) => l.href !== CREDIT_LINK.href);
+  return { ...spec, chrome: { ...spec.chrome, footer: { ...spec.chrome.footer, links: [...links, { ...CREDIT_LINK }] } } };
 }
 
 /**

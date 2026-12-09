@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/database';
 import { logger } from './logger';
 import { isDatabaseEnabled } from './runtime-config';
+import { platformSiteHost } from './site-address';
 
 /**
  * Server-side reads of the public blog and careers content, for the pages that
@@ -101,5 +102,43 @@ export async function getActiveJobs(): Promise<PublicJobSummary[]> {
     return jobs.map((job) => ({ ...job, updatedAt: job.updatedAt.toISOString() }));
   } catch (error) {
     return failed('job openings', error);
+  }
+}
+
+/** SEO-27: a live campaign site in the examples gallery. */
+export type ShowcaseSite = {
+  name: string;
+  office: string;
+  jurisdiction?: string;
+  url: string;
+  /** The site's own link-preview image (its renderer's /cs-og route). */
+  image: string;
+};
+
+/**
+ * SEO-27: the sites whose campaigns agreed to be listed, live and confirmed
+ * real (SEO-47), never a test site, newest consent first.
+ */
+export async function getShowcaseSites(): Promise<ShowcaseSite[]> {
+  if (!isDatabaseEnabled()) return [];
+  try {
+    const sites = await prisma.website.findMany({
+      where: { showcaseConsentAt: { not: null }, mode: 'NORMAL', testSite: false, identityConfirmedAt: { not: null }, liveReleaseId: { not: null } },
+      orderBy: { showcaseConsentAt: 'desc' },
+      take: 60,
+      select: {
+        slug: true,
+        liveRelease: { select: { id: true, spec: true } },
+        domains: { where: { isPrimary: true, status: 'ACTIVE' }, select: { hostname: true } },
+      },
+    });
+    return sites.flatMap((s) => {
+      const site = (s.liveRelease?.spec as { site?: { name?: string; office?: string; jurisdiction?: string } } | null)?.site;
+      if (!s.liveRelease || !site?.name || !site.office) return [];
+      const origin = `https://${s.domains[0]?.hostname ?? platformSiteHost(s.slug)}`;
+      return [{ name: site.name, office: site.office, ...(site.jurisdiction ? { jurisdiction: site.jurisdiction } : {}), url: `${origin}/`, image: `${origin}/cs-og/${s.liveRelease.id}/home.png` }];
+    });
+  } catch (error) {
+    return failed('showcase sites', error);
   }
 }

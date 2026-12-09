@@ -11,7 +11,7 @@ import { SITE_NAME, TITLE_MAX } from '@/lib/seo';
 import { generateMetadata, generateStaticParams } from '@/app/guides/[guide]/page';
 import { generateStaticParams as authorParams } from '@/app/authors/[author]/page';
 
-jest.mock('@/lib/public-content', () => ({ getPublishedPosts: jest.fn(async () => []), getActiveJobs: jest.fn(async () => []) }));
+jest.mock('@/lib/public-content', () => ({ getPublishedPosts: jest.fn(async () => []), getActiveJobs: jest.fn(async () => []), getShowcaseSites: jest.fn(async () => []) }));
 import sitemap from '@/app/sitemap';
 
 const sentences = (t: string) => t.split(/(?<=[.:!?])\s+/).map((x) => x.trim().toLowerCase()).filter((x) => x.length > 25);

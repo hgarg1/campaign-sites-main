@@ -50,6 +50,7 @@ export async function GET(req: NextRequest) {
             identityConfirmedAt: true,
             googleVerification: true,
             bingVerification: true,
+            footerCredit: true,
             liveRelease: { select: { id: true, spec: true, createdAt: true } },
             domains: { where: servingWhere(), select: { hostname: true, isPrimary: true } },
           },
@@ -74,6 +75,8 @@ export async function GET(req: NextRequest) {
         identityPending: !website.testSite && website.identityConfirmedAt === null,
         // SEO-15: the campaign's own Search Console and Bing verification codes.
         verification: { google: website.googleVerification, bing: website.bingVerification },
+        // SEO-27: the campaign's choice of a "Site by CampaignSites" footer link; never on a test site.
+        footerCredit: website.footerCredit && !website.testSite,
         primaryHost: primary,
         hostnames: website.domains.map((d) => d.hostname),
         release: served ? { ...website.liveRelease, spec: upgradeStoredSpec(website.liveRelease.spec) } : null,

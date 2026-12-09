@@ -1,5 +1,5 @@
 import type { MetadataRoute } from 'next';
-import { getActiveJobs, getPublishedPosts } from '@/lib/public-content';
+import { getActiveJobs, getPublishedPosts, getShowcaseSites } from '@/lib/public-content';
 import { SITE_URL } from '@/lib/seo';
 import { PUBLISHED_RACES } from '@/content/races';
 import { PUBLISHED_GUIDES } from '@/content/guides';
@@ -45,7 +45,7 @@ function latest(dates: string[]): Date | undefined {
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [posts, jobs] = await Promise.all([getPublishedPosts(), getActiveJobs()]);
+  const [posts, jobs, showcase] = await Promise.all([getPublishedPosts(), getActiveJobs(), getShowcaseSites()]);
 
   const staticEntries: MetadataRoute.Sitemap = STATIC_ROUTES.map((route) => ({
     url: `${SITE_URL}${route.path === '/' ? '' : route.path}`,
@@ -69,6 +69,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...(PUBLISHED_GUIDES.length === 0 && disclaimerGuides().length === 0 ? [] : [{ url: `${SITE_URL}/guides`, changeFrequency: 'monthly' as const, priority: 0.6 }]),
     ...PUBLISHED_GUIDES.map((g) => ({ url: `${SITE_URL}/guides/${g.slug}`, lastModified: g.updated, changeFrequency: 'monthly' as const, priority: 0.7 })),
     ...[...new Set(PUBLISHED_GUIDES.map((g) => g.author!))].map((slug) => ({ url: `${SITE_URL}/authors/${slug}`, changeFrequency: 'yearly' as const, priority: 0.3 })),
+    // SEO-27: the examples gallery, while a campaign is listed in it (it is a 404 when empty).
+    ...(showcase.length === 0 ? [] : [{ url: `${SITE_URL}/examples`, changeFrequency: 'weekly' as const, priority: 0.6 }]),
     // SEO-23: race pages, once reviewed (content/races.ts).
     ...PUBLISHED_RACES.map((race) => ({
       url: `${SITE_URL}/for/${race.slug}`,

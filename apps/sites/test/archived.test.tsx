@@ -7,7 +7,7 @@ import { siteSpec, type SiteSpec } from '@campaignsites/site-spec';
 import { sampleSections, sampleSite } from '@campaignsites/site-components/src/fixtures';
 import { ArchivedBanner, archivedSpec } from '../src/lib/archived';
 import { SiteView, siteMetadata } from '../src/lib/render-site';
-import { isLive, robotsTxt, sitemapXml } from '../src/lib/seo';
+import { CREDIT_LINK, isLive, robotsTxt, servedSpec, sitemapXml } from '../src/lib/seo';
 import type { HostTarget } from '../src/lib/host';
 
 const s = sampleSections('GREEN');
@@ -78,5 +78,19 @@ describe('an archived site', () => {
     const xml = sitemapXml(archived);
     expect(xml).toContain('/about</loc>');
     expect(xml).not.toContain('/donate</loc>');
+  });
+});
+
+describe('the footer credit (SEO-27)', () => {
+  const credit = (site: Parameters<typeof servedSpec>[0]) => servedSpec(site).chrome.footer.links.filter((l) => l.href === CREDIT_LINK.href);
+
+  it('is there only when the campaign chose it, once, as a plain link to our home page', () => {
+    expect(credit(live)).toEqual([]);
+    expect(credit({ ...live, footerCredit: true })).toEqual([{ label: 'Site by CampaignSites', href: 'https://campaign-sites.com/' }]);
+    expect(credit({ ...archived, footerCredit: true })).toHaveLength(1);
+  });
+
+  it('is never on a test site', () => {
+    expect(credit({ ...live, footerCredit: true, testSite: true })).toEqual([]);
   });
 });
