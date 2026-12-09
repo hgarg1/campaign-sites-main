@@ -14,7 +14,9 @@ const HOST = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:
  *
  * Always 200 with `found`, so the renderer can cache "no such site" under the
  * same tag and drop it when the site goes live. Only the live release of a site
- * in NORMAL mode is returned; other modes return the mode without content.
+ * in NORMAL or ARCHIVED mode is returned (SEO-8: an ended campaign stays
+ * readable; the renderer takes out what asks visitors to act); other modes
+ * return the mode without content.
  */
 export async function GET(req: NextRequest) {
   if (!rendererSecret()) return NextResponse.json({ error: 'Renderer access is not configured' }, { status: 503 });
@@ -59,6 +61,7 @@ export async function GET(req: NextRequest) {
     }
 
     const primary = website.domains.find((d) => d.isPrimary)?.hostname ?? null;
+    const served = website.mode === 'NORMAL' || website.mode === 'ARCHIVED';
     return NextResponse.json(
       {
         found: true,
@@ -73,12 +76,9 @@ export async function GET(req: NextRequest) {
         verification: { google: website.googleVerification, bing: website.bingVerification },
         primaryHost: primary,
         hostnames: website.domains.map((d) => d.hostname),
-        release:
-          website.mode === 'NORMAL'
-            ? { ...website.liveRelease, spec: upgradeStoredSpec(website.liveRelease.spec) }
-            : null,
+        release: served ? { ...website.liveRelease, spec: upgradeStoredSpec(website.liveRelease.spec) } : null,
         // SEO-44: renamed pages; the renderer uses them only for addresses that are not pages.
-        redirects: website.mode === 'NORMAL' ? await redirectsFor(website.id) : {},
+        redirects: served ? await redirectsFor(website.id) : {},
       },
       { headers: { 'cache-control': 'no-store' } },
     );

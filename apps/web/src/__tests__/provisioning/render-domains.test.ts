@@ -44,3 +44,17 @@ describe('custom domains at the renderer', () => {
     expect(await findLiveSite({ host: 'janesmith.com' })).toMatchObject({ id: 'w1' });
   });
 });
+
+describe('what the renderer gets in each mode (SEO-8)', () => {
+  const bySlug = async () => (await GET(new NextRequest('https://web.test/api/render/site?slug=jordan'))).json();
+
+  it.each(['NORMAL', 'ARCHIVED'])('a %s site comes with its release, so its pages stay readable', async (mode) => {
+    db.website.findUnique.mockResolvedValue({ ...live, mode });
+    expect(await bySlug()).toMatchObject({ found: true, mode, release: { id: 'r1' } });
+  });
+
+  it.each(['MAINTENANCE', 'SUSPENDED'])('a %s site comes without content', async (mode) => {
+    db.website.findUnique.mockResolvedValue({ ...live, mode });
+    expect(await bySlug()).toMatchObject({ found: true, mode, release: null, redirects: {} });
+  });
+});

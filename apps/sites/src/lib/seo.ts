@@ -12,6 +12,7 @@ import { assetIdOf, mediaPath, type Page, type SiteSpec } from '@campaignsites/s
 import { sitesDomainFromEnv, type HostTarget } from './host';
 import type { LiveSite } from './site-data';
 import type { Decision } from './site-state';
+import { archivedSpec } from './archived';
 
 type FoundSite = Extract<LiveSite, { found: true }>;
 
@@ -38,9 +39,17 @@ export function slugFromOgFile(file: string): string | null {
   return m[1] === 'home' ? '' : m[1];
 }
 
-/** A live site, in normal mode, with a release: the only thing worth indexing. */
+/**
+ * A site with a release in normal mode, or archived (SEO-8: an ended campaign
+ * stays readable and indexable): the only thing served and worth indexing.
+ */
 export function isLive(site: LiveSite): site is FoundSite & { release: NonNullable<FoundSite['release']> } {
-  return site.found && site.mode === 'NORMAL' && site.release !== null;
+  return site.found && (site.mode === 'NORMAL' || site.mode === 'ARCHIVED') && site.release !== null;
+}
+
+/** SEO-8: the spec as served: an archived site without what asks visitors to act. */
+export function servedSpec(site: FoundSite & { release: NonNullable<FoundSite['release']> }): SiteSpec {
+  return site.mode === 'ARCHIVED' ? archivedSpec(site.release.spec) : site.release.spec;
 }
 
 /**
@@ -119,7 +128,7 @@ export function isThinPage(page: Page): boolean {
 
 export function sitemapXml(site: FoundSite & { release: NonNullable<FoundSite['release']> }): string {
   const origin = canonicalOrigin(site);
-  const spec = site.release.spec;
+  const spec = servedSpec(site);
   const lastmod = site.release.createdAt ? site.release.createdAt.slice(0, 10) : null;
   // SEO-14: the standard privacy and accessibility pages are the same on every site, and a
   // /vote page with no local facts is thin; both are noindex and stay out of the sitemap.

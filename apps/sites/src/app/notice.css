@@ -22,7 +22,7 @@
 
 /* PW-415: a test site's banner and its notice. Above the site's own styles. */
 .renderer-bars { position: sticky; top: 0; z-index: 1000; }
-.renderer-bars > .preview-bar, .renderer-bars > .test-site-bar { position: static; }
+.renderer-bars > .preview-bar, .renderer-bars > .test-site-bar, .renderer-bars > .archived-site-bar { position: static; }
 .test-site-bar {
   position: sticky;
   top: 0;
@@ -80,3 +80,13 @@
 /* PW-417: a missing page on a live site links home. */
 .notice .notice-home { color: #1d4ed8; font-weight: 600; }
 .notice .notice-home:focus-visible { outline: 3px solid #1d4ed8; outline-offset: 2px; border-radius: 2px; }
+
+/* SEO-8: an archived campaign's pages, under one line saying it has ended. */
+.archived-site-bar {
+  padding: 0.5rem 1rem;
+  background: #e5e7eb;
+  color: #111827;
+  border-bottom: 1px solid #9ca3af;
+  font: 500 0.9375rem/1.4 system-ui, sans-serif;
+  text-align: center;
+}

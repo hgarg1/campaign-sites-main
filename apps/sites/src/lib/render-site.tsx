@@ -17,10 +17,11 @@ import {
   type RendererPageKind,
 } from '@campaignsites/site-components';
 import type { LiveData, Page, SiteSpec } from '@campaignsites/site-spec';
-import { awaitsIdentity, canonicalOrigin, isThinPage, isTestSite, jsonLdText, ogImagePath, pageUrl, structuredData } from './seo';
+import { awaitsIdentity, canonicalOrigin, isLive, isThinPage, isTestSite, jsonLdText, ogImagePath, pageUrl, servedSpec, structuredData } from './seo';
 import { TestSiteBanner, TestSiteDialog } from './test-site-notice';
 import { iconPath } from './site-icon';
 import { getPageLive, type LiveSite } from './site-data';
+import { ArchivedBanner } from './archived';
 
 const MODE_NOTICE = {
   MAINTENANCE: { title: 'We’ll be right back', body: 'This site is being updated. Please check back shortly.' },
@@ -125,14 +126,14 @@ function siteIcons(origin: string, releaseId: string): Metadata['icons'] {
 
 function baseMetadata(site: LiveSite, path: string[] | undefined): Metadata {
   if (!site.found) return { robots: { index: false } };
-  if (!site.release) {
+  if (!isLive(site)) {
     // SEO-42: the proxy answers 503 (maintenance, a short suspension) or 404 before this page
     // is reached. This is the fallback when its lookup failed: a noindex here would drop the
     // site for an outage, so only a site that is meant to be out of search says so.
     const title = MODE_NOTICE[site.mode as keyof typeof MODE_NOTICE]?.title;
     return site.mode === 'MAINTENANCE' || site.mode === 'SUSPENDED' ? { title } : { title, robots: { index: false } };
   }
-  const spec = site.release.spec;
+  const spec = servedSpec(site);
   const resolved = resolvePage(spec, path, { testSite: isTestSite(site) });
   if (!resolved) return { robots: { index: false } };
   const page = pageMeta(spec, resolved);
@@ -209,7 +210,7 @@ export function renamedTo(spec: SiteSpec, redirects: Record<string, string> | un
 
 export function SiteView({ site, path, live }: { site: LiveSite; path: string[] | undefined; live?: LiveData }) {
   if (!site.found) notFound();
-  if (site.mode !== 'NORMAL' || !site.release) {
+  if (!isLive(site)) {
     const notice = MODE_NOTICE[site.mode as keyof typeof MODE_NOTICE] ?? MODE_NOTICE.SUSPENDED;
     return (
       <main className="notice">
@@ -219,7 +220,8 @@ export function SiteView({ site, path, live }: { site: LiveSite; path: string[] 
     );
   }
   const test = isTestSite(site);
-  const spec = test ? inertDonations(site.release.spec) : site.release.spec;
+  const archived = site.mode === 'ARCHIVED';
+  const spec = test ? inertDonations(servedSpec(site)) : servedSpec(site);
   const resolved = resolvePage(spec, path, { testSite: test });
   if (!resolved) {
     const to = renamedTo(spec, site.redirects, path);
@@ -232,6 +234,8 @@ export function SiteView({ site, path, live }: { site: LiveSite; path: string[] 
   return (
     <>
       {test && <TestSiteBanner />}
+      {/* SEO-8: an ended campaign stays readable, under this line. */}
+      {archived && <ArchivedBanner />}
       {test && <TestSiteDialog />}
       {/* PW-217: the campaign, the candidate and this page's events, for search and link previews. */}
       {ld && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdText(ld) }} />}

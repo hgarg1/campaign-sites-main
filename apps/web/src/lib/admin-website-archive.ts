@@ -6,7 +6,8 @@ import { logger } from '@/lib/logger';
 /**
  * Archive a website from the admin portal (it replaces a "Delete" button that
  * deleted nothing). Nothing is deleted: the site's mode becomes ARCHIVED, which
- * the renderer serves as "This campaign has ended", and archivedAt is stamped.
+ * the renderer serves as the site's pages under a "This campaign has ended"
+ * line, without donations or forms (SEO-8), and archivedAt is stamped.
  * Releases, pages, submissions and domains are kept, so the change can be undone
  * in the database. The renderer's cached copy is purged at once.
  *
