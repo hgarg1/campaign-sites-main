@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { authorizeWebsiteRequest, type WebsitePermission } from '@/lib/website-access';
 import { validatePageEdit } from '@/lib/site-editor';
+import { recordRename } from '@/lib/page-redirects';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,14 +54,20 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     const edit = validatePageEdit(body, result.page);
     if (!edit.ok) return NextResponse.json({ error: 'Some fields need fixing', issues: edit.issues }, { status: 422 });
 
-    const updated = await prisma.page.update({
-      where: { id: result.page.id },
-      data: {
-        ...(edit.data.title !== undefined && { title: edit.data.title }),
-        ...(edit.data.path !== undefined && { path: edit.data.path }),
-        ...(edit.data.content && { content: edit.data.content as Prisma.InputJsonValue }),
-        ...(edit.data.seo && { seo: edit.data.seo as Prisma.InputJsonValue }),
-      },
+    const page = result.page;
+    const updated = await prisma.$transaction(async (tx) => {
+      const saved = await tx.page.update({
+        where: { id: page.id },
+        data: {
+          ...(edit.data.title !== undefined && { title: edit.data.title }),
+          ...(edit.data.path !== undefined && { path: edit.data.path }),
+          ...(edit.data.content && { content: edit.data.content as Prisma.InputJsonValue }),
+          ...(edit.data.seo && { seo: edit.data.seo as Prisma.InputJsonValue }),
+        },
+      });
+      // SEO-44: the old address redirects here once the rename is published.
+      if (edit.data.path !== undefined && edit.data.path !== page.path) await recordRename(tx, page.websiteId, page.path, edit.data.path);
+      return saved;
     });
 
     return NextResponse.json(updated);

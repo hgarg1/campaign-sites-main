@@ -11,6 +11,7 @@ const db = {
   website: { findUnique: jest.fn(), update: jest.fn() },
   siteDomain: { findUnique: jest.fn() },
   formSubmission: { count: jest.fn(), create: jest.fn() },
+  pageRedirect: { findMany: jest.fn(async () => []) },
 };
 jest.mock('@/lib/database', () => ({ prisma: db }));
 jest.mock('@/lib/require-admin', () => ({ requireAdmin: jest.fn() }));

@@ -22,6 +22,8 @@ export type LiveSite =
       /** PW-415: built to test the platform; every page says so and nothing is indexed. */
       testSite?: boolean;
       release: { id: string; spec: SiteSpec; createdAt: string } | null;
+      /** SEO-44: renamed pages, old slug to new slug. */
+      redirects?: Record<string, string>;
     };
 
 export const slugTag = (slug: string) => `site-slug:${slug}`;

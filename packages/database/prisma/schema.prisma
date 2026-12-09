@@ -257,6 +257,7 @@ model Website {
   buildJobs    BuildJob[]
   integrations Integration[]
   pages        Page[]
+  pageRedirects PageRedirect[]
   releases     SiteRelease[] @relation("WebsiteReleases")
   domains      SiteDomain[]
   assets       SiteAsset[]
@@ -793,6 +794,25 @@ model Page {
   
   @@unique([websiteId, path])
   @@map("pages")
+}
+
+/// SEO-44: a page address that was renamed, and where the page lives now.
+/// Recorded when the editor changes a page's address; served by the renderer
+/// as a permanent redirect once the old address stops being a page of the live
+/// release (so it takes effect at publish, and a page at the old address wins).
+model PageRedirect {
+  id        String   @id @default(cuid())
+  websiteId String
+  /// Page paths as in `Page.path`: "/about-me".
+  fromPath  String
+  toPath    String
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  website   Website  @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@unique([websiteId, fromPath])
+  @@map("page_redirects")
 }
 
 // Blog Posts

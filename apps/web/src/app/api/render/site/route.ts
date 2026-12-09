@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { hasRendererAuth, rendererSecret, upgradeStoredSpec } from '@campaignsites/provisioning-core';
+import { redirectsFor } from '@/lib/page-redirects';
 
 export const dynamic = 'force-dynamic';
 
@@ -68,6 +69,8 @@ export async function GET(req: NextRequest) {
           website.mode === 'NORMAL'
             ? { ...website.liveRelease, spec: upgradeStoredSpec(website.liveRelease.spec) }
             : null,
+        // SEO-44: renamed pages; the renderer uses them only for addresses that are not pages.
+        redirects: website.mode === 'NORMAL' ? await redirectsFor(website.id) : {},
       },
       { headers: { 'cache-control': 'no-store' } },
     );

@@ -8,6 +8,7 @@
 const db = {
   siteDomain: { findUnique: jest.fn() },
   website: { findUnique: jest.fn() },
+  pageRedirect: { findMany: jest.fn(async () => []) },
 };
 jest.mock('@/lib/database', () => ({ prisma: db }));
 jest.mock('@campaignsites/provisioning-core', () => ({

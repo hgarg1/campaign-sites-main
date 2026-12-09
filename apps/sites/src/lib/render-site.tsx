@@ -1,7 +1,7 @@
 import { pageDescription } from './page-descriptions';
 import { pageTitle, withSiteName } from './page-titles';
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 import {
   isLegalPageKind,
   isSystemPageKind,
@@ -168,6 +168,19 @@ export async function liveForSite(site: LiveSite, path: string[] | undefined): P
   return getPageLive(resolved.page, { slug: site.slug }, site.websiteId);
 }
 
+/**
+ * SEO-44: where a renamed page lives now, for an address that is not a page of
+ * the live release. Only a target that is a page of that release counts.
+ */
+export function renamedTo(spec: SiteSpec, redirects: Record<string, string> | undefined, path: string[] | undefined): string | null {
+  if (!redirects || path?.length !== 1) return null;
+  const from = path[0].toLowerCase();
+  const to = Object.hasOwn(redirects, from) ? redirects[from] : undefined;
+  if (to === undefined || to === from) return null;
+  if (to !== '' && !findPage(spec, [to])) return null;
+  return `/${to}`;
+}
+
 export function SiteView({ site, path, live }: { site: LiveSite; path: string[] | undefined; live?: LiveData }) {
   if (!site.found) notFound();
   if (site.mode !== 'NORMAL' || !site.release) {
@@ -182,7 +195,11 @@ export function SiteView({ site, path, live }: { site: LiveSite; path: string[] 
   const test = isTestSite(site);
   const spec = test ? inertDonations(site.release.spec) : site.release.spec;
   const resolved = resolvePage(spec, path, { testSite: test });
-  if (!resolved) notFound();
+  if (!resolved) {
+    const to = renamedTo(spec, site.redirects, path);
+    if (to) permanentRedirect(to);
+    notFound();
+  }
   // PW-415: a test site describes no campaign to search engines.
   const ld = test ? null : structuredData(spec, canonicalOrigin(site), resolved.kind === 'page' ? resolved.page : null);
   // `today` drives countdowns; pages re-render hourly (see the route's revalidate).

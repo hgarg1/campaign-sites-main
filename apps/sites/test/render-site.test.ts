@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { siteSpec } from '@campaignsites/site-spec';
 import { sampleSections, sampleSite } from '@campaignsites/site-components/src/fixtures';
 import { PLAYER_SCRIPT, PLAYER_SRC } from '@campaignsites/site-components';
-import { findPage, ResolvedPage, resolvePage, siteMetadata } from '../src/lib/render-site';
+import { findPage, renamedTo, ResolvedPage, resolvePage, SiteView, siteMetadata } from '../src/lib/render-site';
 import { GET as playerScript } from '../src/app/cs-player.js/route';
+import type { LiveSite } from '../src/lib/site-data';
 
 const s = sampleSections('GREEN');
 const home = sampleSite('GREEN', [s['hero.statement']]) as { pages: unknown[] };
@@ -34,6 +35,46 @@ describe('resolvePage', () => {
     expect(resolvePage(spec, ['thanks'])).toEqual({ kind: 'system', system: 'thanks' });
     expect(resolvePage(spec, ['form-problem'])).toEqual({ kind: 'system', system: 'form-problem' });
     expect(resolvePage(spec, ['thanks', 'x'])).toBeNull();
+  });
+});
+
+describe('renamed pages (SEO-44)', () => {
+  const site = (redirects: Record<string, string>): LiveSite => ({
+    found: true,
+    websiteId: 'w1',
+    slug: 'jordan',
+    mode: 'NORMAL',
+    primaryHost: null,
+    hostnames: [],
+    release: { id: 'r1', spec, createdAt: '' },
+    redirects,
+  });
+
+  it('points an old address at the page that lives there now', () => {
+    expect(renamedTo(spec, { 'about-me': 'about' }, ['about-me'])).toBe('/about');
+    expect(renamedTo(spec, { 'about-me': 'about' }, ['About-Me'])).toBe('/about');
+    expect(renamedTo(spec, { gone: '' }, ['gone'])).toBe('/');
+  });
+
+  it('ignores a redirect whose page is not in the live release, and deep paths', () => {
+    expect(renamedTo(spec, { 'about-me': 'team' }, ['about-me'])).toBeNull();
+    expect(renamedTo(spec, { 'about-me': 'about' }, ['about-me', 'x'])).toBeNull();
+    expect(renamedTo(spec, { constructor: 'about' }, ['toString'])).toBeNull();
+    expect(renamedTo(spec, undefined, ['about-me'])).toBeNull();
+  });
+
+  it('answers a permanent redirect, and 404 when there is none', () => {
+    const redirect = (() => {
+      try {
+        SiteView({ site: site({ 'about-me': 'about' }), path: ['about-me'] });
+      } catch (e) {
+        return (e as { digest?: string }).digest;
+      }
+    })();
+    expect(redirect).toMatch(/^NEXT_REDIRECT;replace;\/about;308;/);
+    expect(() => SiteView({ site: site({}), path: ['about-me'] })).toThrow();
+    // A page at the old address wins over the redirect.
+    expect(() => SiteView({ site: site({ about: 'missing' }), path: ['about'] })).not.toThrow();
   });
 });
 
