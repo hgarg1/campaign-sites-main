@@ -1,8 +1,69 @@
 # SEO plan: campaign sites and campaign-sites.com
 
-Status 2026-12-08: plan only. Nothing below is built yet unless it says so. Revised the same
-day after a code-wide audit (both apps, `site-components`, `site-spec`, `ai-pipeline`,
+Status 2026-12-09: every story is built except SEO-28, which waits for PW-250. Each story is
+one commit on main, titled with its number. What each left undone, and what only the owner
+can do, is under **Where it stands** below. The plan was first written 2026-12-08, after a
+code-wide audit (both apps, `site-components`, `site-spec`, `ai-pipeline`,
 `provisioning-core`, the domain and lifecycle code) and live checks of production.
+
+## Where it stands
+
+**Built, and doing its job once deployed:** SEO-1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+16, 20, 21, 22, 29, 30, 31, 40, 41, 42, 43, 44, 45, 46, 47. (SEO-4 became part of SEO-45.)
+
+**Built, but waiting for a person before search engines see it.** The page or feature
+exists and stays out of search, or is a 404, until the named field is set:
+
+| Story | Waits for | Where |
+|---|---|---|
+| SEO-23 race pages | Someone who has worked each kind of race reads its page and sets `reviewedBy` | `apps/web/src/content/races.ts` |
+| SEO-24 disclaimer guides | Counsel reviews each rule and sets `reviewed`, `source` and `checked` | `compliance-rules.json` |
+| SEO-25 guides | A real author in `content/authors.ts` (with consent and a true bio), named in the guide, and `reviewedBy` set by someone who has run campaigns | `apps/web/src/content/guides.ts` |
+| SEO-26 comparisons | A person reads every cited source, sets `checked` to that date and signs off in `reviewedBy`. The sources came from search results on 2026-12-09; prices especially need checking | `apps/web/src/content/comparisons.ts` |
+| SEO-27 gallery and footer credit | Campaigns opting in on the launch page; the gallery is a 404 while nobody has | Tenant portal, launch page |
+| SEO-9 issue pages | A campaign writing at least three issues of 80 words or more; no live site has yet | Derived when served |
+| SEO-47 | Staff confirming each campaign is real before its pages are indexable | Admin portal |
+
+**Not done, by decision or for later:**
+
+- SEO-5: the platform's own strings stay English on a Spanish site, marked `lang="en-US"`;
+  `hreflang` pairs come with PW-250.
+- SEO-6: no VideoObject data: the spec has no upload date for a video.
+- SEO-8: the voting page of an archived site sends visitors to the election office for
+  results; the spec has no results link of its own.
+- SEO-9: renaming an issue changes its address and the old one is a 404 (SEO-44 redirects
+  cover spec pages only).
+- SEO-14: no table of voting facts per state; a `/vote` page that only links to vote.gov
+  stays out of the sitemap instead.
+- SEO-16: the direction's two font files are not preloaded (the renderer would need to serve
+  fonts from stable URLs); Fraunces is still loaded with its SOFT and WONK axes (a design
+  call); there is no measured fallback for condensed Archivo. The fallback faces only work
+  where Arial or Liberation Sans is installed: a lab machine without them (a bare WSL image)
+  measures layout shifts no visitor sees.
+- SEO-21: Organization data has no `sameAs` until the company's own profiles exist.
+- SEO-25: no blog posts yet; the plan's two a month need the authors.
+- SEO-29: the marketing home page's JavaScript was not measured after the change.
+- SEO-30: a closed job opening answers 200 with "This role has closed" and noindex, not 410.
+- SEO-44: a removed page is still a 404, and staff have no screen to add a redirect by hand.
+- SEO-45: a removed custom domain is not held for 180 days to redirect; the owner decides.
+- SEO-47: no automatic match against FEC filings; staff confirm by hand.
+
+**Owner actions** (settings and decisions, not code):
+
+- SEO-41: choose the sites domain, set its DNS and `SITES_DOMAIN`, and submit it to the
+  Public Suffix List (steps in `docs/adr/0003-campaign-sites-domain.md`).
+- Deploy: the web deploy applies the migrations these stories added (site identity, search
+  verification, showcase, and earlier ones).
+- Search Console: a Domain property for campaign-sites.com and for the sites domain; Bing
+  Webmaster Tools for both.
+- SEO-11: generate a 32-character hex key and set `INDEXNOW_KEY` on the web and renderer
+  projects.
+- SEO-47: create a Web Risk API key and set `WEB_RISK_API_KEY` on the web project.
+- SEO-22: turn on Speed Insights for both Vercel projects (billed beyond the plan's allowance).
+- The sender name in `EMAIL_FROM`, which the launch and notification emails show.
+- Whether the hometown direction keeps Fraunces's SOFT and WONK axes (SEO-16; dropping them saves about 84 KB).
+- Whether to hold removed custom domains for 180 days (SEO-45).
+- The review fields in the table above.
 
 There are three parts:
 
