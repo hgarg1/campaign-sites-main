@@ -53,6 +53,7 @@ const NOTIFICATION_CATEGORIES = [
       { key: 'SECURITY_ALERT', label: 'Security Alert' },
       { key: 'SYSTEM_ANNOUNCEMENT', label: 'System Announcement' },
       { key: 'INTAKE_SUBMITTED', label: 'New Intake' },
+      { key: 'SITE_IDENTITY_REVIEW', label: 'Candidate to confirm' },
     ],
   },
   {

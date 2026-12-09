@@ -15,6 +15,7 @@ const SYSTEM_TYPES = new Set<NotificationEventType>([
   NotificationEventType.SECURITY_ALERT,
   NotificationEventType.SYSTEM_ANNOUNCEMENT,
   NotificationEventType.INTAKE_SUBMITTED,
+  NotificationEventType.SITE_IDENTITY_REVIEW,
 ]);
 
 export interface CreateNotificationOpts {

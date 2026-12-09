@@ -53,6 +53,11 @@ export function isTestSite(site: LiveSite | null): boolean {
   return !!site && site.found && site.testSite === true;
 }
 
+/** SEO-47: a new site whose candidate staff have not confirmed yet stays out of search. */
+export function awaitsIdentity(site: LiveSite | null): boolean {
+  return !!site && site.found && site.identityPending === true;
+}
+
 const TEST_SITE_ROBOTS = 'User-agent: *\nAllow: /\n';
 
 /** Only real sites on real hosts, and only in production, may be crawled. */

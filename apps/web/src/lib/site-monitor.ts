@@ -15,6 +15,9 @@
  *   redirect), is not noindex (a test site must be), names the canonical host;
  *   robots.txt does not block the site and sitemap.xml answers. A site in
  *   maintenance or suspended is checked against the status SEO-42 gives it.
+ *   A site whose candidate staff have not confirmed yet must be noindex (SEO-47).
+ * - SEO-47: once a day, Google Web Risk is asked whether the address is listed
+ *   for malware, phishing or unwanted software (when WEB_RISK_API_KEY is set).
  *
  * A failed check is retried once a few seconds later before it counts. An
  * incident opens on the first confirmed failure, so an outage alerts within
@@ -51,8 +54,34 @@ export interface Expectation {
   mode?: 'NORMAL' | 'MAINTENANCE' | 'SUSPENDED';
   modeSince?: number | null;
   /** SEO-46: check what search engines see. Absent, only the page itself is checked. */
-  search?: { canonicalHost: string; testSite: boolean };
+  search?: { canonicalHost: string; testSite: boolean; identityPending?: boolean };
 }
+
+export const SAFETY_CHECK_MS = 86_400_000;
+const WEB_RISK_TYPES = ['MALWARE', 'SOCIAL_ENGINEERING', 'UNWANTED_SOFTWARE'];
+
+/**
+ * SEO-47: the threat lists Google Web Risk has this URL on ([] when none), or
+ * null when the lookup is not configured or failed. Web Risk is the commercial
+ * counterpart of the Safe Browsing Lookup API, whose terms rule out commercial use.
+ */
+export async function webRiskLookup(url: string, fetchFn: typeof fetch = fetch): Promise<string[] | null> {
+  const key = process.env.WEB_RISK_API_KEY;
+  if (!key) return null;
+  const q = new URLSearchParams([...WEB_RISK_TYPES.map((t) => ['threatTypes', t]), ['uri', url], ['key', key]]);
+  try {
+    const res = await fetchFn(`https://webrisk.googleapis.com/v1/uris:search?${q}`, { signal: AbortSignal.timeout(TIMEOUT_MS), cache: 'no-store' });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { threat?: { threatTypes?: string[] } };
+    return body.threat?.threatTypes ?? [];
+  } catch {
+    return null;
+  }
+}
+
+const THREAT_WORDS: Record<string, string> = { MALWARE: 'malware', SOCIAL_ENGINEERING: 'phishing', UNWANTED_SOFTWARE: 'unwanted software' };
+export const threatProblem = (threats: string[]) =>
+  `Google lists this site for ${threats.map((t) => THREAT_WORDS[t] ?? t.toLowerCase()).join(' and ')}: browsers warn visitors away and search drops it`;
 
 /** SEO-42: the status the home page should answer in each mode. */
 export function expectedStatus(e: Pick<Expectation, 'mode' | 'modeSince'>, now: number): 200 | 503 | 404 {
@@ -120,6 +149,8 @@ export interface MonitorDeps {
   tlsExpiry?: (host: string) => Promise<Date | null>;
   sleep?: (ms: number) => Promise<void>;
   clock?: () => number;
+  /** SEO-47: Google Web Risk; defaults to `webRiskLookup`. */
+  webRisk?: (url: string) => Promise<string[] | null>;
   /** SEO-43: drops the renderer's copy when it serves the wrong release. */
   purge?: (site: { id: string; slug: string; hostnames: string[] }) => Promise<boolean>;
 }
@@ -193,6 +224,8 @@ export async function probeSite(host: string, expect: Expectation, deps: Monitor
       const noindex = isNoindex(html, headers);
       if (expect.search.testSite) {
         if (!noindex) problems.push('this test site is not marked noindex, so search engines may list it');
+      } else if (expect.search.identityPending) {
+        if (!noindex) problems.push('the candidate is not confirmed yet, but the site is not marked noindex, so search engines may list it');
       } else {
         if (noindex) problems.push('the home page tells search engines not to index it (noindex)');
         const canonical = canonicalHostOf(html);
@@ -211,7 +244,15 @@ export async function probeSite(host: string, expect: Expectation, deps: Monitor
   return { ok: problems.length === 0, statusCode, latencyMs, servedReleaseId: served, tlsExpiresAt, problems };
 }
 
-type LiveSite = { id: string; name: string; slug: string; organizationId: string; host: string; expect: Expectation; monitor: { status: string; incidentStartedAt: Date | null } | null };
+type LiveSite = {
+  id: string;
+  name: string;
+  slug: string;
+  organizationId: string;
+  host: string;
+  expect: Expectation;
+  monitor: { status: string; incidentStartedAt: Date | null; safetyCheckedAt?: Date | null; safetyThreats?: string[] } | null;
+};
 
 async function liveSites(now: Date, limit: number): Promise<{ due: LiveSite[]; liveIds: string[] }> {
   const sites = await prisma.website.findMany({
@@ -224,11 +265,12 @@ async function liveSites(now: Date, limit: number): Promise<{ due: LiveSite[]; l
       mode: true,
       modeChangedAt: true,
       testSite: true,
+      identityConfirmedAt: true,
       organizationId: true,
       liveReleaseId: true,
       liveRelease: { select: { spec: true } },
       domains: { where: { AND: [servingWhere(now), { isPrimary: true }] }, select: { hostname: true } },
-      monitor: { select: { status: true, incidentStartedAt: true, lastCheckedAt: true, servedReleaseId: true } },
+      monitor: { select: { status: true, incidentStartedAt: true, lastCheckedAt: true, servedReleaseId: true, safetyCheckedAt: true, safetyThreats: true } },
     },
   });
   const cutoff = now.getTime() - CHECK_INTERVAL_MS + 60_000;
@@ -250,9 +292,11 @@ async function liveSites(now: Date, limit: number): Promise<{ due: LiveSite[]; l
           markerSeen: Boolean(s.monitor?.servedReleaseId),
           mode: s.mode as Expectation['mode'],
           modeSince: s.modeChangedAt?.getTime() ?? null,
-          search: { canonicalHost: s.domains[0]?.hostname ?? platformSiteHost(s.slug), testSite: s.testSite },
+          search: { canonicalHost: s.domains[0]?.hostname ?? platformSiteHost(s.slug), testSite: s.testSite, identityPending: !s.testSite && s.identityConfirmedAt === null },
         },
-        monitor: s.monitor ? { status: s.monitor.status, incidentStartedAt: s.monitor.incidentStartedAt } : null,
+        monitor: s.monitor
+          ? { status: s.monitor.status, incidentStartedAt: s.monitor.incidentStartedAt, safetyCheckedAt: s.monitor.safetyCheckedAt, safetyThreats: s.monitor.safetyThreats }
+          : null,
       };
     });
   return { due, liveIds: sites.map((s) => s.id) };
@@ -293,9 +337,20 @@ async function checkOne(site: LiveSite, now: Date, deps: MonitorDeps): Promise<'
     await (deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms))))(RETRY_DELAY_MS);
     probe = await probeSite(site.host, site.expect, deps);
   }
+  // SEO-47: a Web Risk listing is a problem until a later daily lookup clears it.
+  let threats = site.monitor?.safetyThreats ?? [];
+  let safety = {};
+  if (!site.monitor?.safetyCheckedAt || now.getTime() - site.monitor.safetyCheckedAt.getTime() >= SAFETY_CHECK_MS) {
+    const found = await (deps.webRisk ?? ((url: string) => webRiskLookup(url, deps.fetchFn)))(`https://${site.host}/`);
+    if (found) {
+      threats = found;
+      safety = { safetyCheckedAt: now, safetyThreats: found };
+    }
+  }
+  if (threats.length) probe = { ...probe, ok: false, problems: [...probe.problems, threatProblem(threats)] };
   const problems = probe.problems as unknown as Prisma.InputJsonValue;
   await prisma.siteCheck.create({ data: { websiteId: site.id, checkedAt: now, ok: probe.ok, statusCode: probe.statusCode, latencyMs: probe.latencyMs, problems } });
-  const fields = { problems, lastCheckedAt: now, lastStatusCode: probe.statusCode, lastLatencyMs: probe.latencyMs, tlsExpiresAt: probe.tlsExpiresAt, ...(probe.servedReleaseId ? { servedReleaseId: probe.servedReleaseId } : {}) };
+  const fields = { ...safety, problems, lastCheckedAt: now, lastStatusCode: probe.statusCode, lastLatencyMs: probe.latencyMs, tlsExpiresAt: probe.tlsExpiresAt, ...(probe.servedReleaseId ? { servedReleaseId: probe.servedReleaseId } : {}) };
   await prisma.siteMonitor.upsert({ where: { websiteId: site.id }, create: { websiteId: site.id }, update: {} });
 
   if (probe.ok) {

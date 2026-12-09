@@ -22,6 +22,11 @@ export type LiveSite =
       /** PW-415: built to test the platform; every page says so and nothing is indexed. */
       testSite?: boolean;
       release: { id: string; spec: SiteSpec; createdAt: string } | null;
+      /**
+       * SEO-47: staff have not yet confirmed that the candidate and office are
+       * real, so the site stays out of search (noindex, no sitemap) until they do.
+       */
+      identityPending?: boolean;
       /** SEO-44: renamed pages, old slug to new slug. */
       redirects?: Record<string, string>;
     };

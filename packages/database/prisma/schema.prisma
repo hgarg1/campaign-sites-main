@@ -238,6 +238,11 @@ model Website {
   /// test-site banner and notice on every page, keeps it out of search engines, and the web app
   /// refuses its form submissions. Set by platform admins only.
   testSite      Boolean   @default(false)
+  /// SEO-47: when platform staff confirmed that the candidate and office are real. Until then
+  /// the live site is noindex and has no sitemap, so a fake campaign cannot rank (or get the
+  /// platform flagged). Sites live before SEO-47 were confirmed by the migration.
+  identityConfirmedAt DateTime?
+  identityConfirmedBy String?
   /// PW-302: the mode to go back to when the org cascade lifts a suspension it
   /// set. Null when the site was not suspended by the cascade (a site suspended
   /// by hand stays suspended when its org is reactivated).
@@ -677,6 +682,9 @@ model SiteMonitor {
   servedReleaseId     String?
   tlsExpiresAt        DateTime?
   incidentStartedAt   DateTime?
+  /// SEO-47: the last Google Web Risk lookup of the site's address, and what it matched.
+  safetyCheckedAt     DateTime?
+  safetyThreats       String[]  @default([])
   updatedAt           DateTime  @updatedAt
 
   website Website @relation(fields: [websiteId], references: [id], onDelete: Cascade)
@@ -1469,6 +1477,8 @@ enum NotificationEventType {
   // Live-site monitoring (PW-407): outage or wrong release served, and recovery
   SITE_PROBLEM
   SITE_RECOVERED
+  // SEO-47: a new live site waits for staff to confirm its candidate (platform admins)
+  SITE_IDENTITY_REVIEW
   // Contribution CRM sync (PW-405): events that could not be sent after every retry
   CONTRIBUTION_SYNC_FAILED
 }

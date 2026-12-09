@@ -17,7 +17,7 @@ import {
   type RendererPageKind,
 } from '@campaignsites/site-components';
 import type { LiveData, Page, SiteSpec } from '@campaignsites/site-spec';
-import { canonicalOrigin, isTestSite, jsonLdText, ogImagePath, pageUrl, structuredData } from './seo';
+import { awaitsIdentity, canonicalOrigin, isTestSite, jsonLdText, ogImagePath, pageUrl, structuredData } from './seo';
 import { TestSiteBanner, TestSiteDialog } from './test-site-notice';
 import { getPageLive, type LiveSite } from './site-data';
 
@@ -110,7 +110,10 @@ export function testSiteMetadata(meta: Metadata): Metadata {
 
 export function siteMetadata(site: LiveSite, path: string[] | undefined): Metadata {
   const meta = baseMetadata(site, path);
-  return isTestSite(site) ? testSiteMetadata(meta) : meta;
+  if (isTestSite(site)) return testSiteMetadata(meta);
+  // SEO-47: readable and followable, but not listed, until staff confirm the candidate.
+  if (awaitsIdentity(site)) return { ...meta, robots: { index: false, follow: true } };
+  return meta;
 }
 
 function baseMetadata(site: LiveSite, path: string[] | undefined): Metadata {

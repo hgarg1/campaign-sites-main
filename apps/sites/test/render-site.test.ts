@@ -86,6 +86,13 @@ describe('siteMetadata', () => {
     expect(siteMetadata({ ...live, primaryHost: 'averyforsenate.com' }, undefined).alternates?.canonical).toBe('https://averyforsenate.com/');
   });
 
+  it('keeps a site whose candidate is not confirmed yet out of search (SEO-47)', () => {
+    const pending = { ...live, identityPending: true };
+    expect(siteMetadata(pending, undefined).robots).toEqual({ index: false, follow: true });
+    expect(siteMetadata(pending, undefined).alternates?.canonical).toBe('https://jordan.campaign-sites.com/');
+    expect(siteMetadata(live, undefined).robots).toEqual({ 'max-image-preview': 'large' });
+  });
+
   it('never indexes missing sites or pages', () => {
     expect(siteMetadata({ found: false }, undefined).robots).toEqual({ index: false });
     expect(siteMetadata(live, ['nope']).robots).toEqual({ index: false });

@@ -11,6 +11,7 @@ import {
   WebsiteIntegrationsSection,
   LLMLogsViewer,
   TestSiteControl,
+  IdentityControl,
   WebsiteLinksPanel,
 } from '@/components/admin/websites';
 import {
@@ -134,6 +135,9 @@ export default function WebsiteDetailPage() {
 
           {/* PW-415 */}
           <TestSiteControl websiteId={websiteId} />
+
+          {/* SEO-47 */}
+          <IdentityControl websiteId={websiteId} />
 
           {/* Build Jobs Timeline */}
           <BuildJobsTimeline

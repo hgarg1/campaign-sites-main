@@ -1,4 +1,4 @@
-import { canonicalHost, isIndexableHost, isLive, isTestSite, sitemapXml } from '../../lib/seo';
+import { awaitsIdentity, canonicalHost, isIndexableHost, isLive, isTestSite, sitemapXml } from '../../lib/seo';
 import { requestHost, siteForRequest } from '../../lib/request-site';
 import { getSiteState, statusFor } from '../../lib/site-state';
 
@@ -15,7 +15,7 @@ export async function GET(req: Request) {
   const { target, production, site } = await siteForRequest(req);
   // SEO-41: a moved site's old address points crawlers at the new sitemap.
   if (target.kind === 'legacy-site') return Response.redirect(`https://${target.to}/sitemap.xml`, 308);
-  if (!site || !isIndexableHost(target, production) || isTestSite(site)) return notFound();
+  if (!site || !isIndexableHost(target, production) || isTestSite(site) || awaitsIdentity(site)) return notFound();
   if (!isLive(site)) {
     // SEO-42: in maintenance or a short suspension the site is coming back: say so, do not 404.
     const d = site.found && site.mode !== 'NORMAL' ? statusFor(await getSiteState({ slug: site.slug })) : null;

@@ -45,6 +45,7 @@ export async function GET(req: NextRequest) {
             slug: true,
             mode: true,
             testSite: true,
+            identityConfirmedAt: true,
             liveRelease: { select: { id: true, spec: true, createdAt: true } },
             domains: { where: servingWhere(), select: { hostname: true, isPrimary: true } },
           },
@@ -64,6 +65,8 @@ export async function GET(req: NextRequest) {
         mode: website.mode,
         // PW-415: the renderer marks every page of a test site and keeps it out of search.
         testSite: website.testSite,
+        // SEO-47: noindex and no sitemap until staff confirm the candidate.
+        identityPending: !website.testSite && website.identityConfirmedAt === null,
         primaryHost: primary,
         hostnames: website.domains.map((d) => d.hostname),
         release:
