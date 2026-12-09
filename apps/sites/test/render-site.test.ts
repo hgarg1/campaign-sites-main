@@ -100,6 +100,16 @@ describe('siteMetadata', () => {
     expect(siteMetadata(live, undefined).verification).toBeUndefined();
   });
 
+  it('links the site icon for this release (SEO-7)', () => {
+    expect(siteMetadata(live, undefined).icons).toEqual({
+      icon: [
+        { url: 'https://jordan.campaign-sites.com/cs-og/r/icon/48', sizes: '48x48', type: 'image/png' },
+        { url: 'https://jordan.campaign-sites.com/cs-og/r/icon/192', sizes: '192x192', type: 'image/png' },
+      ],
+      apple: [{ url: 'https://jordan.campaign-sites.com/cs-og/r/icon/180', sizes: '180x180', type: 'image/png' }],
+    });
+  });
+
   it('never indexes missing sites or pages', () => {
     expect(siteMetadata({ found: false }, undefined).robots).toEqual({ index: false });
     expect(siteMetadata(live, ['nope']).robots).toEqual({ index: false });

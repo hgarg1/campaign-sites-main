@@ -19,6 +19,7 @@ import {
 import type { LiveData, Page, SiteSpec } from '@campaignsites/site-spec';
 import { awaitsIdentity, canonicalOrigin, isThinPage, isTestSite, jsonLdText, ogImagePath, pageUrl, structuredData } from './seo';
 import { TestSiteBanner, TestSiteDialog } from './test-site-notice';
+import { iconPath } from './site-icon';
 import { getPageLive, type LiveSite } from './site-data';
 
 const MODE_NOTICE = {
@@ -116,6 +117,12 @@ export function siteMetadata(site: LiveSite, path: string[] | undefined): Metada
   return meta;
 }
 
+/** SEO-7: the site's own icon, per release, on its canonical origin. */
+function siteIcons(origin: string, releaseId: string): Metadata['icons'] {
+  const png = (size: 48 | 180 | 192) => ({ url: `${origin}${iconPath(releaseId, size)}`, sizes: `${size}x${size}`, type: 'image/png' });
+  return { icon: [png(48), png(192)], apple: [png(180)] };
+}
+
 function baseMetadata(site: LiveSite, path: string[] | undefined): Metadata {
   if (!site.found) return { robots: { index: false } };
   if (!site.release) {
@@ -132,7 +139,13 @@ function baseMetadata(site: LiveSite, path: string[] | undefined): Metadata {
   const origin = canonicalOrigin(site);
   const url = pageUrl(origin, page.slug);
   if (resolved.kind === 'system') {
-    return { title: withSiteName(page.title, spec.site), alternates: { canonical: url }, robots: { index: false }, other: { [RELEASE_META]: site.release.id } };
+    return {
+      title: withSiteName(page.title, spec.site),
+      alternates: { canonical: url },
+      robots: { index: false },
+      icons: siteIcons(origin, site.release.id),
+      other: { [RELEASE_META]: site.release.id },
+    };
   }
   // SEO-1: the home page is "{Name} for {Office}, {Place}", never "Home"; link previews
   // carry the same title, so a shared link names the candidate.
@@ -157,6 +170,7 @@ function baseMetadata(site: LiveSite, path: string[] | undefined): Metadata {
       images: [image],
     },
     twitter: { card: 'summary_large_image', title, description: page.description, images: [image.url] },
+    icons: siteIcons(origin, site.release.id),
     // PW-407: lets the monitor check that the live site serves the release the web app says is live.
     other: { [RELEASE_META]: site.release.id },
     // SEO-15: the campaign verifies its own domain with Google and Bing, on the home page.
