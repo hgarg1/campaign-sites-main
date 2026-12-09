@@ -2,6 +2,7 @@ import type { MetadataRoute } from 'next';
 import { getActiveJobs, getPublishedPosts } from '@/lib/public-content';
 import { SITE_URL } from '@/lib/seo';
 import { PUBLISHED_RACES } from '@/content/races';
+import { PUBLISHED_GUIDES } from '@/content/guides';
 import { GUIDE_PATH, disclaimerGuides } from '@/lib/disclaimer-guides';
 
 /**
@@ -64,6 +65,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         priority: 0.6,
       }));
     })(),
+    // SEO-25: guides with a real author, once reviewed, their index and their authors' pages.
+    ...(PUBLISHED_GUIDES.length === 0 && disclaimerGuides().length === 0 ? [] : [{ url: `${SITE_URL}/guides`, changeFrequency: 'monthly' as const, priority: 0.6 }]),
+    ...PUBLISHED_GUIDES.map((g) => ({ url: `${SITE_URL}/guides/${g.slug}`, lastModified: g.updated, changeFrequency: 'monthly' as const, priority: 0.7 })),
+    ...[...new Set(PUBLISHED_GUIDES.map((g) => g.author!))].map((slug) => ({ url: `${SITE_URL}/authors/${slug}`, changeFrequency: 'yearly' as const, priority: 0.3 })),
     // SEO-23: race pages, once reviewed (content/races.ts).
     ...PUBLISHED_RACES.map((race) => ({
       url: `${SITE_URL}/for/${race.slug}`,

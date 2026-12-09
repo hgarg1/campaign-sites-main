@@ -34,6 +34,7 @@ const footerSections = [
     links: [
       { href: '/about', label: 'About' },
       { href: '/blog', label: 'Blog' },
+      { href: '/guides', label: 'Guides' },
       { href: '/careers', label: 'Careers' },
       { href: '/contact', label: 'Contact' },
     ],

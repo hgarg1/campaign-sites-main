@@ -10,6 +10,7 @@ import { prisma } from '@/lib/database';
 import { getPublishedPosts } from '@/lib/public-content';
 import { optimizableCover } from '@/lib/cover-images';
 import { MarketingLayout } from '../../../components/marketing-layout';
+import { authorByName } from '@/content/authors';
 import { isDatabaseEnabled } from '../../../lib/runtime-config';
 
 interface BlogPost {
@@ -141,6 +142,7 @@ export default async function BlogPostPage({ params }: Params) {
   }
 
   const normalizedContent = stripDuplicateTitle(normalizeMarkdown(post.content), post.title);
+  const writer = authorByName(post.author);
   const postUrl = `${SITE_URL}/blog/${encodeURIComponent(post.slug)}`;
   const structuredData = {
     '@context': 'https://schema.org',
@@ -153,7 +155,8 @@ export default async function BlogPostPage({ params }: Params) {
     image: [post.coverImage ?? `${SITE_URL}${DEFAULT_OG_IMAGE.url}`],
     ...(post.publishedAt ? { datePublished: new Date(post.publishedAt).toISOString() } : {}),
     ...(post.updatedAt ? { dateModified: new Date(post.updatedAt).toISOString() } : {}),
-    author: { '@type': 'Person', name: post.author },
+    // SEO-25: a writer with a bio page is linked to it.
+    author: { '@type': 'Person', name: post.author, ...(writer ? { url: `${SITE_URL}/authors/${writer.slug}` } : {}) },
     publisher: { '@type': 'Organization', name: SITE_NAME, url: SITE_URL, logo: LOGO },
     keywords: post.tags.join(', '),
   };
@@ -203,7 +206,13 @@ export default async function BlogPostPage({ params }: Params) {
             <p className="text-base md:text-xl text-gray-600 mb-8 leading-relaxed max-w-3xl">{post.excerpt}</p>
 
             <div className="flex flex-wrap items-center gap-3 text-sm text-gray-500">
-              <span>{post.author}</span>
+              {writer ? (
+                <Link href={`/authors/${writer.slug}`} className="hover:underline">
+                  {post.author}
+                </Link>
+              ) : (
+                <span>{post.author}</span>
+              )}
               <span>•</span>
               <span>{publishedLabel}</span>
               <span>•</span>
