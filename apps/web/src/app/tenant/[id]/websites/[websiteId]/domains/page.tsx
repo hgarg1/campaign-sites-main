@@ -192,6 +192,62 @@ function SetupPanel({ api, domain }: { api: string; domain: Domain }) {
   );
 }
 
+/** SEO-15: verify the site's own domain with Google and Bing, without a DNS record. */
+function SearchVerification({ api }: { api: string }) {
+  const [google, setGoogle] = useState('');
+  const [bing, setBing] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  useEffect(() => {
+    fetch(api)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!d) return;
+        setGoogle(d.google ?? '');
+        setBing(d.bing ?? '');
+      })
+      .catch(() => undefined);
+  }, [api]);
+  async function save() {
+    setSaving(true);
+    setMessage(null);
+    try {
+      const r = await fetch(api, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ google, bing }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+      setGoogle(d.google ?? '');
+      setBing(d.bing ?? '');
+      setMessage('Saved. Your home page now carries these codes; go back and press Verify.');
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : 'Could not save');
+    } finally {
+      setSaving(false);
+    }
+  }
+  const field = 'mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 font-mono text-sm';
+  return (
+    <section aria-labelledby="verify-heading" className="mt-8 rounded-xl border border-gray-200 bg-white p-4">
+      <h2 id="verify-heading" className="font-medium text-gray-900">Search Console and Bing</h2>
+      <p className="mt-1 text-sm text-gray-600">
+        To see how your site does in search on your own domain, add it in Google Search Console as a URL-prefix property and choose the
+        &ldquo;HTML tag&rdquo; method. Paste the tag (or just its code) here. Bing Webmaster Tools works the same way.
+      </p>
+      <label className="mt-3 block text-sm text-gray-700">
+        Google verification
+        <input value={google} onChange={(e) => setGoogle(e.target.value)} className={field} spellCheck={false} autoComplete="off" />
+      </label>
+      <label className="mt-3 block text-sm text-gray-700">
+        Bing verification
+        <input value={bing} onChange={(e) => setBing(e.target.value)} className={field} spellCheck={false} autoComplete="off" />
+      </label>
+      <button type="button" onClick={save} disabled={saving} className="mt-3 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50">
+        {saving ? 'Saving…' : 'Save'}
+      </button>
+      {message && <p className="mt-2 text-sm text-gray-700" role="status">{message}</p>}
+    </section>
+  );
+}
+
 export default function DomainsPage() {
   const params = useParams();
   const orgId = params.id as string;
@@ -340,6 +396,7 @@ export default function DomainsPage() {
           </li>
         ))}
       </ul>
+      <SearchVerification api={`/api/tenant/${orgId}/websites/${websiteId}/search-verification`} />
     </TenantLayout>
   );
 }

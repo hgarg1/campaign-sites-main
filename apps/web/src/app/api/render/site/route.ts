@@ -46,6 +46,8 @@ export async function GET(req: NextRequest) {
             mode: true,
             testSite: true,
             identityConfirmedAt: true,
+            googleVerification: true,
+            bingVerification: true,
             liveRelease: { select: { id: true, spec: true, createdAt: true } },
             domains: { where: servingWhere(), select: { hostname: true, isPrimary: true } },
           },
@@ -67,6 +69,8 @@ export async function GET(req: NextRequest) {
         testSite: website.testSite,
         // SEO-47: noindex and no sitemap until staff confirm the candidate.
         identityPending: !website.testSite && website.identityConfirmedAt === null,
+        // SEO-15: the campaign's own Search Console and Bing verification codes.
+        verification: { google: website.googleVerification, bing: website.bingVerification },
         primaryHost: primary,
         hostnames: website.domains.map((d) => d.hostname),
         release:

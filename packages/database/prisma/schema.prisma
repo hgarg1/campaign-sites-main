@@ -243,6 +243,10 @@ model Website {
   /// platform flagged). Sites live before SEO-47 were confirmed by the migration.
   identityConfirmedAt DateTime?
   identityConfirmedBy String?
+  /// SEO-15: Search Console and Bing Webmaster verification codes, rendered as meta tags on the
+  /// home page so a campaign on its own domain can verify it without touching DNS.
+  googleVerification  String?
+  bingVerification    String?
   /// PW-302: the mode to go back to when the org cascade lifts a suspension it
   /// set. Null when the site was not suspended by the cascade (a site suspended
   /// by hand stays suspended when its org is reactivated).

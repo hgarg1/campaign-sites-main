@@ -93,6 +93,13 @@ describe('siteMetadata', () => {
     expect(siteMetadata(live, undefined).robots).toEqual({ 'max-image-preview': 'large' });
   });
 
+  it('carries the campaign verification codes on the home page only (SEO-15)', () => {
+    const verified = { ...live, verification: { google: 'g-code-1234567890', bing: 'b-code-1234567890' } };
+    expect(siteMetadata(verified, undefined).verification).toEqual({ google: 'g-code-1234567890', other: { 'msvalidate.01': 'b-code-1234567890' } });
+    expect(siteMetadata(verified, ['about']).verification).toBeUndefined();
+    expect(siteMetadata(live, undefined).verification).toBeUndefined();
+  });
+
   it('never indexes missing sites or pages', () => {
     expect(siteMetadata({ found: false }, undefined).robots).toEqual({ index: false });
     expect(siteMetadata(live, ['nope']).robots).toEqual({ index: false });

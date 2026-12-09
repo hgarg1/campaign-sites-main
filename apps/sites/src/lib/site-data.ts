@@ -27,6 +27,8 @@ export type LiveSite =
        * real, so the site stays out of search (noindex, no sitemap) until they do.
        */
       identityPending?: boolean;
+      /** SEO-15: the campaign's own search-engine verification codes, for the home page. */
+      verification?: { google: string | null; bing: string | null };
       /** SEO-44: renamed pages, old slug to new slug. */
       redirects?: Record<string, string>;
     };

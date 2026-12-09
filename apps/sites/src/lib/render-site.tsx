@@ -157,7 +157,14 @@ function baseMetadata(site: LiveSite, path: string[] | undefined): Metadata {
     twitter: { card: 'summary_large_image', title, description: page.description, images: [image.url] },
     // PW-407: lets the monitor check that the live site serves the release the web app says is live.
     other: { [RELEASE_META]: site.release.id },
+    // SEO-15: the campaign verifies its own domain with Google and Bing, on the home page.
+    ...(page.slug === '' ? verificationMeta(site.verification) : {}),
   };
+}
+
+function verificationMeta(v: { google: string | null; bing: string | null } | undefined): Metadata {
+  if (!v?.google && !v?.bing) return {};
+  return { verification: { ...(v.google ? { google: v.google } : {}), ...(v.bing ? { other: { 'msvalidate.01': v.bing } } : {}) } };
 }
 
 /**
