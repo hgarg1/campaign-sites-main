@@ -20,6 +20,7 @@ module.exports = {
     '^@/lib/(.*)$': '<rootDir>/src/lib/$1',
     '^@/app/(.*)$': '<rootDir>/src/app/$1',
     '^@/workflows/(.*)$': '<rootDir>/src/workflows/$1',
+    '^@/content/(.*)$': '<rootDir>/src/content/$1',
     // The shared client (packages/database), used by @campaignsites/provisioning-core, resolves
     // to the web app's own module, so jest.mock('@/lib/database') covers the package as well.
     '^@campaignsites/database$': '<rootDir>/src/lib/database',

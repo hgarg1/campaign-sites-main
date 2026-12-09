@@ -7,6 +7,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { FooterAuthButton } from './footer-auth-button';
 import { MobileMenu, NavLink } from './marketing-nav';
+import { RACES } from '@/content/races';
 
 type MarketingLayoutProps = {
   children: ReactNode;
@@ -145,6 +146,19 @@ export function MarketingLayout({ children }: MarketingLayoutProps) {
               <FooterAuthButton />
             </div>
           </div>
+
+          {/* SEO-23: the race pages, on every marketing page. */}
+          <nav aria-label="Campaign websites by race" className="border-t border-gray-800 pt-6 pb-6 text-xs sm:text-sm text-gray-400">
+            <span className="font-semibold text-gray-300 mr-2">Campaign websites for:</span>
+            {RACES.map((race, i) => (
+              <span key={race.slug}>
+                {i > 0 && <span aria-hidden="true"> · </span>}
+                <Link href={`/for/${race.slug}`} className="hover:text-white transition-colors">
+                  {race.name}
+                </Link>
+              </span>
+            ))}
+          </nav>
 
           <div className="border-t border-gray-800 pt-8 text-center text-gray-400 text-xs sm:text-sm">
             © {new Date().getFullYear()} CampaignSites. Built with ❤️ for democracy.

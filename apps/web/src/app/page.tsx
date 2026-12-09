@@ -13,6 +13,7 @@ import {
   UserGroupIcon,
 } from '@heroicons/react/24/outline';
 import { MarketingLayout } from '../components/marketing-layout';
+import { RACES } from '@/content/races';
 import { HomeHero } from '../components/home-hero';
 import { DEFAULT_DESCRIPTION, SITE_ALTERNATE_NAME, SITE_NAME, SITE_URL, jsonLd, pageMetadata, LOGO } from '@/lib/seo';
 
@@ -206,7 +207,23 @@ export default function Home() {
             <h2 id="features-heading" className="mb-4 text-4xl font-bold tracking-tight text-gray-900 md:text-5xl">
               Everything a campaign needs online
             </h2>
-            <p className="text-lg text-gray-600">From a city council race to a statewide party program.</p>
+            <p className="text-lg text-gray-600">
+              From a <Link href="/for/city-council" className="text-blue-700 underline-offset-2 hover:underline">city council race</Link> to a{' '}
+              <Link href="/for/party" className="text-blue-700 underline-offset-2 hover:underline">statewide party program</Link>.
+            </p>
+            {/* SEO-23: every race page, from the page with the most authority. */}
+            <ul className="mt-6 flex flex-wrap justify-center gap-2 text-sm">
+              {RACES.map((race) => (
+                <li key={race.slug}>
+                  <Link
+                    href={`/for/${race.slug}`}
+                    className="inline-block rounded-full border border-gray-200 bg-white px-3 py-1.5 text-gray-700 transition hover:border-blue-300 hover:text-blue-700"
+                  >
+                    {race.name}
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </div>
 
           <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">

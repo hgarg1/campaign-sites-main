@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Metadata } from 'next';
 import { SITE_NAME, TITLE_MAX } from '@/lib/seo';
+import { OFFERS } from '@/lib/plans';
 
 jest.mock('@/lib/database', () => ({ prisma: {} }));
 
@@ -133,7 +134,7 @@ describe('content that crawlers can read (SEO-31)', () => {
 describe('structured data on the marketing site (SEO-21)', () => {
   it('the offers on /pricing are the prices on the cards', () => {
     const page = read('pricing/page.tsx');
-    const offers = [...page.matchAll(/\{ name: '(\w+)', price: '(\d+)' \}/g)].map((m) => [m[1], m[2]]);
+    const offers = OFFERS.map((o) => [o.name, o.price]);
     expect(offers).toEqual([
       ['Starter', '99'],
       ['Growth', '299'],

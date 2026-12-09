@@ -1,6 +1,7 @@
 import type { MetadataRoute } from 'next';
 import { getActiveJobs, getPublishedPosts } from '@/lib/public-content';
 import { SITE_URL } from '@/lib/seo';
+import { PUBLISHED_RACES } from '@/content/races';
 
 /**
  * /sitemap.xml
@@ -52,6 +53,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   return [
     ...staticEntries,
+    // SEO-23: race pages, once reviewed (content/races.ts).
+    ...PUBLISHED_RACES.map((race) => ({
+      url: `${SITE_URL}/for/${race.slug}`,
+      changeFrequency: 'monthly' as const,
+      priority: 0.7,
+    })),
     // SEO-40: the indexes are listed only when they have something (they are noindex when empty).
     ...(posts.length === 0 ? [] : [{
       url: `${SITE_URL}/blog`,

@@ -2,15 +2,12 @@ import Link from 'next/link';
 import { MarketingLayout } from '../../components/marketing-layout';
 import { FullScreenHero } from '../../components/full-screen-hero';
 import { breadcrumbLd, jsonLd, SITE_NAME, SITE_URL, LOGO } from '@/lib/seo';
+import { OFFERS } from '@/lib/plans';
 
 /**
- * SEO-21: the plans as offers, for search engines. Prices match the cards below exactly
- * (marketing-pages.test checks); Enterprise has no list price, so it is not an offer.
+ * SEO-21: the plans as offers, for search engines. OFFERS (lib/plans) match the cards below
+ * exactly (marketing-pages.test checks); Enterprise has no list price, so it is not an offer.
  */
-const OFFERS = [
-  { name: 'Starter', price: '99' },
-  { name: 'Growth', price: '299' },
-];
 const PRODUCT_LD = {
   '@context': 'https://schema.org',
   '@type': 'SoftwareApplication',

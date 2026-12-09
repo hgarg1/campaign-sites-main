@@ -26,6 +26,8 @@ function files(dir: string, keep: (name: string) => boolean = () => true): strin
 const sources = [
   ...files(APP, (name) => !PRIVATE.test(name)),
   ...files(COMPONENTS, (name) => !/^(admin|tenant|editor|portal)/.test(name)),
+  // SEO-23: the race pages' text.
+  ...files(join(__dirname, '..', '..', 'content')),
   // SEO-22: what AI assistants read about us is held to the same rule.
   join(__dirname, '..', '..', '..', 'public', 'llms.txt'),
 ].map((f) => ({ f, text: readFileSync(f, 'utf8') }));
