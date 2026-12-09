@@ -9,6 +9,7 @@ export * from './renderer';
 export * from './site-design-lock';
 export * from './site-publish';
 export * from './site-purge';
+export * from './indexnow';
 export * from './site-release';
 export * from './ingest-source';
 export * from './generation-source';

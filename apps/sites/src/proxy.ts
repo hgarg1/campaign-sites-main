@@ -27,6 +27,12 @@ export async function proxy(request: NextRequest, event?: NextFetchEvent) {
   const allowOverride = process.env.VERCEL_ENV !== 'production';
   const url = request.nextUrl;
 
+  // SEO-11: IndexNow proves we own a host by fetching /<key>.txt from it; every host answers.
+  const indexNowKey = process.env.INDEXNOW_KEY?.trim();
+  if (indexNowKey && /^[A-Za-z0-9-]{8,128}$/.test(indexNowKey) && url.pathname === `/${indexNowKey}.txt`) {
+    return new NextResponse(indexNowKey, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=86400' } });
+  }
+
   if (allowOverride && url.searchParams.has(OVERRIDE_PARAM)) {
     const slug = url.searchParams.get(OVERRIDE_PARAM) ?? '';
     const clean = url.clone();

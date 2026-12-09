@@ -2,6 +2,7 @@ import { verificationBlocks } from './verification';
 import type { SiteRelease, Website } from '@campaignsites/database';
 import { prisma } from '@campaignsites/database';
 import { purgeSite } from './site-purge';
+import { notifyIndexNow } from './indexnow';
 import { createRelease, upgradeStoredSpec } from './site-release';
 import { auditForPublish } from './publish-audit';
 import { findPlaceholders, type SiteSpec, type SpecIssue } from '@campaignsites/site-spec';
@@ -39,7 +40,8 @@ export type UnpublishResult =
 const CONFLICT = 'The site changed while this was running. Reload and try again.';
 
 async function activeHostnames(websiteId: string): Promise<string[]> {
-  const rows = await prisma.siteDomain.findMany({ where: { websiteId, status: 'ACTIVE' }, select: { hostname: true } });
+  // SEO-45: a MISCONFIGURED domain still serves the site for 14 days, so its copy is purged too.
+  const rows = await prisma.siteDomain.findMany({ where: { websiteId, status: { in: ['ACTIVE', 'MISCONFIGURED'] } }, select: { hostname: true } });
   return rows.map((r) => r.hostname);
 }
 
@@ -142,12 +144,15 @@ export async function publishWebsite(
     if (previous && moved.createdAt < previous.createdAt) action = 'rollback';
   }
 
+  const cacheRefreshed = await purge(site);
+  // SEO-11: after the purge, so the engines fetch the new pages. Never fails the publish.
+  await notifyIndexNow(site.id, spec).catch(() => 'failed');
   return {
     ok: true,
     action,
     release: moved,
     previousReleaseId: previousId,
-    cacheRefreshed: await purge(site),
+    cacheRefreshed,
     warnings,
   };
 }
