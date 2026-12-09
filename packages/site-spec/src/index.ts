@@ -11,6 +11,7 @@ export * from './provenance';
 export * from './media';
 export * from './placeholders';
 export * from './seo-checks';
+export * from './issue-pages';
 export * from './compliance';
 export * from './editor';
 export * from './forms';

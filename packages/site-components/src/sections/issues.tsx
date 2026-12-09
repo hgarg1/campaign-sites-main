@@ -20,11 +20,7 @@ export function IssuesSection({ section: s }: { section: Issues }) {
               )}
               <h3 className="cs-h3">{it.title}</h3>
               <p>{it.summary}</p>
-              {it.href && (
-                <a className="cs-more" href={it.href}>
-                  Read the plan<span className="cs-sr"> on {it.title}</span> <Icon name="arrow" size={16} />
-                </a>
-              )}
+              <MoreLink item={it} />
             </li>
           ))}
         </ul>
@@ -48,6 +44,7 @@ export function IssuesSection({ section: s }: { section: Issues }) {
                 <div>
                   <h3 className="cs-h3">{it.title}</h3>
                   <p>{it.summary}</p>
+                  <MoreLink item={it} />
                 </div>
               </li>
             ))}
@@ -82,6 +79,7 @@ export function IssuesSection({ section: s }: { section: Issues }) {
                       ))}
                     </ul>
                   )}
+                  <MoreLink item={it} />
                 </div>
               </details>
             ))}
@@ -98,7 +96,8 @@ export function IssuesSection({ section: s }: { section: Issues }) {
         {c.items.map((it, i) => (
           <li key={i} className="cs-issue-detail__item" id={it.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}>
             <div className="cs-issue-detail__rail">
-              <span className="cs-issue-detail__num">{String(i + 1).padStart(2, '0')}</span>
+              {/* SEO-9: a page about one issue does not number it. */}
+              {c.items.length > 1 && <span className="cs-issue-detail__num">{String(i + 1).padStart(2, '0')}</span>}
               {it.icon && <Icon name={it.icon} size={30} />}
             </div>
             <div className="cs-issue-detail__body">
@@ -115,10 +114,21 @@ export function IssuesSection({ section: s }: { section: Issues }) {
                   ))}
                 </ul>
               )}
+              <MoreLink item={it} />
             </div>
           </li>
         ))}
       </ol>
     </Section>
+  );
+}
+
+/** An issue's link: its own page (SEO-9) or wherever the campaign pointed it. */
+function MoreLink({ item: it }: { item: Issues['content']['items'][number] }) {
+  if (!it.href) return null;
+  return (
+    <a className="cs-more" href={it.href}>
+      Read the plan<span className="cs-sr"> on {it.title}</span> <Icon name="arrow" size={16} />
+    </a>
   );
 }

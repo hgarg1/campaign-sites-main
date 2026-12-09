@@ -32,8 +32,9 @@ const MODE_NOTICE = {
 /** The spec page for a request path: '' for home, one segment otherwise. */
 export function findPage(spec: SiteSpec, path: string[] | undefined): Page | null {
   const parts = path ?? [];
-  if (parts.length > 1) return null;
-  const slug = (parts[0] ?? '').toLowerCase();
+  // SEO-9: issue pages are the only ones two segments deep (/issues/<issue>).
+  if (parts.length > 2) return null;
+  const slug = parts.join('/').toLowerCase();
   return spec.pages.find((p) => p.slug === slug) ?? null;
 }
 

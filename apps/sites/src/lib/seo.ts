@@ -8,7 +8,7 @@
  *     host is crawlable; previews, deployments and unknown hosts never are
  *   - the Open Graph image path, keyed by release so it can be cached for good
  */
-import { assetIdOf, mediaPath, type Page, type SiteSpec } from '@campaignsites/site-spec';
+import { assetIdOf, mediaPath, parentSlug, withIssuePages, type Page, type SiteSpec } from '@campaignsites/site-spec';
 import { sitesDomainFromEnv, type HostTarget } from './host';
 import type { LiveSite } from './site-data';
 import type { Decision } from './site-state';
@@ -28,15 +28,15 @@ export function pageUrl(origin: string, slug: string): string {
   return `${origin}/${slug}`;
 }
 
-/** Home is `home` in image paths (an empty segment cannot be routed). */
+/** Home is `home` in image paths (an empty segment cannot be routed); an issue page's `/` is `~`. */
 export function ogImagePath(releaseId: string, slug: string): string {
-  return `/cs-og/${releaseId}/${slug || 'home'}.png`;
+  return `/cs-og/${releaseId}/${(slug || 'home').replace('/', '~')}.png`;
 }
 
 export function slugFromOgFile(file: string): string | null {
-  const m = /^([a-z0-9-]{1,40})\.png$/.exec(file);
+  const m = /^([a-z0-9-]{1,40}(?:~[a-z0-9-]{1,60})?)\.png$/.exec(file);
   if (!m) return null;
-  return m[1] === 'home' ? '' : m[1];
+  return m[1] === 'home' ? '' : m[1].replace('~', '/');
 }
 
 /**
@@ -47,9 +47,12 @@ export function isLive(site: LiveSite): site is FoundSite & { release: NonNullab
   return site.found && (site.mode === 'NORMAL' || site.mode === 'ARCHIVED') && site.release !== null;
 }
 
-/** SEO-8: the spec as served: an archived site without what asks visitors to act. */
+/**
+ * The spec as served: an archived site without what asks visitors to act
+ * (SEO-8), and with a page for each issue that says enough (SEO-9).
+ */
 export function servedSpec(site: FoundSite & { release: NonNullable<FoundSite['release']> }): SiteSpec {
-  return site.mode === 'ARCHIVED' ? archivedSpec(site.release.spec) : site.release.spec;
+  return withIssuePages(site.mode === 'ARCHIVED' ? archivedSpec(site.release.spec) : site.release.spec);
 }
 
 /**
@@ -253,7 +256,9 @@ export function structuredData(spec: SiteSpec, origin: string, page: Page | null
               '@type': 'BreadcrumbList',
               itemListElement: [
                 { '@type': 'ListItem', position: 1, name: spec.site.name, item: `${origin}/` },
-                { '@type': 'ListItem', position: 2, name: page.navLabel ?? page.title, item: pageUrl(origin, page.slug) },
+                // SEO-9: an issue page sits under the Issues page.
+                ...crumbParent(spec, page.slug).map((p) => ({ '@type': 'ListItem', position: 2, name: p.navLabel ?? p.title, item: pageUrl(origin, p.slug) })),
+                { '@type': 'ListItem', position: parentSlug(page.slug) ? 3 : 2, name: page.navLabel ?? page.title, item: pageUrl(origin, page.slug) },
               ],
             },
           ]
@@ -270,4 +275,10 @@ export function jsonLdText(data: unknown): string {
     .replace(/>/g, '\\u003e')
     .replace(/&/g, '\\u0026')
     .replace(/[\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16)}`);
+}
+
+function crumbParent(spec: SiteSpec, slug: string): Page[] {
+  const parent = parentSlug(slug);
+  const p = parent ? spec.pages.find((x) => x.slug === parent) : undefined;
+  return p ? [p] : [];
 }

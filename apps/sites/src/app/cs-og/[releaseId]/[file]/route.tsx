@@ -1,7 +1,7 @@
 import { officeAndPlace } from '../../../../lib/page-titles';
 import { ImageResponse } from 'next/og';
 import { buildTheme } from '@campaignsites/site-components';
-import { canonicalHost, isLive, slugFromOgFile } from '../../../../lib/seo';
+import { canonicalHost, isLive, servedSpec, slugFromOgFile } from '../../../../lib/seo';
 import { pageMeta, resolvePage } from '../../../../lib/render-site';
 import { siteForRequest } from '../../../../lib/request-site';
 
@@ -30,8 +30,8 @@ export async function GET(req: Request, { params }: Params) {
   if ((target.kind !== 'site' && target.kind !== 'custom') || !site || !isLive(site)) return notFound();
   if (site.release.id !== releaseId) return notFound();
 
-  const spec = site.release.spec;
-  const resolved = resolvePage(spec, slug ? [slug] : undefined);
+  const spec = servedSpec(site);
+  const resolved = resolvePage(spec, slug ? slug.split('/') : undefined);
   if (!resolved || resolved.kind === 'system') return notFound();
   const page = pageMeta(spec, resolved);
 

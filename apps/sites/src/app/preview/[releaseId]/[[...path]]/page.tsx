@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { inertDonations, pageMeta, resolvePage, ResolvedPage } from '@/lib/render-site';
 import { getPageLive, getReleaseForPreview } from '@/lib/site-data';
+import { withIssuePages } from '@campaignsites/site-spec';
 import { TestSiteBanner, TestSiteDialog } from '@/lib/test-site-notice';
 
 /**
@@ -19,9 +20,10 @@ type Props = { params: Promise<{ releaseId: string; path?: string[] }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { releaseId, path } = await params;
   const data = await getReleaseForPreview(releaseId);
-  const resolved = data.found ? resolvePage(data.release.spec, path, { testSite: data.testSite }) : null;
+  const spec = data.found ? withIssuePages(data.release.spec) : null;
+  const resolved = spec ? resolvePage(spec, path, { testSite: data.found && data.testSite }) : null;
   return {
-    title: resolved && data.found ? `Preview${data.testSite ? ' (test site)' : ''}: ${pageMeta(data.release.spec, resolved).title} | ${data.release.spec.site.name}` : 'Preview',
+    title: resolved && spec && data.found ? `Preview${data.testSite ? ' (test site)' : ''}: ${pageMeta(spec, resolved).title} | ${spec.site.name}` : 'Preview',
     robots: { index: false, follow: false },
   };
 }
@@ -30,7 +32,8 @@ export default async function ReleasePreview({ params }: Props) {
   const { releaseId, path } = await params;
   const data = await getReleaseForPreview(releaseId);
   if (!data.found) notFound();
-  const spec = data.testSite ? inertDonations(data.release.spec) : data.release.spec;
+  // SEO-9: the issue pages the live site will have.
+  const spec = withIssuePages(data.testSite ? inertDonations(data.release.spec) : data.release.spec);
   const resolved = resolvePage(spec, path, { testSite: data.testSite });
   if (!resolved) notFound();
   // PW-218: live sections show the site's real data, asked for by release id.

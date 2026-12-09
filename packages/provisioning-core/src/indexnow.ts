@@ -1,5 +1,5 @@
 import { prisma } from '@campaignsites/database';
-import type { SiteSpec } from '@campaignsites/site-spec';
+import { withIssuePages, type SiteSpec } from '@campaignsites/site-spec';
 
 /**
  * SEO-11: after a publish, tell IndexNow (Bing, Yandex, Seznam, Naver) which
@@ -34,7 +34,7 @@ export type IndexNowResult = 'sent' | 'skipped' | 'failed';
 
 export async function notifyIndexNow(
   websiteId: string,
-  spec: Pick<SiteSpec, 'pages'>,
+  spec: Pick<SiteSpec, 'pages'> & Partial<Pick<SiteSpec, 'site'>>,
   deps: { fetchFn?: typeof fetch; key?: string | null } = {},
 ): Promise<IndexNowResult> {
   const key = deps.key === undefined ? indexNowKey() : deps.key;
@@ -42,7 +42,9 @@ export async function notifyIndexNow(
   const site = await prisma.website.findUnique({ where: { id: websiteId }, select: { slug: true, testSite: true, identityConfirmedAt: true } });
   if (!site || site.testSite || site.identityConfirmedAt === null) return 'skipped';
   const host = await canonicalHost(websiteId, site.slug);
-  const urlList = spec.pages.map((p) => `https://${host}/${p.slug}`);
+  // SEO-9: the issue pages the renderer derives are new addresses too.
+  const pages = spec.site ? withIssuePages({ pages: spec.pages, site: spec.site }).pages : spec.pages;
+  const urlList = pages.map((p) => `https://${host}/${p.slug}`);
   if (!urlList.length) return 'skipped';
   try {
     const res = await (deps.fetchFn ?? fetch)(ENDPOINT, {
