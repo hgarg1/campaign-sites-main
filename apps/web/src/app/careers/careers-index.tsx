@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
 import { MarketingLayout } from '../../components/marketing-layout';
 import { FullScreenHero } from '../../components/full-screen-hero';
 
@@ -110,17 +109,14 @@ export function CareersIndex({ initialJobs }: { initialJobs: JobOpening[] }) {
                 desc: 'Work flexibly most of the year. Intense collaboration during campaign season (by choice).',
               },
             ].map((benefit, idx) => (
-              <motion.div
+              <div
                 key={benefit.title}
-                className="p-8 rounded-2xl bg-gradient-to-br from-gray-50 to-white border border-gray-200 hover:shadow-lg transition hover:border-green-300"
-                initial={{ opacity: 0, y: 8 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                transition={{ delay: Math.min(idx, 6) * 0.04 }}
+                className="p-8 rounded-2xl bg-gradient-to-br from-gray-50 to-white border border-gray-200 hover:shadow-lg transition hover:border-green-300 reveal"
               >
                 <div className="text-4xl mb-4">{benefit.icon}</div>
                 <h3 className="text-xl font-bold mb-2">{benefit.title}</h3>
                 <p className="text-gray-600">{benefit.desc}</p>
-              </motion.div>
+              </div>
             ))}
           </div>
         </div>
@@ -139,12 +135,9 @@ export function CareersIndex({ initialJobs }: { initialJobs: JobOpening[] }) {
 
             <div className="grid md:grid-cols-2 gap-8">
               {featuredJobs.map((job, idx) => (
-                <motion.article
+                <article
                   key={job.id}
-                  className="p-8 rounded-2xl bg-white border-2 border-green-200 hover:shadow-xl transition hover:border-green-400"
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  whileInView={{ opacity: 1, scale: 1 }}
-                  transition={{ delay: Math.min(idx, 6) * 0.04 }}
+                  className="p-8 rounded-2xl bg-white border-2 border-green-200 hover:shadow-xl transition hover:border-green-400 reveal"
                 >
                   <div className="flex items-start justify-between mb-4">
                     <div>
@@ -168,7 +161,7 @@ export function CareersIndex({ initialJobs }: { initialJobs: JobOpening[] }) {
                   >
                     Learn More & Apply →
                   </Link>
-                </motion.article>
+                </article>
               ))}
             </div>
           </div>
@@ -215,10 +208,8 @@ export function CareersIndex({ initialJobs }: { initialJobs: JobOpening[] }) {
             <div className="space-y-8 py-4">
               <div className="text-center">
                 <div className="inline-flex items-center gap-3 px-5 py-3 rounded-full bg-green-50 border border-green-100">
-                  <motion.span
-                    className="h-2.5 w-2.5 rounded-full bg-green-600"
-                    animate={{ scale: [1, 1.4, 1], opacity: [0.7, 1, 0.7] }}
-                    transition={{ duration: 1, repeat: Infinity, ease: 'easeInOut' }}
+                  <span
+                    className="h-2.5 w-2.5 rounded-full bg-green-600 animate-pulse"
                   />
                   <span className="text-sm font-semibold text-green-700">Loading open positions...</span>
                 </div>
@@ -252,12 +243,9 @@ export function CareersIndex({ initialJobs }: { initialJobs: JobOpening[] }) {
           ) : (
             <div className="space-y-4">
               {filteredJobs.map((job, idx) => (
-                <motion.div
+                <div
                   key={job.id}
-                  className="p-6 rounded-xl border border-gray-200 hover:shadow-lg transition hover:border-green-300 hover:bg-green-50"
-                  initial={{ opacity: 0, x: -8 }}
-                  whileInView={{ opacity: 1, x: 0 }}
-                  transition={{ delay: Math.min(idx, 6) * 0.04 }}
+                  className="p-6 rounded-xl border border-gray-200 hover:shadow-lg transition hover:border-green-300 hover:bg-green-50 reveal"
                 >
                   <div className="flex items-start justify-between gap-4">
                     <div className="flex-1">
@@ -280,7 +268,7 @@ export function CareersIndex({ initialJobs }: { initialJobs: JobOpening[] }) {
                       View
                     </Link>
                   </div>
-                </motion.div>
+                </div>
               ))}
             </div>
           )}
@@ -315,19 +303,16 @@ export function CareersIndex({ initialJobs }: { initialJobs: JobOpening[] }) {
                 a: 'Election season peaks September-November in even years. Many team members increase hours during that period. It\'s optional but encouraged.',
               },
             ].map((faq, idx) => (
-              <motion.details
+              <details
                 key={faq.q}
-                className="group p-6 rounded-xl bg-white border border-gray-200 cursor-pointer hover:shadow-md transition-shadow"
-                initial={{ opacity: 0 }}
-                whileInView={{ opacity: 1 }}
-                transition={{ delay: Math.min(idx, 6) * 0.04 }}
+                className="group p-6 rounded-xl bg-white border border-gray-200 cursor-pointer hover:shadow-md transition-shadow reveal"
               >
                 <summary className="flex justify-between items-start font-bold text-lg cursor-pointer select-none">
                   {faq.q}
                   <span className="text-green-600 group-open:rotate-180 transition-transform">▼</span>
                 </summary>
                 <p className="mt-4 text-gray-600">{faq.a}</p>
-              </motion.details>
+              </details>
             ))}
           </div>
         </div>
@@ -342,14 +327,14 @@ export function CareersIndex({ initialJobs }: { initialJobs: JobOpening[] }) {
           <p className="text-xl text-gray-600 mb-10">
             We&apos;re always looking for talented people. Send us your resume and tell us what you&apos;re interested in.
           </p>
-          <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
+          <div className="transition-transform hover:scale-105 active:scale-95">
             <Link
               href="mailto:jobs@campaign-sites.com"
               className="inline-block px-8 py-4 bg-gradient-to-r from-green-600 to-emerald-600 text-white rounded-full text-lg font-semibold hover:shadow-2xl transition"
             >
               Get in Touch
             </Link>
-          </motion.div>
+          </div>
         </div>
       </section>
     </MarketingLayout>

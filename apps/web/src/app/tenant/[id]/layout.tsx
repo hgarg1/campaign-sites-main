@@ -5,6 +5,7 @@ import { prisma } from '@/lib/database';
 import { getEffectiveStatus } from '@/lib/ancestry';
 import { DEFAULT_THEME } from '@/lib/tenant-theme';
 import { resolveEffectiveTheme, themeStyle } from '@/lib/tenant-theme-server';
+import { MotionProvider } from '@/components/ui/MotionProvider';
 
 export const metadata = { title: 'Tenant Portal', robots: { index: false, follow: false } };
 
@@ -58,7 +59,7 @@ export default async function TenantPortalLayout({
 
   return (
     <div data-tenant-theme="" style={{ display: 'contents', ...themeStyle(theme) }}>
-      {children}
+      <MotionProvider>{children}</MotionProvider>
     </div>
   );
 }

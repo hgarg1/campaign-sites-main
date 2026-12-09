@@ -206,3 +206,30 @@
 .animate-fade-in-up {
 	animation: fadeInUp 0.6s ease-out;
 }
+
+/*
+ * SEO-29: the marketing pages' entrance effect, without JavaScript. It moves
+ * a card into place as it scrolls into view and never touches opacity, so the
+ * content is visible to every reader and crawler whether or not the effect
+ * runs (browsers without scroll-driven animations just show the card).
+ * `translate`, not `transform`, so it does not fight a card's Tailwind
+ * hover transform.
+ */
+@media (prefers-reduced-motion: no-preference) {
+	@supports (animation-timeline: view()) {
+		.reveal {
+			animation: reveal-rise linear both;
+			animation-timeline: view();
+			animation-range: entry 0% entry 60%;
+		}
+	}
+}
+
+@keyframes reveal-rise {
+	from {
+		translate: 0 8px;
+	}
+	to {
+		translate: none;
+	}
+}

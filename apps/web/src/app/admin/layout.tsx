@@ -1,6 +1,7 @@
 import { ReactNode } from 'react';
 import { redirect } from 'next/navigation';
 import { getRequestSessionUser } from '@/lib/request-session';
+import { MotionProvider } from '@/components/ui/MotionProvider';
 
 export const metadata = {
   // The root layout's title template appends "· CampaignSites".
@@ -29,5 +30,6 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     redirect('/login');
   }
 
-  return children;
+  // SEO-29: framer's settings for the portal; the marketing pages do not load it.
+  return <MotionProvider>{children}</MotionProvider>;
 }

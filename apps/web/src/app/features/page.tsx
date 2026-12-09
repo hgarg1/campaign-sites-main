@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { motion } from 'framer-motion';
 import { MarketingLayout } from '../../components/marketing-layout';
 import { FullScreenHero } from '../../components/full-screen-hero';
 import { IntegrationModal, type Integration } from '../../components/integration-modal';
@@ -146,10 +145,9 @@ export default function FeaturesPage() {
                 icon: '🎨',
               },
             ].map((item) => (
-              <motion.article
+              <article
                 key={item.title}
-                className="rounded-2xl border border-gray-200 bg-gradient-to-br from-gray-50 to-white p-8 hover:shadow-xl transition hover:border-blue-300"
-                whileHover={{ y: -4 }}
+                className="rounded-2xl border border-gray-200 bg-gradient-to-br from-gray-50 to-white p-8 hover:shadow-xl transition hover:border-blue-300 hover:-translate-y-1"
               >
                 <div className="text-4xl mb-3">{item.icon}</div>
                 <h3 className="text-xl font-bold mb-3">{item.title}</h3>
@@ -160,7 +158,7 @@ export default function FeaturesPage() {
                 >
                   Learn more →
                 </Link>
-              </motion.article>
+              </article>
             ))}
           </div>
         </div>
@@ -179,12 +177,9 @@ export default function FeaturesPage() {
               { step: '3', title: 'CI/CD Builder', text: 'Deployment-ready configurations and pipelines are created.', icon: '⚙️' },
               { step: '4', title: 'Auditor 2', text: 'Final production-readiness checks before publishing.', icon: '✅' },
             ].map((item, index) => (
-              <motion.div
+              <div
                 key={item.step}
-                className="rounded-2xl bg-white p-6 border border-gray-200 hover:shadow-lg transition hover:border-blue-300"
-                initial={{ opacity: 0, y: 8 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                transition={{ delay: Math.min(index, 6) * 0.04 }}
+                className="rounded-2xl bg-white p-6 border border-gray-200 hover:shadow-lg transition hover:border-blue-300 reveal"
               >
                 <div className="text-3xl mb-3">{item.icon}</div>
                 <div className="w-8 h-8 rounded-full bg-gradient-to-r from-blue-600 to-purple-600 text-white font-bold flex items-center justify-center mb-4 text-sm">
@@ -192,7 +187,7 @@ export default function FeaturesPage() {
                 </div>
                 <h3 className="font-bold text-lg mb-2">{item.title}</h3>
                 <p className="text-sm text-gray-600">{item.text}</p>
-              </motion.div>
+              </div>
             ))}
           </div>
         </div>
@@ -212,11 +207,12 @@ export default function FeaturesPage() {
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {integrations.map((integration) => (
-              <motion.button
+              <button
+                type="button"
                 key={integration.id}
                 onClick={() => setSelectedIntegration(integration)}
                 // Lift, don't zoom: `hover:scale-105` resampled the card's text on
-                // every hover, and it fought `whileHover={{ y: -2 }}` and
+                // every hover, and it fought a framer `whileHover` lift and
                 // a blanket `transition-colors` for control of the same gesture.
                 className="group rounded-xl bg-white border-2 border-gray-200 p-5 text-left shadow-raised transition-[transform,box-shadow,border-color] duration-base ease-enter hover:-translate-y-0.5 hover:border-blue-400 hover:shadow-floating active:translate-y-0"
               >
@@ -230,7 +226,7 @@ export default function FeaturesPage() {
                 <div className="mt-3 text-xs font-semibold text-blue-600 opacity-0 group-hover:opacity-100 transition-opacity">
                   Click to explore →
                 </div>
-              </motion.button>
+              </button>
             ))}
           </div>
         </div>
@@ -251,17 +247,14 @@ export default function FeaturesPage() {
               { title: 'Cleaner Hand-offs', text: 'Digital, compliance, and comms teams align in one workflow.', icon: '🤝' },
               { title: 'Higher Confidence', text: 'Pre-publish audits reduce launch-day surprises.', icon: '🎯' },
             ].map((item, index) => (
-              <motion.div
+              <div
                 key={item.title}
-                className="rounded-2xl border border-gray-200 p-7 bg-gradient-to-br from-gray-50 to-white hover:shadow-lg transition hover:border-green-300"
-                initial={{ opacity: 0, scale: 0.95 }}
-                whileInView={{ opacity: 1, scale: 1 }}
-                transition={{ delay: Math.min(index, 6) * 0.04 }}
+                className="rounded-2xl border border-gray-200 p-7 bg-gradient-to-br from-gray-50 to-white hover:shadow-lg transition hover:border-green-300 reveal"
               >
                 <div className="text-3xl mb-3">{item.icon}</div>
                 <h3 className="text-xl font-bold mb-2">{item.title}</h3>
                 <p className="text-gray-600">{item.text}</p>
-              </motion.div>
+              </div>
             ))}
           </div>
         </div>
@@ -337,12 +330,9 @@ export default function FeaturesPage() {
                 icon: '🏷️',
               },
             ].map((item, index) => (
-              <motion.div
+              <div
                 key={item.q}
-                className="rounded-2xl border border-gray-200 bg-white p-6 hover:shadow-lg transition hover:border-purple-300"
-                initial={{ opacity: 0, x: -8 }}
-                whileInView={{ opacity: 1, x: 0 }}
-                transition={{ delay: Math.min(index, 6) * 0.04 }}
+                className="rounded-2xl border border-gray-200 bg-white p-6 hover:shadow-lg transition hover:border-purple-300 reveal"
               >
                 <div className="flex items-start gap-4">
                   <span className="text-2xl flex-shrink-0">{item.icon}</span>
@@ -351,7 +341,7 @@ export default function FeaturesPage() {
                     <p className="text-gray-600">{item.a}</p>
                   </div>
                 </div>
-              </motion.div>
+              </div>
             ))}
           </div>
         </div>
@@ -366,22 +356,22 @@ export default function FeaturesPage() {
             Join teams that launch faster, with more confidence, and less friction.
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-            <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
+            <div className="transition-transform hover:scale-105 active:scale-95">
               <Link
                 href="/get-started"
                 className="px-8 py-4 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-full text-lg font-semibold hover:shadow-2xl transition inline-block"
               >
                 Start Building Today
               </Link>
-            </motion.div>
-            <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
+            </div>
+            <div className="transition-transform hover:scale-105 active:scale-95">
               <Link
                 href="/pricing"
                 className="px-8 py-4 bg-white border-2 border-gray-300 text-gray-700 rounded-full text-lg font-semibold hover:border-gray-400 hover:shadow-lg transition inline-block"
               >
                 View Pricing
               </Link>
-            </motion.div>
+            </div>
           </div>
         </div>
       </section>

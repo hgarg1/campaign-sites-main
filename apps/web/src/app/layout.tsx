@@ -3,7 +3,6 @@ import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
 import './globals.css';
 import { ToastProvider } from '@/components/admin/shared/ToastContext';
-import { MotionProvider } from '@/components/ui/MotionProvider';
 import { DialogsProvider } from '@/components/ui/Dialogs';
 import { DEFAULT_DESCRIPTION, DEFAULT_OG_IMAGE, SITE_NAME, SITE_URL } from '@/lib/seo';
 
@@ -98,11 +97,10 @@ export default function RootLayout({
         />
       </head>
       <body>
-        <MotionProvider>
-          <ToastProvider>
-            <DialogsProvider>{children}</DialogsProvider>
-          </ToastProvider>
-        </MotionProvider>
+        {/* SEO-29: MotionProvider sits in the portal layouts and the modals that animate, not here. */}
+        <ToastProvider>
+          <DialogsProvider>{children}</DialogsProvider>
+        </ToastProvider>
         <Analytics />
         {/* SEO-22: field Core Web Vitals. */}
         <SpeedInsights />

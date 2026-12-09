@@ -77,6 +77,43 @@ describe('the brand', () => {
   });
 });
 
+describe('marketing pages that read without JavaScript (SEO-29)', () => {
+  const MARKETING = [
+    'page.tsx',
+    'about/page.tsx',
+    'features/page.tsx',
+    'product/page.tsx',
+    'pricing/page.tsx',
+    'security/page.tsx',
+    'templates/page.tsx',
+    'integrations/page.tsx',
+    'contact/page.tsx',
+    'blog/blog-index.tsx',
+    'careers/careers-index.tsx',
+    '../components/marketing-layout.tsx',
+    '../components/marketing-nav.tsx',
+    '../components/home-hero.tsx',
+  ];
+
+  it('no content starts hidden: entrances move content, they never fade it in from nothing', () => {
+    for (const p of MARKETING) {
+      expect([p, read(p)]).not.toEqual([p, expect.stringMatching(/initial=\{\{\s*opacity:\s*0/)]);
+      expect([p, read(p)]).not.toEqual([p, expect.stringMatching(/whileInView/)]);
+    }
+    const css = read('globals.css');
+    const reveal = css.slice(css.indexOf('@keyframes reveal-rise'));
+    expect(reveal.slice(0, reveal.indexOf('\n}'))).not.toMatch(/opacity/);
+  });
+
+  it('the shared chrome loads no animation library', () => {
+    for (const p of ['layout.tsx', '../components/marketing-layout.tsx', '../components/marketing-nav.tsx', '../components/ui/Dialogs.tsx']) {
+      expect([p, read(p)]).not.toEqual([p, expect.stringMatching(/from 'framer-motion'|MotionProvider'/)]);
+    }
+    expect(read('../components/marketing-layout.tsx')).not.toMatch(/^'use client'/m);
+    expect(read('about/page.tsx')).not.toMatch(/^'use client'/m);
+  });
+});
+
 describe('structured data on the marketing site (SEO-21)', () => {
   it('the offers on /pricing are the prices on the cards', () => {
     const page = read('pricing/page.tsx');

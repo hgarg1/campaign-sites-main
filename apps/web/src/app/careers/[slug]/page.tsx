@@ -8,6 +8,7 @@ import { cacheGet, cacheSet } from '../../../lib/redis';
 import { MarketingLayout } from '../../../components/marketing-layout';
 import { isDatabaseEnabled } from '../../../lib/runtime-config';
 import { ApplicationWizard } from './application-wizard';
+import { MotionProvider } from '@/components/ui/MotionProvider';
 
 interface JobDetail {
   id: string;
@@ -192,7 +193,9 @@ export default async function CareerDetailPage({ params }: Params) {
           </section>
 
           <div id="application-wizard">
-            <ApplicationWizard jobSlug={job.slug} jobTitle={job.title} />
+            <MotionProvider>
+              <ApplicationWizard jobSlug={job.slug} jobTitle={job.title} />
+            </MotionProvider>
           </div>
         </div>
       </article>

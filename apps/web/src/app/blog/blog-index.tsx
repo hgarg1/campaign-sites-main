@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
 import { MarketingLayout } from '../../components/marketing-layout';
 import { FullScreenHero } from '../../components/full-screen-hero';
 
@@ -144,10 +143,8 @@ export function BlogIndex({ initialPosts }: { initialPosts: BlogPost[] }) {
             <div className="space-y-8 py-4">
               <div className="text-center">
                 <div className="inline-flex items-center gap-3 px-5 py-3 rounded-full bg-blue-50 border border-blue-100">
-                  <motion.span
-                    className="h-2.5 w-2.5 rounded-full bg-blue-600"
-                    animate={{ scale: [1, 1.45, 1], opacity: [0.7, 1, 0.7] }}
-                    transition={{ duration: 1, repeat: Infinity, ease: 'easeInOut' }}
+                  <span
+                    className="h-2.5 w-2.5 rounded-full bg-blue-600 animate-pulse"
                   />
                   <span className="text-sm font-semibold text-blue-700">Loading fresh campaign insights...</span>
                 </div>
@@ -189,12 +186,9 @@ export function BlogIndex({ initialPosts }: { initialPosts: BlogPost[] }) {
           ) : (
             <div className="grid md:grid-cols-2 gap-8">
               {filteredPosts.map((post, idx) => (
-                <motion.article
+                <article
                   key={post.id}
-                  className="rounded-2xl border border-gray-200 overflow-hidden hover:shadow-xl transition hover:border-blue-300 group"
-                  initial={{ opacity: 0, y: 8 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  transition={{ delay: Math.min(idx, 6) * 0.04 }}
+                  className="rounded-2xl border border-gray-200 overflow-hidden hover:shadow-xl transition hover:border-blue-300 group reveal"
                 >
                   {post.coverImage && (
                     <div className="h-48 overflow-hidden bg-gray-200">
@@ -240,7 +234,7 @@ export function BlogIndex({ initialPosts }: { initialPosts: BlogPost[] }) {
                       </Link>
                     </div>
                   </div>
-                </motion.article>
+                </article>
               ))}
             </div>
           )}

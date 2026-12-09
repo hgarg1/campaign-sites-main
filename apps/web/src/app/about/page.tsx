@@ -1,7 +1,4 @@
-'use client';
-
 import Link from 'next/link';
-import { motion } from 'framer-motion';
 import { MarketingLayout } from '../../components/marketing-layout';
 import { FullScreenHero } from '../../components/full-screen-hero';
 import { breadcrumbLd, jsonLd } from '@/lib/seo';
@@ -49,17 +46,14 @@ export default function AboutPage() {
                 desc: 'Integrated analytics and integrations. Data flows where it matters. Teams stay aligned.',
               },
             ].map((item, idx) => (
-              <motion.div
+              <div
                 key={item.title}
-                className="p-8 rounded-2xl bg-gradient-to-br from-blue-50 to-cyan-50 border border-blue-200 hover:shadow-lg transition hover:border-blue-300"
-                initial={{ opacity: 0, y: 8 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                transition={{ delay: Math.min(idx, 6) * 0.04 }}
+                className="p-8 rounded-2xl bg-gradient-to-br from-blue-50 to-cyan-50 border border-blue-200 hover:shadow-lg transition hover:border-blue-300 reveal"
               >
                 <div className="text-4xl mb-4">{item.icon}</div>
                 <h3 className="text-xl font-bold mb-2">{item.title}</h3>
                 <p className="text-gray-600">{item.desc}</p>
-              </motion.div>
+              </div>
             ))}
           </div>
         </div>
@@ -90,12 +84,9 @@ export default function AboutPage() {
                 icon: '🤖',
               },
             ].map((item, idx) => (
-              <motion.div
+              <div
                 key={item.heading}
-                className="p-8 rounded-2xl bg-white border border-gray-200 hover:shadow-lg transition"
-                initial={{ opacity: 0, x: idx % 2 === 0 ? -20 : 20 }}
-                whileInView={{ opacity: 1, x: 0 }}
-                transition={{ delay: Math.min(idx, 6) * 0.04 }}
+                className="p-8 rounded-2xl bg-white border border-gray-200 hover:shadow-lg transition reveal"
               >
                 <div className="flex items-start gap-4">
                   <div className="text-3xl flex-shrink-0">{item.icon}</div>
@@ -104,7 +95,7 @@ export default function AboutPage() {
                     <p className="text-gray-600">{item.body}</p>
                   </div>
                 </div>
-              </motion.div>
+              </div>
             ))}
           </div>
         </div>
@@ -145,16 +136,13 @@ export default function AboutPage() {
                 desc: 'We take our responsibility to democracy seriously. Our product serves candidates and causes, and we protect that trust.',
               },
             ].map((value, idx) => (
-              <motion.div
+              <div
                 key={value.title}
-                className="p-8 rounded-2xl border border-gray-200 bg-gradient-to-br from-gray-50 to-white hover:shadow-lg transition hover:border-blue-300"
-                initial={{ opacity: 0, scale: 0.95 }}
-                whileInView={{ opacity: 1, scale: 1 }}
-                transition={{ delay: Math.min(idx, 6) * 0.04 }}
+                className="p-8 rounded-2xl border border-gray-200 bg-gradient-to-br from-gray-50 to-white hover:shadow-lg transition hover:border-blue-300 reveal"
               >
                 <h3 className="text-xl font-bold mb-3">{value.title}</h3>
                 <p className="text-gray-600">{value.desc}</p>
-              </motion.div>
+              </div>
             ))}
           </div>
         </div>
@@ -170,22 +158,22 @@ export default function AboutPage() {
             Join the campaigns changing how modern political campaigns launch and win online.
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-            <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
+            <div className="transition-transform hover:scale-105 active:scale-95">
               <Link
                 href="/get-started"
                 className="px-8 py-4 bg-gradient-to-r from-blue-600 to-cyan-600 text-white rounded-full text-lg font-semibold hover:shadow-2xl transition inline-block"
               >
                 Get Started Today
               </Link>
-            </motion.div>
-            <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
+            </div>
+            <div className="transition-transform hover:scale-105 active:scale-95">
               <Link
                 href="/features"
                 className="px-8 py-4 bg-white border-2 border-gray-300 text-gray-700 rounded-full text-lg font-semibold hover:border-gray-400 hover:shadow-lg transition inline-block"
               >
                 Explore Features
               </Link>
-            </motion.div>
+            </div>
           </div>
         </div>
       </section>
