@@ -292,7 +292,7 @@ async function comparePixels(page: Page, keys: string[], dir: string, update: bo
       problems.push(`${key}: not rendered`);
       continue;
     }
-    const shot = Buffer.from(await el.screenshot({ type: 'png' }));
+    let shot = Buffer.from(await el.screenshot({ type: 'png' }));
     const file = join(baseDir, `${key}.png`);
     if (update) {
       writeFileSync(file, shot);
@@ -308,29 +308,38 @@ async function comparePixels(page: Page, keys: string[], dir: string, update: bo
       continue;
     }
     const a = PNG.sync.read(readFileSync(file));
-    const b = PNG.sync.read(shot);
     // A piece that starts on a half device pixel (half-resolution shots) can round its edge row
     // and its size by one pixel either way, so a 1px wobble is allowed and the border is skipped.
-    if (Math.abs(a.width - b.width) > 1 || Math.abs(a.height - b.height) > 1) {
-      problems.push(`${key}: size changed from ${a.width}×${a.height} to ${b.width}×${b.height}`);
-      save(`${key}.png`, shot);
-      continue;
-    }
-    const w = Math.min(a.width, b.width) - 2;
-    const h = Math.min(a.height, b.height) - 2;
-    if (w < 1 || h < 1) continue;
-    const inner = (img: PNG) => {
-      const out = new PNG({ width: w, height: h });
-      PNG.bitblt(img, out, 1, 1, w, h, 0, 0);
-      return out.data;
+    const check = (taken: Buffer): { problem: string; diff?: PNG } | null => {
+      const b = PNG.sync.read(taken);
+      if (Math.abs(a.width - b.width) > 1 || Math.abs(a.height - b.height) > 1) {
+        return { problem: `${key}: size changed from ${a.width}×${a.height} to ${b.width}×${b.height}` };
+      }
+      const w = Math.min(a.width, b.width) - 2;
+      const h = Math.min(a.height, b.height) - 2;
+      if (w < 1 || h < 1) return null;
+      const inner = (img: PNG) => {
+        const out = new PNG({ width: w, height: h });
+        PNG.bitblt(img, out, 1, 1, w, h, 0, 0);
+        return out.data;
+      };
+      const diff = new PNG({ width: w, height: h });
+      pixelmatch(inner(a), inner(b), diff.data, w, h, { threshold: 0.1, diffMask: true });
+      const n = countDiffs(diff, w, h);
+      return n > w * h * MAX_DIFF_RATIO ? { problem: `${key}: ${n} pixels differ`, diff } : null;
     };
-    const diff = new PNG({ width: w, height: h });
-    pixelmatch(inner(a), inner(b), diff.data, w, h, { threshold: 0.1, diffMask: true });
-    const n = countDiffs(diff, w, h);
-    if (n > w * h * MAX_DIFF_RATIO) {
-      problems.push(`${key}: ${n} pixels differ`);
+    let result = check(shot);
+    if (result) {
+      // Chrome's compositor now and then hands back a shot with a raster glitch (a solid black row
+      // across a tile seam, seen in CI on green-base pledge.banner). The page itself is unchanged,
+      // so take the piece once more: a real change differs both times, a glitch doesn't.
+      shot = Buffer.from(await el.screenshot({ type: 'png' }));
+      result = check(shot);
+    }
+    if (result) {
+      problems.push(result.problem);
       save(`${key}.png`, shot);
-      save(`${key}.diff.png`, PNG.sync.write(diff));
+      if (result.diff) save(`${key}.diff.png`, PNG.sync.write(result.diff));
     }
   }
   return problems;
