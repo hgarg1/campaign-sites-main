@@ -1,0 +1,311 @@
+# Billing — plan, epic and stories
+
+**Status:** planned 2026-12-10; building phase by phase. Replaces PW-409 (plan limits and
+entitlements) and the deferred decision D5 with data an admin can change. Each phase ships only
+after UI/UX, security and billing what-if audits report clean.
+
+A campaign picks Starter or Growth on `/pricing` and pays by card through Stripe. Parties and
+agencies on Enterprise are invoiced. What each plan allows is **data** (plan rows plus per-org
+overrides), checked wherever the app spends money or delivers a paid feature. A missed payment
+never takes a live campaign site down.
+
+## The rules that shape everything
+
+- **Billing never takes a site down, and never blocks publishing.** A lapsed org cannot start
+  work that costs us money: builds, AI actions, site-addition fits, photo cut-outs. Everything
+  else keeps working: live sites, domains, forms, donate links, publishing and rolling back
+  releases it already has (election-night pages and disclaimer fixes cannot wait for a card),
+  reading, exporting, team management.
+- **Plans are data, not code.** Limits and features live in `billing_plans`; an org can carry an
+  override (a raised limit, a feature grant) with a reason and an expiry. D5 is decided by editing
+  rows, not by a deploy. Public list prices are the exception: they are on `/pricing`, so they
+  change by deploy (`lib/plans.ts`), with a test tying every copy of them together.
+- **Stripe is the source of truth for money; our database is the source of truth for access.**
+  Webhooks copy Stripe's subscription state into `billing_accounts`. Every check reads our table,
+  so a Stripe outage never blocks a page load, and a late or repeated webhook cannot grant access
+  Stripe has not.
+- **Nothing changes for existing customers on any deploy.** The Phase 1 migration writes a
+  `legacy`/`comped` account for every org that exists (limits copied from today's
+  `provisioning.limits`). Only orgs created later read `billing.defaultPlan`.
+- **Enforcement of payment is a switch.** `billing.enforce` (SystemConfig) is off until Stripe is
+  live. With it off, plan limits and features still apply (legacy orgs see no change), but an org
+  without a paid subscription is not refused; the refusals it would get are logged.
+
+## Decisions (defaults taken; each is data or a switch, so changing one needs no code)
+
+| # | Decision | Default built | Who confirms |
+|---|---|---|---|
+| B1 | Tier limits and features (was D5) | From `/pricing` (the public promise), then the SITE_EXPERIENCE_DESIGN §5 proposal; see the table below | Product |
+| B2 | Free tier or trial | **None.** Signing up and the draft site stay free; the first build needs a plan once `billing.enforce` is on. A free or discounted service to a federal campaign may be a prohibited corporate in-kind contribution unless offered on the same terms to non-political customers; the election lawyer reviewing D2 should review plan terms before a trial or discount is added | Counsel |
+| B3 | Provider | **Stripe** via the Vercel Marketplace (Checkout, Billing, Customer Portal, Invoicing, Tax). We are the merchant, so receipts name us, which treasurers need for disbursement reports | Done |
+| B4 | Grace after a failed payment | 14 days of full service with a banner, while Stripe retries; then `lapsed` | Product |
+| B5 | Plan changes | Upgrades now, prorated, and the higher limits apply at once. Downgrades and cancellations at the period end (the portal is configured to schedule them). A downgrade never breaks a live site: sites and domains over the new limit keep serving and can still be rebuilt within the build quota; the org just cannot add more | Product |
+| B6 | Who pays in a hierarchy | Each org pays for itself, unless an admin bills it through an ancestor (`billedByOrgId`). It then gets the payer's plan and standing, and **the payer's monthly build quota and LLM budget are pooled** across the payer and every org billed through it (per-child budgets would let 50 children spend 50 budgets). Usage is still counted per org, so a party can see what each campaign used; whether a party paying for a candidate's site must be reported per candidate (in-kind or coordinated expenditure) is for counsel | Product, counsel |
+| B7 | Who manages billing in a tenant | View: OWNER and ADMIN. Change plan, payment method, cancel: OWNER. Both by direct membership only | Done |
+| B8 | Annual terms, discounts | Through sales: an admin attaches a Stripe coupon or creates an invoiced subscription | Sales |
+| B9 | Comps and legacy | A comp has a reason code and may have an end date (`compedUntil`); owners are told 14 and 3 days before it ends, and it then reverts to no paid plan (lapsed only once `billing.enforce` is on). Reason codes: `sales_contract`, `service_credit`, `internal_test`, `legacy`. An org can carry its FEC committee id (`fecCommitteeId`); a comp for an org that has one is refused unless the admin records counsel's sign-off (`compApprovedBy`, `compApprovedAt`) (B2). **Legacy** gets an end date with 60 days' notice when product picks one; legacy orgs can move to a paid plan themselves at any time | Product, counsel |
+| B10 | Sales tax | Stripe Tax on, billing address collected in Checkout; `/pricing` says prices exclude applicable tax | Finance |
+| B11 | CRM sync after a downgrade | An org that loses `crmSync` keeps syncing for 30 days with notices, then sync pauses; contributions are still recorded in the app and can be exported or re-synced after an upgrade | Product |
+
+### Tiers (B1)
+
+| Entitlement | Legacy (existing orgs) | Starter $99/mo | Growth $299/mo | Enterprise (custom) |
+|---|---|---|---|---|
+| `sites` | unlimited | 1 | 5 | unlimited |
+| `customDomains` (org total) | unlimited | 0 | 5 | unlimited |
+| `buildsPerMonth` | today's `provisioning.limits` (50) | 20 | 50 | 200 |
+| `llmBudgetUsdPerMonth` | today's `provisioning.limits` ($500) | 100 | 500 | 2000 |
+| `storageBytes` (uploaded media) | unlimited | 2 GB | 10 GB | 100 GB |
+| `crmSync` (Salesforce, HubSpot) | ✓ | — | ✓ | ✓ |
+| `photoCutouts` (image pipeline) | ✓ | — | ✓ | ✓ |
+| `whiteLabel` | ✓ | — | add-on (override) | ✓ |
+| `childOrgs` (party hierarchies) | ✓ | — | — | ✓ |
+
+Builds and the LLM budget count by calendar month (UTC), as usage does today; a plan change
+moves the limit, not the month.
+
+`whiteLabel` and `childOrgs` are checked **as well as** the existing admin-set columns
+(`Organization.whiteLabel`, `canCreateChildren`), never instead of them: the plan allows the
+feature, the column still says whether this org has it switched on. BILL-3 neither reads nor
+changes those columns.
+
+Not gated, on purpose: team roles and approvals (gating a safety control makes sites less safe),
+publishing, donate links, compliance checks, forms, analytics, members. Live fundraising goals
+and premium section variants are component entitlements (ADD-13 builds that enforcement; the
+plan grants come from here).
+
+## Data
+
+One migration per phase; each is backward compatible (old code keeps running while it lands).
+
+- **`BillingPlan`** (`billing_plans`): `key` (`legacy` | `starter` | `growth` | `enterprise`),
+  `name`, `priceUsdMonthly` (null = custom), `limits` (JSON: a number, or null for unlimited),
+  `features` (JSON booleans), `selfServe`, `sortOrder`, `active`. A Stripe price maps to a plan by
+  its `metadata.planKey`, so a price change (a new Stripe price) keeps old subscribers on their
+  plan at their old price until someone migrates them, with notice.
+- **`BillingAccount`** (`billing_accounts`), one per org: `planKey`, `status` (`comped` | `none`
+  | `incomplete` | `trialing` | `active` | `past_due` | `unpaid` | `canceled`), `compReason`,
+  `compedUntil`, `compApprovedBy` and `compApprovedAt` (counsel's sign-off, B9), `fecCommitteeId`, `stripeCustomerId` (unique), `stripeSubscriptionId` (unique; the *current*
+  one), `checkoutSessionId` (the open one, if any), `currentPeriodEnd`, `cancelAtPeriodEnd`,
+  `pendingPlanKey` (a downgrade waiting for the period end), `graceEndsAt`, `billedByOrgId`,
+  `stripeSyncedAt` (the `created` time of the newest Stripe event applied).
+- **`BillingOverride`** (`billing_overrides`): `organizationId`, `limits` and `features` (partial
+  JSON), `reason`, `expiresAt?`, `grantedById`, `revokedAt?`, `revokedById?`. Audited.
+- **`BillingEvent`** (`billing_events`): Stripe `eventId` (primary key), `type`,
+  `organizationId?`, `processedAt`. Written in the same transaction as the change the event made.
+- **SystemConfig:** `billing.enforce` (bool, default false), `billing.defaultPlan` (the plan an org
+  created later gets; `legacy` until launch).
+- **Admin claims:** `system_admin_portal:billing:read`, `billing:write` (comps, overrides,
+  billed-through, invoiced subscriptions), `billing:plans` (edit the plan catalogue). Granted to
+  Global_Admin by migration, mirrored in `config/system-admin-portal-claims.json`.
+
+## How a check works
+
+`lib/billing/entitlements.ts` exposes one resolver:
+
+```ts
+entitlements(orgId) → {
+  plan, status, standing: 'good' | 'grace' | 'lapsed',
+  limits: { sites, customDomains, buildsPerMonth, llmBudgetUsdPerMonth, storageBytes },
+  features: { crmSync, photoCutouts, whiteLabel, childOrgs },
+  enforce, payerOrgId, budgetOrgIds,   // budgetOrgIds: the payer and everyone billed through it
+}
+```
+
+- **Standing:** `comped` (before `compedUntil`), `active`, `trialing` → good. Any other status →
+  grace while `graceEndsAt` is in the future, else lapsed. (`graceEndsAt` is set by a failed
+  payment, by an expired comp's notice period, and by a broken billed-through link.)
+- **Payer:** `billedByOrgId` counts only while the payer is still an ancestor (the closure table)
+  and not deleted. Otherwise the resolver uses the org's own account, and the hygiene sweep clears
+  the link, gives the org 14 days' grace and tells its owners. When a payer lapses, the owners of
+  every org billed through it are told too.
+- **Pooled budgets have shares.** An override on a billed-through org may cap its share of the
+  payer's pool (`limits.buildsPerMonth`, `limits.llmBudgetUsdPerMonth` on that org), so one
+  campaign cannot spend a whole party's month in election week. The payer's owners are told when
+  the pool reaches 80%.
+- **Grace can be extended.** An admin (billing:write, audited) can move `graceEndsAt`. For an
+  invoiced subscription (net terms) grace starts at the invoice's due date and lasts 30 days.
+- **Guards** used by every gate, all returning one refusal shape:
+
+```ts
+requirePaidStanding(ent)            // billing_lapsed (402) when enforce is on and standing is lapsed
+requireFeature(ent, feature)        // plan_feature (402), naming the cheapest plan that has it
+requireLimit(ent, limit, used, add) // plan_limit (402), likewise
+```
+
+A refusal body is `{ error, reason, upgrade?: { feature | limit, needs: 'growth' | 'enterprise' } }`,
+which the UI turns into an upgrade prompt. The existing `build_quota_exceeded` and
+`llm_budget_exceeded` (429) keep their names; their numbers now come from the plan.
+
+## Where it is enforced
+
+| Action | Where | Gate |
+|---|---|---|
+| Start a build | `lib/build-admission.ts` `admitRun` | standing, then the plan's builds and LLM budget (pooled for billed-through orgs) |
+| Editor AI | `lib/section-ai.ts` | standing, plan LLM budget |
+| Site addition fit | the additions fit admission (ADD) | standing, plan LLM budget (after the ADD work lands on main) |
+| Photo cut-out | `POST …/media/:assetId/cutout` | standing, `photoCutouts` |
+| Create a website | `POST /api/tenant/:org/websites` | `sites` |
+| Add a custom domain | `POST …/websites/:id/domains` | `customDomains` |
+| Upload media | `POST …/websites/:id/media` | `storageBytes` |
+| Connect Salesforce or HubSpot | `POST /api/tenant/:org/integrations` | `crmSync` |
+| Create a child org | `POST /api/tenant/:org/children` | `childOrgs` |
+| White label | settings / branding | `whiteLabel` |
+
+Never gated: publishing, rollback, unpublish, reads, exports, team management, billing pages,
+live serving, domain serving, contribution webhooks, and CRM sync (except B11).
+
+## Stripe
+
+- Provisioned with `vercel integration add stripe` (sandbox first; the owner claims it to go live).
+- Products and prices are created by `pnpm --filter @campaignsites/web billing:sync-catalog`
+  from `billing_plans` (idempotent; each price carries `metadata.planKey`), never by hand. The
+  portal configuration is set by the same script: switching only between our products,
+  downgrades and cancellations at the period end.
+- **Checkout:** `POST /api/tenant/:org/billing/checkout {plan}` (OWNER). Under a per-org lock:
+  refuse an org billed through a payer; if the org's Stripe customer has any subscription that is
+  not ended, send it to the portal instead; otherwise create the customer first (with
+  `metadata.organizationId`, an idempotency key per org) if it has none, expire the org's previous
+  open session (if expiring it fails because it was just completed, send the second owner to the
+  portal instead), and create a hosted Checkout Session with `client_reference_id`,
+  `metadata.organizationId`, `subscription_data.metadata.organizationId`, automatic tax and
+  billing-address collection. The success page syncs from the session id, so the plan shows even
+  before the webhook lands.
+- **Portal:** `POST /api/tenant/:org/billing/portal` (OWNER) for card, invoices, plan changes and
+  cancellation.
+- **Webhook:** `POST /api/webhooks/stripe`. Verifies the signature on the raw body; skips an event
+  id already processed; finds the org by our `stripeCustomerId` (or, for the first event, the
+  metadata on a customer we created), and answers 5xx for an event it cannot match yet so Stripe
+  retries. It then re-reads the subscription from Stripe and applies it only if the event is at
+  least as new as `stripeSyncedAt` and the subscription is the account's current one (a late
+  `deleted` for an old subscription cannot cancel a new one). A subscription becomes the current
+  one when the account has none or its current one has ended (so resubscribing after a cancel
+  works); a second *live* subscription for one org is never applied, and an admin is alerted to
+  refund it. A subscription has exactly one plan item; add-ons (e.g. Growth's white label) are
+  overrides, billed as separate invoice items by sales.
+- Events: `checkout.session.completed`, `customer.subscription.created|updated|deleted`,
+  `invoice.paid`, `invoice.payment_failed`, `charge.refunded` and `charge.dispute.created` (admin
+  alert; no automatic lapse), `customer.deleted` (clear the customer and subscription ids so the
+  org can subscribe again).
+
+### Security rules (from the Phase 0 security audit)
+
+- **Every billing API checks direct membership and role.** The tenant page shell is open to any
+  signed-in user (the tenant layout checks the session and that the org exists, not membership),
+  so plan, standing, invoices, checkout and portal come only from routes that check direct
+  membership: OWNER or ADMIN to view, OWNER to change. Access inherited from an ancestor org
+  (view-as) never counts as OWNER of the child's billing.
+- **The client never picks a price.** Checkout takes a plan *key*, accepts it only if the plan is
+  `selfServe && active`, and looks up the Stripe price on the server. The webhook sets `planKey`
+  from the re-read subscription's price `metadata.planKey`, never from the subscription's metadata
+  or the client; an unknown price grants nothing.
+- **The org is our mapping, not their metadata.** The webhook resolves the org from our unique
+  `stripeCustomerId`, and refuses an event whose metadata names a different org than that mapping.
+- **Idempotency never drops an event.** An event is marked processed in the same transaction as
+  the change it makes; if processing fails the route answers 5xx so Stripe retries.
+- **"Newer" means `event.created`.** `stripeSyncedAt` holds the `created` time of the newest event
+  applied.
+- **A child billed through a payer has no checkout or portal of its own.**
+
+## The epic: BILL — paid plans that never take a campaign offline
+
+**Goal:** campaigns can buy, change and cancel a plan themselves; what they can do follows the
+plan; platform spend is capped per plan; admins can comp, override and invoice; and no failure in
+billing removes a live site or stops a campaign publishing.
+
+**Done when:**
+- A new org can pick Starter or Growth, pay in Stripe Checkout and get the plan's entitlements
+  at once, and can change or cancel it in the portal.
+- Every row of the enforcement table refuses with a specific message and an upgrade prompt.
+- Payment failure → grace with notices → lapsed, and recovery restores access at once; at no
+  point does a live site, domain or form stop, or publishing get refused.
+- Existing orgs saw no change on any deploy.
+- Admins can see subscriptions, MRR and past-due orgs, comp or override an org, bill a child org
+  through a parent, and set up an invoiced Enterprise subscription.
+- UI/UX, security and billing what-if audits are clean for every phase.
+
+## Stories
+
+Sizes: S ≤ ½ day, M ≈ 1 day, L > 1 day.
+
+### Phase 0 — stop showing a fake bill
+
+- **BILL-1 · Honest billing views — S.** The settings Billing tab and `/settings/billing` stop
+  showing a made-up "Pro $49" plan, a Visa card, invoices from 2024 and buttons that do nothing.
+  They say online billing isn't connected and nothing is charged here, that a plan arranged with
+  our team is unchanged, show the real plans from `lib/plans.ts` (tested against `/pricing`), and
+  link to our team and to Usage. Every price typed into marketing copy is tested against
+  `lib/plans.ts`. The settings tabs stack on narrow screens. Emoji style as the rest of the
+  tenant portal, each emoji hidden from screen readers.
+- **BILL-2 · This plan — S.** This document; PW-409 points here.
+
+### Phase 1 — plans as data, one resolver
+
+- **BILL-3 · Billing schema — M.** The four tables, `billing.enforce` and `billing.defaultPlan`,
+  the plan seed (B1 table), a `legacy`/`comped` account for every existing org with limits from
+  today's `provisioning.limits`, and the claims migration.
+- **BILL-4 · `entitlements()` — M.** Resolver with overrides (expired and revoked ones ignored),
+  the billed-through payer (only while a live ancestor) and pooled budget orgs, standing from
+  status, `compedUntil` and `graceEndsAt`, and the three guards. Unit tests for every status and
+  override case.
+- **BILL-5 · Plan limits replace the global ones — M.** `admitRun` and `runEditorAiAction` read the
+  org's plan (pooled across `budgetOrgIds`); `provisioning.limits` stays as the per-run cap and
+  the estimates. The usage report returns `limits`, and the Usage page shows meters against them.
+- **BILL-6 · Admin: billing — M.** An admin org page Billing tab: plan, status, standing, Stripe
+  ids, usage against limits, and (billing:write, audited) set a comp with reason code and end
+  date, add or revoke an override with reason and expiry, bill through an ancestor. An admin
+  Billing page lists the plan catalogue, editable under billing:plans (audited). Admin nav
+  "Billing" under billing:read.
+
+### Phase 2 — gates
+
+- **BILL-7 · Guards in every gated action — L.** The enforcement table, with the refusal shape.
+  Tests per gate, including enforce off (logged, allowed), legacy (allowed), and publishing never
+  refused.
+- **BILL-8 · Upgrade prompts — M.** One `UpgradePrompt` component (🔒 / 🚀) used wherever a gate
+  can refuse: new site, domains, integrations, cut-outs, child orgs, uploads, builds and AI.
+
+### Phase 3 — Stripe
+
+- **BILL-9 · Provision Stripe — S.** Marketplace install (sandbox), env vars, the Stripe skill.
+- **BILL-10 · Catalogue and portal sync — S.** The script that creates products and prices
+  (`metadata.planKey`) from `billing_plans` and configures the portal; prices in the seed must
+  equal `lib/plans.ts` (test).
+- **BILL-11 · Checkout and portal routes — M.** OWNER by direct membership, per-org lock, the org's
+  own customer created first, no double subscriptions, no checkout for billed-through orgs,
+  success-page sync, return URLs on our host only.
+- **BILL-12 · Webhook and sync — L.** Signature, idempotency in the change's transaction, 5xx on
+  unmatched, re-read and apply-if-newer and current-only, status mapping, downgrades pending until
+  the period end, refunds, disputes and deleted customers, audit rows. Tests replay duplicates,
+  out-of-order events, a webhook before the redirect, and a late event for an old subscription.
+
+### Phase 4 — the billing page
+
+- **BILL-13 · Billing page — M.** Current plan and standing, usage meters, plan cards from data
+  with upgrade (Checkout) and manage (portal), recent invoices from Stripe, Enterprise "talk to
+  us", "prices exclude applicable tax" here and on `/pricing`. VIEWER and MEMBER see that billing
+  is managed by the owners. Emoji style.
+- **BILL-14 · Standing banners — S.** A tenant-wide banner for past due (⚠️ with days left), a comp
+  ending (⏳), and lapsed (⛔ what still works, what does not), with the owner's action.
+
+### Phase 5 — lifecycle and operations
+
+- **BILL-15 · Payment failure, grace and comp ends — M.** `invoice.payment_failed` sets
+  `graceEndsAt`; owners (and owners of orgs billed through the payer) are notified in-app and by
+  email at failure, 7 days and 1 day before lapse; comps notify 14 and 3 days before
+  `compedUntil`; the hygiene sweep lapses expired graces, ends comps and repairs broken
+  billed-through links; `invoice.paid` restores at once.
+- **BILL-16 · Downgrades and CRM sync — M.** A downgrade at the period end applies
+  `pendingPlanKey`; B11 for CRM sync (30 days of notices, then paused, resumable).
+- **BILL-17 · Admin billing overview — M.** Replaces the "not connected" panel: subscriptions by
+  plan and status, MRR, past due and lapsed lists, comps and overrides ending soon, refunds and
+  disputes, and per-org usage for each payer's billed-through orgs.
+- **BILL-18 · Enterprise invoicing — M.** From the admin org page (billing:write): an invoiced
+  subscription with a custom price and net terms (`collection_method=send_invoice`). Every custom
+  price carries `metadata.planKey=enterprise`, or the webhook would grant nothing.
+- **BILL-19 · Org deletion — S.** Deleting or deactivating an org with a live subscription cancels
+  it at the period end; deletion is refused while other orgs are billed through it.
+- **BILL-20 · Launch switch — S.** A checklist and a guarded admin control for `billing.enforce`
+  and `billing.defaultPlan`, refusing to turn on while Stripe keys are test keys in production.
+  Before the default changes, every org still without an account (created between Phase 1 and
+  launch) gets a `legacy` comp ending 60 days later, with notice, so no org changes silently.

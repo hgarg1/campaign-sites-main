@@ -7,6 +7,7 @@ import { TenantLayout } from '@/components/tenant/shared';
 import { useTenantSettings } from '@/hooks/useTenant';
 import { useEffectiveRestrictions, RestrictionBanner } from '@/hooks/useRestrictions';
 import { PageLoading } from '@/components/ui/Skeleton';
+import { NoSubscriptionNotice } from '@/components/tenant/billing/PlanCatalog';
 
 type Tab = 'general' | 'branding' | 'billing' | 'notifications';
 
@@ -104,8 +105,8 @@ export default function SettingsPage() {
           <RestrictionBanner sources={restrictions.sources} />
         </div>
       )}
-      <div className="flex gap-6">
-        <div className="w-48 flex-shrink-0">
+      <div className="flex flex-col gap-6 md:flex-row">
+        <div className="w-full flex-shrink-0 md:w-48">
           <nav className="space-y-1">
             {TABS.map((tab) => (
               <button
@@ -270,28 +271,8 @@ export default function SettingsPage() {
             {activeTab === 'billing' && (
               <div className="space-y-4">
                 <h2 className="text-lg font-bold text-gray-900 mb-4">Billing</h2>
-                <div className="bg-brand-50 border border-brand-200 rounded-lg p-4">
-                  <p className="text-sm font-medium text-brand-700">
-                    Current Plan: <strong>Pro</strong>
-                  </p>
-                  <p className="text-sm text-brand mt-1">$49/month · Renews on the 1st</p>
-                </div>
-                <div className="bg-white border border-gray-200 rounded-lg p-4">
-                  <p className="text-sm font-semibold text-gray-900 mb-2">Plan Features</p>
-                  <ul className="space-y-2 text-sm text-gray-600">
-                    <li>✓ Up to 10 websites</li>
-                    <li>✓ 100 builds/month</li>
-                    <li>✓ 10 GB storage</li>
-                    <li>✓ 5 team members</li>
-                    <li>✓ Priority support</li>
-                  </ul>
-                </div>
-                <Link
-                  href={`/tenant/${orgId}/settings/billing`}
-                  className="text-brand hover:text-brand-700 text-sm font-medium inline-block"
-                >
-                  Manage billing and invoices →
-                </Link>
+                {/* BILL-1: no made-up plan; the truth until billing is connected. */}
+                <NoSubscriptionNotice orgId={orgId} />
               </div>
             )}
 

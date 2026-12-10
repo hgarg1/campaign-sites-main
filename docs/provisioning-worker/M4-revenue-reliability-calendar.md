@@ -209,6 +209,9 @@ so a deleted site's builds drop out of a recomputed month. Tests: 11 jest, 1 sim
 - Depends on: PW-204.
 
 ### PW-409 · Plan limits and entitlements — M
+**2026-12-10: moved into the billing epic** ([BILLING_PLAN.md](../BILLING_PLAN.md), BILL-3 to
+BILL-8), which also takes D5: the tiers are data with defaults from `/pricing`.
+
 Encode the Starter, Growth and Enterprise limits and entitlements as data: builds per month, LLM
 budget, sites, custom domains, and the premium features (directions, variant sets, image pipeline
 tier, custom fonts, languages, experiments, brand lock, human design review). See the

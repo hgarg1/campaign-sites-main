@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Metadata } from 'next';
 import { SITE_NAME, TITLE_MAX } from '@/lib/seo';
-import { OFFERS } from '@/lib/plans';
+import { OFFERS, PLAN_SUMMARIES } from '@/lib/plans';
 
 jest.mock('@/lib/database', () => ({ prisma: {} }));
 
@@ -140,6 +140,28 @@ describe('structured data on the marketing site (SEO-21)', () => {
       ['Growth', '299'],
     ]);
     for (const [name, price] of offers) expect(page).toMatch(new RegExp(`name: '${name}',\\s+price: '\\$${price}'`));
+  });
+
+  it('every price typed into marketing copy is that plan’s list price (BILL-1)', () => {
+    const priceOf = (who: string) =>
+      who === 'Starter' || who === 'Growth' ? OFFERS.find((o) => o.name === who)!.price : OFFERS[0].price; // "start at" / "from": the lowest
+    for (const p of ['pricing/layout.tsx', 'page.tsx', '../content/comparisons.ts', '../content/races.ts', '../content/guides.ts']) {
+      // Our own plans only: comparisons.ts also quotes competitors' prices.
+      const quoted = [...read(p).matchAll(/(Starter|Growth|start|from)(?: is| at)? \$(\d+) a month/g)];
+      if (p !== '../content/races.ts' && p !== '../content/guides.ts') expect([p, quoted.length > 0]).toEqual([p, true]);
+      for (const [text, who, price] of quoted) expect([p, text, price]).toEqual([p, text, priceOf(who)]);
+    }
+  });
+
+  it('the tenant portal shows the plans in the words of the /pricing cards (BILL-1)', () => {
+    const page = read('pricing/page.tsx');
+    expect(PLAN_SUMMARIES.map((p) => p.name)).toEqual(['Starter', 'Growth', 'Enterprise']);
+    for (const plan of PLAN_SUMMARIES) {
+      const card = page.slice(page.indexOf(`name: '${plan.name}',`));
+      expect(card).toContain(`price: '${plan.price}'`);
+      expect(card).toContain(`subtitle: '${plan.tagline}'`);
+      expect(card).toContain(`features: [${plan.highlights.map((h) => `'${h}'`).join(', ')}]`);
+    }
   });
 
   it('every marketing page carries a breadcrumb', () => {
