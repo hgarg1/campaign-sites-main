@@ -13,11 +13,11 @@ const db = {
 };
 jest.mock('@/lib/database', () => ({ prisma: db }));
 jest.mock('@/lib/logger', () => ({ logger: { warn: jest.fn(), error: jest.fn(), info: jest.fn() } }));
-jest.mock('@campaignsites/provisioning-core/src/renderer', () => ({ revalidateSite: jest.fn() }));
+jest.mock('@campaignsites/provisioning-core/src/renderer', () => ({ revalidateSite: jest.fn(), rendererHasComponents: jest.fn(async () => ({ ok: true, checked: false })) }));
 jest.mock('@campaignsites/provisioning-core/src/site-release', () => ({ createRelease: jest.fn(), upgradeStoredSpec: (s: unknown) => s }));
 jest.mock('@campaignsites/provisioning-core/src/publish-audit', () => ({ auditForPublish: jest.fn(async () => ({ blocking: [], warnings: [] })), contentHash: jest.fn() }));
 
-import { auditForPublish, createRelease, publishWebsite, revalidateSite, unpublishWebsite } from '@campaignsites/provisioning-core';
+import { auditForPublish, createRelease, publishWebsite, rendererHasComponents, revalidateSite, unpublishWebsite } from '@campaignsites/provisioning-core';
 
 const site = { id: 'w1', slug: 'avery', organizationId: 'o1', liveReleaseId: 'rel_new' as string | null };
 const older = { id: 'rel_old', websiteId: 'w1', status: 'SUPERSEDED', createdAt: new Date('2026-11-01'), publishedAt: new Date('2026-11-01') };
@@ -35,6 +35,7 @@ beforeEach(() => {
   db.siteRelease.findUnique.mockImplementation(({ where }) => Promise.resolve([older, newer, draft].find((r) => r.id === where.id)));
   db.siteDomain.findMany.mockResolvedValue([{ hostname: 'averyforsenate.com' }]);
   (revalidateSite as jest.Mock).mockResolvedValue(true);
+  (rendererHasComponents as jest.Mock).mockResolvedValue({ ok: true, checked: false });
 });
 
 describe('publishWebsite (PW-108)', () => {
@@ -268,6 +269,15 @@ describe('publishWebsite (PW-108)', () => {
     (createRelease as jest.Mock).mockResolvedValue({ ok: false, reason: 'invalid', issues });
     expect(await publishWebsite(site, 'u1')).toMatchObject({ ok: false, status: 422, issues });
     expect(db.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('never points a site at a release the deployed renderer cannot draw, rollbacks included (ADD-14)', async () => {
+    (rendererHasComponents as jest.Mock).mockResolvedValue({ ok: false, missing: ['rides.board'], reason: 'The deployed site renderer (abc) cannot draw rides.board yet.' });
+    db.siteRelease.findFirst.mockResolvedValueOnce({ ...older, components: ['hero.statement', 'rides.board'] });
+    const r = await publishWebsite(site, 'u1', { releaseId: 'rel_old' });
+    expect(r).toMatchObject({ ok: false, status: 409, reason: 'renderer_missing', issues: [{ path: 'components', message: 'The renderer cannot draw rides.board' }] });
+    expect(rendererHasComponents).toHaveBeenCalledWith(['hero.statement', 'rides.board']);
+    expect(db.website.updateMany).not.toHaveBeenCalled();
   });
 
   it('reports a failed cache purge without failing the publish', async () => {

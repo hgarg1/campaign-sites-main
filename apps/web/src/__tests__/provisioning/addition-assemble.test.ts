@@ -16,6 +16,7 @@ const db = {
   buildJob: { findUnique: jest.fn(), findFirst: jest.fn(async () => null), create: jest.fn(), update: jest.fn(), updateMany: jest.fn(), count: jest.fn(async () => 0) },
   $executeRaw: jest.fn(async () => 1),
   releaseApproval: { updateMany: jest.fn() },
+  catalogComponent: { findUnique: jest.fn(async () => null) },
   $transaction: jest.fn(),
 };
 db.$transaction.mockImplementation(async (fn: (tx: typeof db) => unknown) => fn(db));
@@ -26,6 +27,7 @@ jest.mock('@/lib/provisioning-limits', () => ({ getProvisioningLimits: jest.fn(a
 jest.mock('@/lib/section-ai', () => ({ monthSpend: jest.fn(async () => 0) }));
 jest.mock('@/lib/member-policy', () => ({ checkMemberPermission: jest.fn(async () => true) }));
 jest.mock('workflow/api', () => ({ start: jest.fn() }));
+jest.mock('@/lib/addition-staff', () => ({ tellStaff: jest.fn(async () => undefined) }));
 jest.mock('@campaignsites/provisioning-core', () => ({ ...jest.requireActual('@campaignsites/provisioning-core'), createReleaseFromSpec: jest.fn(), verifyRelease: jest.fn() }));
 // The pipeline loads the AI SDK (ESM); its own tests cover it. Here, what the web side calls.
 jest.mock('@campaignsites/ai-pipeline', () => ({
@@ -51,6 +53,7 @@ import { monthSpend } from '@/lib/section-ai';
 import { checkMemberPermission } from '@/lib/member-policy';
 import { additionView } from '@/lib/additions';
 import { reconcileStale } from '@/lib/addition-stale';
+import { tellStaff } from '@/lib/addition-staff';
 
 const s = sampleSections('INDEPENDENT');
 const LIVE = JSON.parse(JSON.stringify(siteSpec.parse(sampleSite('INDEPENDENT', [s['hero.statement'], s['issues.cardGrid'], s['donate.band']] as never)))) as Spec;
@@ -65,7 +68,9 @@ beforeEach(() => {
   db.buildJob.updateMany.mockResolvedValue({ count: 1 });
   (checkMemberPermission as jest.Mock).mockResolvedValue(true);
   db.additionRequest.findFirst.mockResolvedValue(REQUEST);
+  db.additionRequest.findUnique.mockResolvedValue(REQUEST);
   db.additionRequest.updateMany.mockResolvedValue({ count: 1 });
+  db.catalogComponent.findUnique.mockResolvedValue(null);
   db.website.findUnique.mockResolvedValue({ id: 'w1', name: 'Avery for Senate', liveReleaseId: 'rel_live', liveRelease: { id: 'rel_live', spec: LIVE } });
   (createReleaseFromSpec as jest.Mock).mockResolvedValue({ ok: true, created: true, release: { id: 'rel_preview' }, warnings: [] });
 });
@@ -141,6 +146,25 @@ describe('assembleAddition', () => {
     (createReleaseFromSpec as jest.Mock).mockResolvedValueOnce({ ok: true, created: false, release: { id: 'rel_was_live' }, warnings: [] });
     db.siteRelease.findFirst.mockResolvedValueOnce({ origin: 'ADDITION', publishedAt: new Date() });
     expect(await assembleAddition('add_1', 'job_1', FIT, { verify: jest.fn(async () => ({ ok: true })) })).toMatchObject({ status: 'FIT_FAILED' });
+  });
+
+  it('holds the first use of a component staff built for it for a platform sign-off (A6)', async () => {
+    db.additionRequest.findFirst.mockResolvedValue({ ...REQUEST, componentKey: 'bio.rides' });
+    (createReleaseFromSpec as jest.Mock).mockResolvedValue({ ok: true, created: true, release: { id: 'rel_preview', components: ['bio.rides', 'hero.statement'] }, warnings: [] });
+    db.catalogComponent.findUnique.mockResolvedValue({ key: 'bio.rides' });
+    (db.additionRequest as unknown as { count: jest.Mock }).count = jest.fn(async () => 0);
+    expect(await assembleAddition('add_1', 'job_1', FIT, { verify: jest.fn(async () => ({ ok: true })) })).toEqual({ status: 'AWAITING_SIGNOFF', releaseId: 'rel_preview' });
+    expect(db.additionRequest.updateMany.mock.calls[0][0].data).toMatchObject({ status: 'AWAITING_SIGNOFF' });
+    expect(tellStaff).toHaveBeenCalledWith('add_1', 'signoff');
+    expect(createNotification).not.toHaveBeenCalled();
+    // Its own preview may use the component before sign-off; nothing else may.
+    expect((createReleaseFromSpec as jest.Mock).mock.calls[0][3]).toEqual({ origin: 'ADDITION', allowComponent: 'bio.rides' });
+
+    // Once a use of it was signed off, later uses are not held.
+    jest.clearAllMocks();
+    (db.additionRequest as unknown as { count: jest.Mock }).count = jest.fn(async () => 1);
+    db.additionRequest.updateMany.mockResolvedValue({ count: 1 });
+    expect(await assembleAddition('add_1', 'job_1', FIT, { verify: jest.fn(async () => ({ ok: true })) })).toMatchObject({ status: 'PREVIEW_READY' });
   });
 
   it('does not tell a requester who may no longer ask for additions', async () => {
@@ -237,7 +261,7 @@ describe('stale previews', () => {
   it('marks previews made on an older live release STALE and cancels their open approval', async () => {
     db.additionRequest.findMany.mockResolvedValue([{ id: 'add_1', baseReleaseId: 'rel_old' }]);
     expect(await markStale('w1')).toEqual(['add_1']);
-    expect(db.additionRequest.findMany.mock.calls[0][0].where).toMatchObject({ websiteId: 'w1', status: { in: ['PREVIEW_READY', 'AWAITING_APPROVAL', 'APPROVED'] }, NOT: { baseReleaseId: 'rel_live' } });
+    expect(db.additionRequest.findMany.mock.calls[0][0].where).toMatchObject({ websiteId: 'w1', status: { in: ['PREVIEW_READY', 'AWAITING_SIGNOFF', 'AWAITING_APPROVAL', 'APPROVED'] }, NOT: { baseReleaseId: 'rel_live' } });
     expect(db.additionRequest.updateMany.mock.calls[0][0]).toMatchObject({ where: { id: 'add_1', baseReleaseId: 'rel_old' }, data: { status: 'STALE' } });
     expect(db.releaseApproval.updateMany.mock.calls[0][0]).toMatchObject({ where: { additionRequestId: 'add_1', status: 'PENDING' }, data: { status: 'CANCELLED' } });
   });

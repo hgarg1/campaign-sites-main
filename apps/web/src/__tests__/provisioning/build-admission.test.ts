@@ -121,6 +121,7 @@ jest.mock('@campaignsites/provisioning-core', () => ({
   verifyRelease: jest.fn(),
   loadAuditSource: jest.fn(),
   publishWebsite: jest.fn(),
+  unavailableComponents: jest.fn(async () => []),
 }));
 jest.mock('@campaignsites/ai-pipeline', () => ({
   ingestBrief: jest.fn(),

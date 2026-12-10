@@ -337,7 +337,46 @@ Notes later phases must keep:
   - Reminder at 48 hours, expiry at 7 days, both reused.
   - Then `ADDITION_LIVE` with the live link.
 
-### Phase 5 — system admins
+### Phase 5 — system admins (done 2026-12-10)
+
+Built, then a UI pass and a security pass:
+
+- **Queue** (`admin/portal/additions`, `api/admin/additions/**`, `lib/addition-queue.ts`, `lib/addition-staff-actions.ts`).
+  - Views: needs staff, needs a component, fit failed, sign-off, being built, all, components. The view and the open request are in the URL.
+  - The drawer shows the prompt, the tenant's text and photos, the fit (its brief, flags and raw output), the org chain, staff and history. Tenant text is shown as text only.
+  - Actions follow the claims: triage (fit again, send back, decline) and build (accept the brief, link the component, sign off). Send back and decline need a note, which is the only staff note the tenant sees; other notes stay in the audit log.
+  - Every move is conditional on the status and `updatedAt` the admin saw, and writes `logSystemAdminAction`.
+  - A draft is the tenant's own: staff see that it is with them, not what it says, and not its photos or preview.
+- **Component lane (ADD-12).**
+  - Accepting a brief does not open a Jira story: staff track it in their own ticket. Accepting can name the key it will ship as, which reserves it for the organization at once, so it is never open to everyone between its deploy and its link.
+  - Link checks the key is one this build knows and the deployed renderer draws, then fits again, offered only that component (even if the planner does not list it).
+  - Scope `tenant`: a scoped `CatalogComponent` and an entitlement, under a per-key lock. Refused for a standard component (`site-spec STANDARD_COMPONENTS`, frozen 2026-12-10) and for a key other organizations' sites already use. Giving an organization a component built for another needs `additions:catalog` and is audited as `COMPONENT_GRANT`.
+  - Scope `catalog` needs `additions:catalog`; promoting a scoped one deletes its entitlements and is audited as `COMPONENT_PROMOTE`, as the Components tab's promote is.
+- **Sign-off (A6).**
+  - The first preview that uses a built component is held `AWAITING_SIGNOFF`; staff holding `additions:build` are told.
+  - Not signed off by the admin who linked it (from the audit log), while another holder exists.
+  - Until its first sign-off a built component is unavailable to every organization, in the editor, builds and releases; only its own request's preview and fit may use it.
+- **Entitlements (ADD-13)** (`provisioning-core/component-entitlements.ts`).
+  - Every release passes through `storeBuilt`, which refuses a component the organization may not use: editor saves, AI edits, rebrands, builds and additions alike.
+  - The editor hides them (only keys this build knows are sent), the build planner leaves them out (`PlanFacts.unavailable`, set only when there are some so plan reuse is unchanged), and the fit offers only what is allowed.
+- **Renderer (ADD-14).**
+  - `apps/sites` serves `/.well-known/campaign-sites/capabilities` (bearer `RENDERER_SECRET`): its build and `knownComponents()`.
+  - Assembly and every publish, rollbacks included, refuse a release with a component the deployed renderer lacks (`renderer_missing`). A renderer that cannot be asked is not a refusal, and that is logged.
+  - An unknown section type or variant draws nothing and logs, never fails the page.
+- **Notices (ADD-15).**
+  - `systemAdminsWithClaim(claim)`: active SystemAdmins, with the portal's role, not suspended or deleted, holding the claim as `requireAdmin` resolves it.
+  - `ADDITION_NEEDS_COMPONENT` and `ADDITION_SIGNOFF_REQUESTED` go to `additions:build`; `ADDITION_ESCALATED` (a failed fit, not a budget refusal; a fit that never started; a stuck fit) to `additions:triage`. In the app and by email, once per request, event and attempt.
+  - The admin bell opens the request; the preference labels are in the admin settings.
+
+Notes later phases must keep:
+
+- **Mobile (ADD-16).** Still: `ADDITION_*` types are not in `PUSH_TYPES`; the tenant bell shows governance notices only.
+- **Standard list.** A component that joins the catalogue for everyone in code goes into `STANDARD_COMPONENTS`. One built for an organization stays out of it and is reserved (accept, or link) before its deploy.
+- **Renderer rollback.** The capability check catches a rollback at the next publish; it does not yet warn at the time of the renderer rollback itself.
+- **A component scoped while a build is between its check and its insert** can land in that build's release; that organization's next releases are then refused until staff grant or promote it.
+
+Planned:
+
 
 - **ADD-11 · Admin queue — M.**
   - Where: `admin/portal/additions`, modelled on the governance proposals tab (paged list, status badges, detail drawer, actions that need a reason through `useConfirm({requireReason:true})`).

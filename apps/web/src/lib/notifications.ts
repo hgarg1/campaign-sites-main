@@ -16,6 +16,10 @@ const SYSTEM_TYPES = new Set<NotificationEventType>([
   NotificationEventType.SYSTEM_ANNOUNCEMENT,
   NotificationEventType.INTAKE_SUBMITTED,
   NotificationEventType.SITE_IDENTITY_REVIEW,
+  // ADD-15: site additions that need platform staff.
+  NotificationEventType.ADDITION_NEEDS_COMPONENT,
+  NotificationEventType.ADDITION_ESCALATED,
+  NotificationEventType.ADDITION_SIGNOFF_REQUESTED,
 ]);
 
 export interface CreateNotificationOpts {
@@ -150,4 +154,53 @@ export async function notifyOrgMembers(
     orgId,
     recipientIds: members.map((m) => m.userId),
   });
+}
+
+/**
+ * ADD-15: the platform staff who hold `claim` and can open the admin portal
+ * (an active SystemAdmin whose account can sign in, with the portal's role).
+ * Claims are resolved as requireAdmin resolves them, so a notice goes to
+ * exactly the people who could act on it.
+ */
+export async function systemAdminsWithClaim(claim: string): Promise<string[]> {
+  const admins = await prisma.systemAdmin.findMany({
+    where: { isActive: true },
+    select: { userId: true },
+  });
+  if (admins.length === 0) return [];
+  // Loaded here: rbac uses React's request cache, which only the server runtime has.
+  const { checkResolved, resolveSystemAdminPermissions } = await import('./rbac');
+  const users = await prisma.user.findMany({
+    where: { id: { in: admins.map((a) => a.userId) }, role: 'GLOBAL_ADMIN', suspendedAt: null, deletedAt: null },
+    select: { id: true },
+  });
+  const out: string[] = [];
+  for (const u of users) {
+    try {
+      if (checkResolved(await resolveSystemAdminPermissions(u.id), claim)) out.push(u.id);
+    } catch (error) {
+      logger.warn('Could not resolve an admin\'s claims for a notice', 'notifications', { userId: u.id, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  return out;
+}
+
+/**
+ * Notifies the staff holding `claim`, once per `dedupeKey` (a retried step or
+ * a second sweep does not notify twice).
+ */
+export async function notifyStaffWithClaim(
+  claim: string,
+  dedupeKey: string,
+  opts: Omit<CreateNotificationOpts, 'recipientIds' | 'orgId'>,
+): Promise<string[]> {
+  const already = await prisma.notification.findFirst({
+    where: { type: opts.type, data: { path: ['dedupeKey'], equals: dedupeKey } },
+    select: { id: true },
+  });
+  if (already) return [];
+  const recipientIds = await systemAdminsWithClaim(claim);
+  if (recipientIds.length === 0) return [];
+  await createNotification({ ...opts, data: { ...(opts.data ?? {}), dedupeKey }, recipientIds });
+  return recipientIds;
 }

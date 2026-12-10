@@ -8,6 +8,9 @@
  * and scoped components are granted by key (ADD-13).
  */
 
+import { SECTION_TYPES, variantsOf } from './editor';
+import { cardSchema } from './layouts';
+
 type SectionLike = { type?: unknown; variant?: unknown; content?: unknown };
 
 function sectionKeys(section: SectionLike): string[] {
@@ -30,5 +33,17 @@ export function specComponents(spec: unknown): string[] {
     if (!Array.isArray(sections)) continue;
     for (const s of sections) for (const k of sectionKeys(s as SectionLike)) keys.add(k);
   }
+  return [...keys].sort();
+}
+
+/**
+ * ADD-14: every component key this build of the spec knows, which is what a
+ * renderer built with it can draw (SECTION_VIEWS is checked against the
+ * section types at compile time). The renderer serves it as its capabilities.
+ */
+export function knownComponents(): string[] {
+  const keys = new Set<string>();
+  for (const type of SECTION_TYPES) for (const v of variantsOf(type)) keys.add(`${type}.${v}`);
+  for (const option of cardSchema.options) keys.add(`card.${(option.shape.kind as { value: string }).value}`);
   return [...keys].sort();
 }

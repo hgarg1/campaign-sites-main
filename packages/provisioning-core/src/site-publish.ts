@@ -1,4 +1,5 @@
 import { verificationBlocks } from './verification';
+import { rendererHasComponents } from './renderer';
 import type { SiteRelease, Website } from '@campaignsites/database';
 import { prisma } from '@campaignsites/database';
 import { purgeSite } from './site-purge';
@@ -45,8 +46,9 @@ export type PublishResult =
       /**
        * 'addition_stale': an approved site addition was made on an older live release.
        * 'drops_additions': the draft leaves out live site additions; `additions` names them.
+       * 'renderer_missing': the deployed renderer cannot draw a component the release uses (ADD-14).
        */
-      reason?: 'addition_stale' | 'drops_additions';
+      reason?: 'addition_stale' | 'drops_additions' | 'renderer_missing';
       additions?: Array<{ id: string; title: string }>;
     };
 
@@ -165,6 +167,13 @@ export async function publishWebsite(
       error: 'This release did not pass verification',
       issues: failedChecks.map((message) => ({ severity: 'error' as const, path: 'verification', message })),
     };
+  }
+
+  // ADD-14: never point a site at a release the deployed renderer cannot draw (a component
+  // newer than the renderer, or one a renderer rollback lost).
+  const drawable = await rendererHasComponents(target.components ?? []);
+  if (!drawable.ok) {
+    return { ok: false, status: 409, reason: 'renderer_missing', error: drawable.reason, issues: drawable.missing.map((k) => ({ severity: 'error' as const, path: 'components', message: `The renderer cannot draw ${k}` })) };
   }
 
   // Template copy and placeholder art may be previewed but never go live (PW-106).

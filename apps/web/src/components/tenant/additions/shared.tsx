@@ -92,7 +92,7 @@ export const STATUS: Record<AdditionStatus, { label: string; tone: Tone; next: s
   NEEDS_COMPONENT: { label: 'Needs something new', tone: 'amber', next: 'Nothing in the catalogue does this yet. Platform staff are reviewing whether to build it.' },
   COMPONENT_BUILDING: { label: 'Being built', tone: 'blue', next: 'Platform staff are building a new section for this. You will get a preview when it is ready.' },
   PREVIEW_READY: { label: 'Preview ready', tone: 'green', next: 'Check the preview, then ask for approval to put it live.' },
-  AWAITING_SIGNOFF: { label: 'Awaiting platform sign-off', tone: 'blue', next: 'A new section is checked by a second member of platform staff before anyone approves it.' },
+  AWAITING_SIGNOFF: { label: 'Awaiting platform sign-off', tone: 'blue', next: 'Platform staff check a new section the first time it is used. Once they sign it off, you can ask for approval.' },
   AWAITING_APPROVAL: { label: 'Awaiting approval', tone: 'amber', next: 'An approver in your organization decides whether it goes live.' },
   APPROVED: { label: 'Approved', tone: 'green', next: 'It goes live in a moment.' },
   LIVE: { label: 'Live', tone: 'green', next: 'It is on the live site.' },

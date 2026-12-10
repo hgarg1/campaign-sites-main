@@ -18,6 +18,13 @@ interface AppNotification {
   body: string;
   readAt: string | null;
   createdAt: string;
+  data?: { actionPath?: unknown } | null;
+}
+
+/** Where a notice opens: only a path inside the admin portal (never another origin). */
+function noticeHref(n: AppNotification): string | null {
+  const p = n.data?.actionPath;
+  return typeof p === 'string' && /^\/admin\/portal(\/|\?|$)/.test(p) && !p.startsWith('//') ? p : null;
 }
 
 export function TopBar({ title, subtitle, onMenuClick }: TopBarProps) {
@@ -220,13 +227,27 @@ export function TopBar({ title, subtitle, onMenuClick }: TopBarProps) {
                   <div className="max-h-72 overflow-y-auto divide-y divide-gray-50">
                     {notifs.length === 0 ? (
                       <p className="px-4 py-6 text-center text-sm text-gray-400">No notifications yet</p>
-                    ) : notifs.map((n) => (
-                      <div key={n.id} className={`px-4 py-3 text-sm ${n.readAt ? 'opacity-60' : 'bg-blue-50/40'}`}>
-                        <p className="font-medium text-gray-900 leading-snug">{n.title}</p>
-                        <p className="text-gray-600 text-xs mt-0.5 line-clamp-2">{n.body}</p>
-                        <p className="text-gray-400 text-xs mt-1">{new Date(n.createdAt).toLocaleDateString()}</p>
-                      </div>
-                    ))}
+                    ) : notifs.map((n) => {
+                      const href = noticeHref(n);
+                      const inner = (
+                        <>
+                          <p className="font-medium text-gray-900 leading-snug">{n.title}</p>
+                          <p className="text-gray-600 text-xs mt-0.5 line-clamp-2">{n.body}</p>
+                          <p className="text-gray-400 text-xs mt-1">{new Date(n.createdAt).toLocaleDateString()}</p>
+                        </>
+                      );
+                      const tone = `px-4 py-3 text-sm ${n.readAt ? 'opacity-60' : 'bg-blue-50/40'}`;
+                      // ADD-15: a notice about something to act on opens it.
+                      return href ? (
+                        <Link key={n.id} href={href} onClick={() => setNotifOpen(false)} className={`block hover:bg-gray-50 focus:bg-gray-50 focus:outline-none ${tone}`}>
+                          {inner}
+                        </Link>
+                      ) : (
+                        <div key={n.id} className={tone}>
+                          {inner}
+                        </div>
+                      );
+                    })}
                   </div>
                   <div className="px-4 py-2 border-t border-gray-100">
                     <Link href="/admin/portal/notifications" onClick={() => setNotifOpen(false)} className="text-xs text-blue-600 hover:text-blue-800 font-medium">

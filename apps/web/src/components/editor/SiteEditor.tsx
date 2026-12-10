@@ -59,6 +59,8 @@ interface EditorData {
   pages: PageRow[];
   lock: Lock | null;
   mediaBase: string;
+  /** ADD-13: component keys scoped to other organizations; a key without a dot is a whole type. */
+  unavailable?: string[];
 }
 interface PageEdit {
   title: string;
@@ -171,6 +173,11 @@ export function SiteEditor({ orgId, websiteId }: { orgId: string; websiteId: str
   const [adding, setAdding] = useState<{ type: string; variant: string } | null>(null);
   const [switching, setSwitching] = useState<{ index: number; to: string; hidden: string[] | null; issues: Issue[] } | null>(null);
   const today = useRef(new Date().toISOString().slice(0, 10));
+  /** The variants this organization may add (ADD-13). */
+  const offeredVariants = (type: string) => {
+    const off = data?.unavailable ?? [];
+    return off.includes(type) ? [] : variantsOf(type).filter((v) => !off.includes(`${type}.${v}`));
+  };
 
   const load = useCallback(async () => {
     try {
@@ -479,13 +486,13 @@ export function SiteEditor({ orgId, websiteId }: { orgId: string; websiteId: str
           </ol>
           {adding ? (
             <div className="mt-3 space-y-2">
-              <select aria-label="Section type" className={input} value={adding.type} onChange={(e) => setAdding({ type: e.target.value, variant: variantsOf(e.target.value)[0] })}>
-                {SECTION_TYPES.map((t) => (
+              <select aria-label="Section type" className={input} value={adding.type} onChange={(e) => setAdding({ type: e.target.value, variant: offeredVariants(e.target.value)[0] })}>
+                {SECTION_TYPES.filter((t) => offeredVariants(t).length > 0).map((t) => (
                   <option key={t} value={t}>{fieldLabel(t)}</option>
                 ))}
               </select>
               <select aria-label="Variant" className={input} value={adding.variant} onChange={(e) => setAdding({ ...adding, variant: e.target.value })}>
-                {variantsOf(adding.type).map((v) => (
+                {offeredVariants(adding.type).map((v) => (
                   <option key={v} value={v}>{fieldLabel(v)}</option>
                 ))}
               </select>
@@ -506,7 +513,10 @@ export function SiteEditor({ orgId, websiteId }: { orgId: string; websiteId: str
               </div>
             </div>
           ) : (
-            <button type="button" className={`${btn} mt-3`} disabled={edit.sections.length >= 16} onClick={() => setAdding({ type: 'hero', variant: 'statement' })}>
+            <button type="button" className={`${btn} mt-3`} disabled={edit.sections.length >= 16} onClick={() => {
+                const t = SECTION_TYPES.find((x) => offeredVariants(x).length > 0);
+                if (t) setAdding({ type: t, variant: offeredVariants(t)[0] });
+              }}>
               Add section
             </button>
           )}
@@ -529,7 +539,7 @@ export function SiteEditor({ orgId, websiteId }: { orgId: string; websiteId: str
               <div className="flex-1">
                 <label htmlFor="variant" className="mb-1 block text-sm font-medium text-gray-700">{fieldLabel(section.type)} variant</label>
                 <select id="variant" className={input} value={section.variant} onChange={(e) => requestVariant(selected, e.target.value)}>
-                  {variantsOf(section.type).map((v) => (
+                  {[...new Set([section.variant, ...offeredVariants(section.type)])].map((v) => (
                     <option key={v} value={v}>{fieldLabel(v)}</option>
                   ))}
                 </select>
@@ -691,7 +701,7 @@ export function SiteEditor({ orgId, websiteId }: { orgId: string; websiteId: str
               <div className="flex items-center gap-1 rounded-lg border border-gray-200 bg-white/95 p-1 shadow-md">
                 <span className="px-1 text-xs font-medium text-gray-700">{fieldLabel(section.type)}</span>
                 <select aria-label="Variant" className="rounded border border-gray-300 px-1 py-0.5 text-xs" value={section.variant} onChange={(e) => requestVariant(selected, e.target.value)}>
-                  {variantsOf(section.type).map((v) => (
+                  {[...new Set([section.variant, ...offeredVariants(section.type)])].map((v) => (
                     <option key={v} value={v}>{fieldLabel(v)}</option>
                   ))}
                 </select>

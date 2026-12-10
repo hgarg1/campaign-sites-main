@@ -53,6 +53,7 @@ export function AdminNavigation({ isMobileOpen = false, onClose }: AdminNavigati
       label: 'Operations',
       items: [
         { label: 'Build & LLM', href: '/admin/portal/jobs', icon: '⚙️', requiredClaim: 'system_admin_portal:jobs:read' },
+        { label: 'Site additions', href: '/admin/portal/additions', icon: '🧩', requiredClaim: 'system_admin_portal:additions:read' },
         { label: 'Monitoring', href: '/admin/portal/monitoring', icon: '📈', requiredClaim: 'system_admin_portal:monitoring:read' },
         { label: 'Logs & Audit', href: '/admin/portal/logs', icon: '📝', requiredClaim: 'system_admin_portal:logs:read' },
         { label: 'Analytics', href: '/admin/portal/analytics', icon: '📉', requiredClaim: 'system_admin_portal:analytics:read' },

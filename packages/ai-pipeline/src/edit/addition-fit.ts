@@ -68,20 +68,31 @@ export function additionCatalogue(opts: {
   photos: ReadonlyArray<{ kind: string }>;
   electionDate: boolean;
   available?: (key: string) => boolean;
+  /**
+   * ADD-12: keys offered although the planner does not choose them (a component
+   * platform staff built for this request, before it joins the planner's list).
+   */
+  extra?: readonly string[];
 }): AdditionCatalogueEntry[] {
   const inv = mediaInventory(opts.photos);
   const out: AdditionCatalogueEntry[] = [];
+  const pairs: Array<[string, string]> = [];
   for (const type of Object.keys(COMPOSITION_RULES.plannable)) {
     if (NOT_OFFERED.has(type)) continue;
-    for (const variant of plannableVariants(type)) {
-      const key = `${type}.${variant}`;
-      if (opts.available && !opts.available(key)) continue;
-      // The campaign's own words stand in for the brief's bio and issues; photos and the election date still count.
-      if (!variantEligibility(type, variant, inv, { electionDate: opts.electionDate, bio: true, issues: 99 }).ok) continue;
-      const slots = photoSlots(type, variant);
-      const required = COMPOSITION_RULES.eligibility[key]?.media ? 1 : 0;
-      out.push({ key, type, variant, note: VARIANT_NOTES[key] ?? variant, photos: [Math.min(required, slots.count), slots.count] });
-    }
+    for (const variant of plannableVariants(type)) pairs.push([type, variant]);
+  }
+  for (const key of opts.extra ?? []) {
+    const [type, variant] = key.split('.');
+    if (type && variant && !pairs.some(([t, v]) => t === type && v === variant)) pairs.push([type, variant]);
+  }
+  for (const [type, variant] of pairs) {
+    const key = `${type}.${variant}`;
+    if (opts.available && !opts.available(key)) continue;
+    // The campaign's own words stand in for the brief's bio and issues; photos and the election date still count.
+    if (!variantEligibility(type, variant, inv, { electionDate: opts.electionDate, bio: true, issues: 99 }).ok) continue;
+    const slots = photoSlots(type, variant);
+    const required = COMPOSITION_RULES.eligibility[key]?.media ? 1 : 0;
+    out.push({ key, type, variant, note: VARIANT_NOTES[key] ?? variant, photos: [Math.min(required, slots.count), slots.count] });
   }
   return out;
 }

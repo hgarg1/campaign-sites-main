@@ -20,7 +20,8 @@ import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
 
 // APPROVED too: an approval held for a person to publish is for the live site of its day.
-const MOVABLE = ['PREVIEW_READY', 'AWAITING_APPROVAL', 'APPROVED'] as const;
+// AWAITING_SIGNOFF too: staff sign off a preview of the live site of its day.
+const MOVABLE = ['PREVIEW_READY', 'AWAITING_SIGNOFF', 'AWAITING_APPROVAL', 'APPROVED'] as const;
 
 /** Marks the site's out-of-date previews STALE. Returns the ids marked. */
 export async function markStale(websiteId: string): Promise<string[]> {

@@ -15,13 +15,14 @@
  */
 import type { Prisma } from '@prisma/client';
 import { additionCatalogue, factsText, fitAddition, type AdditionFitResult, type CampaignFacts, type PlanAsset, type SiteFacts } from '@campaignsites/ai-pipeline';
-import { upgradeStoredSpec } from '@campaignsites/provisioning-core';
+import { componentAccess, upgradeStoredSpec } from '@campaignsites/provisioning-core';
 import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
 import { getProvisioningLimits } from '@/lib/provisioning-limits';
 import { monthSpend } from '@/lib/section-ai';
 import { assembleAddition, storedFit, type AssembleDeps } from '@/lib/addition-assemble';
 import type { TextBlock } from '@/lib/additions';
+import { tellStaff } from '@/lib/addition-staff';
 
 /**
  * A fit costs at most about this many editor section actions: two decisions,
@@ -152,6 +153,12 @@ export async function runFit(requestId: string, jobId: string): Promise<Addition
     volunteerHref: null,
   };
 
+  // ADD-13: only what this organization may use; once staff linked a component built for the
+  // request (ADD-12), only that one.
+  const linked = request.componentKey;
+  const may = await componentAccess(request.organizationId, { allow: linked });
+  const offered = (key: string) => may(key) && (!linked || key === linked || key.split('.')[0] === linked);
+
   try {
     const result = page
       ? await fitAddition(
@@ -160,7 +167,7 @@ export async function runFit(requestId: string, jobId: string): Promise<Addition
             request: { title: request.title, prompt: request.prompt, texts: (request.providedText as unknown as TextBlock[]) ?? [] },
             photos,
             page: { slug: page.slug, title: page.title, sections: page.sections.map((s) => ({ type: s.type, variant: s.variant })) },
-            catalogue: additionCatalogue({ photos, electionDate: !!siteFacts.electionDate }),
+            catalogue: additionCatalogue({ photos, electionDate: !!siteFacts.electionDate, available: offered, extra: linked ? [linked] : [] }),
             facts,
             site: siteFacts,
             factsText: factsText(facts),
@@ -179,20 +186,28 @@ export async function runFit(requestId: string, jobId: string): Promise<Addition
   }
 }
 
-export type SettleOutcome = 'PREVIEW_READY' | 'NEEDS_COMPONENT' | 'FIT_FAILED' | 'gone';
+export type SettleOutcome = 'PREVIEW_READY' | 'AWAITING_SIGNOFF' | 'NEEDS_COMPONENT' | 'FIT_FAILED' | 'gone';
 
 export async function settleFit(requestId: string, jobId: string, fit: AdditionFitResult, deps: Partial<AssembleDeps> = {}): Promise<SettleOutcome> {
   const mine = { status: 'FITTING' as const, buildJobId: jobId };
   if (fit.kind === 'section') {
     const out = await assembleAddition(requestId, jobId, fit, deps);
-    if (out.status === 'FIT_FAILED') await prisma.additionRequest.updateMany({ where: { id: requestId, status: 'FIT_FAILED', buildJobId: jobId }, data: { fitAttempts: { increment: 1 } } });
+    if (out.status === 'FIT_FAILED') {
+      await prisma.additionRequest.updateMany({ where: { id: requestId, status: 'FIT_FAILED', buildJobId: jobId }, data: { fitAttempts: { increment: 1 } } });
+      await tellStaff(requestId, 'fit_failed');
+    }
     return out.status;
   }
   if (fit.kind === 'component') {
     const moved = await prisma.additionRequest.updateMany({ where: { id: requestId, ...mine }, data: { status: 'NEEDS_COMPONENT', fit: storedFit(fit) } });
-    // ADD-15 tells the platform staff who may build components.
-    return moved.count === 1 ? 'NEEDS_COMPONENT' : 'gone';
+    if (moved.count !== 1) return 'gone';
+    // The platform staff who may build components (ADD-15).
+    await tellStaff(requestId, 'needs_component');
+    return 'NEEDS_COMPONENT';
   }
   const moved = await prisma.additionRequest.updateMany({ where: { id: requestId, ...mine }, data: { status: 'FIT_FAILED', fitAttempts: { increment: 1 }, fit: storedFit(fit) } });
-  return moved.count === 1 ? 'FIT_FAILED' : 'gone';
+  if (moved.count !== 1) return 'gone';
+  // Not for a budget refusal: that is the tenant's to know, and nothing staff can do.
+  if ((fit as { error?: string }).error !== 'llm_budget_exceeded') await tellStaff(requestId, 'fit_failed');
+  return 'FIT_FAILED';
 }

@@ -10,7 +10,7 @@ import { assembleAddition, type AssembleDeps } from '@/lib/addition-assemble';
 
 type PageOf = { slug: string } & Record<string, unknown>;
 
-export type RefreshOutcome = 'PREVIEW_READY' | 'page_changed' | 'FIT_FAILED' | 'gone';
+export type RefreshOutcome = 'PREVIEW_READY' | 'AWAITING_SIGNOFF' | 'page_changed' | 'FIT_FAILED' | 'gone';
 
 /** Puts a STALE request's section on the new live spec, when its page is as it was. No model calls. */
 export async function refitStale(requestId: string, deps: Partial<AssembleDeps> = {}): Promise<RefreshOutcome> {

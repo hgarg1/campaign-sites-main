@@ -8,6 +8,7 @@ import { start } from 'workflow/api';
 import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
 import { fitAdditionWorkflow } from '@/workflows/addition-fit';
+import { tellStaff } from '@/lib/addition-staff';
 
 export async function startAdditionFit(requestId: string): Promise<void> {
   try {
@@ -24,5 +25,6 @@ export async function startAdditionFit(requestId: string): Promise<void> {
         },
       })
       .catch(() => undefined);
+    await tellStaff(requestId, 'fit_failed');
   }
 }

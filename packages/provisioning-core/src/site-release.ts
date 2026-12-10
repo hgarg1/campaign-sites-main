@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { unentitledComponentIssues } from './component-entitlements';
 import { Prisma, type SiteRelease } from '@campaignsites/database';
 import {
   assetRefs,
@@ -176,7 +177,12 @@ export async function draftSpecHash(websiteId: string): Promise<string | null> {
  * of inserting a duplicate, even when two requests race.
  */
 /** ADD-4: where a release came from. A run's release is RUN; the rest default to EDITOR. */
-export type ReleaseOptions = { runId?: string; origin?: 'RUN' | 'EDITOR' | 'ADDITION' };
+export type ReleaseOptions = {
+  runId?: string;
+  origin?: 'RUN' | 'EDITOR' | 'ADDITION';
+  /** A6: the component an addition's own preview may use before its first use is signed off. */
+  allowComponent?: string | null;
+};
 
 export async function createRelease(
   websiteId: string,
@@ -253,6 +259,9 @@ async function storeBuilt(websiteId: string, built: BuildResult, createdBy: stri
   if (!built.ok) return { ok: false, reason: 'invalid', issues: built.issues };
   const foreign = await foreignAssetIssues(websiteId, built.spec);
   if (foreign.length) return { ok: false, reason: 'invalid', issues: foreign };
+  // ADD-13: a component scoped to other organizations never reaches this one's site, by any path.
+  const unentitled = await unentitledComponentIssues(websiteId, built.spec, { allow: opts.allowComponent });
+  if (unentitled.length) return { ok: false, reason: 'invalid', issues: unentitled };
 
   const where = { websiteId_specHash: { websiteId, specHash: built.hash } };
   const existing = await prisma.siteRelease.findUnique({ where });

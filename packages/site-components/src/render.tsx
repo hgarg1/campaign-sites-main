@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode } from 'react';
-import { siteNav, type Page, type PageSection, type SectionOf, type SectionType, type SiteSpec } from '@campaignsites/site-spec';
+import { siteNav, variantsOf, type Page, type PageSection, type SectionOf, type SectionType, type SiteSpec } from '@campaignsites/site-spec';
 import { AnnouncementBar, Footer, Header, MobileDonateBar } from './chrome';
 import { defaultSiteContext, SiteContextProvider, type SiteContextValue } from '#site-context';
 import { LayoutView } from './layouts';
@@ -42,8 +42,18 @@ export const SECTION_VIEWS: { [T in SectionType]: (props: { section: SectionOf<T
 };
 
 export function SectionView({ section }: { section: PageSection }) {
+  // ADD-14: a section this build does not know (a newer release, or a renderer rolled back)
+  // draws nothing rather than failing the whole page. Publish refuses such a release first.
+  if (!variantsOf(section.type).includes(section.variant)) {
+    console.error(`[render] unknown section ${String(section.type)}.${String(section.variant)}: not drawn`);
+    return null;
+  }
   if (section.type === 'layout') return <LayoutView section={section} />;
-  const View = SECTION_VIEWS[section.type] as (props: { section: PageSection }) => ReactNode;
+  const View = SECTION_VIEWS[section.type] as ((props: { section: PageSection }) => ReactNode) | undefined;
+  if (!View) {
+    console.error(`[render] no view for section ${String(section.type)}: not drawn`);
+    return null;
+  }
   return <View section={section} />;
 }
 

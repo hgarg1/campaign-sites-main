@@ -36,6 +36,7 @@ import { platformDomain, platformSiteHost } from '@/lib/site-address';
 import { autoPublishDecision } from '@/lib/go-live-policy';
 import { APPROVAL_EXPIRES_AFTER_MS, APPROVAL_REMIND_AFTER_MS, approversFor, canApprove, publishWhenApproved } from '@/lib/release-approvals';
 import { reconcileStale } from '@/lib/addition-stale';
+import { tellStaff } from '@/lib/addition-staff';
 
 type Approver = { userId: string; email: string | null; disabledTypes: string[] };
 
@@ -110,7 +111,7 @@ async function siteAndLink(websiteId: string) {
 const requestPath = (orgId: string, websiteId: string, id: string) => `/tenant/${orgId}/websites/${websiteId}/additions/${id}`;
 
 /** In the app, then by email; a notice that fails never fails the action. */
-async function tell(input: {
+export async function tell(input: {
   type: NotificationEventType;
   orgId: string;
   recipients: Approver[];
@@ -147,7 +148,7 @@ async function tell(input: {
 }
 
 /** The requester, as a recipient, while they may still ask for additions. */
-async function requesterRecipient(orgId: string, userId: string): Promise<Approver[]> {
+export async function requesterRecipient(orgId: string, userId: string): Promise<Approver[]> {
   if (!(await checkMemberPermission(orgId, userId, 'websites', 'request_addition').catch(() => false))) return [];
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, notificationSettings: { select: { disabledTypes: true } } } });
   return user ? [{ userId, email: user.email, disabledTypes: (user.notificationSettings?.disabledTypes ?? []) as string[] }] : [];
@@ -531,6 +532,7 @@ export async function sweepAdditions(opts: { now?: Date } = {}): Promise<Record<
     if (r.buildJobId) {
       await prisma.buildJob.updateMany({ where: { id: r.buildJobId, websiteId: r.websiteId, status: { in: ['PENDING', 'IN_PROGRESS'] } }, data: { status: 'FAILED', completedAt: now, error: 'Timed out' } });
     }
+    await tellStaff(r.id, 'fit_failed');
     out.stuckFits += 1;
   }
   return out;

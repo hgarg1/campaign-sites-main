@@ -273,11 +273,19 @@ export interface PlanFacts {
   electionDate: boolean;
   bio: boolean;
   issues: number;
+  /**
+   * ADD-13: component keys this organization may not use (scoped to others).
+   * A key without a dot is a whole type. Absent or empty: everything.
+   */
+  unavailable?: readonly string[];
 }
 
 export type EligibilityResult = { ok: true } | { ok: false; reason: string };
 
 export function variantEligibility(type: string, variant: string, inv: MediaInventory, facts: PlanFacts): EligibilityResult {
+  if (facts.unavailable?.length && (facts.unavailable.includes(`${type}.${variant}`) || facts.unavailable.includes(type))) {
+    return { ok: false, reason: 'it is not available to this organization' };
+  }
   const rule = COMPOSITION_RULES.eligibility[`${type}.${variant}`];
   if (!rule) return { ok: true };
   if (rule.fact === 'electionDate' && !facts.electionDate) return { ok: false, reason: 'the election date is not known' };

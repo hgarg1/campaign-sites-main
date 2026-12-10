@@ -11,6 +11,7 @@ export * from './site-publish';
 export * from './site-purge';
 export * from './indexnow';
 export * from './site-release';
+export * from './component-entitlements';
 export * from './ingest-source';
 export * from './generation-source';
 export * from './public-integrations';

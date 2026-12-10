@@ -76,3 +76,67 @@ export async function revalidateSite(
 export async function revalidateLiveFeed(websiteId: string, feed: string, opts: { immediate?: boolean } = {}): Promise<boolean> {
   return postRevalidate([liveFeedTag(websiteId, feed)], Boolean(opts.immediate));
 }
+
+/**
+ * ADD-14: what the deployed renderer can draw, from its capabilities endpoint
+ * (component keys as site-spec's specComponents names them). Cached briefly,
+ * per instance. null when the renderer is not configured or did not answer.
+ */
+let capabilityCache: { at: number; build: string; keys: Set<string> } | null = null;
+const CAPABILITY_TTL_MS = 60_000;
+
+export async function rendererCapabilities(now = Date.now()): Promise<{ build: string; keys: Set<string> } | null> {
+  if (capabilityCache && now - capabilityCache.at < CAPABILITY_TTL_MS) return capabilityCache;
+  const origin = process.env.RENDERER_ORIGIN;
+  const secret = rendererSecret();
+  if (!origin || !secret) return null;
+  try {
+    const res = await fetch(new URL('/.well-known/campaign-sites/capabilities', origin), {
+      headers: { authorization: `Bearer ${secret}` },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) {
+      // 404: a renderer from before ADD-14 (e.g. rolled back); 401: RENDERER_SECRET differs.
+      // Not a refusal (see rendererHasComponents), but never silent.
+      console.error(`[renderer] capabilities answered ${res.status}; components are not being checked before publish`);
+      return null;
+    }
+    const body = (await res.json()) as { build?: unknown; components?: unknown };
+    if (!Array.isArray(body.components)) {
+      console.error('[renderer] capabilities answer has no components; components are not being checked before publish');
+      return null;
+    }
+    capabilityCache = { at: now, build: typeof body.build === 'string' ? body.build : 'unknown', keys: new Set(body.components.filter((k): k is string => typeof k === 'string')) };
+    return capabilityCache;
+  } catch (error) {
+    console.warn(`[renderer] capabilities could not be fetched (${error instanceof Error ? error.message : String(error)}); components are not being checked`);
+    return null;
+  }
+}
+
+/** For tests: forget the cached capabilities. */
+export function clearRendererCapabilities(): void {
+  capabilityCache = null;
+}
+
+export type RendererCheck = { ok: true; checked: boolean } | { ok: false; missing: string[]; reason: string };
+
+/**
+ * Whether the deployed renderer draws every one of `keys`. A renderer that
+ * cannot be asked is not a refusal (`checked: false`): its being down is not
+ * a reason to stop publishing, and it would not serve the site either. Only
+ * an answer that lacks a key refuses.
+ */
+export async function rendererHasComponents(keys: readonly string[]): Promise<RendererCheck> {
+  if (!keys.length) return { ok: true, checked: false };
+  const caps = await rendererCapabilities();
+  if (!caps) return { ok: true, checked: false };
+  const missing = keys.filter((k) => !caps.keys.has(k));
+  if (!missing.length) return { ok: true, checked: true };
+  return {
+    ok: false,
+    missing,
+    reason: `The deployed site renderer (${caps.build.slice(0, 12)}) cannot draw ${missing.join(', ')} yet. Deploy the renderer that has ${missing.length === 1 ? 'it' : 'them'} first.`,
+  };
+}

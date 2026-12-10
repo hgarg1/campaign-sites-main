@@ -12,10 +12,11 @@
  * Additions apply to the live site only: approving one on a site that was
  * never published would publish its whole unreviewed draft.
  */
+import { tellStaff } from '@/lib/addition-staff';
 import type { Prisma } from '@prisma/client';
 import { additionBackground, type AdditionFitResult } from '@campaignsites/ai-pipeline';
-import { canonicalJson, createReleaseFromSpec, upgradeStoredSpec, verifyRelease } from '@campaignsites/provisioning-core';
-import { checkComposition, generatedStaffOnlyChanges, parseSiteSpec, specComposition, type Background, type SiteSpec } from '@campaignsites/site-spec';
+import { canonicalJson, createReleaseFromSpec, upgradeStoredSpec, verifyRelease, rendererHasComponents } from '@campaignsites/provisioning-core';
+import { checkComposition, generatedStaffOnlyChanges, parseSiteSpec, specComposition, type Background, type SiteSpec, isScopableComponent } from '@campaignsites/site-spec';
 import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
 import { createNotification } from '@/lib/notifications';
@@ -110,7 +111,25 @@ export function storedFit(result: AdditionFitResult, extra: Record<string, unkno
   return { ...common, error: result.error } as Prisma.InputJsonValue;
 }
 
-export type AssembleOutcome = { status: 'PREVIEW_READY'; releaseId: string } | { status: 'FIT_FAILED'; reason: string } | { status: 'gone' };
+export type AssembleOutcome =
+  | { status: 'PREVIEW_READY' | 'AWAITING_SIGNOFF'; releaseId: string }
+  | { status: 'FIT_FAILED'; reason: string }
+  | { status: 'gone' };
+
+/**
+ * A6: whether this preview is the first use of a component platform staff built
+ * for the request (CatalogComponent), which a holder of additions:build signs off
+ * before the tenant can ask for approval. Once any use of it was signed off,
+ * later uses are not held.
+ */
+export async function needsSignoff(componentKey: string | null, components: readonly string[]): Promise<boolean> {
+  if (!componentKey || !isScopableComponent(componentKey)) return false;
+  if (!components.some((k) => k === componentKey || k.startsWith(`${componentKey}.`))) return false;
+  const built = await prisma.catalogComponent.findUnique({ where: { key: componentKey }, select: { key: true } });
+  if (!built) return false;
+  const signed = await prisma.additionRequest.count({ where: { componentKey, signedOffAt: { not: null } } });
+  return signed === 0;
+}
 
 export interface AssembleDeps {
   verify: (releaseId: string) => Promise<{ ok: boolean; failures?: string[] }>;
@@ -152,7 +171,8 @@ export async function assembleAddition(
   const problems = additionProblems(base, placed.spec, request.pageSlug, placed.index);
   if (problems.length) return fail(problems.join('; '));
 
-  const built = await createReleaseFromSpec(site.id, placed.spec, request.requestedById, { origin: 'ADDITION' });
+  // A6: its own component may be used here before its first use is signed off; nowhere else.
+  const built = await createReleaseFromSpec(site.id, placed.spec, request.requestedById, { origin: 'ADDITION', ...(request.componentKey ? { allowComponent: request.componentKey } : {}) });
   if (!built.ok) return fail(built.reason === 'invalid' ? built.issues.slice(0, 3).map((i) => `${i.path}: ${i.message}`).join('; ') : 'The site is gone.');
   // A release is shared by every spec that matches. An addition needs one of its own, so its
   // approval decides only it. The spec holds this request's own section id, so a match that is
@@ -164,23 +184,40 @@ export async function assembleAddition(
       return fail(`The result matches an existing release (${built.release.id}).`, 'The result is the same as a version the site already has, so there is nothing new to preview.');
     }
   }
+  // ADD-14: a preview the deployed renderer cannot draw would show a gap.
+  const drawable = await rendererHasComponents(built.release.components ?? []);
+  if (!drawable.ok) return fail(drawable.reason);
   const verified = await deps.verify(built.release.id);
   if (!verified.ok) return fail(`The preview failed its checks: ${(verified.failures ?? []).slice(0, 3).join('; ')}`);
 
+  const held = await needsSignoff(request.componentKey, built.release.components ?? []);
   const moved = await prisma.additionRequest.updateMany({
     where: { id: requestId, status: from, buildJobId: jobId },
     data: {
-      status: 'PREVIEW_READY',
+      status: held ? 'AWAITING_SIGNOFF' : 'PREVIEW_READY',
       previewReleaseId: built.release.id,
       baseReleaseId: site.liveRelease.id,
       fit: storedFit(fit, { index: placed.index, sectionId: additionSectionId(requestId) }),
     },
   });
   if (moved.count !== 1) return { status: 'gone' };
+  if (held) {
+    await tellStaff(requestId, 'signoff');
+    return { status: 'AWAITING_SIGNOFF', releaseId: built.release.id };
+  }
+  await tellPreviewReady(requestId);
+  return { status: 'PREVIEW_READY', releaseId: built.release.id };
+}
 
+/** Tells the requester their preview is ready, if they may still ask for additions (role and policy, now). */
+export async function tellPreviewReady(requestId: string): Promise<void> {
+  const request = await prisma.additionRequest.findUnique({ where: { id: requestId }, select: { id: true, title: true, organizationId: true, websiteId: true, requestedById: true } });
+  if (!request) return;
+  const website = await prisma.website.findUnique({ where: { id: request.websiteId }, select: { name: true } });
+  const site = { id: request.websiteId, name: website?.name ?? 'your site' };
   // Only to a requester who may still ask for additions (role and policy, now).
   const mayStill = await checkMemberPermission(request.organizationId, request.requestedById, 'websites', 'request_addition').catch(() => false);
-  if (!mayStill) return { status: 'PREVIEW_READY', releaseId: built.release.id };
+  if (!mayStill) return;
   await createNotification({
     type: 'ADDITION_PREVIEW_READY',
     title: `Preview ready: ${request.title}`,
@@ -189,5 +226,4 @@ export async function assembleAddition(
     recipientIds: [request.requestedById],
     orgId: request.organizationId,
   }).catch((error) => logger.warn('Preview-ready notice failed', 'provisioning', { requestId, error: String(error) }));
-  return { status: 'PREVIEW_READY', releaseId: built.release.id };
 }

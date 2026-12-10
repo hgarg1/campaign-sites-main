@@ -72,6 +72,14 @@ const NOTIFICATION_CATEGORIES = [
     ],
   },
   {
+    label: 'Site additions',
+    types: [
+      { key: 'ADDITION_NEEDS_COMPONENT', label: 'Needs a new component' },
+      { key: 'ADDITION_ESCALATED', label: 'Fit failed, needs a look' },
+      { key: 'ADDITION_SIGNOFF_REQUESTED', label: 'First use to sign off' },
+    ],
+  },
+  {
     label: 'Governance',
     types: [
       { key: 'GOVERNANCE_VOTE_REQUESTED', label: 'Vote Requested' },

@@ -54,7 +54,7 @@ import {
 } from '@campaignsites/ai-pipeline';
 import { getProvisioningLimits } from '@/lib/provisioning-limits';
 import { expireApproval, publishWhenApproved, remindApprovers, requestApproval } from '@/lib/release-approvals';
-import { publishWebsite } from '@campaignsites/provisioning-core';
+import { publishWebsite, unavailableComponents } from '@campaignsites/provisioning-core';
 import type { ApprovalDecision, AuditOutcome } from './provision-site-shared';
 
 export { sectionsToWrite } from './provision-site-shared';
@@ -285,7 +285,7 @@ export async function artDirectionStage(input: ProvisionInput, runId: string, in
         ...source.pages.map((p) => ({ slug: p.slug, title: p.title, sections: p.sections as PlanInput['pages'][number]['sections'] })),
         ...built.pages.map((p) => ({ slug: p.slug, title: p.title, sections: p.sections })),
       ],
-      facts: planFactsFrom(facts),
+      facts: await planFactsFor(input.organizationId, facts),
       assets: source.assets,
       direction: source.direction,
       factsText: factsText(facts),
@@ -744,4 +744,10 @@ export async function notifyOutcome(input: ProvisionInput, runId: string, outcom
     actorUserId: input.actorUserId,
     outcome,
   });
+}
+
+/** ADD-13: the plan's facts, with the components scoped to other organizations left out (only when there are some, so a plan's reuse key is unchanged otherwise). */
+async function planFactsFor(organizationId: string, facts: Parameters<typeof planFactsFrom>[0]): Promise<PlanInput['facts']> {
+  const unavailable = await unavailableComponents(organizationId);
+  return unavailable.length ? { ...planFactsFrom(facts), unavailable } : planFactsFrom(facts);
 }
