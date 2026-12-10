@@ -25,6 +25,8 @@ it('names the device: an iPad is a tablet even running the iPhone app', () => {
   expect(formFactor(Device.DeviceType.TABLET, false)).toBe('tablet');
   expect(formFactor(Device.DeviceType.PHONE, true)).toBe('tablet');
   expect(formFactor(Device.DeviceType.DESKTOP, false)).toBe('desktop');
+  // The iPad app on a Mac: an iPad interface, on a desktop.
+  expect(formFactor(Device.DeviceType.DESKTOP, true)).toBe('desktop');
   expect(formFactor(null, false)).toBe('unknown');
 });
 

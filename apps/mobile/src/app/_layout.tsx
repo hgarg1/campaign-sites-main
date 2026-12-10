@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useWindowDimensions } from 'react-native';
 import { Stack, useSegments, type ErrorBoundaryProps } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SIGN } from '@campaignsites/design-tokens';
@@ -13,6 +14,9 @@ import { formFactor, useWindowClass } from '@/lib/window-class';
 
 // As the code loads, so a crash while the app starts is reported (lib/telemetry).
 initCrashReports();
+
+// The launch screen (MOB-25) fades into the app rather than cutting from blue.
+SplashScreen.setOptions({ fade: true, duration: 300 });
 
 /** Counts which screen is in front, and for how long (lib/telemetry). */
 function UsageTracker() {

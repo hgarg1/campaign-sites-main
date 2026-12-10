@@ -26,6 +26,13 @@ const withResizableWindows = require('./plugins/resizable-windows') as (config: 
 
 const WEB_DOMAIN = 'campaign-sites.com';
 
+/**
+ * MOB-25: the one CampaignSites icon and launch screen (plan §5.4): the web's
+ * check mark on platform blue (design tokens' light platformAccent). Drawn by
+ * assets/README.md's recipe; iOS makes every iPhone and iPad size from icon.png.
+ */
+const PLATFORM_BLUE = '#2563eb';
+
 /** MOB-23: an iPhone stays portrait; an iPad turns every way (and must, for its multitasking). */
 const IPHONE_ORIENTATIONS = ['UIInterfaceOrientationPortrait'];
 const IPAD_ORIENTATIONS = [
@@ -67,33 +74,46 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     // older Android. iOS says it per device in the Info.plist below.
     orientation: 'portrait',
     userInterfaceStyle: 'automatic',
+    icon: './assets/icon.png',
     // An OTA update only reaches builds whose native code matches (§6.1).
     runtimeVersion: { policy: 'fingerprint' },
     ...(projectId ? { updates: { url: `https://u.expo.dev/${projectId}` } } : {}),
     ios: {
       bundleIdentifier: 'com.campaignsites.app',
-      supportsTablet: false,
+      // MOB-25: an iPad app, laid out for its window (MOB-19 to MOB-24).
+      supportsTablet: true,
       // Native passkeys use the web domain's passkeys (MOB-5's apple-app-site-association).
       // Universal links (applinks) come with the screens they open.
       associatedDomains: [`webcredentials:${WEB_DOMAIN}`],
       config: { usesNonExemptEncryption: false },
-      // Kept until the iPad app (MOB-25): from iOS 27 a resizable window treats
-      // the supported orientations as a preference only, on iPhone too, so an
-      // iPhone could turn to landscape.
-      requireFullScreen: true,
+      // iPad Split View, Slide Over, Stage Manager and windows: the app resizes
+      // with its window (Apple is retiring full-screen-only iPad apps, TN3192).
+      requireFullScreen: false,
       infoPlist: {
         UISupportedInterfaceOrientations: IPHONE_ORIENTATIONS,
         'UISupportedInterfaceOrientations~ipad': IPAD_ORIENTATIONS,
+        // But an iPhone keeps to portrait: from iOS 27 a resizable window treats
+        // the orientations above as a preference only, on iPhone too, and this
+        // asks for resizing that honours them. The ~iphone key leaves the iPad alone.
+        'UIRequiresFullScreen~iphone': true,
       },
     },
     android: {
       // MOB-5's assetlinks.json vouches for the app's signing certificate, which
       // native passkeys need. App links come with the screens they open.
       package: 'com.campaignsites.app',
+      adaptiveIcon: {
+        foregroundImage: './assets/adaptive-icon.png',
+        // Android 13's themed icons: the system tints this shape.
+        monochromeImage: './assets/monochrome-icon.png',
+        backgroundColor: PLATFORM_BLUE,
+      },
     },
     web: { output: 'single' },
     plugins: [
       'expo-router',
+      // The launch screen, on iPhone, iPad and Android (whose own splash draws the mark in a circle).
+      ['expo-splash-screen', { image: './assets/splash-icon.png', imageWidth: 200, resizeMode: 'contain', backgroundColor: PLATFORM_BLUE }],
       'expo-secure-store',
       'expo-notifications',
       // MOB-17: contributions open behind Face ID; iOS shows this when it first asks.

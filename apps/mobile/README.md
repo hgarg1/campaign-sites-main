@@ -84,6 +84,19 @@ on EAS, started by hand from the command line, never in GitHub Actions.
   View, Slide Over and Stage Manager; Android split screen, a free-form
   window down to 320 points, and a foldable folded and unfolded with an item
   open; the keyboard over a field in landscape.
+- **Pointer and keyboard (MOB-24):** `Button` and `Tap` ask for the system
+  pointer (the iPad's pointer effect, the hand on the web) and ring the
+  keyboard's focus (iOS rings it itself for Full Keyboard Access). Every
+  single-line field does something on Return. On a device, check: an iPad
+  with a trackpad and a keyboard (Full Keyboard Access on), Android keyboard
+  navigation with a Bluetooth keyboard.
+- **iPad app (MOB-25):** `supportsTablet` is on, and the iPad resizes with
+  its window (`requireFullScreen: false`; an iPhone keeps
+  `UIRequiresFullScreen~iphone`, so it stays portrait). One icon and launch
+  screen on platform blue, from `assets/` (its README says how they are
+  drawn). Needs a real iPad, before the first iPad build goes to the App
+  Store: passkey sign-in, Face ID and Touch ID iPads (and the passcode on an
+  iPad without either), push notifications, and opening a link from one.
 - **Emoji:** the brand's marks, as on the web (plan §5.4). Areas, page and
   section titles, empty states, main buttons and notification kinds take
   theirs from `packages/design-tokens/src/emoji.ts` (the web navigation reads

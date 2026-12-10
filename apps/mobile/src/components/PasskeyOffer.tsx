@@ -67,7 +67,10 @@ export function PasskeyOffer({ where }: { where: 'home' | 'more' }) {
       <Heading emoji={SIGN.passkey}>Sign in without your password</Heading>
       <T tone="secondary">
         {Platform.OS === 'ios'
-          ? `Add a passkey and sign in with Face ID, Touch ID or this ${{ iPad: 'iPad', phone: 'iPhone', tablet: 'iPad', device: 'device' }[deviceWord()]}’s passcode. It works on campaign-sites.com too.`
+          ? deviceWord() === 'device'
+            ? // The iPad app on a Mac: Touch ID or the Mac's password.
+              'Add a passkey and sign in with Touch ID or this Mac’s password. It works on campaign-sites.com too.'
+            : `Add a passkey and sign in with Face ID, Touch ID or this ${deviceWord() === 'phone' ? 'iPhone' : 'iPad'}’s passcode. It works on campaign-sites.com too.`
           : 'Add a passkey and sign in with your fingerprint, face or screen lock. It works on campaign-sites.com too.'}
       </T>
       {alert}

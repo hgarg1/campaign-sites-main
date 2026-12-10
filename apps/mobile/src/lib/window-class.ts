@@ -28,11 +28,15 @@ export function onIPad(model: string | null = Device.modelId ?? Device.modelName
   return Boolean((Platform as { isPad?: boolean }).isPad) || /^iPad/i.test(model ?? '');
 }
 
-/** What the device is. An iPad is a tablet even when the iPhone app runs on it. */
+/**
+ * What the device is. An iPad is a tablet even when the iPhone app runs on it.
+ * A Mac runs the iPad app (Apple silicon), where Platform.isPad is true too:
+ * expo-device says desktop there, so that comes first.
+ */
 export function formFactor(type: Device.DeviceType | null = Device.deviceType, isPad = onIPad()): FormFactor {
+  if (type === Device.DeviceType.DESKTOP) return 'desktop';
   if (isPad || type === Device.DeviceType.TABLET) return 'tablet';
   if (type === Device.DeviceType.PHONE) return 'phone';
-  if (type === Device.DeviceType.DESKTOP) return 'desktop';
   return 'unknown';
 }
 

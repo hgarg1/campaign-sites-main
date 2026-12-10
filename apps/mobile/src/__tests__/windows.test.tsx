@@ -37,8 +37,11 @@ describe('which way the screen turns', () => {
     const config = require('../../app.config').default({ config: {} });
     expect(config.ios.infoPlist.UISupportedInterfaceOrientations).toEqual(['UIInterfaceOrientationPortrait']);
     expect(config.ios.infoPlist['UISupportedInterfaceOrientations~ipad']).toHaveLength(4);
-    // Until the iPad app (MOB-25): from iOS 27 a resizable window could turn an iPhone.
-    expect(config.ios.requireFullScreen).toBe(true);
+    // MOB-25: the iPad app resizes with its window; an iPhone still asks to keep
+    // its orientations (from iOS 27 a resizable window could otherwise turn it).
+    expect(config.ios.supportsTablet).toBe(true);
+    expect(config.ios.requireFullScreen).toBe(false);
+    expect(config.ios.infoPlist['UIRequiresFullScreen~iphone']).toBe(true);
     // Portrait from the first frame; tablets unlocked as the app starts (lib/orientation).
     expect(config.orientation).toBe('portrait');
     expect(readFileSync(join(__dirname, '..', 'app', '_layout.tsx'), 'utf8')).toContain('useOrientationPolicy();');
