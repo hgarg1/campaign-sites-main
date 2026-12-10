@@ -49,7 +49,7 @@ export function TenantNavigation({ orgId, onNavigate }: TenantNavigationProps) {
     { label: 'Analytics', href: `/tenant/${orgId}/analytics`, icon: '📈' },
     { label: 'Usage', href: `/tenant/${orgId}/usage`, icon: '💾' },
     { label: 'Settings', href: `/tenant/${orgId}/settings`, icon: '⚙️' },
-    { label: 'Desktop App', href: `/tenant/${orgId}/download`, icon: '📥' },
+    { label: 'Mobile App', href: `/tenant/${orgId}/mobile`, icon: '📱' },
   ];
 
   return (
