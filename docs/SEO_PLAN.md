@@ -50,16 +50,17 @@ exists and stays out of search, or is a 404, until the named field is set:
 
 **Owner actions** (settings and decisions, not code):
 
-- SEO-41: choose the sites domain, set its DNS and `SITES_DOMAIN` (steps in
-  `docs/adr/0003-campaign-sites-domain.md`). The Public Suffix List submission waits until
-  the platform serves thousands of users; the list declines smaller projects.
+- SEO-41: decided 2026-12-10, sites stay subdomains of campaign-sites.com
+  (`docs/adr/0003-campaign-sites-domain.md`). Nothing to set; SEO-47's controls below carry
+  the shared-domain risk.
 - Deploy: the web deploy applies the migrations these stories added (site identity, search
   verification, showcase, and earlier ones).
 - Search Console: a Domain property for campaign-sites.com and for the sites domain; Bing
   Webmaster Tools for both.
 - SEO-11: done 2026-12-10. One `INDEXNOW_KEY` is set on both projects' production
   environment and takes effect with the next deploy.
-- SEO-47: create a Web Risk API key and set `WEB_RISK_API_KEY` on the web project.
+- SEO-47: create a Web Risk API key and set `WEB_RISK_API_KEY` on the web project. With
+  sites on campaign-sites.com, this check is what catches a bad site before it taints the rest.
 - SEO-22: turn on Speed Insights for both Vercel projects (billed beyond the plan's allowance).
 - The sender name in `EMAIL_FROM`, which the launch and notification emails show.
 - Whether the hometown direction keeps Fraunces's SOFT and WONK axes (SEO-16; dropping them saves about 84 KB).

@@ -1,7 +1,10 @@
 # ADR 0003 — Where campaign sites live (SEO-41)
 
-**Status:** Proposed, 2026-12-09. The code is ready for either answer (see "What is built");
-choosing a domain and moving DNS is the owner's decision.
+**Status:** Decided 2026-12-10: **option A**. Campaign sites stay subdomains of
+campaign-sites.com and `SITES_DOMAIN` stays unset. The code for option C stays (see "What is
+built"), so a later move needs only the domain, DNS and the setting. With A, SEO-47's abuse
+controls carry the risk (see Consequences), so `WEB_RISK_API_KEY` matters more. Slugs that name
+our own mail hosts are reserved: Resend sends from `team.campaign-sites.com`.
 **Amends:** [ADR 0001](0001-renderer-hosting-and-platform-domain.md), decision 1.
 **Context:** [SEO_PLAN 0.1.1](../SEO_PLAN.md)
 
