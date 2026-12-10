@@ -29,8 +29,12 @@ export function passkeysAvailable(): boolean {
   }
 }
 
-/** Ask the phone for a passkey answer to the server's challenge. Throws PasskeyCancelled if the person backs out. */
-export async function getPasskeyAssertion(challenge: PasskeyChallenge, rpId: string): Promise<unknown> {
+/**
+ * Ask the phone for a passkey answer to the server's challenge: to sign in, or
+ * to confirm an admin action (MOB-28), where a password is no alternative.
+ * Throws PasskeyCancelled if the person backs out.
+ */
+export async function getPasskeyAssertion(challenge: PasskeyChallenge, rpId: string, purpose: 'sign_in' | 'confirm' = 'sign_in'): Promise<unknown> {
   const passkey = nativePasskey();
   if (!passkey) throw new Error('Passkeys aren’t available on this device.');
   try {
@@ -40,11 +44,16 @@ export async function getPasskeyAssertion(challenge: PasskeyChallenge, rpId: str
       timeout: challenge.options.timeout,
       // The server requires it (MOB-3): native passkeys always verify the person.
       userVerification: 'required',
-      allowCredentials: [],
+      // Sign-in names none (any of the person's passkeys); step-up (MOB-28) names the person's own.
+      allowCredentials: (challenge.options.allowCredentials ?? []).map(({ id, type }) => ({ id, type })),
     });
   } catch (e) {
     const code = (e as { error?: string })?.error;
     if (code === 'UserCancelled' || code === 'Interrupted' || code === 'Aborted') throw new PasskeyCancelled();
+    if (purpose === 'confirm') {
+      if (code === 'NoCredentials') throw new Error(`Your passkey isn’t on this ${deviceWord()}. Use the passkey you signed in with.`);
+      throw new Error('The passkey didn’t work. Try again.');
+    }
     if (code === 'NoCredentials') throw new Error(`This ${deviceWord()} has no passkey for CampaignSites. Use your password, or add a passkey on the web.`);
     throw new Error('The passkey didn’t work. Try again, or use your password.');
   }

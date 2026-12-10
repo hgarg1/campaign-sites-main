@@ -1813,6 +1813,11 @@ model MobileDevice {
   revokedAt       DateTime?
   revokedByUserId String?                      // who signed it out (the user, or an admin)
   passkeyCredentialId String?                  // MOB-27: the passkey a passkey session signed in with (its revocation ends admin access)
+  // MOB-28: the admin workspace's step-up. The one challenge this device may
+  // answer next, and the one action it opens (single use, bound to its target).
+  stepUpChallenge String?
+  stepUpGrant     String?
+  stepUpAt        DateTime?
 
   user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   pushTickets     PushTicket[]

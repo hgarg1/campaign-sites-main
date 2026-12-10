@@ -18,6 +18,10 @@
  * the web domain, so the passkey also signs in on the web (§4). The phone must
  * have verified the person, which native passkeys always do; the passkey must
  * be discoverable, because the app signs in without naming one.
+ *
+ * An account with mobile admin access (MOB-27) adds passkeys on the web only:
+ * a passkey is what opens the admin workspace and confirms its destructive
+ * actions (MOB-28), so neither a copied app token nor the password may add one.
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { generateRegistrationOptions, verifyRegistrationResponse } from '@simplewebauthn/server';
@@ -31,6 +35,7 @@ import { androidPasskeyOrigins } from '@/lib/mobile-app-links';
 import { clientIp } from '@/lib/auth-throttle';
 import { checkPasswordSignIn } from '@/lib/password-sign-in';
 import { logger } from '@/lib/logger';
+import { holdsMobileAdmin } from '@/lib/mobile-admin';
 
 export const dynamic = 'force-dynamic';
 
@@ -63,6 +68,13 @@ export async function POST(request: NextRequest) {
   if (!isDatabaseEnabled()) return NextResponse.json({ error: 'Passkeys are unavailable right now.' }, { status: 503 });
   const session = await appSession(request);
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (await holdsMobileAdmin(session.userId)) {
+    // 403, not 401: the session is fine, and a 401 would sign the app out.
+    return NextResponse.json(
+      { error: 'An admin account adds passkeys on the web, at campaign-sites.com.', code: 'add_on_web' },
+      { status: 403 },
+    );
+  }
   const body = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>;
   if (body.step === 'options') return options(request, session, body.password);
   if (body.step === 'verify') return verify(request, session, body.registrationToken, body.response);

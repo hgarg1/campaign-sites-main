@@ -92,6 +92,26 @@ export async function verifyPasskeySignIn(input: {
   if (!input.challengeToken) return { ok: false, status: 400, error: 'Missing challenge — please try again' };
   const expectedChallenge = decodeChallengeToken(input.challengeToken);
   if (!expectedChallenge) return { ok: false, status: 400, error: 'Challenge expired — please try again' };
+  const result = await verifyPasskeyAssertion({ ...input, expectedChallenge });
+  if (result.ok) await recordLastLogin(result.user.id);
+  return result;
+}
+
+/**
+ * The WebAuthn check alone, shared by sign-in and the admin workspace's
+ * step-up (MOB-28): the credential exists, isn't revoked, its account is
+ * neither suspended nor deleted, and it signed `expectedChallenge` for this
+ * relying party and origin. On success its counter and last use are updated;
+ * nothing else (sign-in stamps the last sign-in itself).
+ */
+export async function verifyPasskeyAssertion(input: {
+  response: AuthenticationResponseJSON | null;
+  expectedChallenge: string;
+  rpID: string;
+  origins: string[];
+  requireUserVerification: boolean;
+}): Promise<PasskeySignIn> {
+  const { expectedChallenge } = input;
   const response = input.response;
   if (!response || typeof response.rawId !== 'string') return { ok: false, status: 400, error: 'Invalid body' };
 
@@ -131,7 +151,6 @@ export async function verifyPasskeySignIn(input: {
     where: { id: stored.id },
     data: { counter: verification.authenticationInfo.newCounter, lastUsedAt: new Date() },
   });
-  await recordLastLogin(stored.user.id);
 
   const { id, name, email, role, requirePasskey } = stored.user;
   return { ok: true, user: { id, name, email, role, requirePasskey }, credentialId: stored.id };

@@ -128,6 +128,16 @@ export async function requireMobileAdmin(request: Pick<NextRequest, 'cookies' | 
 }
 
 /** The audit entry's `changes` for an action taken in the app: which channel, which device. */
+/**
+ * Whether the account holds mobile admin access. Such an account adds passkeys
+ * on the web only: in the app, a copied token (or the password) could add a
+ * passkey of someone else's making, and that passkey would then pass step-up
+ * and open the admin workspace (found by MOB-28's security audit).
+ */
+export async function holdsMobileAdmin(userId: string): Promise<boolean> {
+  return checkResolved(await resolveSystemAdminPermissions(userId), MOBILE_ADMIN_ACCESS);
+}
+
 export function mobileChanges(deviceId: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
   return { ...extra, channel: 'mobile', deviceId };
 }

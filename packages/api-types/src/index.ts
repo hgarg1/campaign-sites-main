@@ -359,3 +359,14 @@ export type MobileAdminMe = { access: MobileAdminAccess; can: MobileAdminCapabil
 
 /** The codes a /api/mobile/admin route refuses with (403, never 401, which signs the app out). */
 export type MobileAdminErrorCode = 'app_only' | 'no_mobile_admin_access' | 'passkey_required' | 'missing_claim' | 'step_up_required';
+
+/**
+ * MOB-28: step-up. A destructive admin action needs its own confirmation with
+ * the person's passkey: GET /api/mobile/admin/step-up?action=…&target=… gives
+ * the challenge, POST { challengeToken, response } confirms it, and the action
+ * on that target may then be taken once, until `until`.
+ */
+export type StepUpAction = 'suspend_user' | 'sign_out_device' | 'suspend_organization' | 'archive_website';
+export type StepUpChallenge = PasskeyChallenge;
+export type StepUpConfirm = { challengeToken: string; response: unknown };
+export type StepUpResult = { until: string };

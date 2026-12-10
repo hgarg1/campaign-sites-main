@@ -21,6 +21,8 @@ jest.mock('@/lib/session-auth', () => ({ ...jest.requireActual('@/lib/session-au
 jest.mock('@/lib/mobile-app-links', () => ({ androidPasskeyOrigins: () => ['android:apk-key-hash:abc'] }));
 jest.mock('@/lib/auth-throttle', () => ({ clientIp: () => '203.0.113.9' }));
 jest.mock('@/lib/password-sign-in', () => ({ checkPasswordSignIn: jest.fn() }));
+const mockHoldsAdmin = jest.fn();
+jest.mock('@/lib/mobile-admin', () => ({ holdsMobileAdmin: (...a: unknown[]) => mockHoldsAdmin(...a) }));
 jest.mock('@simplewebauthn/server', () => ({
   generateRegistrationOptions: jest.fn(async (o: Record<string, unknown>) => ({ challenge: 'chal-1', rp: { id: o.rpID, name: o.rpName }, authenticatorSelection: o.authenticatorSelection })),
   verifyRegistrationResponse: jest.fn(),
@@ -52,6 +54,7 @@ const answer = { id: 'cred', rawId: 'cred', type: 'public-key', response: { clie
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockHoldsAdmin.mockResolvedValue(false);
   signedIn({ userId: 'u1', method: 'password', channel: 'mobile', deviceId: 'd1' }, now - 60_000);
   password.mockResolvedValue({ ok: false, status: 401, error: 'Invalid email or password.' });
   db.user.findUnique.mockResolvedValue({ id: 'u1', email: 'ana@example.com', name: 'Ana', passkeyCredentials: [{ credentialId: Buffer.from('old'), transports: [] }] });
@@ -60,6 +63,19 @@ beforeEach(() => {
 });
 
 describe('MOB-15 adding a passkey from the app', () => {
+  it('is refused for an account with mobile admin access, even fresh: it adds passkeys on the web (MOB-28)', async () => {
+    mockHoldsAdmin.mockResolvedValue(true);
+    signedIn({ userId: 'u1', method: 'passkey', channel: 'mobile', deviceId: 'd1' }, now);
+    const res = await POST(opts());
+    expect(res.status).toBe(403);
+    expect((await res.json()).code).toBe('add_on_web');
+    expect(mockHoldsAdmin).toHaveBeenCalledWith('u1');
+    const token = encodeChallengeToken('mobile-register|u1|chal');
+    expect((await POST(req('POST', { step: 'verify', registrationToken: token, response: answer }))).status).toBe(403);
+    expect(verify).not.toHaveBeenCalled();
+    expect(db.passkeyCredential.create).not.toHaveBeenCalled();
+  });
+
   it('is for app sessions only', async () => {
     signedIn({ userId: 'u1', method: 'password', channel: 'web', deviceId: null }, now);
     expect((await GET(req('GET'))).status).toBe(401);
