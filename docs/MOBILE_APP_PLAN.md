@@ -583,7 +583,7 @@ phone layout.
 | MOB-25 Turn on iPad | `supportsTablet: true`, with the iPad's icon and launch screen. Passkey sign-in, Touch ID and Face ID iPads, and push checked on a real iPad. | ½–1 day |
 | MOB-26 Tablet QA and store assets | The Maestro flows on an iPad simulator, a Pixel Tablet emulator and a foldable's inner screen. The accessibility pass again at 200% text on a tablet. 13-inch iPad screenshots, 7- and 10-inch Android tablet screenshots, and Google's large-screen quality checklist. | 1–2 days |
 
-Built: MOB-19, MOB-20 (2026-12-10).
+Built: MOB-19 to MOB-21 (2026-12-10).
 
 About **1½ to 2 weeks** in all. **MOB-19 and MOB-20 come before the first
 Android release**, because Android tablets get the wide layout regardless.

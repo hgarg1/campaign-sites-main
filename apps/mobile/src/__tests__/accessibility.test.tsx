@@ -80,7 +80,8 @@ describe('accessibility rules', () => {
     const layout = SOURCES.find((s) => s.path === 'app/(app)/_layout.tsx')!.text;
     expect(layout).toMatch(/animation: reduceMotion \? 'fade' : 'default'/);
     const sheet = SOURCES.find((s) => s.path === 'components/WorkspaceHeader.tsx')!.text;
-    expect(sheet).toMatch(/animationType=\{reduceMotion \? 'fade' : 'slide'\}/);
+    // A sized sheet on a wide window always fades; a phone's slides unless Reduce Motion is on.
+    expect(sheet).toMatch(/animationType=\{reduceMotion( \|\| sized)? \? 'fade' : 'slide'\}/);
   });
 });
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { SIGN } from '@campaignsites/design-tokens';
 import { Button, Card, Field, Heading, T } from './ui';
 import { usePasskeySetup } from '@/lib/passkey-setup';
@@ -66,7 +66,9 @@ export function PasskeyOffer({ where }: { where: 'home' | 'more' }) {
     <Card>
       <Heading emoji={SIGN.passkey}>Sign in without your password</Heading>
       <T tone="secondary">
-        {`Add a passkey and sign in with Face ID, Touch ID, a fingerprint or this ${deviceWord()}’s code. It works on campaign-sites.com too.`}
+        {Platform.OS === 'ios'
+          ? `Add a passkey and sign in with Face ID, Touch ID or this ${{ iPad: 'iPad', phone: 'iPhone', tablet: 'iPad', device: 'device' }[deviceWord()]}’s passcode. It works on campaign-sites.com too.`
+          : 'Add a passkey and sign in with your fingerprint, face or screen lock. It works on campaign-sites.com too.'}
       </T>
       {alert}
       <View style={{ gap: t.space(2) }}>

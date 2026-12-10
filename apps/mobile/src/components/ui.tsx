@@ -55,11 +55,21 @@ export function usePageStyle(gap = 4): ViewStyle {
   };
 }
 
+/**
+ * The safe-area edges a tab screen keeps clear of. The bottom bar takes the
+ * bottom inset itself; with the rail (MOB-21) nothing does, so the screen
+ * keeps clear of the home indicator or the Android navigation bar too.
+ */
+export function useScreenEdges(): ('top' | 'left' | 'right' | 'bottom')[] {
+  return useWindowClass().windowClass === 'expanded' ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right'];
+}
+
 export function Screen({ children, scroll = true, style }: { children: ReactNode; scroll?: boolean; style?: ViewStyle }) {
   const t = useTheme();
   const inner = usePageStyle();
+  const edges = useScreenEdges();
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={[styles.fill, { backgroundColor: t.colors.background }]}>
+    <SafeAreaView edges={edges} style={[styles.fill, { backgroundColor: t.colors.background }]}>
       {scroll ? (
         <ScrollView contentContainerStyle={[inner, style]} keyboardShouldPersistTaps="handled">
           {children}

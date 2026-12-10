@@ -4,7 +4,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { ProposalSummary } from '@campaignsites/api-types';
 import { AREA, SIGN } from '@campaignsites/design-tokens';
-import { Card, Chevron, EmptyState, Heading, T, Tap, usePageStyle } from '@/components/ui';
+import { Card, Chevron, EmptyState, Heading, T, Tap, usePageStyle, useScreenEdges } from '@/components/ui';
 import { AsOf } from '@/components/AsOf';
 import { ApiError } from '@/lib/api';
 import { actionLabel, closesIn } from '@/lib/proposals';
@@ -25,6 +25,7 @@ type List =
 export default function Votes() {
   const t = useTheme();
   const page = usePageStyle();
+  const edges = useScreenEdges();
   const router = useRouter();
   const { api } = useSession();
   const { current, overview, reload } = useWorkspace();
@@ -65,7 +66,7 @@ export default function Votes() {
   };
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: t.colors.background }}>
+    <SafeAreaView edges={edges} style={{ flex: 1, backgroundColor: t.colors.background }}>
       <ScrollView
         contentContainerStyle={page}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={t.colors.accent} />}

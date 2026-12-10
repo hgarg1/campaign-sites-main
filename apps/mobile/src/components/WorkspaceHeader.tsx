@@ -1,6 +1,8 @@
 /**
  * The open campaign's name at the top of Home, and the switcher (a sheet) when
- * the account belongs to more than one campaign (§5.2).
+ * the account belongs to more than one campaign (§5.2). On a phone the sheet
+ * fills the screen; on a wider window (MOB-21) it is a sized card over the
+ * dimmed app, on both platforms, closed by tapping outside it.
  */
 import { useState } from 'react';
 import { Modal, ScrollView, View } from 'react-native';
@@ -8,6 +10,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AREA, SIGN, STAGE } from '@campaignsites/design-tokens';
 import { Button, Emoji, Heading, T, Tap, usePageStyle } from './ui';
 import { useReduceMotion } from '@/lib/motion';
+import { useWindowClass } from '@/lib/window-class';
 import { useWorkspace } from '@/lib/workspace';
 import { useTheme } from '@/theme/ThemeProvider';
 
@@ -15,6 +18,7 @@ export function WorkspaceHeader() {
   const t = useTheme();
   const page = usePageStyle(2);
   const reduceMotion = useReduceMotion();
+  const sized = useWindowClass().windowClass !== 'compact';
   const { organizations, current, choose } = useWorkspace();
   const [open, setOpen] = useState(false);
   if (!current) return null;
@@ -37,9 +41,42 @@ export function WorkspaceHeader() {
         {many ? <Emoji color={t.colors.accent}>▾</Emoji> : null}
       </Tap>
 
-      <Modal visible={open} animationType={reduceMotion ? 'fade' : 'slide'} presentationStyle="pageSheet" onRequestClose={() => setOpen(false)}>
-        <SafeAreaView style={{ flex: 1, backgroundColor: t.colors.background }}>
-          <ScrollView contentContainerStyle={page}>
+      <Modal
+        visible={open}
+        animationType={reduceMotion || sized ? 'fade' : 'slide'}
+        transparent={sized}
+        presentationStyle={sized ? 'overFullScreen' : 'pageSheet'}
+        supportedOrientations={['portrait', 'portrait-upside-down', 'landscape-left', 'landscape-right']}
+        onRequestClose={() => setOpen(false)}
+      >
+        {sized ? (
+          // Tapping outside the card closes it. Screen readers skip it: they have
+          // the card's Close button, and the escape gesture (below).
+          <Tap
+            track="workspace.dismiss"
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+            accessible={false}
+            importantForAccessibility="no-hide-descendants"
+            accessibilityElementsHidden
+            onPress={() => setOpen(false)}
+            style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(3, 7, 18, 0.6)' }}
+          />
+        ) : null}
+        <SafeAreaView
+          pointerEvents="box-none"
+          style={sized ? { flex: 1, justifyContent: 'center', alignItems: 'center', padding: t.space(6) } : { flex: 1, backgroundColor: t.colors.background }}
+        >
+          <ScrollView
+            accessibilityViewIsModal
+            onAccessibilityEscape={() => setOpen(false)}
+            style={
+              sized
+                ? { flexGrow: 0, width: '100%', maxWidth: 540, maxHeight: '80%', backgroundColor: t.colors.background, borderRadius: t.radii.card * 1.5, borderWidth: 1, borderColor: t.colors.border }
+                : undefined
+            }
+            contentContainerStyle={page}
+          >
             <Heading emoji={AREA.organization} kind="title">
               Your campaigns
             </Heading>

@@ -4,7 +4,7 @@ import { useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { ActivityItem, ActivityPage } from '@campaignsites/api-types';
 import { AREA, SIGN, STAGE } from '@campaignsites/design-tokens';
-import { Button, Card, Chevron, Emoji, EmptyState, Heading, T, Tap, usePageStyle } from '@/components/ui';
+import { Button, Card, Chevron, Emoji, EmptyState, Heading, T, Tap, usePageStyle, useScreenEdges } from '@/components/ui';
 import { AsOf } from '@/components/AsOf';
 import { ApiError } from '@/lib/api';
 import { notificationEmoji } from '@/lib/emoji';
@@ -29,6 +29,7 @@ type List =
 export default function Activity() {
   const t = useTheme();
   const page = usePageStyle();
+  const edges = useScreenEdges();
   const { api } = useSession();
   const openTarget = useOpenTarget();
   const [list, setList] = useState<List>({ status: 'loading' });
@@ -109,7 +110,7 @@ export default function Activity() {
   };
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: t.colors.background }}>
+    <SafeAreaView edges={edges} style={{ flex: 1, backgroundColor: t.colors.background }}>
       <ScrollView
         contentContainerStyle={page}
         refreshControl={
