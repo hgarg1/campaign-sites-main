@@ -4,14 +4,11 @@
  * chosen. Used at expanded width only (lib/split).
  */
 import type { ReactNode } from 'react';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { EmptyState } from './ui';
-import { listPaneWidth } from '@/lib/split';
-import { PaneClass, useWindowClass, windowClass } from '@/lib/window-class';
+import { RAIL, splitLayout } from '@/lib/split';
+import { PaneClass, windowClass } from '@/lib/window-class';
 import { useTheme } from '@/theme/ThemeProvider';
-
-/** The navigation rail's width (the tabs at expanded width, MOB-21). */
-const RAIL = 88;
 
 export function SplitView({
   list,
@@ -23,8 +20,8 @@ export function SplitView({
   placeholder: { emoji: string; title: string; text: string };
 }) {
   const t = useTheme();
-  const { width } = useWindowClass();
-  const listWidth = listPaneWidth(width);
+  const { width, fontScale } = useWindowDimensions();
+  const { listWidth } = splitLayout(width, fontScale);
   const detailClass = windowClass(width - RAIL - listWidth);
   return (
     <View style={{ flex: 1, flexDirection: 'row' }}>

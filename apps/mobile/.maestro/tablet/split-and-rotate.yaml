@@ -1,0 +1,35 @@
+# MOB-26, on an iPad or an Android tablet (or a foldable's inner screen): an
+# item open beside its list stays open through rotation. In landscape every
+# tablet is wide enough for list and detail; in portrait a 13-inch iPad still
+# is, and smaller ones show the item on its own screen. Either way the item
+# stays open, and goes back beside the list when the tablet turns back.
+appId: com.campaignsites.app
+---
+- launchApp
+- setOrientation: LANDSCAPE_LEFT
+- tapOn: "Sites"
+- extendedWaitUntil:
+    visible: "Choose a site"
+- tapOn:
+    text: "(Review and approve|Preview and publish|Details and preview)"
+    index: 0
+- extendedWaitUntil:
+    visible: "Versions"
+- assertNotVisible: "Choose a site"
+- setOrientation: PORTRAIT
+- extendedWaitUntil:
+    visible: "Versions"
+- setOrientation: LANDSCAPE_LEFT
+- extendedWaitUntil:
+    visible: "Versions"
+# The same for a proposal, turning the other way.
+- tapOn: "Votes"
+- tapOn:
+    text: ".*Closes (in|within).*"
+    index: 0
+- extendedWaitUntil:
+    visible: "Approve"
+- setOrientation: LANDSCAPE_RIGHT
+- assertVisible: "Approve"
+- setOrientation: PORTRAIT
+- assertVisible: "Approve"

@@ -24,6 +24,7 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
   type PressableProps,
   type TextInputInstance,
   type TextInputProps,
@@ -35,8 +36,15 @@ import { track as trackTap } from '@/lib/telemetry';
 import { usePaneClass, useWindowClass } from '@/lib/window-class';
 import { useTheme } from '@/theme/ThemeProvider';
 
-/** The widest a column of text and cards gets (MOB-20): about 75 characters of body text. */
+/**
+ * The widest a column of text and cards gets (MOB-20): about 75 characters of
+ * body text. With larger text it widens with it, up to 1.5 times (MOB-26), as
+ * iOS's readable width does, so 200% text doesn't wrap every few words.
+ */
 export const READABLE_WIDTH = 680;
+export function readableWidth(fontScale = 1): number {
+  return Math.round(READABLE_WIDTH * Math.min(Math.max(fontScale, 1), 1.5));
+}
 
 /**
  * A page's content box (MOB-20): a readable column, centred, with margins that
@@ -47,6 +55,7 @@ export function usePageStyle(gap = 4): ViewStyle {
   const t = useTheme();
   const pane = usePaneClass();
   const window = useWindowClass().windowClass;
+  const { fontScale } = useWindowDimensions();
   const windowClass = pane ?? window;
   const margin = windowClass === 'compact' ? t.screenMargin : windowClass === 'medium' ? 24 : 32;
   return {
@@ -54,7 +63,7 @@ export function usePageStyle(gap = 4): ViewStyle {
     paddingHorizontal: margin,
     gap: t.space(gap),
     width: '100%',
-    maxWidth: READABLE_WIDTH + 2 * margin,
+    maxWidth: readableWidth(fontScale) + 2 * margin,
     alignSelf: 'center',
   };
 }

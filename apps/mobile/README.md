@@ -228,6 +228,10 @@ The account must be an owner or admin in at least two campaigns, with an open
 proposal it may vote on. Receiving a push can't be driven from Maestro; check
 it by hand on a device.
 
+On tablets (MOB-26) the same flows run, and `.maestro/tablet/` adds rotation
+with an item open and the store's tablet screenshots: see
+`docs/MOBILE_TABLET_QA.md` for the devices and what to look for.
+
 ## Known gaps (tracked for later phases)
 
 - **iOS keeps keychain items after the app is deleted**, so a reinstall can

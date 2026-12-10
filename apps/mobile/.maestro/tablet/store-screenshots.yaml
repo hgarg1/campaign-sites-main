@@ -1,0 +1,38 @@
+# MOB-26: the store's tablet screenshots, of the fictional demo campaign only,
+# never a real one (no real names, members or donors): a development build with
+# EXPO_PUBLIC_API_URL at a local web app seeded by `demo:seed` (docs/DEVELOPMENT.md).
+# Run once per device, naming it:
+#
+#   maestro test .maestro/tablet/store-screenshots.yaml -e DEVICE=ipad-13
+#
+# Devices: an iPad Pro 13-inch simulator (2064 × 2752, the App Store's iPad
+# size), and Android emulators for a 7-inch and a 10-inch tablet (Google Play).
+# The screenshots land in the working directory as <DEVICE>-<n>-<screen>.png.
+appId: com.campaignsites.app
+---
+- launchApp
+- setOrientation: LANDSCAPE_LEFT
+- extendedWaitUntil:
+    visible: "Needs you now"
+- takeScreenshot: ${DEVICE}-1-home
+- tapOn: "Sites"
+- tapOn:
+    text: "(Review and approve|Preview and publish|Details and preview)"
+    index: 0
+- extendedWaitUntil:
+    visible: "Versions"
+- takeScreenshot: ${DEVICE}-2-site
+- tapOn: "Votes"
+- tapOn:
+    text: ".*Closes (in|within).*"
+    index: 0
+- extendedWaitUntil:
+    visible: "Approve"
+- takeScreenshot: ${DEVICE}-3-vote
+- tapOn: "Activity"
+- extendedWaitUntil:
+    notVisible: "Loading…"
+- takeScreenshot: ${DEVICE}-4-activity
+- setOrientation: PORTRAIT
+- tapOn: "Sites"
+- takeScreenshot: ${DEVICE}-5-sites-portrait

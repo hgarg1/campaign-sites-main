@@ -7,9 +7,9 @@
  * is pushed then, and one pushed when it widens moves into the pane.
  */
 import { useCallback, useEffect } from 'react';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, useWindowDimensions } from 'react-native';
 import { useLocalSearchParams, useNavigation, useRouter, type Href } from 'expo-router';
-import { useWindowClass } from './window-class';
+import { windowClass } from './window-class';
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -23,14 +23,30 @@ export function isPaneItem(value: string): boolean {
   return PANE_ITEM.test(value);
 }
 
-/** Whether lists show their open item beside them: the window is expanded. */
-export function useSplit(): boolean {
-  return useWindowClass().windowClass === 'expanded';
+/** The navigation rail's width (the tabs at expanded width, MOB-21). */
+export const RAIL = 88;
+/** The narrowest an open item may be beside its list, at the standard text size. */
+const MIN_DETAIL = 360;
+
+/**
+ * List and detail for a window (MOB-22, and MOB-26's pass at 200% text):
+ * the list pane is Material's list-detail width, wider on a larger window and
+ * with larger text (up to 1.5 times, and never past 45% of the window). They
+ * sit side by side when the window is expanded and the item still has room
+ * beside the list; otherwise the item is its own screen, as on a phone, which
+ * is what iOS and Material do with accessibility text sizes.
+ */
+export function splitLayout(width: number, fontScale = 1): { split: boolean; listWidth: number } {
+  const grow = Math.min(Math.max(fontScale, 1), 1.5);
+  const listWidth = Math.min(Math.round((width >= 1200 ? 400 : 340) * grow), Math.floor(width * 0.45));
+  const split = windowClass(width) === 'expanded' && width - RAIL - listWidth >= Math.round(MIN_DETAIL * grow);
+  return { split, listWidth };
 }
 
-/** The width of the list pane: Material's list-detail, wider on a larger window. */
-export function listPaneWidth(windowWidth: number): number {
-  return windowWidth >= 1200 ? 400 : 340;
+/** Whether lists show their open item beside them (splitLayout). */
+export function useSplit(): boolean {
+  const { width, fontScale } = useWindowDimensions();
+  return splitLayout(width, fontScale).split;
 }
 
 /** Where an item opens at expanded width: its tab, with it beside the list. */

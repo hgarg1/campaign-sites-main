@@ -18,5 +18,16 @@ appId: com.campaignsites.app
       - tapOn: "Cancel"
       - assertNotVisible: "Yes, publish"
 - tapOn: "Share a preview"
-# The share sheet is the system's; leave it.
-- back
+# The share sheet is the system's; leave it. Maestro's back is Android's only:
+# on iOS, tap outside it (above an iPhone's sheet, beside an iPad's popover).
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - back
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          point: "50%,8%"
