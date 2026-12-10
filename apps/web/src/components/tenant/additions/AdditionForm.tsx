@@ -3,6 +3,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { MediaPicker, thumbUrl } from '@/components/editor/MediaPicker';
 import { PageOutline } from './PageOutline';
+import { UpgradePrompt } from '@/components/tenant/billing/UpgradePrompt';
+import type { PlanRefusal } from '@/lib/billing/refusal-client';
 import { readJson, type Addition, type Limits, type Placement, type SitePage, type TextBlock } from './shared';
 
 /**
@@ -39,7 +41,8 @@ export function AdditionForm({ apiBase, pages, limits, initial, onSaved, onCance
   const [assetIds, setAssetIds] = useState<string[]>(initial?.assetIds ?? []);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState<'save' | 'submit' | null>(null);
-  const [error, setError] = useState<{ message: string; field?: string } | null>(null);
+  const [error, setError] = useState<{ message: string; field?: string; refusal?: PlanRefusal | null } | null>(null);
+  const orgId = apiBase.match(/^\/api\/tenant\/([^/]+)\//)?.[1] ?? null;
   /** Set once the first save lands, so a retry after a failed submit updates it instead of making another. */
   const [savedId, setSavedId] = useState<string | null>(initial?.id ?? null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -109,8 +112,8 @@ export function AdditionForm({ apiBase, pages, limits, initial, onSaved, onCance
       const sent = await readJson<{ addition: Addition }>(await fetch(`${apiBase}/additions/${saved.addition.id}/submit`, { method: 'POST' }));
       onSaved(sent.addition, true);
     } catch (e) {
-      const err = e as Error & { field?: string };
-      setError({ message: err.message || 'Could not save the request', field: err.field });
+      const err = e as Error & { field?: string; refusal?: PlanRefusal | null };
+      setError({ message: err.message || 'Could not save the request', field: err.field, refusal: err.refusal });
     } finally {
       setBusy(null);
     }
@@ -137,7 +140,12 @@ export function AdditionForm({ apiBase, pages, limits, initial, onSaved, onCance
       }}
       aria-busy={busy !== null}
     >
-      {error && !error.field && (
+      {error?.refusal && orgId ? (
+        <div>
+          <UpgradePrompt refusal={error.refusal} orgId={orgId} />
+          <p className="mt-2 text-sm text-gray-600">Your request is saved as a draft.</p>
+        </div>
+      ) : error && !error.field && (
         <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">
           {error.message}
         </p>

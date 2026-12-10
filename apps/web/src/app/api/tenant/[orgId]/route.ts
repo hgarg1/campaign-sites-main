@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { getRequestUserId } from '@/lib/request-session';
+import { effectiveWhiteLabel } from '@/lib/billing/gates';
 
 export const dynamic = 'force-dynamic';
 
@@ -89,7 +90,8 @@ export async function GET(req: NextRequest, { params }: { params: { orgId: strin
       id: org.id,
       name: org.name,
       slug: org.slug,
-      whiteLabel: org.whiteLabel ?? false,
+      // BILL-7: the admin-set switch counts only while the plan includes white label.
+      whiteLabel: await effectiveWhiteLabel(org.id, org.whiteLabel),
       customDomain: org.customDomain ?? null,
       memberCount: org._count.members,
       websiteCount: org._count.websites,

@@ -412,12 +412,20 @@ export interface BillingRefusal {
   reason: BillingRefusalReason;
   error: string;
   upgrade?: { feature?: FeatureKey; limit?: LimitKey; needs: string | null };
+  /** The plan is a payer's (B6): only that organization can change it. */
+  billedThrough?: true;
 }
 
+const payerFlag = (ent: Entitlements): { billedThrough?: true } => (ent.payerOrgId !== ent.organizationId ? { billedThrough: true } : {});
+
 /** The cheapest active plan that has the feature, or allows more than `atLeast` of the limit. */
-async function planThatAllows(test: (p: PlanInfo) => boolean): Promise<string | null> {
+/** The cheapest active plan above the org's own (never Legacy) that passes the test. */
+async function planThatAllows(current: string, test: (p: PlanInfo) => boolean): Promise<string | null> {
   const plans = await billingPlans();
-  for (const p of plans.values()) if (p.active && p.key !== LEGACY_PLAN && test(p)) return p.key;
+  // Only an upgrade helps: the org's own plan may have its figures lowered by an override,
+  // and a cheaper plan is a downgrade even when its plain figure is higher.
+  const floor = plans.get(current)?.sortOrder ?? -Infinity;
+  for (const p of plans.values()) if (p.active && p.key !== LEGACY_PLAN && p.sortOrder > floor && test(p)) return p.key;
   return null;
 }
 
@@ -436,21 +444,23 @@ export function requirePaidStanding(ent: Entitlements, action: string): BillingR
     ok: false,
     status: 402,
     reason: 'billing_lapsed',
+    ...payerFlag(ent),
     error: billedThrough
       ? 'The organization that pays for yours has no active plan, so new builds and AI actions are paused. Your sites stay live.'
-      : 'Your organization has no active plan, so new builds and AI actions are paused. Your sites stay live; an owner can restart the plan in Billing.',
+      : 'Your organization has no active plan, so new builds and AI actions are paused. Your sites stay live.',
   };
 }
 
 export async function requireFeature(ent: Entitlements, feature: FeatureKey): Promise<BillingRefusal | null> {
   if (ent.features[feature]) return null;
-  const needs = await planThatAllows((p) => p.features[feature]);
+  const needs = await planThatAllows(ent.plan.key, (p) => p.features[feature]);
   return {
     ok: false,
     status: 402,
     reason: 'plan_feature',
     error: `Your ${ent.plan.name} plan doesn’t include ${FEATURE_LABELS[feature]}.`,
     upgrade: { feature, needs },
+    ...payerFlag(ent),
   };
 }
 
@@ -458,7 +468,7 @@ export async function requireFeature(ent: Entitlements, feature: FeatureKey): Pr
 export async function requireLimit(ent: Entitlements, limit: LimitKey, used: number, adding = 1): Promise<BillingRefusal | null> {
   const max = ent.limits[limit];
   if (max === null || used + adding <= max) return null;
-  const needs = await planThatAllows((p) => p.limits[limit] === null || (p.limits[limit] as number) >= used + adding);
+  const needs = await planThatAllows(ent.plan.key, (p) => p.limits[limit] === null || (p.limits[limit] as number) >= used + adding);
   return {
     ok: false,
     status: 402,
@@ -466,10 +476,20 @@ export async function requireLimit(ent: Entitlements, limit: LimitKey, used: num
     error:
       max === 0
         ? `Your ${ent.plan.name} plan doesn’t include ${LIMIT_LABELS[limit]}.`
-        : `Your ${ent.plan.name} plan allows ${limit === 'storageBytes' ? formatGb(max) : max} ${LIMIT_LABELS[limit]}, and this would go past it.`,
+        : `Your ${ent.plan.name} plan allows ${limit === 'storageBytes' ? formatGb(max) : max} ${max === 1 ? LIMIT_ONE[limit] : LIMIT_LABELS[limit]}, and this would go past it.`,
     upgrade: { limit, needs },
+    ...payerFlag(ent),
   };
 }
+
+/** A limit of exactly one, in words. */
+const LIMIT_ONE: Record<LimitKey, string> = {
+  sites: 'campaign website',
+  customDomains: 'custom domain',
+  buildsPerMonth: 'build a month',
+  llmBudgetUsdPerMonth: 'AI budget a month',
+  storageBytes: 'media storage',
+};
 
 function formatGb(bytes: number): string {
   return `${Math.round((bytes / 1024 ** 3) * 10) / 10} GB of`;
@@ -477,5 +497,5 @@ function formatGb(bytes: number): string {
 
 /** The JSON body of a billing refusal. */
 export function billingRefusalBody(r: BillingRefusal) {
-  return { error: r.error, reason: r.reason, ...(r.upgrade ? { upgrade: r.upgrade } : {}) };
+  return { error: r.error, reason: r.reason, ...(r.upgrade ? { upgrade: r.upgrade } : {}), ...(r.billedThrough ? { billedThrough: true } : {}) };
 }

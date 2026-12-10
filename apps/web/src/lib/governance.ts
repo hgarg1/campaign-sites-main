@@ -996,6 +996,11 @@ async function performAction(proposal: GovernanceProposal): Promise<void> {
       if (!payload.parentOrgId) {
         throw new Error('ADD_PARENT action requires payload.parentOrgId');
       }
+      // BILL-7: as when an owner adds a parent directly, its plan must include child organizations.
+      const { entitlements } = await import('@/lib/billing/entitlements');
+      if (!(await entitlements(payload.parentOrgId)).features.childOrgs) {
+        throw new Error('That organization can’t take on child organizations.');
+      }
       // Ownership rows are keyed [parentOrgId, childOrgId] and reused rather
       // than versioned, so a previously REMOVED parent already has a row.
       // `.create()` would throw P2002 on re-admission.

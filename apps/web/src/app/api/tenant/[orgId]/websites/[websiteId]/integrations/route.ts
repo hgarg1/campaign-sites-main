@@ -11,6 +11,7 @@ import {
 } from '@campaignsites/provisioning-core';
 
 import { startHealthCheck } from '@/lib/integration-health';
+import { featureGate, isCrmProvider, refusalResponse } from '@/lib/billing/gates';
 
 export const dynamic = 'force-dynamic';
 
@@ -52,6 +53,12 @@ export async function POST(req: NextRequest, { params }: Params) {
 
     if (typeof type !== 'string' || !TYPES.has(type) || typeof provider !== 'string' || !provider) {
       return NextResponse.json({ error: 'valid type and provider required' }, { status: 400 });
+    }
+
+    // BILL-7: connecting Salesforce or HubSpot needs the plan's CRM sync.
+    if (isCrmProvider(provider)) {
+      const refused = await featureGate(params.orgId, 'crmSync');
+      if (refused) return refusalResponse(refused);
     }
 
     const websiteId = access.website!.id;

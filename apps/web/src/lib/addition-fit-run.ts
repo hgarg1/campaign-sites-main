@@ -20,7 +20,7 @@ import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
 import { getProvisioningLimits } from '@/lib/provisioning-limits';
 import { monthSpend } from '@/lib/section-ai';
-import { entitlements } from '@/lib/billing/entitlements';
+import { entitlements, requirePaidStanding } from '@/lib/billing/entitlements';
 import { budgetRefusal } from '@/lib/billing/budget';
 import { assembleAddition, storedFit, type AssembleDeps } from '@/lib/addition-assemble';
 import type { TextBlock } from '@/lib/additions';
@@ -48,7 +48,7 @@ async function failRequest(requestId: string, where: Prisma.AdditionRequestWhere
   });
 }
 
-export async function prepareFit(requestId: string): Promise<Prepared> {
+export async function prepareFit(requestId: string, opts: { byStaff?: boolean } = {}): Promise<Prepared> {
   const request = await prisma.additionRequest.findUnique({ where: { id: requestId } });
   if (!request || request.status !== 'FITTING') return { ok: false, reason: 'not fitting' };
   // A retried step finds the job it made.
@@ -58,12 +58,26 @@ export async function prepareFit(requestId: string): Promise<Prepared> {
   }
   // BILL-5: the plan's model budget, and the pool's when a payer bills the org.
   const [limits, ent] = await Promise.all([getProvisioningLimits(), entitlements(request.organizationId)]);
+  // BILL-7: a fit is paid model work, so it needs paid standing (logged and allowed while billing.enforce is off).
+  // Not for one a platform admin started: what our staff do is never gated. The budget still applies.
+  const lapsed = opts.byStaff ? null : requirePaidStanding(ent, 'addition preview');
+  if (lapsed) {
+    // Staff read the error in the queue: refitting before the plan is renewed only fails again.
+    await failRequest(
+      requestId,
+      { status: 'FITTING' },
+      'Not prepared: the organization has no active plan (billing_lapsed). Refit once it is renewed.',
+      `${lapsed.error} The preview wasn’t prepared. Once the plan is renewed, platform staff can prepare it, or you can withdraw this request and ask again.`,
+    );
+    return { ok: false, reason: 'billing' };
+  }
   const perFit = limits.estimatedSectionActionUsd * FIT_COST_FACTOR;
   // One org's fits are admitted one at a time, each counting the fits still
   // running as already spent: three requests submitted together cannot all
   // pass a check that none of them has charged yet.
   const admitted = await prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'addition-fit:' + request.organizationId}))`;
+    // Per payer when the budget is pooled, so two orgs billed through it cannot both pass the pool check.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'addition-fit:' + (ent.pool ? ent.payerOrgId : request.organizationId)}))`;
     const pool = ent.pool?.orgIds ?? null;
     const fitsRunning = (organizationId: string | { in: string[] }) =>
       tx.buildJob.count({ where: { stage: 'EDITOR', status: 'IN_PROGRESS', website: { organizationId }, input: { path: ['kind'], equals: 'addition' } } });

@@ -153,6 +153,7 @@ export async function POST(request: NextRequest) {
         passwordHash: true,
         organizations: {
           select: {
+            role: true,
             organization: {
               select: {
                 id: true,
@@ -210,6 +211,11 @@ export async function POST(request: NextRequest) {
 
         if (!validPassword) {
           throw new Error('Invalid login credentials for existing account.');
+        }
+        // BILL-7: adding a campaign adds a site to the organization, which is an owner's or admin's call.
+        const role = existingUser.organizations[0]?.role;
+        if (organizationId && role !== 'OWNER' && role !== 'ADMIN') {
+          throw new Error('Only an owner or admin can add a campaign to your organization. Ask one of them, or sign up with another email for a new organization.');
         }
       } else {
         const passwordHash = await hashPassword(password);
@@ -315,6 +321,10 @@ export async function POST(request: NextRequest) {
 
     if (message.includes('Invalid login credentials')) {
       return NextResponse.json({ error: message }, { status: 401 });
+    }
+
+    if (message.includes('Only an owner or admin can add a campaign')) {
+      return NextResponse.json({ error: message }, { status: 403 });
     }
 
     if (message.includes('No account found for this email')) {

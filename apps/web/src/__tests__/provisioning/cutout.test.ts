@@ -7,7 +7,15 @@
 import { NextRequest } from 'next/server';
 import sharp from 'sharp';
 
-jest.mock('@/lib/database', () => ({ prisma: { siteAsset: { findFirst: jest.fn(), count: jest.fn(), create: jest.fn() } } }));
+jest.mock('@/lib/database', () => {
+  const prisma: Record<string, unknown> = { billingPlan: { findMany: jest.fn(async () => require('../billing/helpers').SEEDED_PLAN_ROWS) }, siteAsset: { findFirst: jest.fn(), count: jest.fn(), create: jest.fn(), aggregate: jest.fn(async () => ({ _sum: { sizeBytes: 0 } })) } };
+  prisma.$transaction = jest.fn(async (fn: (tx: unknown) => unknown) => fn(prisma));
+  prisma.$executeRaw = jest.fn(async () => 1);
+  return { prisma };
+});
+// BILL-7: the cut-out checks standing, the feature and storage; this org is on Legacy unless a test says otherwise.
+const mockEntitlements = jest.fn();
+jest.mock('@/lib/billing/entitlements', () => ({ ...jest.requireActual('@/lib/billing/entitlements'), entitlements: () => mockEntitlements() }));
 jest.mock('@/lib/website-access', () => ({ authorizeWebsiteRequest: jest.fn() }));
 jest.mock('@/app/api/tenant/auth-utils', () => ({ writeAuditLog: jest.fn() }));
 
@@ -16,6 +24,7 @@ import { prisma } from '@/lib/database';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { writeAuditLog } from '@/app/api/tenant/auth-utils';
 import { cutoutProvider, processCutout } from '@/lib/cutout';
+import { fakeEntitlements, lapsedEntitlements, starterEntitlements } from '../billing/helpers';
 
 const db = prisma as unknown as { siteAsset: { findFirst: jest.Mock; count: jest.Mock; create: jest.Mock } };
 const params = { params: { orgId: 'o1', websiteId: 'w1', assetId: 'a1' } };
@@ -36,6 +45,7 @@ let fetchMock: jest.Mock;
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockEntitlements.mockResolvedValue(fakeEntitlements());
   process.env = { ...saved, ...ENV };
   fetchMock = jest.fn();
   global.fetch = fetchMock as unknown as typeof fetch;
@@ -107,6 +117,30 @@ describe('POST …/media/:assetId/cutout (PW-242)', () => {
     db.siteAsset.count.mockResolvedValue(20);
     expect((await POST(req(), params)).status).toBe(409);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('BILL-7: needs the plan’s cut-outs and paid standing, and refuses full storage, all before the provider is paid', async () => {
+    db.siteAsset.findFirst.mockResolvedValue({ id: 'a1', kind: 'portrait', alt: '', data: await photo() });
+    mockEntitlements.mockResolvedValue(starterEntitlements());
+    const noFeature = await POST(req(), params);
+    expect(noFeature.status).toBe(402);
+    expect(await noFeature.json()).toMatchObject({ reason: 'plan_feature', upgrade: { feature: 'photoCutouts', needs: 'growth' } });
+
+    mockEntitlements.mockResolvedValue(lapsedEntitlements(true));
+    expect(await (await POST(req(), params)).json()).toMatchObject({ reason: 'billing_lapsed' });
+
+    mockEntitlements.mockResolvedValue(fakeEntitlements({ limits: { ...fakeEntitlements().limits, storageBytes: 1000 } }));
+    db.siteAsset.aggregate.mockResolvedValueOnce({ _sum: { sizeBytes: 1000 } });
+    expect(await (await POST(req(), params)).json()).toMatchObject({ reason: 'plan_limit', upgrade: { limit: 'storageBytes' } });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(db.siteAsset.create).not.toHaveBeenCalled();
+  });
+
+  it('BILL-7: with payment not enforced yet, a lapsed plan is logged and the cut-out made', async () => {
+    db.siteAsset.findFirst.mockResolvedValue({ id: 'a1', kind: 'portrait', alt: '', data: await photo() });
+    fetchMock.mockResolvedValue(answer(await cutout()));
+    mockEntitlements.mockResolvedValue(lapsedEntitlements(false));
+    expect((await POST(req(), params)).status).toBe(201);
   });
 
   it("passes on the service's failure without its words, and stores nothing", async () => {

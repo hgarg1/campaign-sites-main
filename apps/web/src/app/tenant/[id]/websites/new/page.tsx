@@ -5,6 +5,8 @@ import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import { TenantLayout } from '@/components/tenant/shared';
+import { UpgradePrompt } from '@/components/tenant/billing/UpgradePrompt';
+import { refusalOf, responseError, type PlanRefusal } from '@/lib/billing/refusal-client';
 
 interface TemplateOption {
   id: string;
@@ -56,6 +58,30 @@ export default function NewWebsitePage() {
   const [directions, setDirections] = useState<string[]>([]);
   const [lock, setLock] = useState<DesignLock | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // BILL-8: a refusal from the plan, and a heads-up when the org already has every site its plan allows.
+  const [refusal, setRefusal] = useState<PlanRefusal | null>(null);
+  const [atLimit, setAtLimit] = useState<PlanRefusal | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    fetch(`/api/tenant/${orgId}/usage`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const u = d?.limits;
+        const max = u?.limits?.sites;
+        if (!live || typeof max !== 'number' || typeof u?.used?.sites !== 'number' || u.used.sites < max) return;
+        setAtLimit({
+          reason: 'plan_limit',
+          error: max === 0
+            ? `Your ${u.plan?.name ?? ''} plan doesn’t include campaign websites`
+            : `Your ${u.plan?.name ?? ''} plan allows ${max} campaign website${max === 1 ? '' : 's'}, and your organization has ${u.used.sites}`,
+        });
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [orgId]);
 
   useEffect(() => {
     fetch(`/api/tenant/${orgId}/templates`)
@@ -81,6 +107,7 @@ export default function NewWebsitePage() {
   const handleSubmit = async () => {
     setSubmitting(true);
     setError(null);
+    setRefusal(null);
     try {
       const res = await fetch(`/api/tenant/${orgId}/websites`, {
         method: 'POST',
@@ -97,14 +124,13 @@ export default function NewWebsitePage() {
           ...(lock?.direction ? {} : { direction: effectiveDirection }),
         }),
       });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error((data as Record<string, string>).error || `HTTP ${res.status}`);
-      }
+      if (!res.ok) throw responseError(await res.json().catch(() => ({})), res.status, 'The website wasn’t created. Try again.');
       const result = await res.json();
       router.push(`/tenant/${orgId}/websites/${result.id || result.data?.id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create website');
+      const refused = refusalOf(err);
+      if (refused) setRefusal(refused);
+      else setError(err instanceof Error && err.message !== 'Failed to fetch' ? err.message : 'Check your connection and try again.');
     } finally {
       setSubmitting(false);
     }
@@ -136,6 +162,8 @@ export default function NewWebsitePage() {
             </div>
           ))}
         </div>
+
+        {atLimit && !refusal && <UpgradePrompt refusal={atLimit} orgId={orgId} className="mb-6" role="status" focusOnShow={false} />}
 
         <div className="bg-white rounded-xl border border-gray-200 p-8">
           <AnimatePresence mode="wait">
@@ -256,6 +284,7 @@ export default function NewWebsitePage() {
                   The site starts with the template&apos;s pages and sample text in [brackets]. Replace the sample text and photos in the editor before publishing.
                 </p>
                 {error && <p className="mt-4 text-sm text-red-600" role="alert">{error}</p>}
+                {refusal && <UpgradePrompt refusal={refusal} orgId={orgId} className="mt-4" onDismiss={() => setRefusal(null)} />}
               </motion.div>
             )}
           </AnimatePresence>

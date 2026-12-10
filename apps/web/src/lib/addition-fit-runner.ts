@@ -10,9 +10,10 @@ import { logger } from '@/lib/logger';
 import { fitAdditionWorkflow } from '@/workflows/addition-fit';
 import { tellStaff } from '@/lib/addition-staff';
 
-export async function startAdditionFit(requestId: string): Promise<void> {
+/** `byStaff`: a platform admin started it, so the org's paid standing is not checked (BILL-7). */
+export async function startAdditionFit(requestId: string, opts: { byStaff?: boolean } = {}): Promise<void> {
   try {
-    await start(fitAdditionWorkflow, [{ requestId }]);
+    await start(fitAdditionWorkflow, [{ requestId, ...(opts.byStaff ? { byStaff: true } : {}) }]);
   } catch (error) {
     logger.error('Could not start a site addition fit', 'provisioning', error, { requestId });
     await prisma.additionRequest

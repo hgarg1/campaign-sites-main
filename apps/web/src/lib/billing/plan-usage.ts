@@ -8,6 +8,7 @@
  */
 import { prisma } from '@/lib/database';
 import { monthlyUsage } from '@/lib/billing/budget';
+import { countCustomDomains, countSites, countStorageBytes } from '@/lib/billing/gates';
 import type { BillingStatus } from '@prisma/client';
 import { entitlements, type Entitlements, type Limits, type Standing } from '@/lib/billing/entitlements';
 
@@ -39,25 +40,16 @@ export interface PlanUsage {
 }
 
 export async function sitesUsed(organizationId: string): Promise<number> {
-  return prisma.website.count({ where: { organizationId, archivedAt: null } });
+  return countSites(organizationId)(prisma);
 }
 
 /** Custom domains the org connected: the redirecting half of an apex/www pair is not one more. */
 export async function customDomainsUsed(organizationId: string): Promise<number> {
-  const rows = await prisma.siteDomain.findMany({
-    where: { website: { organizationId }, status: { notIn: ['REMOVING', 'RETIRED'] } },
-    select: { verification: true },
-    take: 5000,
-  });
-  return rows.filter((r) => {
-    const v = r.verification as { redirectTo?: unknown } | null;
-    return !(v && typeof v === 'object' && typeof v.redirectTo === 'string' && v.redirectTo);
-  }).length;
+  return countCustomDomains(organizationId)(prisma);
 }
 
 export async function storageUsed(organizationId: string): Promise<number> {
-  const agg = await prisma.siteAsset.aggregate({ where: { organizationId }, _sum: { sizeBytes: true } });
-  return Number(agg._sum.sizeBytes ?? 0);
+  return countStorageBytes(organizationId)(prisma);
 }
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);

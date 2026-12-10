@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
+import { responseError } from '@/lib/billing/refusal-client';
 import type { PlanUsage } from '@/lib/billing/plan-usage';
 
 export interface WebhookLogEntry {
@@ -317,9 +318,8 @@ export function useTenantIntegrations(orgId: string) {
           body: JSON.stringify(payload),
         });
 
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
+        // BILL-8: keep the server's message, and a plan refusal for the upgrade prompt.
+        if (!response.ok) throw responseError(await response.json().catch(() => ({})), response.status);
 
         await fetchIntegrations();
       } catch (err) {
@@ -336,9 +336,7 @@ export function useTenantIntegrations(orgId: string) {
           method: 'DELETE',
         });
 
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
+        if (!response.ok) throw responseError(await response.json().catch(() => ({})), response.status);
 
         await fetchIntegrations();
       } catch (err) {
@@ -357,9 +355,8 @@ export function useTenantIntegrations(orgId: string) {
           body: JSON.stringify({ isActive }),
         });
 
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
+        // BILL-8: keep the server's message, and a plan refusal for the upgrade prompt.
+        if (!response.ok) throw responseError(await response.json().catch(() => ({})), response.status);
 
         await fetchIntegrations();
       } catch (err) {

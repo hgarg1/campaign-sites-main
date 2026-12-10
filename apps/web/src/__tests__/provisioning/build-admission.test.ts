@@ -82,7 +82,7 @@ jest.mock('@/lib/member-policy', () => ({ checkMemberPermission: jest.fn() }));
 jest.mock('@/lib/go-live-policy', () => ({ goLiveAfterJob: jest.fn() }));
 // BILL-5: the quota and budget are the plan's; a legacy org unless a test says otherwise.
 const mockEntitlements = jest.fn(async () => fakeEntitlements());
-jest.mock('@/lib/billing/entitlements', () => ({ entitlements: () => mockEntitlements() }));
+jest.mock('@/lib/billing/entitlements', () => ({ ...jest.requireActual('@/lib/billing/entitlements'), entitlements: () => mockEntitlements() }));
 const workflowRuns = new Map<string, { status: string; cancel: jest.Mock }>();
 jest.mock('workflow/api', () => ({
   start: jest.fn(),
@@ -153,7 +153,7 @@ import { checkMemberPermission } from '@/lib/member-policy';
 import { goLiveAfterJob } from '@/lib/go-live-policy';
 import { applyGeneratedDraft, checkGeneratedDraft, createRelease, loadAuditSource, loadGenerationSource, loadIngestSource, verifyRelease } from '@campaignsites/provisioning-core';
 import { artDirect, assembleGenerated, auditRules, ingestBrief, ingestInputHash, reviewProse, writeSection } from '@campaignsites/ai-pipeline';
-import { admitRun, monthStart, STALE_RESERVATION_MS } from '@/lib/build-admission';
+import { admitRun, monthStart, refusalBody, STALE_RESERVATION_MS } from '@/lib/build-admission';
 import { fakeEntitlements } from '../billing/helpers';
 import { createHook, sleep } from 'workflow';
 import { expireApproval, publishWhenApproved, remindApprovers, requestApproval } from '@/lib/release-approvals';
@@ -230,6 +230,27 @@ describe('PW-203 admission', () => {
     (isOrgAccessible as jest.Mock).mockResolvedValue(false);
     expect(await admit()).toMatchObject({ ok: false, status: 403, reason: 'org_inactive' });
     expect(state.websites.get('w1')!.activeRunId).toBeNull();
+  });
+
+  it('BILL-7: refuses a lapsed plan once payment is enforced, and only logs it before that', async () => {
+    mockEntitlements.mockResolvedValueOnce(require('../billing/helpers').lapsedEntitlements(true));
+    expect(await admit()).toMatchObject({ ok: false, status: 402, reason: 'billing_lapsed', error: expect.stringContaining('Your sites stay live') });
+    expect(state.websites.get('w1')!.activeRunId).toBeNull();
+    expect(startMock).not.toHaveBeenCalled();
+    mockEntitlements.mockResolvedValueOnce(require('../billing/helpers').lapsedEntitlements(false));
+    expect((await admit()).ok).toBe(true);
+  });
+
+  it('BILL-7: a platform admin’s rebuild is never refused for standing', async () => {
+    mockEntitlements.mockResolvedValueOnce(require('../billing/helpers').lapsedEntitlements(true));
+    expect((await admit({ source: 'admin' })).ok).toBe(true);
+  });
+
+  it('BILL-7: a lapsed payer’s refusal says so, for the prompt', async () => {
+    mockEntitlements.mockResolvedValueOnce({ ...require('../billing/helpers').lapsedEntitlements(true), payerOrgId: 'party' });
+    const r = await admit();
+    expect(r).toMatchObject({ ok: false, reason: 'billing_lapsed', billedThrough: true });
+    expect(refusalBody(r as Extract<typeof r, { ok: false }>)).toMatchObject({ billedThrough: true });
   });
 
   it('refuses when the plan’s monthly build quota is used up (BILL-5)', async () => {

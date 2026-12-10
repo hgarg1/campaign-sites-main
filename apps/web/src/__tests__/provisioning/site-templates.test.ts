@@ -6,11 +6,20 @@ const db = {
   organizationAncestry: { findMany: jest.fn() },
   organization: { findMany: jest.fn(), findUnique: jest.fn() },
   template: { findFirst: jest.fn(), findMany: jest.fn() },
-  website: { create: jest.fn() },
+  website: { create: jest.fn(), count: jest.fn(async () => 0) },
+  billingPlan: { findMany: jest.fn(async () => require('../billing/helpers').SEEDED_PLAN_ROWS) },
   // SEO-43: no slug is held.
   siteTombstone: { findUnique: jest.fn(async () => null), deleteMany: jest.fn(async () => ({ count: 0 })) },
+  // BILL-7: the site count is checked in a transaction with the insert.
+  $transaction: jest.fn(async (fn: (tx: unknown) => unknown) => fn(db)),
+  $executeRaw: jest.fn(async () => 1),
 };
 jest.mock('@/lib/database', () => ({ prisma: db }));
+// BILL-7: the org is on Legacy (unlimited sites) unless a test says otherwise.
+jest.mock('@/lib/billing/entitlements', () => ({
+  ...jest.requireActual('@/lib/billing/entitlements'),
+  entitlements: jest.fn(async () => require('../billing/helpers').fakeEntitlements()),
+}));
 jest.mock('@/lib/website-access', () => ({
   authorizeWebsiteRequest: jest.fn(async () => ({ ok: true, userId: 'u1', website: null })),
 }));
@@ -159,6 +168,22 @@ describe('create with build: true (PW-203)', () => {
     expect(db.website.create).not.toHaveBeenCalled();
     expect((await post({ name: 'Held', templateId: 'grassroots' })).status).toBe(201);
     expect(db.website.create.mock.calls[0][0].data.slug).toMatch(/^held-[0-9a-f]{6}$/);
+  });
+
+  it('BILL-7: refuses a site past the plan’s count, under the org lock, and creates nothing', async () => {
+    const { entitlements } = jest.requireMock('@/lib/billing/entitlements') as { entitlements: jest.Mock };
+    entitlements.mockResolvedValueOnce(require('../billing/helpers').starterEntitlements());
+    db.website.count.mockResolvedValueOnce(1);
+    const res = await post({ name: 'Second', templateId: 'grassroots' });
+    expect(res.status).toBe(402);
+    expect(await res.json()).toEqual({
+      error: 'Your Starter plan allows 1 campaign website, and this would go past it.',
+      reason: 'plan_limit',
+      upgrade: { limit: 'sites', needs: 'growth' },
+    });
+    expect(db.website.count).toHaveBeenCalledWith({ where: { organizationId: 'campaign', archivedAt: null } });
+    expect(db.$executeRaw).toHaveBeenCalled();
+    expect(db.website.create).not.toHaveBeenCalled();
   });
 
   it('does not start a run unless asked', async () => {

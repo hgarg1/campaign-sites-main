@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDialogs } from '@/components/ui/Dialogs';
+import { UpgradePrompt } from '@/components/tenant/billing/UpgradePrompt';
+import { refusalOf, responseError, type PlanRefusal } from '@/lib/billing/refusal-client';
 
 /**
  * PW-210: start a build, watch it stage by stage, cancel it. While a run is
@@ -84,6 +86,8 @@ export function BuildPanel({ orgId, websiteId, onFinished }: { orgId: string; we
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<'start' | 'cancel' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // BILL-8: the month's builds or AI budget are used, or the plan has lapsed.
+  const [refusal, setRefusal] = useState<PlanRefusal | null>(null);
   const wasActive = useRef(false);
 
   const load = useCallback(async () => {
@@ -116,14 +120,17 @@ export function BuildPanel({ orgId, websiteId, onFinished }: { orgId: string; we
   const start = async () => {
     setBusy('start');
     setError(null);
+    setRefusal(null);
     try {
       const res = await fetch(base, { method: 'POST' });
       const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : `HTTP ${res.status}`);
+      if (!res.ok) throw responseError(body, res.status, 'The build could not be started. Try again.');
       wasActive.current = true;
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'The build could not be started');
+      const refused = refusalOf(e);
+      if (refused) setRefusal(refused);
+      else setError(e instanceof Error && e.message !== 'Failed to fetch' ? e.message : 'Check your connection and try again.');
     } finally {
       setBusy(null);
     }
@@ -200,6 +207,7 @@ export function BuildPanel({ orgId, websiteId, onFinished }: { orgId: string; we
           {error}
         </p>
       )}
+      {refusal && <UpgradePrompt refusal={refusal} orgId={orgId} className="mb-3" onDismiss={() => setRefusal(null)} />}
 
       {run?.active ? (
         <button

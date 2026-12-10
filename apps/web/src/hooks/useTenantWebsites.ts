@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
+import { responseError } from '@/lib/billing/refusal-client';
 
 export interface TenantWebsite {
   id: string;
@@ -380,9 +381,8 @@ export function useTenantWebsiteIntegrations(orgId: string, websiteId: string) {
           }
         );
 
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
+        // BILL-8: keep the server's message, and a plan refusal for the upgrade prompt.
+        if (!response.ok) throw responseError(await response.json().catch(() => ({})), response.status);
 
         await fetchIntegrations();
       } catch (err) {
@@ -404,9 +404,8 @@ export function useTenantWebsiteIntegrations(orgId: string, websiteId: string) {
           }
         );
 
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
+        // BILL-8: keep the server's message, and a plan refusal for the upgrade prompt.
+        if (!response.ok) throw responseError(await response.json().catch(() => ({})), response.status);
 
         await fetchIntegrations();
       } catch (err) {
@@ -426,9 +425,7 @@ export function useTenantWebsiteIntegrations(orgId: string, websiteId: string) {
           }
         );
 
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
+        if (!response.ok) throw responseError(await response.json().catch(() => ({})), response.status);
 
         await fetchIntegrations();
       } catch (err) {

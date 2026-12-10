@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { MEDIA_KINDS, mediaInventory, mediaPath, photoGuide, type PhotoSuggestion } from '@campaignsites/site-spec';
+import { UpgradePrompt } from '@/components/tenant/billing/UpgradePrompt';
+import { refusalOf, responseError, type PlanRefusal } from '@/lib/billing/refusal-client';
 
 /** PW-115: choose an uploaded image for a field, or upload one (PW-114 routes). */
 
@@ -71,6 +73,9 @@ export function MediaPicker({
   const [canCut, setCanCut] = useState(false);
   const [cutting, setCutting] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<PlanRefusal | null>(null);
+  /** The org, read from the API base (/api/tenant/:org/websites/:site), for the upgrade prompt. */
+  const orgId = /^\/api\/tenant\/([^/]+)\//.exec(apiBase)?.[1] ?? null;
 
   const load = useCallback(() => {
     fetch(`${apiBase}/media`)
@@ -87,6 +92,7 @@ export function MediaPicker({
     if (!file) return;
     setUploading(true);
     setError(null);
+    setRefusal(null);
     const form = new FormData();
     form.set('file', file);
     form.set('kind', kind);
@@ -95,10 +101,10 @@ export function MediaPicker({
     try {
       const res = await fetch(`${apiBase}/media`, { method: 'POST', body: form });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      if (!res.ok) throw responseError(data, res.status, 'The upload failed. Try again.');
       onPick(data.asset);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Upload failed');
+      showError(e, 'The upload failed. Try again.');
     } finally {
       setUploading(false);
     }
@@ -108,20 +114,28 @@ export function MediaPicker({
     setCutting(a.id);
     setError(null);
     setNotice(null);
+    setRefusal(null);
     try {
       const res = await fetch(`${apiBase}/media/${a.id}/cutout`, { method: 'POST' });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      if (!res.ok) throw responseError(data, res.status, 'The cut-out failed. Try again.');
       setNotice('Cut-out added: the background is removed, the original photo is kept.');
       load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'The cut-out failed');
+      showError(e, 'The cut-out failed. Try again.');
     } finally {
       setCutting(null);
     }
   };
 
   const usable = (a: PickedAsset) => !kinds || kinds.includes(a.kind);
+
+  // BILL-8: the plan's storage is full, cut-outs aren't on the plan, or it has lapsed.
+  function showError(e: unknown, fallback: string) {
+    const refused = refusalOf(e);
+    if (refused && orgId) setRefusal(refused);
+    else setError(e instanceof Error && e.message !== 'Failed to fetch' ? e.message || fallback : 'Check your connection and try again.');
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-labelledby="media-picker-title">
@@ -132,6 +146,7 @@ export function MediaPicker({
         </div>
         {kinds && <p className="mb-3 text-xs text-gray-500">This spot crops {kinds.join(' or ')} images well.</p>}
         {error && <p className="mb-3 text-sm text-red-700" role="alert">{error}</p>}
+        {refusal && orgId && <UpgradePrompt refusal={refusal} orgId={orgId} className="mb-3" onDismiss={() => setRefusal(null)} newTab />}
         {notice && <p className="mb-3 text-sm text-green-800" role="status">{notice}</p>}
         <div className="grid grid-cols-4 gap-3">
           {assets?.map((a) => (

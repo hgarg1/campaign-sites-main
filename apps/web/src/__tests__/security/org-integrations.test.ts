@@ -17,6 +17,11 @@ const db = {
 };
 jest.mock('@/lib/database', () => ({ prisma: db }));
 jest.mock('@/lib/runtime-config', () => ({ isDatabaseEnabled: () => true }));
+// BILL-7: HubSpot needs CRM sync; this org is on Legacy, which has it.
+jest.mock('@/lib/billing/entitlements', () => ({
+  ...jest.requireActual('@/lib/billing/entitlements'),
+  entitlements: jest.fn(async () => require('../billing/helpers').fakeEntitlements()),
+}));
 jest.mock('@/app/api/tenant/auth-utils', () => ({
   getAuthUserId: jest.fn(async () => 'u1'),
   verifyOrgMember: jest.fn(async (_u: string, orgId: string, roles?: string[]) => (orgId === 'o1' && (!roles || roles.includes('OWNER')) ? { role: 'OWNER' } : null)),

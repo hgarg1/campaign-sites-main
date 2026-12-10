@@ -20,7 +20,7 @@ jest.mock('@/lib/provisioning-limits', () => ({
 }));
 // BILL-5: the budget is the plan's ($500 on legacy unless a test says otherwise).
 const mockEntitlements = jest.fn(async () => fakeEntitlements());
-jest.mock('@/lib/billing/entitlements', () => ({ entitlements: () => mockEntitlements() }));
+jest.mock('@/lib/billing/entitlements', () => ({ ...jest.requireActual('@/lib/billing/entitlements'), entitlements: () => mockEntitlements() }));
 jest.mock('@campaignsites/provisioning-core', () => ({ contentHash: jest.fn(() => 'hash_1') }));
 jest.mock('@campaignsites/ai-pipeline', () => ({ runSectionAction: jest.fn(), factsText: jest.fn(() => 'Candidate: Jordan Rivera') }));
 
@@ -82,6 +82,13 @@ describe('editor AI actions (PW-215)', () => {
   it('refuses when the month’s model budget would not cover it, before any call', async () => {
     db.buildJob.aggregate.mockResolvedValue({ _sum: { costUsd: 499.9 } });
     expect(await runEditorAiAction(request())).toMatchObject({ ok: false, status: 429, reason: 'llm_budget_exceeded' });
+    expect(db.buildJob.create).not.toHaveBeenCalled();
+    expect(runSectionAction).not.toHaveBeenCalled();
+  });
+
+  it('BILL-7: refuses a lapsed plan once payment is enforced, before any call', async () => {
+    mockEntitlements.mockResolvedValueOnce(require('../billing/helpers').lapsedEntitlements(true));
+    expect(await runEditorAiAction(request())).toMatchObject({ ok: false, status: 402, reason: 'billing_lapsed' });
     expect(db.buildJob.create).not.toHaveBeenCalled();
     expect(runSectionAction).not.toHaveBeenCalled();
   });

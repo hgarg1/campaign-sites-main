@@ -8,11 +8,13 @@ import { prepareAdditionFit, runAdditionFit, settleAdditionFit } from './additio
 
 export interface AdditionFitRun {
   requestId: string;
+  /** A platform admin started it (BILL-7: never gated on standing). */
+  byStaff?: boolean;
 }
 
 export async function fitAdditionWorkflow(input: AdditionFitRun): Promise<Record<string, unknown>> {
   'use workflow';
-  const prepared = await prepareAdditionFit(input.requestId);
+  const prepared = await prepareAdditionFit(input.requestId, input.byStaff === true);
   if (!prepared.ok) return { skipped: prepared.reason };
   const fit = await runAdditionFit(input.requestId, prepared.jobId);
   const outcome = await settleAdditionFit(input.requestId, prepared.jobId, fit);

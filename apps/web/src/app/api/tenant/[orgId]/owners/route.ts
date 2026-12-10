@@ -5,6 +5,7 @@ import { getSystemConfigValue } from '@/lib/governance';
 import { getDescendantIds, insertAncestry, removeAncestry } from '@/lib/ancestry';
 import { emitDomainEvent } from '@/lib/domain-events';
 import { OwnershipStatus } from '@prisma/client';
+import { entitlements } from '@/lib/billing/entitlements';
 
 export const dynamic = 'force-dynamic';
 
@@ -49,6 +50,12 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
   });
   if (!parentOrg) {
     return NextResponse.json({ error: 'Parent org not found' }, { status: 404 });
+  }
+
+  // BILL-7: a parent's plan must include child organizations (Legacy does). Worded without
+  // naming the plan, so another organization's plan is not revealed.
+  if (!(await entitlements(parentOrgId)).features.childOrgs) {
+    return NextResponse.json({ error: 'That organization can’t take on child organizations.' }, { status: 409 });
   }
 
   // Check max co-parents

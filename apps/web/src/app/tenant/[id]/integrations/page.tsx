@@ -8,6 +8,8 @@ import { PageLoading } from '@/components/ui/Skeleton';
 import { IntegrationHealth } from '@/components/tenant/IntegrationHealth';
 import { ContributionWebhook } from '@/components/tenant/ContributionWebhook';
 import { useDialogs } from '@/components/ui/Dialogs';
+import { UpgradePrompt } from '@/components/tenant/billing/UpgradePrompt';
+import { errorText, refusalOf, type PlanRefusal } from '@/lib/billing/refusal-client';
 
 interface ProviderDef {
   id: string;
@@ -122,6 +124,10 @@ export default function OrgIntegrationsPage() {
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [msgError, setMsgError] = useState(false);
+  // BILL-8: Salesforce and HubSpot need a plan with CRM sync.
+  const [refusal, setRefusal] = useState<PlanRefusal | null>(null);
+  /** A refusal of the modal's save: shown in the modal, so the typed credentials are kept. */
+  const [modalRefusal, setModalRefusal] = useState<PlanRefusal | null>(null);
 
   // Test connection state per integration id
   const [testing, setTesting] = useState<string | null>(null);
@@ -130,13 +136,15 @@ export default function OrgIntegrationsPage() {
   const getExisting = (providerId: string): TenantIntegration | undefined =>
     data.find(d => d.provider === providerId);
 
+  // A success fades after a few seconds; an error stays until the next action.
   const showMsg = (text: string, isError = false) => {
     setMsg(text);
     setMsgError(isError);
-    setTimeout(() => setMsg(null), 4000);
+    if (!isError) setTimeout(() => setMsg((m) => (m === text ? null : m)), 4000);
   };
 
   const openModal = (provider: ProviderDef) => {
+    setModalRefusal(null);
     setModalProvider(provider);
     setModalConfig({});
   };
@@ -144,6 +152,8 @@ export default function OrgIntegrationsPage() {
   const handleModalSave = async () => {
     if (!modalProvider) return;
     setSaving(true);
+    setRefusal(null);
+    setModalRefusal(null);
     try {
       const existing = getExisting(modalProvider.id);
       if (existing) {
@@ -166,17 +176,25 @@ export default function OrgIntegrationsPage() {
       showMsg(`${modalProvider.name} integration saved.`);
       setModalProvider(null);
     } catch (e) {
-      showMsg(e instanceof Error ? e.message : 'Failed to save', true);
+      const refused = refusalOf(e);
+      if (refused) setModalRefusal(refused);
+      else {
+        setModalProvider(null);
+        showMsg(errorText(e, 'It wasn’t saved. Try again.'), true);
+      }
     } finally {
       setSaving(false);
     }
   };
 
   const handleToggle = async (integrationId: string, isActive: boolean) => {
+    setRefusal(null);
     try {
       await toggleIntegration(integrationId, isActive);
-    } catch {
-      showMsg('Failed to toggle integration', true);
+    } catch (e) {
+      const refused = refusalOf(e);
+      if (refused) setRefusal(refused);
+      else showMsg(errorText(e, isActive ? 'It wasn’t turned on. Try again.' : 'It wasn’t turned off. Try again.'), true);
     }
   };
 
@@ -185,8 +203,8 @@ export default function OrgIntegrationsPage() {
     try {
       await deleteIntegration(integrationId);
       showMsg(`${providerName} integration removed.`);
-    } catch {
-      showMsg('Failed to remove integration', true);
+    } catch (e) {
+      showMsg(errorText(e, 'It wasn’t disconnected. Try again.'), true);
     }
   };
 
@@ -214,14 +232,19 @@ export default function OrgIntegrationsPage() {
     <TenantLayout title="Integrations" subtitle="Connect services to your organization" orgId={orgId}>
       {/* Security note */}
       <div className="mb-5 flex items-start gap-2 bg-brand-50 border border-brand-200 rounded-lg px-4 py-3 text-sm text-brand-700">
-        <span>🔒</span>
+        <span aria-hidden="true">🔒</span>
         <span>Credentials are encrypted at rest. Secret fields are masked after saving.</span>
       </div>
 
       <div className="mb-4 flex items-center justify-between">
         <p className="text-sm text-gray-500">These apply to every website in this organization, unless a website sets up its own integration of the same kind.</p>
-        {msg && <p className={`text-sm ${msgError ? 'text-red-700' : 'text-green-700'}`}>{msg}</p>}
+        {msg && (
+          <p className={`text-sm ${msgError ? 'text-red-700' : 'text-green-700'}`} role={msgError ? 'alert' : 'status'}>
+            {msg}
+          </p>
+        )}
       </div>
+      {refusal && <UpgradePrompt refusal={refusal} orgId={orgId} className="mb-4" onDismiss={() => setRefusal(null)} />}
 
       {loading ? (
         <PageLoading />
@@ -380,6 +403,8 @@ export default function OrgIntegrationsPage() {
               ))}
             </div>
 
+            {modalRefusal && <UpgradePrompt refusal={modalRefusal} orgId={orgId} bare className="mb-4" />}
+
             <div className="flex gap-3">
               <button type="button"
                 onClick={handleModalSave}
@@ -389,7 +414,10 @@ export default function OrgIntegrationsPage() {
                 {saving ? 'Saving…' : 'Save & Enable'}
               </button>
               <button type="button"
-                onClick={() => setModalProvider(null)}
+                onClick={() => {
+                  setModalProvider(null);
+                  setModalRefusal(null);
+                }}
                 className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
               >
                 Cancel

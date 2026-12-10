@@ -5,6 +5,7 @@ import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { writeAuditLog } from '@/app/api/tenant/auth-utils';
 import { ASSET_SELECT, MAX_UPLOAD_BYTES, MediaRejected, processUpload, type MediaKind } from '@/lib/site-media';
 import { cutoutProvider } from '@/lib/cutout';
+import { countStorageBytes, refusalResponse, withinLimit } from '@/lib/billing/gates';
 
 export const dynamic = 'force-dynamic';
 
@@ -67,24 +68,32 @@ export async function POST(req: NextRequest, { params }: Params) {
       kind: kind as MediaKind,
       attestedNotAi: form.get('attestNotAi') === 'true',
     });
-    const asset = await prisma.siteAsset.create({
-      data: {
-        websiteId: access.website!.id,
-        organizationId: params.orgId,
-        kind,
-        alt,
-        mimeType: processed.mimeType,
-        width: processed.width,
-        height: processed.height,
-        hasAlpha: processed.hasAlpha,
-        sizeBytes: processed.sizeBytes,
-        sha256: processed.sha256,
-        data: processed.data,
-        createdById: access.userId,
-        held,
-      },
-      select: ASSET_SELECT,
-    });
+    // BILL-7: the plan's media storage, counted under the org's limits lock with the insert.
+    const stored = await withinLimit(
+      params.orgId,
+      { limit: 'storageBytes', used: countStorageBytes(params.orgId), adding: processed.sizeBytes },
+      (tx) =>
+        tx.siteAsset.create({
+          data: {
+            websiteId: access.website!.id,
+            organizationId: params.orgId,
+            kind,
+            alt,
+            mimeType: processed.mimeType,
+            width: processed.width,
+            height: processed.height,
+            hasAlpha: processed.hasAlpha,
+            sizeBytes: processed.sizeBytes,
+            sha256: processed.sha256,
+            data: processed.data,
+            createdById: access.userId,
+            held,
+          },
+          select: ASSET_SELECT,
+        }),
+    );
+    if (!stored.ok) return refusalResponse(stored);
+    const asset = stored.value;
     await writeAuditLog({ orgId: params.orgId, actorUserId: access.userId, action: 'website.media.upload', extra: { websiteId: access.website!.id, assetId: asset.id, ...(held && { via: 'request_addition', held: true }) } });
     return NextResponse.json({ asset, src: `asset:${asset.id}` }, { status: 201 });
   } catch (e) {

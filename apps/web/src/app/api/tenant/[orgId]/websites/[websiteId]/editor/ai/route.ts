@@ -44,7 +44,12 @@ export async function POST(req: NextRequest, { params }: Params) {
         extra: { websiteId: access.website!.id, pageId: body.pageId, action: body.action, jobId: result.jobId, ok: result.ok },
       });
     }
-    if (!result.ok) return NextResponse.json({ error: result.error, reason: result.reason, ...(result.jobId ? { jobId: result.jobId } : {}) }, { status: result.status });
+    if (!result.ok) {
+      return NextResponse.json(
+        { error: result.error, reason: result.reason, ...(result.jobId ? { jobId: result.jobId } : {}), ...(result.billedThrough ? { billedThrough: true } : {}) },
+        { status: result.status },
+      );
+    }
     const { ok: _ok, ...rest } = result;
     return NextResponse.json(rest);
   } catch {

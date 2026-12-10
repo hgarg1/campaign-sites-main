@@ -9,6 +9,8 @@ import { PageLoading } from '@/components/ui/Skeleton';
 import { IntegrationHealth } from '@/components/tenant/IntegrationHealth';
 import { ContributionWebhook } from '@/components/tenant/ContributionWebhook';
 import { useDialogs } from '@/components/ui/Dialogs';
+import { UpgradePrompt } from '@/components/tenant/billing/UpgradePrompt';
+import { errorText, refusalOf, type PlanRefusal } from '@/lib/billing/refusal-client';
 
 interface ProviderDef {
   id: string;
@@ -69,7 +71,26 @@ export default function WebsiteIntegrationsPage() {
   const { data, loading, refetch, createIntegration, updateIntegration, deleteIntegration } = useTenantWebsiteIntegrations(orgId, websiteId);
 
   const [msg, setMsg] = useState<string | null>(null);
+  const [msgError, setMsgError] = useState(false);
+  // BILL-8: Salesforce and HubSpot need a plan with CRM sync.
+  const [refusal, setRefusal] = useState<PlanRefusal | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
+
+  const showDone = (text: string) => {
+    setMsgError(false);
+    setMsg(text);
+    setTimeout(() => setMsg((m) => (m === text ? null : m)), 3000);
+  };
+  const showFailure = (e: unknown, fallback: string) => {
+    const refused = refusalOf(e);
+    if (refused) {
+      setMsg(null);
+      setRefusal(refused);
+      return;
+    }
+    setMsgError(true);
+    setMsg(errorText(e, fallback));
+  };
   const [editing, setEditing] = useState<{ provider: ProviderDef; integration: TenantWebsiteIntegration } | null>(null);
   const [editConfig, setEditConfig] = useState<Record<string, string>>({});
 
@@ -79,11 +100,10 @@ export default function WebsiteIntegrationsPage() {
     try {
       // Only the fields typed in are sent; the rest keep their saved values.
       await updateIntegration(editing.integration.id, { config: editConfig });
-      setMsg(`${editing.provider.name} saved.`);
-      setTimeout(() => setMsg(null), 3000);
+      showDone(`${editing.provider.name} saved.`);
       setEditing(null);
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : 'Failed to save');
+      showFailure(e, 'Failed to save');
     } finally {
       setSaving(null);
     }
@@ -93,30 +113,34 @@ export default function WebsiteIntegrationsPage() {
 
   const handleEnable = async (provider: ProviderDef) => {
     setSaving(provider.id);
+    setRefusal(null);
     try {
       await createIntegration({ type: provider.type, provider: provider.id, isActive: true });
-      setMsg(`${provider.name} enabled.`);
-      setTimeout(() => setMsg(null), 3000);
+      showDone(`${provider.name} enabled.`);
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : 'Failed to enable');
+      showFailure(e, 'Failed to enable');
     } finally {
       setSaving(null);
     }
   };
 
   const handleToggle = async (integration: TenantWebsiteIntegration) => {
+    setRefusal(null);
     try {
       await updateIntegration(integration.id, { isActive: !integration.isActive });
-    } catch {}
+    } catch (e) {
+      showFailure(e, integration.isActive ? 'It wasn’t turned off. Try again.' : 'It wasn’t turned on. Try again.');
+    }
   };
 
   const handleDelete = async (integration: TenantWebsiteIntegration, providerName: string) => {
     if (!(await dialogs.confirm({ title: `Disconnect ${providerName}?`, body: `This site stops sending to ${providerName} at once. You can connect it again later.`, emoji: '🔌', tone: 'danger', confirmLabel: 'Disconnect' }))) return;
     try {
       await deleteIntegration(integration.id);
-      setMsg(`${providerName} removed.`);
-      setTimeout(() => setMsg(null), 3000);
-    } catch {}
+      showDone(`${providerName} removed.`);
+    } catch (e) {
+      showFailure(e, 'It wasn’t disconnected. Try again.');
+    }
   };
 
   return (
@@ -125,8 +149,13 @@ export default function WebsiteIntegrationsPage() {
         <Link href={`/tenant/${orgId}/websites/${websiteId}`} className="text-brand hover:text-brand-700 font-medium text-sm">
           ← Back to Website
         </Link>
-        {msg && <p className="text-sm text-green-700">{msg}</p>}
+        {msg && (
+          <p className={`text-sm ${msgError ? 'text-red-700' : 'text-green-700'}`} role={msgError ? 'alert' : 'status'}>
+            {msg}
+          </p>
+        )}
       </div>
+      {refusal && <UpgradePrompt refusal={refusal} orgId={orgId} className="mb-4" onDismiss={() => setRefusal(null)} />}
 
       {loading ? (
         <PageLoading />

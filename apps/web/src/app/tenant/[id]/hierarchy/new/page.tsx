@@ -5,6 +5,8 @@ import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { TenantLayout } from '@/components/tenant/shared';
 import { PageLoading } from '@/components/ui/Skeleton';
+import { UpgradePrompt } from '@/components/tenant/billing/UpgradePrompt';
+import { refusalOf, responseError, type PlanRefusal } from '@/lib/billing/refusal-client';
 
 function slugify(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
@@ -23,6 +25,7 @@ export default function NewChildOrgPage() {
   const [description, setDescription] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<PlanRefusal | null>(null);
 
   useEffect(() => {
     globalThis.fetch(`/api/tenant/${orgId}/hierarchy`)
@@ -60,19 +63,20 @@ export default function NewChildOrgPage() {
     if (ve) { setSlugError(ve); return; }
     setSubmitting(true);
     setError(null);
+    setRefusal(null);
     try {
       const res = await globalThis.fetch(`/api/tenant/${orgId}/children`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, slug }),
       });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error((body as { error?: string; message?: string }).error || (body as { error?: string; message?: string }).message || `HTTP ${res.status}`);
-      }
+      if (!res.ok) throw responseError(await res.json().catch(() => ({})), res.status, 'The organization wasn’t created. Try again.');
       router.push(`/tenant/${orgId}/hierarchy`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to create');
+      // BILL-8: organizations under yours are a plan feature.
+      const refused = refusalOf(e);
+      if (refused) setRefusal(refused);
+      else setError(e instanceof Error && e.message !== 'Failed to fetch' ? e.message : 'Check your connection and try again.');
     } finally {
       setSubmitting(false);
     }
@@ -92,7 +96,7 @@ export default function NewChildOrgPage() {
     return (
       <TenantLayout title="Create Child Organization" orgId={orgId}>
         <div className="bg-red-50 border border-red-200 rounded-xl p-8 text-center">
-          <span className="text-4xl mb-3 block">🚫</span>
+          <span className="text-4xl mb-3 block" aria-hidden="true">🚫</span>
           <h2 className="text-xl font-bold text-red-700 mb-2">Permission Denied</h2>
           <p className="text-red-600 text-sm mb-4">Your organization does not have permission to create child organizations.</p>
           <Link href={`/tenant/${orgId}/hierarchy`} className="text-brand hover:text-brand-700 text-sm font-medium">
@@ -152,10 +156,11 @@ export default function NewChildOrgPage() {
             </div>
 
             {error && (
-              <div className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+              <div className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2" role="alert">
                 {error}
               </div>
             )}
+            {refusal && <UpgradePrompt refusal={refusal} orgId={orgId} onDismiss={() => setRefusal(null)} />}
 
             <div className="flex gap-3 pt-2">
               <button

@@ -25,7 +25,7 @@ jest.mock('@/lib/logger', () => ({ logger: { error: jest.fn(), warn: jest.fn(), 
 jest.mock('@/lib/notifications', () => ({ createNotification: jest.fn(async () => undefined) }));
 jest.mock('@/lib/provisioning-limits', () => ({ getProvisioningLimits: jest.fn(async () => ({ llmBudgetUsdPerMonth: 500, estimatedSectionActionUsd: 0.25 })) }));
 jest.mock('@/lib/section-ai', () => ({ monthSpend: jest.fn(async () => 0) }));
-jest.mock('@/lib/billing/entitlements', () => ({ entitlements: jest.fn() }));
+jest.mock('@/lib/billing/entitlements', () => ({ ...jest.requireActual('@/lib/billing/entitlements'), entitlements: jest.fn() }));
 jest.mock('@/lib/member-policy', () => ({ checkMemberPermission: jest.fn(async () => true) }));
 jest.mock('workflow/api', () => ({ start: jest.fn() }));
 jest.mock('@/lib/addition-staff', () => ({ tellStaff: jest.fn(async () => undefined) }));
@@ -192,6 +192,27 @@ describe('assembleAddition', () => {
 });
 
 describe('the fit run', () => {
+  it('BILL-7: a fit platform staff started is not refused for standing; the budget still applies', async () => {
+    db.additionRequest.findUnique.mockResolvedValue({ ...REQUEST, buildJobId: null });
+    (entitlements as jest.Mock).mockResolvedValue(require('../billing/helpers').lapsedEntitlements(true));
+    (monthSpend as jest.Mock).mockResolvedValueOnce(1e9);
+    expect(await prepareFit('add_1', { byStaff: true })).toEqual({ ok: false, reason: 'budget' });
+  });
+
+  it('BILL-7: a lapsed plan stops the fit before any model call once payment is enforced', async () => {
+    db.additionRequest.findUnique.mockResolvedValue({ ...REQUEST, buildJobId: null });
+    (entitlements as jest.Mock).mockResolvedValue(require('../billing/helpers').lapsedEntitlements(true));
+    expect(await prepareFit('add_1')).toEqual({ ok: false, reason: 'billing' });
+    expect(db.buildJob.create).not.toHaveBeenCalled();
+    expect(db.additionRequest.updateMany.mock.calls[0][0]).toMatchObject({
+      where: { id: 'add_1', status: 'FITTING' },
+      data: {
+        status: 'FIT_FAILED',
+        fit: { kind: 'failed', error: expect.stringContaining('(billing_lapsed). Refit once it is renewed.'), summary: expect.stringContaining('platform staff can prepare it, or you can withdraw this request and ask again') },
+      },
+    });
+  });
+
   it('stops before any model call when the month\'s budget would not cover it', async () => {
     db.additionRequest.findUnique.mockResolvedValue({ ...REQUEST, buildJobId: null });
     (monthSpend as jest.Mock).mockResolvedValueOnce(499.9);

@@ -26,6 +26,8 @@ import { createOrgInvite } from '@/lib/org-invites';
 import { listSiteTemplates, loadSiteTemplate, orgParty } from '@/lib/site-templates';
 import { slugCandidates, slugify } from '@/lib/website-slug';
 import { isSlugHeld, releaseExpiredHold } from '@/lib/site-lifecycle';
+import { countSites, withinLimit } from '@/lib/billing/gates';
+import type { BillingRefusal } from '@/lib/billing/entitlements';
 import { processIntakeRun } from '@/workflows/process-intake';
 
 /** A claim older than this belonged to a run that died; another may take over. */
@@ -34,6 +36,8 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export type IntakeOutcome =
   | { status: 'processed'; websiteId: string; created: boolean; added: string[]; invited: string[]; invalid: string[] }
+  /** BILL-7: the org already has every site its plan allows; the owners are told, and it is not retried. */
+  | { status: 'refused'; reason: BillingRefusal['reason']; error: string }
   | { status: 'skipped'; reason: 'already processed' | 'not found' | 'in progress' };
 
 /** Splits, trims and checks the invite list; the owner's own address is dropped. */
@@ -80,8 +84,12 @@ function loadIntake(intakeId: string) {
   });
 }
 
-/** The intake's site: the one already linked to it, or a new DRAFT from the default template. */
-async function siteFor(intake: Intake): Promise<{ id: string; created: boolean }> {
+/**
+ * The intake's site: the one already linked to it, or a new DRAFT from the default template.
+ * BILL-7: a new site counts against the plan like any other (every plan allows a new org's
+ * first one), under the org's limits lock.
+ */
+async function siteFor(intake: Intake): Promise<{ id: string; created: boolean } | { refused: BillingRefusal }> {
   const linked = await prisma.website.findFirst({
     where: { organizationId: intake.organizationId, campaignInfo: { path: ['briefIntakeId'], equals: intake.id } },
     select: { id: true },
@@ -136,8 +144,13 @@ async function siteFor(intake: Intake): Promise<{ id: string; created: boolean }
     if (await isSlugHeld(slug)) continue; // SEO-43
     await releaseExpiredHold(slug);
     try {
-      const site = await prisma.website.create({ data: { ...data, slug }, select: { id: true } });
-      return { id: site.id, created: true };
+      const site = await withinLimit(
+        intake.organizationId,
+        { limit: 'sites', used: countSites(intake.organizationId), adding: 1 },
+        (tx) => tx.website.create({ data: { ...data, slug }, select: { id: true } }),
+      );
+      if (!site.ok) return { refused: site };
+      return { id: site.value.id, created: true };
     } catch (error) {
       if ((error as { code?: string }).code === 'P2002') continue;
       throw error;
@@ -169,7 +182,27 @@ export async function processIntake(intakeId: string, opts: { now?: Date } = {})
   try {
     const intake = await loadIntake(intakeId);
     if (!intake) return { status: 'skipped', reason: 'not found' };
-    const site = await siteFor(intake);
+    const found = await siteFor(intake);
+    if ('refused' in found) {
+      await notifyOrgAdmins({
+        type: 'ORG_ONBOARDING',
+        organizationId: intake.organizationId,
+        key: `intake:${intake.id}`,
+        title: `We couldn't add a site for ${intake.campaignName}`,
+        body: `${found.refused.error} Your brief is saved. To add this campaign, ${
+          found.refused.billedThrough
+            ? 'the organization that pays for yours would need a larger plan'
+            : 'an owner of your organization can arrange a larger plan with our team'
+        }, or remove a site you no longer need and submit it again.`,
+        actionPath: `/tenant/${intake.organizationId}/settings/billing`,
+        actionText: 'See plans',
+        data: { intakeId: intake.id, reason: found.refused.reason },
+      });
+      await prisma.getStartedIntake.updateMany({ where: { id: intakeId, status: 'processing' }, data: { status: 'processed' } });
+      logger.info('Intake refused by the plan', 'billing', { intakeId, organizationId: intake.organizationId, reason: found.refused.reason });
+      return { status: 'refused', reason: found.refused.reason, error: found.refused.error };
+    }
+    const site = found;
 
     const { valid, invalid } = sortInvites(intake.teamInvites, intake.user.email);
     const added: string[] = [];

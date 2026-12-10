@@ -4,6 +4,8 @@ import { ensurePrimary, holdEndsAt, serves } from './serving';
 import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
 import { parseHostname } from './hostnames';
+import { countCustomDomains, withinLimit } from '@/lib/billing/gates';
+import type { BillingRefusal } from '@/lib/billing/entitlements';
 import {
   addProjectDomain,
   getDomainConfig,
@@ -207,7 +209,9 @@ export async function moveDomain(
   return true;
 }
 
-export type DomainResult<T> = { ok: true; status: number; value: T } | { ok: false; status: number; error: string };
+export type DomainResult<T> =
+  | { ok: true; status: number; value: T }
+  | { ok: false; status: number; error: string; billing?: BillingRefusal };
 
 const fail = (status: number, error: string): DomainResult<never> => ({ ok: false, status, error });
 
@@ -281,7 +285,7 @@ async function attachRow(cfg: VercelDomainsConfig, id: string, fetchFn?: Fetch):
  * are resumed, not duplicated. A name another site has is refused.
  */
 export async function attachDomain(
-  website: { id: string },
+  website: { id: string; organizationId: string },
   input: string,
   opts: { cfg?: VercelDomainsConfig | null; fetchFn?: Fetch } = {},
 ): Promise<DomainResult<DomainView[]>> {
@@ -298,38 +302,59 @@ export async function attachDomain(
       : [{ hostname: parsed.apex, redirectTo: null }, { hostname: www, redirectTo: parsed.apex }]
     : [{ hostname: parsed.hostname, redirectTo: null }];
 
-  const existing = await prisma.siteDomain.findMany({ where: { hostname: { in: names.map((n) => n.hostname) } }, select: { id: true, hostname: true, websiteId: true } });
+  const existing = await prisma.siteDomain.findMany({
+    where: { hostname: { in: names.map((n) => n.hostname) } },
+    select: { id: true, hostname: true, websiteId: true, status: true },
+  });
   if (existing.some((e) => e.websiteId !== website.id)) {
     return fail(409, 'That domain is already connected to another site.');
   }
 
   const hasPrimary = await prisma.siteDomain.count({ where: { websiteId: website.id, isPrimary: true } });
-  const ids: string[] = [];
+  const fresh = names.map((n, i) => ({ n, i })).filter(({ n }) => !existing.some((e) => e.hostname === n.hostname));
+  // SEO-45: a domain this site removed is RETIRED and no longer counts; connecting it again brings it back.
+  const revived = names
+    .map((n) => ({ n, row: existing.find((e) => e.hostname === n.hostname && e.status === 'RETIRED') }))
+    .filter((r): r is { n: (typeof names)[number]; row: (typeof existing)[number] } => Boolean(r.row));
+  // BILL-7: the plan's custom domains count main addresses; a www twin that redirects is the same domain.
+  // A new name and a retired one brought back both add one; the move back happens under the same lock.
+  const adding = [...fresh.map(({ n }) => n), ...revived.map(({ n }) => n)].filter((n) => n.redirectTo === null).length;
+  let created: Map<string, string>;
   try {
-    for (const [i, n] of names.entries()) {
-      const found = existing.find((e) => e.hostname === n.hostname);
-      if (found) {
-        ids.push(found.id);
-        continue;
-      }
-      const label = n.hostname === parsed.apex ? null : n.hostname.slice(0, -parsed.apex.length - 1);
-      const details: DomainDetails = { apex: parsed.apex, host: label, redirectTo: n.redirectTo, records: [] };
-      const row = await prisma.siteDomain.create({
-        data: {
-          websiteId: website.id,
-          hostname: n.hostname,
-          isPrimary: i === 0 && !hasPrimary,
-          verification: details as unknown as Prisma.InputJsonValue,
-        },
-        select: { id: true },
-      });
-      await recordTransition(row.id, 'PENDING', 'PENDING', 'Requested');
-      ids.push(row.id);
-    }
+    const gated = await withinLimit(
+      website.organizationId,
+      { limit: 'customDomains', used: countCustomDomains(website.organizationId), adding },
+      async (tx) => {
+        const made = new Map<string, string>();
+        for (const { n, i } of fresh) {
+          const label = n.hostname === parsed.apex ? null : n.hostname.slice(0, -parsed.apex.length - 1);
+          const details: DomainDetails = { apex: parsed.apex, host: label, redirectTo: n.redirectTo, records: [] };
+          const row = await tx.siteDomain.create({
+            data: {
+              websiteId: website.id,
+              hostname: n.hostname,
+              isPrimary: i === 0 && !hasPrimary,
+              verification: details as unknown as Prisma.InputJsonValue,
+            },
+            select: { id: true },
+          });
+          made.set(n.hostname, row.id);
+        }
+        for (const { row } of revived) {
+          await tx.siteDomain.updateMany({ where: { id: row.id, status: 'RETIRED' }, data: { status: 'AWAITING_DNS', retiredAt: null } });
+        }
+        return made;
+      },
+    );
+    if (!gated.ok) return { ok: false, status: gated.status, error: gated.error, billing: gated };
+    created = gated.value;
   } catch (error) {
     if ((error as { code?: string }).code === 'P2002') return fail(409, 'That domain is already connected to another site.');
     throw error;
   }
+  for (const id of created.values()) await recordTransition(id, 'PENDING', 'PENDING', 'Requested');
+  for (const { row } of revived) await recordTransition(row.id, 'RETIRED', 'AWAITING_DNS', 'Connected again during its hold');
+  const ids = names.map((n) => existing.find((e) => e.hostname === n.hostname)?.id ?? created.get(n.hostname)!);
 
   for (const id of ids) {
     const r = await attachRow(cfg, id, opts.fetchFn);

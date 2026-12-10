@@ -14,6 +14,7 @@ import {
 } from '@campaignsites/provisioning-core';
 
 import { HEALTH_RESET, startHealthCheck } from '@/lib/integration-health';
+import { featureGate, isCrmProvider, refusalResponse } from '@/lib/billing/gates';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,6 +46,11 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 
     const body = await req.json();
     const { isActive, config } = body ?? {};
+    // BILL-7: switching a CRM back on is connecting it.
+    if (isActive === true && !integration.isActive && isCrmProvider(integration.provider)) {
+      const refused = await featureGate(params.orgId, 'crmSync');
+      if (refused) return refusalResponse(refused);
+    }
     const aad = aadFor(integration.websiteId, integration.provider);
 
     const data: Prisma.IntegrationUpdateInput = {};

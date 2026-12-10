@@ -24,6 +24,8 @@ import { FieldEditor, type FieldContext } from './FieldEditor';
 import { sectionErrors } from './paths';
 import { DEVICES, PreviewPane, type Device, type PreviewRender } from './PreviewPane';
 import { useHistory } from './useHistory';
+import { UpgradePrompt } from '@/components/tenant/billing/UpgradePrompt';
+import { refusalOf, responseError, type PlanRefusal } from '@/lib/billing/refusal-client';
 
 /**
  * PW-115: the section editor. Pages on the left, the selected section's form
@@ -80,6 +82,8 @@ interface AiNote {
   tone: 'ok' | 'error';
   text: string;
   warnings?: Array<{ path: string; message: string }>;
+  /** BILL-8: the plan refused the action (AI budget used, or the plan lapsed). */
+  refusal?: { value: PlanRefusal; orgId: string };
 }
 
 const STYLESHEET = `/site-preview/site.css?v=${process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA?.slice(0, 8) ?? 'dev'}`;
@@ -313,7 +317,7 @@ export function SiteEditor({ orgId, websiteId }: { orgId: string; websiteId: str
         body: JSON.stringify({ pageId, section, action, ...(locale ? { locale } : {}) }),
       });
       const d = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
+      if (!res.ok) throw responseError(d, res.status, 'The AI action failed. Try again.');
       if (!d.changed?.length) {
         setAiNote({ tone: 'ok', text: `${AI_ACTION_LABELS[action]}: no changes suggested.` });
         return;
@@ -333,7 +337,12 @@ export function SiteEditor({ orgId, websiteId }: { orgId: string; websiteId: str
         warnings: d.warnings,
       });
     } catch (e) {
-      setAiNote({ tone: 'error', text: e instanceof Error ? e.message : 'The AI action failed' });
+      const refused = refusalOf(e);
+      setAiNote(
+        refused
+          ? { tone: 'error', text: refused.error, refusal: { value: refused, orgId } }
+          : { tone: 'error', text: e instanceof Error && e.message !== 'Failed to fetch' ? e.message : 'Check your connection and try again.' },
+      );
     } finally {
       setAiBusy(null);
     }
@@ -767,6 +776,8 @@ export function SiteEditor({ orgId, websiteId }: { orgId: string; websiteId: str
 }
 
 function AiNoteView({ note, onClose }: { note: AiNote; onClose(): void }) {
+  // The links open in a new tab: leaving the editor would lose unsaved edits.
+  if (note.refusal) return <UpgradePrompt refusal={note.refusal.value} orgId={note.refusal.orgId} className="mb-3" onDismiss={onClose} newTab />;
   return (
     <div role="status" className={`mb-3 rounded-lg border p-3 text-sm ${note.tone === 'error' ? 'border-red-200 bg-red-50 text-red-800' : 'border-violet-200 bg-violet-50 text-violet-900'}`}>
       <div className="flex items-start gap-2">

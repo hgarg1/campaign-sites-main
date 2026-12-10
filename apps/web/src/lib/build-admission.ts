@@ -33,7 +33,7 @@ import { provisionSite } from '@/workflows/provision-site';
 import { STAGES, type ProvisionInput } from '@/workflows/provision-site-steps';
 import { runHasEnded } from '@/lib/build-runs';
 import { getProvisioningLimits } from '@/lib/provisioning-limits';
-import { entitlements } from '@/lib/billing/entitlements';
+import { entitlements, requirePaidStanding } from '@/lib/billing/entitlements';
 import { budgetRefusal, monthlyUsage } from '@/lib/billing/budget';
 
 export { DEFAULT_LIMITS, getProvisioningLimits, LIMITS_CONFIG_KEY, type ProvisioningLimits } from '@/lib/provisioning-limits';
@@ -44,6 +44,7 @@ const RESERVATION_PREFIX = 'pending:';
 
 export type AdmissionRefusal =
   | 'org_inactive'
+  | 'billing_lapsed'
   | 'build_quota_exceeded'
   | 'llm_budget_exceeded'
   | 'run_active'
@@ -52,7 +53,7 @@ export type AdmissionRefusal =
 
 export type AdmissionResult =
   | { ok: true; runId: string }
-  | { ok: false; status: number; reason: AdmissionRefusal; error: string; runId?: string | null };
+  | { ok: false; status: number; reason: AdmissionRefusal; error: string; runId?: string | null; billedThrough?: true };
 
 export interface AdmitRunInput {
   websiteId: string;
@@ -129,6 +130,10 @@ export async function admitRun(input: AdmitRunInput): Promise<AdmissionResult> {
 
   // BILL-5: the quota and budget are the org's plan's, pooled when a payer bills it.
   const [limits, ent, usage] = await Promise.all([getProvisioningLimits(), entitlements(organizationId), monthlyUsage(organizationId)]);
+  // BILL-7: a build costs money, so it needs paid standing (logged and allowed while billing.enforce is off).
+  // Not for a platform admin's rebuild: what our staff do is never gated (a fix on election night).
+  const lapsed = input.source === 'admin' ? null : requirePaidStanding(ent, 'build');
+  if (lapsed) return { ...refuse(lapsed.status, 'billing_lapsed', lapsed.error), ...(lapsed.billedThrough ? { billedThrough: true as const } : {}) } as AdmissionResult;
   const poolUsage = ent.pool ? await monthlyUsage(ent.pool.orgIds, new Date(), 'pool') : null;
   const over = budgetRefusal(ent, usage, poolUsage, { runs: 1, usd: limits.estimatedBuildUsd, kind: 'build' });
   if (over) return refuse(429, over.reason, over.error);
@@ -222,5 +227,5 @@ async function releaseSlot(
 
 /** The JSON body of a refusal: a specific `reason` (and the current `runId` on 409). */
 export function refusalBody(r: Extract<AdmissionResult, { ok: false }>) {
-  return { error: r.error, reason: r.reason, ...(r.runId !== undefined ? { runId: r.runId } : {}) };
+  return { error: r.error, reason: r.reason, ...(r.runId !== undefined ? { runId: r.runId } : {}), ...(r.billedThrough ? { billedThrough: true } : {}) };
 }

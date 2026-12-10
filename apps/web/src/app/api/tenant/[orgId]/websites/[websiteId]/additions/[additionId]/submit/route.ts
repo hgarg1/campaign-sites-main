@@ -4,6 +4,8 @@ import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { writeAuditLog } from '@/app/api/tenant/auth-utils';
 import { ADDITION_LIMITS, AdditionInputError, SubmitLimitError, SubmitRaceError, additionView, checkAgainstSite, parseAdditionInput, submitDraft } from '@/lib/additions';
 import { startAdditionFit } from '@/lib/addition-fit-runner';
+import { entitlements, requirePaidStanding } from '@/lib/billing/entitlements';
+import { refusalResponse } from '@/lib/billing/gates';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,6 +26,9 @@ export async function POST(_req: NextRequest, { params }: Params) {
     if (!row) return NextResponse.json({ error: 'Not found' }, { status: 404 });
     if (row.requestedById !== access.userId) return NextResponse.json({ error: 'Only the person who asked can submit this request' }, { status: 403 });
     if (row.status !== 'DRAFT') return NextResponse.json({ error: 'This request was already submitted' }, { status: 409 });
+    // BILL-7: refused up front when the fit would be (a lapsed plan), so no submit or open slot is spent.
+    const lapsed = requirePaidStanding(await entitlements(params.orgId), 'addition preview');
+    if (lapsed) return refusalResponse(lapsed);
     await checkAgainstSite(websiteId, parseAdditionInput(row));
     await submitDraft(row.id, websiteId, access.userId);
     await writeAuditLog({ orgId: params.orgId, actorUserId: access.userId, action: 'website.addition.submit', extra: { websiteId, additionId: row.id } });

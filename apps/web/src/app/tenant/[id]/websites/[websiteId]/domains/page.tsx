@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { TenantLayout } from '@/components/tenant/shared';
+import { UpgradePrompt } from '@/components/tenant/billing/UpgradePrompt';
+import { refusalOf, responseError, type PlanRefusal } from '@/lib/billing/refusal-client';
 
 /**
  * PW-303/304/314: custom domains. Connect a domain, then follow the records
@@ -259,6 +261,7 @@ export default function DomainsPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<PlanRefusal | null>(null);
 
   const load = useCallback(
     () =>
@@ -295,14 +298,18 @@ export default function DomainsPage() {
     setBusy(key);
     setError(null);
     setNotice(null);
+    setRefusal(null);
     try {
       const r = await fetch(url, init);
       const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+      if (!r.ok) throw responseError(d, r.status);
       done?.(d);
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Something went wrong');
+      // BILL-8: the plan's custom domains are used, or not included.
+      const refused = refusalOf(e);
+      if (refused) setRefusal(refused);
+      else setError(e instanceof Error && e.message !== 'Failed to fetch' ? e.message : 'Check your connection and try again.');
     } finally {
       setBusy(null);
     }
@@ -367,6 +374,7 @@ export default function DomainsPage() {
       </form>
       {notice && <p className="mb-3 rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-900" role="status">{notice}</p>}
       {error && <p className="mb-3 text-sm text-red-700" role="alert">{error}</p>}
+      {refusal && <UpgradePrompt refusal={refusal} orgId={orgId} className="mb-3" onDismiss={() => setRefusal(null)} />}
       {!domains && !error && <p className="text-sm text-gray-500">Loading…</p>}
       {domains && domains.length === 0 && <p className="text-sm text-gray-500">No custom domains yet. The site is always available at its campaign-sites.com address.</p>}
       <ul className="space-y-4">

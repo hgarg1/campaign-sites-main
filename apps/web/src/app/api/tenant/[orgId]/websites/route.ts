@@ -9,6 +9,8 @@ import { DIRECTIONS, type Direction, type Party } from '@campaignsites/site-spec
 import { instantiateTemplate } from '@campaignsites/site-components/src/templates';
 import { resolveSiteDesignLock } from '@campaignsites/provisioning-core';
 import { loadSiteTemplate, orgParty } from '@/lib/site-templates';
+import { countSites, refusalResponse, withinLimit } from '@/lib/billing/gates';
+import { entitlements } from '@/lib/billing/entitlements';
 
 export const dynamic = 'force-dynamic';
 
@@ -171,6 +173,13 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
 
   // A requested slug is taken as-is or rejected; a derived one may be suffixed.
   const candidates = requestedSlug ? [requestedSlug] : slugCandidates(slugify(name));
+  // BILL-7: the plan's site count, checked under the org's limits lock with the insert.
+  let ent: Awaited<ReturnType<typeof entitlements>>;
+  try {
+    ent = await entitlements(params.orgId);
+  } catch {
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  }
 
   for (const slug of candidates) {
     // SEO-43: a slug a deleted or renamed site left behind is held for a year.
@@ -180,21 +189,29 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
     }
     await releaseExpiredHold(slug);
     try {
-      const website = await prisma.website.create({
-        data: {
-          name,
-          slug,
-          domain,
-          templateId,
-          campaignInfo,
-          siteDraft,
-          pages: { create: pages },
-          organizationId: params.orgId,
-          userId: access.userId,
-          status: 'DRAFT',
-        },
-        include: WEBSITE_INCLUDE,
-      });
+      const created = await withinLimit(
+        params.orgId,
+        { limit: 'sites', used: countSites(params.orgId), adding: 1 },
+        (tx) =>
+          tx.website.create({
+            data: {
+              name,
+              slug,
+              domain,
+              templateId,
+              campaignInfo,
+              siteDraft,
+              pages: { create: pages },
+              organizationId: params.orgId,
+              userId: access.userId,
+              status: 'DRAFT',
+            },
+            include: WEBSITE_INCLUDE,
+          }),
+        { ent },
+      );
+      if (!created.ok) return refusalResponse(created);
+      const website = created.value;
       if (body.build !== true) return NextResponse.json(website, { status: 201 });
       // PW-203: the site exists either way; a refused run is reported beside it.
       const run = await admitRun({

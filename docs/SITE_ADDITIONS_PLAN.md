@@ -427,6 +427,7 @@ Left as they are:
 The feature was rebased onto main after BILL Phase 1 and MOB-19 to MOB-26 landed:
 
 - **Model budget.** A fit is admitted against the plan's model budget (BILL-5 `entitlements` and `budgetRefusal`), and against the pool's when a payer bills the org. Fits still running count at their worst case in both. The old global `llmBudgetUsdPerMonth` limit is no longer read.
+- **Standing and storage (BILL Phase 2).** A fit also needs paid standing once `billing.enforce` is on (`billing_lapsed`; staff are not paged), and requesters' photos count toward the plan's media storage. Approving and going live are never gated. The billing view of the whole feature is in [BILLING_PLAN.md](./BILLING_PLAN.md) under "Site additions" and decision B12.
 - **Migrations.** Ours are renamed to run after `20261210200100_billing_claims`, so a fresh database and production apply them in the same order. The two sets touch different tables.
 - **Phone.** The site screen moved into `components/SiteDetail` (list and detail side by side). The addition cards and the lock went with it, with the shared emoji, and the lock text says iPad or tablet where it should (`deviceWord`). Addition notices have their own emoji in Activity.
 
@@ -440,6 +441,6 @@ that requests turn out to need.
 | A1 | Who may request by default | **OWNER and ADMIN.** A custom role can grant `websites:request_addition`; a plain MEMBER does not get it. Each request spends model budget and leads to a live change. |
 | A2 | May the requester approve their own addition? | **No when the org has another qualified approver; yes when they are the only one**, so a one-admin campaign is not stuck. A new policy key `websites:self_approve`, when denied by a system or parent-org policy, forbids self-approval outright. |
 | A3 | Can a parent org's admins approve a child's addition? | **Not in v1.** Approvers are the child org's own members, as for releases today. Parents keep control by denying `websites:auto_publish` or `websites:request_addition`. |
-| A4 | Tenant-scoped components | **Allowed; the catalogue is the default.** Scope only what is truly one-off (a party's own program, a state-specific tool). Keys are always neutral, so promotion is deleting entitlement rows. Pricing waits for D5. |
+| A4 | Tenant-scoped components | **Allowed; the catalogue is the default.** Scope only what is truly one-off (a party's own program, a state-specific tool). Keys are always neutral, so promotion is deleting entitlement rows. Pricing: BILLING_PLAN B12 (D5 became B1). |
 | A5 | Org-scoped system admins | **Not in v1.** Admin claims stay global; every holder of an `additions:*` claim sees every org's requests. |
 | A6 | Platform sign-off for a new component's first use | **Yes.** The first preview that uses a newly built component needs an `additions:build` admin's sign-off before the tenant can ask for approval. Later uses of the same component do not. |

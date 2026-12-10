@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAuthUserId, verifyOrgAccess, verifyOrgAdmin } from '@/app/api/tenant/auth-utils';
 import { insertAncestry, getOrgDepth } from '@/lib/ancestry';
 import { prisma } from '@/lib/database';
+import { featureGate, refusalResponse } from '@/lib/billing/gates';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,6 +24,9 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
       { status: 403 }
     );
   }
+  // BILL-7: the admin-set permission above, and the plan's child organizations, both.
+  const refused = await featureGate(params.orgId, 'childOrgs');
+  if (refused) return refusalResponse(refused);
 
   // Check depth cap
   if (parentOrg.maxChildDepth !== null) {

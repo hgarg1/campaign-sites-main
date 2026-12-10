@@ -14,6 +14,11 @@ import { NextRequest } from 'next/server';
 
 jest.mock('@/lib/database', () => ({ prisma: require('./helpers/domain-fakes').memoryDb }));
 jest.mock('@/lib/logger', () => ({ logger: { warn: jest.fn(), error: jest.fn(), info: jest.fn() } }));
+// BILL-7: attaching a domain checks the plan's custom domains; this org is on Legacy (unlimited).
+jest.mock('@/lib/billing/entitlements', () => ({
+  ...jest.requireActual('@/lib/billing/entitlements'),
+  entitlements: jest.fn(async () => require('../billing/helpers').fakeEntitlements()),
+}));
 jest.mock('@campaignsites/provisioning-core', () => ({ revalidateSite: jest.fn(async () => true) }));
 jest.mock('@/lib/website-access', () => ({ authorizeWebsiteRequest: jest.fn() }));
 jest.mock('@/lib/domains/verify-start', () => ({ startDomainVerification: jest.fn(async () => true) }));
@@ -164,7 +169,7 @@ describe('discovery', () => {
 // ─── Connecting ──────────────────────────────────────────────────────────────
 
 async function attached(name: string) {
-  await attachDomain({ id: 'w1' }, name, { cfg, fetchFn: vercelFetch });
+  await attachDomain({ id: 'w1', organizationId: 'o1' }, name, { cfg, fetchFn: vercelFetch });
   return row(name).id as string;
 }
 const connect = (id: string, extra: Partial<Parameters<typeof startConnect>[2]> = {}) =>

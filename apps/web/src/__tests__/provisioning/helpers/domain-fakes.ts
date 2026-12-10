@@ -78,7 +78,21 @@ export const memoryDb = {
   opsJob: table('opsJob'),
   website: table('website'),
   domainConnectEvent: table('domainConnectEvent'),
-  $transaction: jest.fn(async (ops: Promise<unknown>[]) => Promise.all(ops)),
+  $transaction: jest.fn(async (ops: Promise<unknown>[] | ((tx: unknown) => Promise<unknown>)) =>
+    typeof ops === 'function' ? ops(memoryDb) : Promise.all(ops),
+  ),
+  // BILL-7: the org's limits lock, and its custom-domain count (lib/billing/gates countCustomDomains):
+  // each main address once, nothing being removed or retired.
+  $executeRaw: jest.fn(async () => 1),
+  $queryRaw: jest.fn(async (_sql: TemplateStringsArray, organizationId: string) => {
+    const sites = new Set(tables.website.filter((w) => w.organizationId === organizationId).map((w) => w.id));
+    const n = tables.siteDomain.filter((d) => {
+      const v = d.verification as { redirectTo?: unknown } | null;
+      return sites.has(d.websiteId as string) && !['RETIRED', 'REMOVING'].includes(d.status as string) && !(v && v.redirectTo);
+    }).length;
+    return [{ n }];
+  }),
+  billingPlan: { findMany: jest.fn(async () => require('../../billing/helpers').SEEDED_PLAN_ROWS) },
 };
 
 export function resetTables(): void {

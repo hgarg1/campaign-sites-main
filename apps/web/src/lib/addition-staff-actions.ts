@@ -191,7 +191,7 @@ export async function staffAct(input: StaffActionInput): Promise<StaffResult> {
         const moved = await prisma.additionRequest.updateMany({ where, data: { status: 'FITTING', staffById: input.staffId } });
         if (moved.count !== 1) throw new Moved();
         await audit('FITTING');
-        await startAdditionFit(r.id);
+        await startAdditionFit(r.id, { byStaff: true });
         return { ok: true, status: 'FITTING' };
       }
       case 'send_back': {
@@ -294,7 +294,7 @@ async function link(input: StaffActionInput, r: Req, where: Where, note: string 
       status: 'success',
     });
   }
-  await startAdditionFit(r.id);
+  await startAdditionFit(r.id, { byStaff: true });
   return { ok: true, status: 'FITTING' };
 }
 

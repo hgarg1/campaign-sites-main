@@ -6,6 +6,7 @@ import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { enforceSystemPolicy } from '@/app/api/tenant/auth-utils';
 import { HEALTH_RESET, startHealthCheck } from '@/lib/integration-health';
 import { findOrgIntegration, orgAccess, secretsUnavailable, updatedOrgConfig } from '@/lib/org-integrations';
+import { featureGate, isCrmProvider, refusalResponse } from '@/lib/billing/gates';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,6 +33,11 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     const row = await findOrgIntegration(params.orgId, params.integrationId);
     if (!row) return notFound();
     const body = (await req.json().catch(() => ({}))) as { isActive?: unknown; config?: unknown };
+    // BILL-7: switching a CRM back on is connecting it.
+    if (body.isActive === true && !row.isActive && isCrmProvider(row.provider)) {
+      const refused = await featureGate(params.orgId, 'crmSync');
+      if (refused) return refusalResponse(refused);
+    }
     const data: Prisma.OrganizationIntegrationUpdateInput = {};
     if (typeof body.isActive === 'boolean') data.isActive = body.isActive;
     if (body.config !== undefined) Object.assign(data, { config: updatedOrgConfig(row, body.config) }, HEALTH_RESET);

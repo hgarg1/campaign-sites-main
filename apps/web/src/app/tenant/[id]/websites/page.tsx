@@ -7,6 +7,8 @@ import { TenantLayout } from '@/components/tenant/shared';
 import { DataTable } from '@/components/admin/shared';
 import { useTenantWebsites, TenantWebsite } from '@/hooks/useTenantWebsites';
 import { useDialogs } from '@/components/ui/Dialogs';
+import { UpgradePrompt } from '@/components/tenant/billing/UpgradePrompt';
+import { planRefusal, type PlanRefusal } from '@/lib/billing/refusal-client';
 
 function StatusBadge({ status }: { status: string }) {
   const classes: Record<string, string> = {
@@ -33,6 +35,8 @@ export default function TenantWebsitesPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  // BILL-8: a rebuild the plan refused (builds or AI budget used, or the plan lapsed).
+  const [refusal, setRefusal] = useState<PlanRefusal | null>(null);
 
   const { data, loading, pagination, setPage, refetch } = useTenantWebsites(orgId, {
     pageSize: 20,
@@ -42,11 +46,20 @@ export default function TenantWebsitesPage() {
 
   const handleRebuild = useCallback(async (websiteId: string, e: React.MouseEvent) => {
     e.stopPropagation();
+    setRefusal(null);
     try {
-      await fetch(`/api/tenant/${orgId}/websites/${websiteId}/rebuild`, { method: 'POST' });
+      const res = await fetch(`/api/tenant/${orgId}/websites/${websiteId}/rebuild`, { method: 'POST' });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        const refused = planRefusal(body);
+        if (refused) setRefusal(refused);
+        else void dialogs.alert({ title: "The build didn't start", body: body.error ?? 'Something went wrong. Try again.', emoji: '🏗️', tone: 'warning', okLabel: 'OK' });
+      }
       refetch();
-    } catch {}
-  }, [orgId, refetch]);
+    } catch {
+      void dialogs.alert({ title: "The build didn't start", body: 'Check your connection and try again.', emoji: '🏗️', tone: 'warning', okLabel: 'OK' });
+    }
+  }, [orgId, refetch, dialogs]);
 
   const handleDelete = useCallback(async (websiteId: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -111,6 +124,7 @@ export default function TenantWebsitesPage() {
           </div>
         </div>
 
+        {refusal && <UpgradePrompt refusal={refusal} orgId={orgId} className="mb-4" onDismiss={() => setRefusal(null)} />}
         <DataTable
           columns={columns}
           data={data}

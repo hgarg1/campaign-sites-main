@@ -45,6 +45,7 @@ never takes a live campaign site down.
 | B8 | Annual terms, discounts | Through sales: an admin attaches a Stripe coupon or creates an invoiced subscription | Sales |
 | B9 | Comps and legacy | A comp has a reason code and may have an end date (`compedUntil`); owners are told 14 and 3 days before it ends, and it then reverts to no paid plan (lapsed only once `billing.enforce` is on). Reason codes: `sales_contract`, `service_credit`, `internal_test`, `legacy`. An org can carry its FEC committee id (`fecCommitteeId`); a comp for an org that has one is refused unless the admin records counsel's sign-off (`compApprovedBy`, `compApprovedAt`) (B2). **Legacy** gets an end date with 60 days' notice when product picks one; legacy orgs can move to a paid plan themselves at any time | Product, counsel |
 | B10 | Sales tax | Stripe Tax on, billing address collected in Checkout; `/pricing` says prices exclude applicable tax | Finance |
+| B12 | Site additions that need a new component | **Not counted against a plan yet; staff decide.** A request the catalogue can serve costs model budget only (counted). One that needs engineers to build a component costs staff time, the most expensive thing the platform does. Default: Legacy and Enterprise include it; on Starter and Growth the request still reaches staff, the tenant is told it is an Enterprise service or quoted (B8), and a tenant-scoped component (ADD A4) is invoiced as a one-off build. BILL-20 adds the `customComponents` feature once product confirms | Product, sales |
 | B11 | CRM sync after a downgrade | An org that loses `crmSync` keeps syncing for 30 days with notices, then sync pauses; contributions are still recorded in the app and can be exported or re-synced after an upgrade | Product |
 
 ### Tiers (B1)
@@ -182,7 +183,8 @@ which the UI turns into an upgrade prompt. The existing `build_quota_exceeded` a
 |---|---|---|
 | Start a build | `lib/build-admission.ts` `admitRun` | standing, then the plan's builds and LLM budget (pooled for billed-through orgs) |
 | Editor AI | `lib/section-ai.ts` | standing, plan LLM budget |
-| Site addition fit | the additions fit admission (ADD) | standing, plan LLM budget (after the ADD work lands on main: whichever of BILL and ADD lands second switches `prepareFit` from `provisioning.limits.llmBudgetUsdPerMonth` to `entitlements()` + `budgetRefusal`, own share then pool, keeping its advisory lock) |
+| Site addition fit | `lib/addition-fit-run.ts` `prepareFit` | standing (BILL-7), then the plan's LLM budget, own share then pool, running fits at their worst case, under the org's fit lock |
+| Site addition photos | `POST …/websites/:id/media` (held uploads too) | `storageBytes` |
 | Photo cut-out | `POST …/media/:assetId/cutout` | standing, `photoCutouts` |
 | Create a website | `POST /api/tenant/:org/websites` | `sites` |
 | Add a custom domain | `POST …/websites/:id/domains` | `customDomains` |
@@ -193,6 +195,95 @@ which the UI turns into an upgrade prompt. The existing `build_quota_exceeded` a
 
 Never gated: publishing, rollback, unpublish, reads, exports, team management, billing pages,
 live serving, domain serving, contribution webhooks, and CRM sync (except B11).
+
+### Site additions (ADD, live 2026-12-10)
+
+A tenant OWNER or ADMIN (or a custom role with `websites:request_addition`) asks for something
+new on a site: a prompt, their own words and photos. The *fit* (an `EDITOR` BuildJob running a
+model) turns it into a preview from the catalogue's sections, or, when the catalogue cannot do
+it, a brief for platform staff to build a new component (ADD-12), scoped to the org or added to
+the catalogue. After approval the same release goes live by the ordinary publish path.
+
+What that means for billing:
+
+- **Model spend is the plan's.** Each fit is admitted against the org's monthly LLM budget, and
+  the payer's pool when billed through one (B6), with running fits counted at their worst case
+  (`FIT_COST_FACTOR` × the estimated section action). A refused fit ends `FIT_FAILED` with
+  `llm_budget_exceeded` and says when the month starts again; staff are not paged for it.
+- **Standing.** A fit is paid work: once `billing.enforce` is on, a lapsed org cannot submit a
+  request (402 `billing_lapsed` and the upgrade prompt, before any submit or open slot is
+  spent), and a fit already queued is refused (the request says staff can prepare it once the
+  plan is renewed, or the tenant can withdraw and ask again). A fit platform staff start (fit
+  again, link a component) is not refused for standing, like an admin's rebuild; it still spends
+  the org's budget. Refreshing a STALE preview makes no model call and is not gated. Until
+  enforcement is on, a lapsed fit is logged and allowed.
+- **Pooled fits** take the lock per payer, so two orgs billed through one cannot both pass the
+  pool's check at once.
+- **Going live is never gated.** Approving, publishing and withdrawing an addition are publishing,
+  so a lapsed or downgraded org can still put a preview it already has live.
+- **Photos** a requester uploads go through the media route, so they count toward
+  `storageBytes`, held or not (a site may hold at most 60).
+- **Request limits** (3 open per site, 10 submits a day) are the feature's own safety limits in
+  config, not plan limits; the model budget is what a plan buys.
+- **New components cost staff time** and have no plan limit yet (B12).
+- **A tenant-scoped component** stays the org's after a downgrade: its entitlement (ADD-13) is not
+  a plan feature, so live sites and later edits keep using it (B5). Promoting it to the catalogue
+  is a staff decision, not a billing one.
+- **Admin queue actions** (triage, accept a brief, link, sign off) are platform admin actions and
+  never gated; the fit they start spends the org's budget and is refused only when that is used.
+
+**How the gates behave (BILL-7, `lib/billing/gates.ts`):**
+- **Counted limits are checked with the insert.** Sites, custom domains and media storage are
+  counted and added in one transaction under the org's limits lock
+  (`pg_advisory_xact_lock(7310002, hashtext(org))`), so two requests cannot both take the last
+  one. An unlimited plan skips the count. The Usage page's meters read the same counters, so a
+  meter and a refusal never disagree:
+  - **sites:** the org's sites, drafts included; an archived or deleted site no longer counts.
+  - **customDomains:** each main address once (the www twin that redirects to it is the same
+    domain), not counting one its site removed (`RETIRED`, `REMOVING`). Attaching a domain the
+    site already has adds nothing and is never refused; connecting a removed one again during its
+    hold adds it back, so it is counted and moved back under the same lock.
+  - **storageBytes:** the bytes of every image the org stored, cut-outs included.
+  - For an org billed through a payer (B6) these are the payer's plan figures applied to each
+    org on its own, not pooled: only builds and the AI budget pool. Sales caps a large payer's
+    share with overrides on its plan.
+- **A cut-out** needs paid standing and `photoCutouts`, and is refused before the provider is
+  paid when storage has no room for a cut-out the size of its photo; its exact size is then checked
+  with the insert.
+- **CRM sync** gates connecting Salesforce or HubSpot (however spelled), at the org or on one
+  site, and switching one back on. Switching one off, editing its credentials and fundraising
+  integrations (ActBlue, Anedot) are never refused.
+- **Child organizations:** the admin-set `canCreateChildren` is checked first (403, an upgrade
+  would not help), then `childOrgs` (402). Adding a parent, directly or by a governance
+  proposal, needs the new parent's plan to include `childOrgs` (Legacy does); the message does
+  not name that org's plan.
+- **White label** has no tenant action yet: the tenant API reports it on only while the admin
+  switch is on and the plan includes it. Whatever comes to use it reads that value.
+- **Builds and editor AI** need paid standing before the quota and budget (402
+  `billing_lapsed`; 429 for a used month, as before).
+- **Intake** (`/get-started`) counts its new site like any other, so a new org's first site
+  always fits. An intake past the limit is marked processed without a site, and the org's owners
+  are told (the brief is kept). An existing account may add a campaign only as an owner or admin
+  of its organization.
+- **Not gated:** anything a platform admin does, including an admin's rebuild of a lapsed org's
+  site and a fit staff start. Monthly quotas and budgets still count what they spend.
+- **Refusal body:** `{ error, reason, upgrade?: { feature | limit, needs }, billedThrough? }`.
+  `needs` is the cheapest active plan above the org's own (never Legacy) that allows it; none
+  means our team sets one up.
+
+**The upgrade prompt (BILL-8, `components/tenant/billing/UpgradePrompt.tsx`)** shows the server's
+sentence, which plan helps (from `upgrade.needs`) or when the month starts again, and links to
+Plans and billing and to Usage. 🔒 a feature, 🚀 a limit, ⏸️ lapsed, 🏗️ builds used, 🤖 AI budget
+used; every emoji is hidden from screen readers. It appears on the new-site wizard (also as a
+heads-up when the org already has every site its plan allows), the websites list and build panel,
+domains, both integrations pages, the media picker (uploads and cut-outs), the child-organization
+form and the editor's AI actions. Client code reads a refusal with `lib/billing/refusal-client.ts`.
+Until online billing is connected (Phase 3) the next step is "an owner can arrange it with our
+team"; for an org billed through a payer it says the paying organization would need a different
+plan. In the editor and media picker the links open a new tab, so unsaved edits are kept. A prompt
+for something just clicked scrolls into view and takes focus (`role="alert"`), and Dismiss gives
+focus back; the wizard's heads-up is a `status` and takes nothing. A refused CRM save shows the
+prompt inside the modal, keeping the typed credentials.
 
 ## Stripe
 
@@ -330,6 +421,12 @@ Sizes: S ≤ ½ day, M ≈ 1 day, L > 1 day.
   ending (⏳), and lapsed (⛔ what still works, what does not), with the owner's action.
 
 ### Phase 5 — lifecycle and operations
+
+- **BILL-20 · Site additions that need a component — S.** Once product confirms B12: a
+  `customComponents` plan feature (Legacy and Enterprise). Without it, a request whose fit needs
+  a component reaches staff marked "not in plan", and the tenant's request page says it is an
+  Enterprise service or will be quoted, with the 🔒 prompt. Staff can still accept it (admin
+  actions are never gated); a one-off build is invoiced through sales (B8).
 
 - **BILL-15 · Payment failure, grace and comp ends — M.** `invoice.payment_failed` sets
   `graceEndsAt`; owners (and owners of orgs billed through the payer) are notified in-app and by

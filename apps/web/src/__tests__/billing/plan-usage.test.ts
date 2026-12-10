@@ -8,7 +8,7 @@ import { fakeEntitlements } from './helpers';
 
 const db = {
   website: { count: jest.fn(async () => 2) },
-  siteDomain: { findMany: jest.fn() },
+  $queryRaw: jest.fn(),
   siteAsset: { aggregate: jest.fn(async () => ({ _sum: { sizeBytes: 1024 } })) },
   buildJob: { count: jest.fn(async () => 3), aggregate: jest.fn(async () => ({ _sum: { costUsd: 4 } })) },
   // Deleted sites ("site") carry 2 runs and $1.50; orgs that left the pool ("member") 10 runs and $40.
@@ -27,19 +27,20 @@ const AT = new Date('2026-12-31T00:00:00Z');
 
 beforeEach(() => {
   jest.clearAllMocks();
-  db.siteDomain.findMany.mockResolvedValue([]);
+  db.$queryRaw.mockResolvedValue([{ n: 0 }]);
 });
 
 describe('custom domains used', () => {
+  // The same count the BILL-7 gate takes under its lock (lib/billing/gates); the SQL itself is
+  // run against Postgres in the migration replay check.
   it('counts an apex and its www once, and nothing being removed or retired', async () => {
-    db.siteDomain.findMany.mockResolvedValue([
-      { verification: { apex: 'smith2026.com', redirectTo: null } },
-      { verification: { apex: 'smith2026.com', redirectTo: 'smith2026.com' } }, // the www half
-      { verification: { apex: 'smith2026.com', host: 'vote', redirectTo: null } },
-      { verification: null },
-    ]);
+    db.$queryRaw.mockResolvedValue([{ n: 3 }]);
     expect(await customDomainsUsed('o1')).toBe(3);
-    expect(db.siteDomain.findMany.mock.calls[0][0].where).toEqual({ website: { organizationId: 'o1' }, status: { notIn: ['REMOVING', 'RETIRED'] } });
+    const [strings, ...values] = db.$queryRaw.mock.calls[0] as unknown as [string[], ...unknown[]];
+    const sql = strings.join('$');
+    expect(sql).toContain(`d."status" NOT IN ('RETIRED', 'REMOVING')`);
+    expect(sql).toContain(`COALESCE(d."verification"->>'redirectTo', '') = ''`);
+    expect(values).toEqual(['o1']);
   });
 });
 

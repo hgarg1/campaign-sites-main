@@ -110,7 +110,7 @@ describe('triage', () => {
   it('fit again starts the fit', async () => {
     request({ status: 'FIT_FAILED' });
     expect(await staffAct({ id: 'add_1', action: 'refit', staffId: 'u_staff' })).toEqual({ ok: true, status: 'FITTING' });
-    expect(startAdditionFit).toHaveBeenCalledWith('add_1');
+    expect(startAdditionFit).toHaveBeenCalledWith('add_1', { byStaff: true });
   });
 });
 
@@ -186,7 +186,7 @@ describe('building a component (ADD-12)', () => {
     expect(db.componentEntitlement.deleteMany).toHaveBeenCalledWith({ where: { componentKey: 'faq.accordion' } });
     expect(db.catalogComponent.update).toHaveBeenCalledWith({ where: { key: 'faq.accordion' }, data: expect.objectContaining({ scope: 'GLOBAL' }) });
     expect(db.additionRequest.updateMany.mock.calls[0][0].data).toMatchObject({ status: 'FITTING', componentKey: 'faq.accordion' });
-    expect(startAdditionFit).toHaveBeenCalledWith('add_1');
+    expect(startAdditionFit).toHaveBeenCalledWith('add_1', { byStaff: true });
   });
 
   it('link scoped to the tenant refuses a standard component', async () => {

@@ -3,6 +3,7 @@ import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { writeAuditLog } from '@/app/api/tenant/auth-utils';
 import { attachDomain, listDomains } from '@/lib/domains/site-domains';
 import { startDomainVerification } from '@/lib/domains/verify-start';
+import { refusalResponse } from '@/lib/billing/gates';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,7 +32,7 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
   }
   try {
     const result = await attachDomain(access.website!, body.hostname);
-    if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+    if (!result.ok) return result.billing ? refusalResponse(result.billing) : NextResponse.json({ error: result.error }, { status: result.status });
     await writeAuditLog({ orgId: params.orgId, actorUserId: access.userId, action: 'website.domain.add', extra: { websiteId: access.website!.id, hostname: body.hostname } });
     // PW-304: start checking right away, so the domain goes live soon after the records are added.
     for (const d of result.value) if (d.status === 'AWAITING_DNS') await startDomainVerification(d.id);

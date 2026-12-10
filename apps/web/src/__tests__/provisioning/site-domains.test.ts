@@ -10,6 +10,11 @@
 
 jest.mock('@/lib/database', () => ({ prisma: require('./helpers/domain-fakes').memoryDb }));
 jest.mock('@/lib/logger', () => ({ logger: { warn: jest.fn(), error: jest.fn(), info: jest.fn() } }));
+// BILL-7: attaching a domain checks the plan's custom domains; this org is on Legacy (unlimited).
+jest.mock('@/lib/billing/entitlements', () => ({
+  ...jest.requireActual('@/lib/billing/entitlements'),
+  entitlements: jest.fn(async () => require('../billing/helpers').fakeEntitlements()),
+}));
 jest.mock('@campaignsites/provisioning-core', () => ({ revalidateSite: jest.fn(async () => true) }));
 
 import { revalidateSite } from '@campaignsites/provisioning-core';
@@ -17,8 +22,9 @@ import { parseHostname } from '@/lib/domains/hostnames';
 import { attachDomain, canMove, listDomains, moveDomain, removeDomain } from '@/lib/domains/site-domains';
 import { recommended, vercelDomainsConfig } from '@/lib/domains/vercel-domains';
 import { resetTables, resetVercel, row, tables, vercel, vercelCfg as cfg, vercelFetch as fetchFn } from './helpers/domain-fakes';
+import { entitlements } from '@/lib/billing/entitlements';
 
-const site = { id: 'w1' };
+const site = { id: 'w1', organizationId: 'o1' };
 const attach = (name: string, opts: { cfg?: typeof cfg | null } = {}) => attachDomain(site, name, { cfg: opts.cfg === undefined ? cfg : opts.cfg, fetchFn });
 const remove = (id: string) => removeDomain(site, id, { cfg, fetchFn });
 const removeHeld = (id: string) => removeDomain(site, id, { cfg, fetchFn, hold: true });
@@ -138,6 +144,25 @@ describe('attachDomain', () => {
     expect(row('vote.janesmith.com').status).toBe('AWAITING_DNS');
   });
 
+  it('BILL-7: counts a domain and its www once against the plan, and refuses past it before calling Vercel', async () => {
+    const plan = (customDomains: number) => require('../billing/helpers').starterEntitlements({ limits: { ...require('../billing/helpers').starterEntitlements().limits, customDomains } });
+    (entitlements as jest.Mock).mockResolvedValue(plan(1));
+    expect(await attach('janesmith.com')).toMatchObject({ ok: true, status: 201 });
+    expect(tables.siteDomain).toHaveLength(2);
+    // Attaching it again adds nothing, so it is never refused.
+    expect(await attach('janesmith.com')).toMatchObject({ ok: true });
+
+    const calls = vercel.calls.length;
+    const refused = await attach('vote.janesmith.com');
+    expect(refused).toMatchObject({ ok: false, status: 402, billing: { reason: 'plan_limit', upgrade: { limit: 'customDomains', needs: 'growth' } } });
+    expect(tables.siteDomain).toHaveLength(2);
+    expect(vercel.calls.length).toBe(calls);
+
+    (entitlements as jest.Mock).mockResolvedValue(plan(0));
+    expect(await attach('casey.org')).toMatchObject({ ok: false, status: 402, error: 'Your Starter plan doesn’t include custom domains.' });
+    (entitlements as jest.Mock).mockResolvedValue(require('../billing/helpers').fakeEntitlements());
+  });
+
   it('answers 503 when custom domains are not configured', async () => {
     expect(await attach('janesmith.com', { cfg: null })).toMatchObject({ ok: false, status: 503 });
   });
@@ -216,6 +241,19 @@ describe('the 180-day hold (SEO-45)', () => {
     await removeHeld(row('vote.janesmith.com').id);
     expect(await attach('vote.janesmith.com')).toMatchObject({ ok: true });
     expect(row('vote.janesmith.com')).toMatchObject({ status: 'AWAITING_DNS', retiredAt: null });
+  });
+
+  it('BILL-7: a held domain brought back counts again, so it cannot be cycled past the plan', async () => {
+    const helpers = require('../billing/helpers');
+    const plan = helpers.starterEntitlements({ limits: { ...helpers.starterEntitlements().limits, customDomains: 1 } });
+    (entitlements as jest.Mock).mockResolvedValue(plan);
+    await attach('vote.janesmith.com');
+    await goLive('vote.janesmith.com');
+    await removeHeld(row('vote.janesmith.com').id); // RETIRED: no longer counts
+    expect(await attach('casey.org')).toMatchObject({ ok: true }); // 1 of 1
+    expect(await attach('vote.janesmith.com')).toMatchObject({ ok: false, status: 402, billing: { reason: 'plan_limit' } });
+    expect(row('vote.janesmith.com')).toMatchObject({ status: 'RETIRED' });
+    (entitlements as jest.Mock).mockResolvedValue(helpers.fakeEntitlements());
   });
 
   it('a held domain can only be released or connected again', () => {

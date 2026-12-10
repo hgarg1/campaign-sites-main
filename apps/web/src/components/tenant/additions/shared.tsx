@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { planRefusal } from '@/lib/billing/refusal-client';
 
 /** ADD-7: what the additions pages share: the request's shape, its status in words, and its progress. */
 
@@ -256,6 +257,12 @@ export function sectionName(s: SitePage['sections'][number], i: number): string 
 
 export async function readJson<T>(res: Response): Promise<T> {
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error((data as { error?: string }).error || `HTTP ${res.status}`), { field: (data as { field?: string }).field });
+  if (!res.ok) {
+    throw Object.assign(new Error((data as { error?: string }).error || `HTTP ${res.status}`), {
+      field: (data as { field?: string }).field,
+      // BILL-7: a plan refusal, for the upgrade prompt.
+      refusal: planRefusal(data),
+    });
+  }
   return data as T;
 }

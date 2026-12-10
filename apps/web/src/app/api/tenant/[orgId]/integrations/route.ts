@@ -6,6 +6,7 @@ import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { enforceSystemPolicy } from '@/app/api/tenant/auth-utils';
 import { startHealthCheck } from '@/lib/integration-health';
 import { INTEGRATION_TYPES, orgAccess, sealOrgConfig, secretsUnavailable } from '@/lib/org-integrations';
+import { featureGate, isCrmProvider, refusalResponse } from '@/lib/billing/gates';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,6 +42,11 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
       return NextResponse.json({ error: 'valid type and provider required' }, { status: 400 });
     }
     const name = provider.trim().toLowerCase();
+    // BILL-7: connecting Salesforce or HubSpot needs the plan's CRM sync.
+    if (isCrmProvider(name)) {
+      const refused = await featureGate(params.orgId, 'crmSync');
+      if (refused) return refusalResponse(refused);
+    }
     const integration = await prisma.organizationIntegration.create({
       data: { type: type as IntegrationType, provider: name, config: sealOrgConfig(params.orgId, name, body.config), organizationId: params.orgId, isActive: true },
     });

@@ -29,6 +29,8 @@ jest.mock('@/lib/website-access', () => ({ authorizeWebsiteRequest: jest.fn() })
 jest.mock('@/app/api/tenant/auth-utils', () => ({ writeAuditLog: jest.fn(), isOrgAccessible: jest.fn(async () => true) }));
 jest.mock('@/lib/release-approvals', () => ({ canApprove: jest.fn(async () => false) }));
 jest.mock('@/lib/addition-fit-runner', () => ({ startAdditionFit: jest.fn() }));
+const mockEntitlements = jest.fn(async () => require('../billing/helpers').fakeEntitlements());
+jest.mock('@/lib/billing/entitlements', () => ({ ...jest.requireActual('@/lib/billing/entitlements'), entitlements: () => mockEntitlements() }));
 jest.mock('@/lib/addition-stale', () => ({ reconcileStale: jest.fn() }));
 jest.mock('@/lib/addition-approval', () => ({
   askForApproval: jest.fn(),
@@ -246,6 +248,16 @@ describe('PATCH and DELETE …/additions/:id', () => {
 });
 
 describe('POST …/additions/:id/submit', () => {
+  it('BILL-7: a lapsed plan is refused before the draft moves, so no submit or open slot is spent', async () => {
+    grant('request_addition');
+    mockEntitlements.mockResolvedValueOnce(require('../billing/helpers').lapsedEntitlements(true));
+    const res = await SUBMIT(new NextRequest('http://x'), one);
+    expect(res.status).toBe(402);
+    expect(await res.json()).toMatchObject({ reason: 'billing_lapsed' });
+    expect(db.additionRequest.updateMany).not.toHaveBeenCalled();
+    expect(startAdditionFit).not.toHaveBeenCalled();
+  });
+
   it('moves a draft to its fit once, and starts the fit', async () => {
     grant('request_addition');
     const res = await SUBMIT(new NextRequest('http://x'), one);
