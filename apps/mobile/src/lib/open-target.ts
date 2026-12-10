@@ -1,18 +1,29 @@
 import { useCallback } from 'react';
 import { useRouter, type Href } from 'expo-router';
 import type { NotificationTarget } from './notification-link';
+import { useOpenItem } from './split';
 import { useWorkspace } from './workspace';
 
-/** Opens a notification's item, switching to its campaign first when the account belongs to it. */
-export function useOpenTarget(): (target: NotificationTarget) => void {
+/**
+ * Opens a notification's item, switching to its campaign first when the
+ * account belongs to it. `inPane` can take the item instead (MOB-22: beside
+ * Activity's list at expanded width), given the campaign it opens in; it
+ * returns whether it did. Otherwise a site or proposal opens beside its own
+ * list at expanded width (lib/split useOpenItem).
+ */
+export function useOpenTarget(): (target: NotificationTarget, inPane?: (path: string, orgId: string | undefined) => boolean) => void {
   const router = useRouter();
+  const openItem = useOpenItem();
   const { organizations, current, choose } = useWorkspace();
   return useCallback(
-    (target) => {
-      if (target.orgId && target.orgId !== current?.id && organizations.some((o) => o.id === target.orgId)) choose(target.orgId);
-      router.push(target.path as Href);
+    (target, inPane) => {
+      const other = target.orgId && target.orgId !== current?.id && organizations.some((o) => o.id === target.orgId) ? target.orgId : null;
+      if (other) choose(other);
+      if (inPane?.(target.path, other ?? current?.id)) return;
+      if (/^\/(site|proposal)\//.test(target.path)) openItem(target.path);
+      else router.push(target.path as Href);
     },
-    [router, organizations, current?.id, choose],
+    [router, openItem, organizations, current?.id, choose],
   );
 }
 

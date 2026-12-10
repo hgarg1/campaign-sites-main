@@ -4,22 +4,47 @@ import { useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { ActivityItem, ActivityPage } from '@campaignsites/api-types';
 import { AREA, SIGN, STAGE } from '@campaignsites/design-tokens';
-import { Button, Card, Chevron, Emoji, EmptyState, Heading, T, Tap, usePageStyle, useScreenEdges } from '@/components/ui';
+import {
+  Button,
+  Card,
+  Chevron,
+  Emoji,
+  EmptyState,
+  Heading,
+  T,
+  Tap,
+  usePageStyle,
+  useScreenEdges,
+} from '@/components/ui';
 import { AsOf } from '@/components/AsOf';
+import { ProposalDetail } from '@/components/ProposalDetail';
+import { SiteDetail } from '@/components/SiteDetail';
+import { SplitView } from '@/components/SplitView';
 import { ApiError } from '@/lib/api';
 import { notificationEmoji } from '@/lib/emoji';
 import { targetFor } from '@/lib/notification-link';
 import { ago, useOpenTarget } from '@/lib/open-target';
 import { currentPushState, enablePush, pushErrorMessage, type PushState } from '@/lib/push';
 import { useSession } from '@/lib/session';
+import { useWorkspace } from '@/lib/workspace';
+import { isPaneItem, useSelection } from '@/lib/split';
 import { useTheme } from '@/theme/ThemeProvider';
 import { deviceWord } from '@/lib/window-class';
 
 const PAGE = 30;
+const itemScreen = (item: string) => `/${item}`;
 
 type List =
   | { status: 'loading' }
-  | { status: 'ready'; items: ActivityItem[]; total: number; unread: number; page: number; loadedAt: number; offline?: boolean }
+  | {
+      status: 'ready';
+      items: ActivityItem[];
+      total: number;
+      unread: number;
+      page: number;
+      loadedAt: number;
+      offline?: boolean;
+    }
   | { status: 'error'; message: string };
 
 /**
@@ -32,6 +57,15 @@ export default function Activity() {
   const edges = useScreenEdges();
   const { api } = useSession();
   const openTarget = useOpenTarget();
+  // At expanded width a site or proposal opens beside the list (MOB-22).
+  const { current } = useWorkspace();
+  const { split, open, select } = useSelection(isPaneItem, itemScreen, current?.id);
+  const inPane = (path: string, org: string | undefined, name: string) => {
+    const item = path.slice(1);
+    if (!split || !isPaneItem(item)) return false;
+    select(item, { org, name });
+    return true;
+  };
   const [list, setList] = useState<List>({ status: 'loading' });
   const [refreshing, setRefreshing] = useState(false);
   const [push, setPush] = useState<PushState | null>(null);
@@ -46,12 +80,22 @@ export default function Activity() {
     try {
       const res = await api.get<ActivityPage>(`/api/notifications?limit=${PAGE}&page=1`);
       if (marks.current !== started) return;
-      setList({ status: 'ready', items: res.data, total: res.total, unread: res.unreadCount, page: 1, loadedAt: Date.now() });
+      setList({
+        status: 'ready',
+        items: res.data,
+        total: res.total,
+        unread: res.unreadCount,
+        page: 1,
+        loadedAt: Date.now(),
+      });
     } catch (e) {
       setList((prev) =>
         prev.status === 'ready' && e instanceof ApiError && e.status === 0
           ? { ...prev, offline: true }
-          : { status: 'error', message: e instanceof Error ? e.message : 'Could not load your activity.' },
+          : {
+              status: 'error',
+              message: e instanceof Error ? e.message : 'Could not load your activity.',
+            }
       );
     }
   }, [api]);
@@ -62,15 +106,22 @@ export default function Activity() {
       void currentPushState(api)
         .then(setPush)
         .catch(() => setPush(null));
-    }, [load, api]),
+    }, [load, api])
   );
 
   const loadMore = async () => {
     if (list.status !== 'ready') return;
     setMore(true);
     try {
-      const res = await api.get<ActivityPage>(`/api/notifications?limit=${PAGE}&page=${list.page + 1}`);
-      setList({ ...list, items: [...list.items, ...res.data.filter((n) => !list.items.some((m) => m.id === n.id))], total: res.total, page: list.page + 1 });
+      const res = await api.get<ActivityPage>(
+        `/api/notifications?limit=${PAGE}&page=${list.page + 1}`
+      );
+      setList({
+        ...list,
+        items: [...list.items, ...res.data.filter((n) => !list.items.some((m) => m.id === n.id))],
+        total: res.total,
+        page: list.page + 1,
+      });
     } catch {
       // The button stays; the list already shown is unchanged.
     } finally {
@@ -86,9 +137,17 @@ export default function Activity() {
         ? prev
         : {
             ...prev,
-            items: prev.items.map((n) => (ids === 'all' || ids.includes(n.id) ? { ...n, readAt: n.readAt ?? now } : n)),
-            unread: ids === 'all' ? 0 : Math.max(0, prev.unread - prev.items.filter((n) => ids.includes(n.id) && !n.readAt).length),
-          },
+            items: prev.items.map((n) =>
+              ids === 'all' || ids.includes(n.id) ? { ...n, readAt: n.readAt ?? now } : n
+            ),
+            unread:
+              ids === 'all'
+                ? 0
+                : Math.max(
+                    0,
+                    prev.unread - prev.items.filter((n) => ids.includes(n.id) && !n.readAt).length
+                  ),
+          }
     );
     // Then the server's own view, once it has the change.
     void api
@@ -109,124 +168,196 @@ export default function Activity() {
     }
   };
 
+  const listView = (
+    <ScrollView
+      contentContainerStyle={page}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={async () => {
+            setRefreshing(true);
+            await load();
+            setRefreshing(false);
+          }}
+          tintColor={t.colors.accent}
+        />
+      }
+    >
+      <Heading emoji={AREA.notifications} kind="largeTitle">
+        Activity
+      </Heading>
+
+      {push === 'off' ? (
+        <Card>
+          <Heading emoji={AREA.mobileApp}>Know when it matters</Heading>
+          <T tone="secondary">
+            Get a notification when a build fails, a site goes live or a vote needs you.
+          </T>
+          {pushError ? (
+            <T tone="danger" role="alert">
+              {pushError}
+            </T>
+          ) : null}
+          <Button
+            label="Turn on notifications"
+            track="activity.push_on"
+            emoji={AREA.notifications}
+            busy={pushBusy}
+            onPress={() => void turnOn()}
+          />
+        </Card>
+      ) : push === 'denied' ? (
+        <Card>
+          <Heading emoji={SIGN.offline} kind="body" tone="secondary" role="none">
+            {`Notifications are off for CampaignSites in this ${deviceWord()}’s settings.`}
+          </Heading>
+          <Button
+            label="Open settings"
+            track="activity.push_settings"
+            emoji={AREA.settings}
+            kind="secondary"
+            onPress={() => void Linking.openSettings()}
+          />
+        </Card>
+      ) : push === 'unconfigured' ? (
+        <T kind="footnote" tone="caption">
+          This build of the app can’t receive notifications.
+        </T>
+      ) : null}
+
+      {list.status === 'loading' ? (
+        <T tone="secondary">Loading…</T>
+      ) : list.status === 'error' ? (
+        <Heading emoji={SIGN.warning} tone="danger" role="alert">
+          {list.message}
+        </Heading>
+      ) : list.items.length === 0 ? (
+        <EmptyState emoji={AREA.notifications} title="Nothing yet">
+          Builds, sites going live and votes will show up here.
+        </EmptyState>
+      ) : (
+        <>
+          <View
+            style={{
+              flexDirection: 'row',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: t.space(2),
+            }}
+          >
+            <AsOf loadedAt={list.loadedAt} offline={list.offline} />
+            {list.unread > 0 && !list.offline ? (
+              <Tap
+                track="activity.mark_all_read"
+                accessibilityLabel="Mark all read"
+                onPress={() => markRead('all')}
+                style={{
+                  minHeight: 44,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: t.space(1),
+                }}
+              >
+                <Emoji color={t.colors.accent}>{STAGE.done}</Emoji>
+                <T tone="accent" style={{ fontWeight: '600' }}>
+                  Mark all read
+                </T>
+              </Tap>
+            ) : null}
+          </View>
+          {list.items.map((n) => {
+            const target = targetFor(n.type, n.data, n.orgId);
+            const unread = !n.readAt;
+            const selected = Boolean(open && target?.path === `/${open}`);
+            const content = (
+              <Card
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: t.space(3),
+                  ...(selected ? { borderColor: t.colors.accent, borderWidth: 2 } : null),
+                }}
+              >
+                <Emoji size={24}>{notificationEmoji(n.type)}</Emoji>
+                <View style={{ flex: 1, gap: t.space(1) }}>
+                  {unread ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <View
+                        style={{
+                          width: 8,
+                          height: 8,
+                          borderRadius: 4,
+                          backgroundColor: t.colors.accent,
+                        }}
+                      />
+                      <T kind="footnote" tone="accent" style={{ fontWeight: '700' }}>
+                        New
+                      </T>
+                    </View>
+                  ) : null}
+                  <T kind="headline" style={{ fontWeight: unread ? '700' : '500' }}>
+                    {n.title}
+                  </T>
+                  <T tone="secondary">{n.body}</T>
+                  <T kind="footnote" tone="caption">
+                    {ago(n.createdAt)}
+                  </T>
+                </View>
+                {target && !(split && isPaneItem(target.path.slice(1))) ? <Chevron /> : null}
+              </Card>
+            );
+            return target || unread ? (
+              <Tap
+                key={n.id}
+                track="activity.open_item"
+                accessibilityLabel={`${unread ? 'New. ' : ''}${n.title}. ${n.body}`}
+                accessibilityState={{ selected }}
+                onPress={() => {
+                  if (unread) markRead([n.id]);
+                  if (target) openTarget(target, (path, org) => inPane(path, org, n.title));
+                }}
+              >
+                {content}
+              </Tap>
+            ) : (
+              <View key={n.id}>{content}</View>
+            );
+          })}
+          {list.items.length < list.total ? (
+            <Button
+              label="Show more"
+              track="activity.more"
+              kind="secondary"
+              busy={more}
+              onPress={() => void loadMore()}
+            />
+          ) : null}
+        </>
+      )}
+    </ScrollView>
+  );
+
   return (
     <SafeAreaView edges={edges} style={{ flex: 1, backgroundColor: t.colors.background }}>
-      <ScrollView
-        contentContainerStyle={page}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={async () => {
-              setRefreshing(true);
-              await load();
-              setRefreshing(false);
-            }}
-            tintColor={t.colors.accent}
-          />
-        }
-      >
-        <Heading emoji={AREA.notifications} kind="largeTitle">
-          Activity
-        </Heading>
-
-        {push === 'off' ? (
-          <Card>
-            <Heading emoji={AREA.mobileApp}>Know when it matters</Heading>
-            <T tone="secondary">Get a notification when a build fails, a site goes live or a vote needs you.</T>
-            {pushError ? (
-              <T tone="danger" role="alert">
-                {pushError}
-              </T>
-            ) : null}
-            <Button label="Turn on notifications" track="activity.push_on" emoji={AREA.notifications} busy={pushBusy} onPress={() => void turnOn()} />
-          </Card>
-        ) : push === 'denied' ? (
-          <Card>
-            <Heading emoji={SIGN.offline} kind="body" tone="secondary" role="none">
-              {`Notifications are off for CampaignSites in this ${deviceWord()}’s settings.`}
-            </Heading>
-            <Button label="Open settings" track="activity.push_settings" emoji={AREA.settings} kind="secondary" onPress={() => void Linking.openSettings()} />
-          </Card>
-        ) : push === 'unconfigured' ? (
-          <T kind="footnote" tone="caption">
-            This build of the app can’t receive notifications.
-          </T>
-        ) : null}
-
-        {list.status === 'loading' ? (
-          <T tone="secondary">Loading…</T>
-        ) : list.status === 'error' ? (
-          <Heading emoji={SIGN.warning} tone="danger" role="alert">
-            {list.message}
-          </Heading>
-        ) : list.items.length === 0 ? (
-          <EmptyState emoji={AREA.notifications} title="Nothing yet">
-            Builds, sites going live and votes will show up here.
-          </EmptyState>
-        ) : (
-          <>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: t.space(2) }}>
-              <AsOf loadedAt={list.loadedAt} offline={list.offline} />
-              {list.unread > 0 && !list.offline ? (
-                <Tap
-                  track="activity.mark_all_read"
-                  accessibilityLabel="Mark all read"
-                  onPress={() => markRead('all')}
-                  style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: t.space(1) }}
-                >
-                  <Emoji color={t.colors.accent}>{STAGE.done}</Emoji>
-                  <T tone="accent" style={{ fontWeight: '600' }}>
-                    Mark all read
-                  </T>
-                </Tap>
-              ) : null}
-            </View>
-            {list.items.map((n) => {
-              const target = targetFor(n.type, n.data, n.orgId);
-              const unread = !n.readAt;
-              const content = (
-                <Card style={{ flexDirection: 'row', alignItems: 'center', gap: t.space(3) }}>
-                  <Emoji size={24}>{notificationEmoji(n.type)}</Emoji>
-                  <View style={{ flex: 1, gap: t.space(1) }}>
-                    {unread ? (
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.colors.accent }} />
-                        <T kind="footnote" tone="accent" style={{ fontWeight: '700' }}>
-                          New
-                        </T>
-                      </View>
-                    ) : null}
-                    <T kind="headline" style={{ fontWeight: unread ? '700' : '500' }}>
-                      {n.title}
-                    </T>
-                    <T tone="secondary">{n.body}</T>
-                    <T kind="footnote" tone="caption">
-                      {ago(n.createdAt)}
-                    </T>
-                  </View>
-                  {target ? <Chevron /> : null}
-                </Card>
-              );
-              return target || unread ? (
-                <Tap
-                  key={n.id}
-                  track="activity.open_item"
-                  accessibilityLabel={`${unread ? 'New. ' : ''}${n.title}. ${n.body}`}
-                  onPress={() => {
-                    if (unread) markRead([n.id]);
-                    if (target) openTarget(target);
-                  }}
-                >
-                  {content}
-                </Tap>
-              ) : (
-                <View key={n.id}>{content}</View>
-              );
-            })}
-            {list.items.length < list.total ? <Button label="Show more" track="activity.more" kind="secondary" busy={more} onPress={() => void loadMore()} /> : null}
-          </>
-        )}
-      </ScrollView>
+      {split ? (
+        <SplitView
+          list={listView}
+          detail={
+            open?.startsWith('site/') ? (
+              <SiteDetail key={`${current?.id}:${open}`} id={open.slice('site/'.length)} />
+            ) : open?.startsWith('proposal/') ? (
+              <ProposalDetail key={`${current?.id}:${open}`} id={open.slice('proposal/'.length)} />
+            ) : null
+          }
+          placeholder={{
+            emoji: AREA.notifications,
+            title: 'Choose a notification',
+            text: 'The site or proposal it is about shows here.',
+          }}
+        />
+      ) : (
+        listView
+      )}
     </SafeAreaView>
   );
 }

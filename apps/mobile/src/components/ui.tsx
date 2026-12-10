@@ -30,7 +30,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { track as trackTap } from '@/lib/telemetry';
-import { useWindowClass } from '@/lib/window-class';
+import { usePaneClass, useWindowClass } from '@/lib/window-class';
 import { useTheme } from '@/theme/ThemeProvider';
 
 /** The widest a column of text and cards gets (MOB-20): about 75 characters of body text. */
@@ -43,7 +43,9 @@ export const READABLE_WIDTH = 680;
  */
 export function usePageStyle(gap = 4): ViewStyle {
   const t = useTheme();
-  const { windowClass } = useWindowClass();
+  const pane = usePaneClass();
+  const window = useWindowClass().windowClass;
+  const windowClass = pane ?? window;
   const margin = windowClass === 'compact' ? t.screenMargin : windowClass === 'medium' ? 24 : 32;
   return {
     paddingVertical: t.screenMargin,
@@ -263,6 +265,7 @@ export function Button({
   disabled = false,
   hint,
   emoji,
+  selected,
 }: {
   label: string;
   /** The action's emoji, from the shared set (SIGN, AREA), shown before the label. */
@@ -274,6 +277,8 @@ export function Button({
   busy?: boolean;
   disabled?: boolean;
   hint?: string;
+  /** Its item is the one open beside the list (MOB-22). */
+  selected?: boolean;
 }) {
   const t = useTheme();
   const off = disabled || busy;
@@ -285,7 +290,7 @@ export function Button({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={hint}
-      accessibilityState={{ disabled: off, busy }}
+      accessibilityState={{ disabled: off, busy, ...(selected === undefined ? {} : { selected }) }}
       disabled={off}
       onPress={() => {
         trackTap(track);

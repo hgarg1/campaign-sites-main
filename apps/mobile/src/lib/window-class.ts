@@ -5,6 +5,7 @@
  * compact, and an unfolded phone can be medium. The form factor says what the
  * device is, for analytics and for words ("phone", "iPad", "tablet").
  */
+import { createContext, useContext } from 'react';
 import { Platform, useWindowDimensions } from 'react-native';
 import * as Device from 'expo-device';
 
@@ -44,6 +45,15 @@ export function deviceWord(factor: FormFactor = formFactor(), os = Platform.OS):
   if (factor === 'tablet') return os === 'ios' ? 'iPad' : 'tablet';
   if (factor === 'desktop') return 'device';
   return 'phone';
+}
+
+/**
+ * Inside a pane of a split view (MOB-22), the pane's own size class: its
+ * margins follow the pane, not the window. Null outside one.
+ */
+export const PaneClass = createContext<WindowClass | null>(null);
+export function usePaneClass(): WindowClass | null {
+  return useContext(PaneClass);
 }
 
 /** The window's size class, updated as it is resized or rotated. */

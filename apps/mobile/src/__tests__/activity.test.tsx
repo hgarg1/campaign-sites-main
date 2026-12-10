@@ -22,7 +22,10 @@ jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual('react');
   return {
     Redirect: () => null,
-    useRouter: () => ({ push: mockPush }),
+    useRouter: () => ({ push: mockPush, navigate: jest.fn(), dismissTo: jest.fn() }),
+    useLocalSearchParams: () => ({}),
+    // The lists' open item (MOB-22, lib/split).
+    useNavigation: () => ({ setParams: jest.fn(), isFocused: () => true }),
     useFocusEffect: (cb: () => void) => useEffect(cb, [cb]),
   };
 });

@@ -22,6 +22,9 @@ jest.mock('expo-router', () => {
   return {
     Redirect: () => null,
     useLocalSearchParams: () => ({ id: 'p1' }),
+    // The lists' open item (MOB-22, lib/split).
+    useNavigation: () => ({ setParams: jest.fn(), isFocused: () => true }),
+    useRouter: () => ({ push: jest.fn(), navigate: jest.fn(), dismissTo: jest.fn() }),
     // Focus is immediate in a test: run the callback as an effect.
     useFocusEffect: (cb: () => void) => useEffect(cb, [cb]),
   };

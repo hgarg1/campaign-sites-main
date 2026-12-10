@@ -11,6 +11,7 @@ import { PasskeyOffer } from '@/components/PasskeyOffer';
 import { useSession } from '@/lib/session';
 import { useWorkspace } from '@/lib/workspace';
 import { useTheme } from '@/theme/ThemeProvider';
+import { useOpenItem } from '@/lib/split';
 
 /**
  * Home answers one question: what needs me now? (§5.1) Failed builds and
@@ -18,6 +19,8 @@ import { useTheme } from '@/theme/ThemeProvider';
  */
 export default function Home() {
   const t = useTheme();
+  // At expanded width a site opens beside the list in Sites (MOB-22).
+  const openItem = useOpenItem();
   const page = usePageStyle();
   const edges = useScreenEdges();
   const router = useRouter();
@@ -81,7 +84,7 @@ export default function Home() {
               </EmptyState>
             ) : null}
             {failed.map((s) => (
-              <Row key={s.id} track="home.failed_site" onPress={() => router.push(`/site/${encodeURIComponent(s.id)}`)} label={`${s.name}: build failed. ${s.lastFailure?.message ?? ''}`}>
+              <Row key={s.id} track="home.failed_site" onPress={() => openItem(`/site/${encodeURIComponent(s.id)}`)} label={`${s.name}: build failed. ${s.lastFailure?.message ?? ''}`}>
                 <SiteStatus status={s.status} />
                 <Heading emoji={SIGN.build} role="none">
                   {s.name}
@@ -94,7 +97,7 @@ export default function Home() {
               </Row>
             ))}
             {approvals.map((s) => (
-              <Row key={s.id} track="home.approval" onPress={() => router.push(`/site/${encodeURIComponent(s.id)}`)} label={`${s.name}: a version is waiting for your approval`}>
+              <Row key={s.id} track="home.approval" onPress={() => openItem(`/site/${encodeURIComponent(s.id)}`)} label={`${s.name}: a version is waiting for your approval`}>
                 <StatusChip tone="warning" label="Approval needed" />
                 <Heading emoji={SIGN.attention} role="none">
                   {s.name}
@@ -103,7 +106,7 @@ export default function Home() {
               </Row>
             ))}
             {publishable.map((s) => (
-              <Row key={s.id} track="home.ready" onPress={() => router.push(`/site/${encodeURIComponent(s.id)}`)} label={`${s.name}: a new version is ready to publish`}>
+              <Row key={s.id} track="home.ready" onPress={() => openItem(`/site/${encodeURIComponent(s.id)}`)} label={`${s.name}: a new version is ready to publish`}>
                 <StatusChip tone="warning" label="Ready to publish" />
                 <Heading emoji={SIGN.publish} role="none">
                   {s.name}

@@ -60,7 +60,10 @@ describe('brand emoji', () => {
     const pushed = [...stack.matchAll(/<Stack\.Screen name="([^"]+)"/g)].map((m) => m[1]).filter((n) => n !== '(tabs)');
     expect(pushed.sort()).toEqual(Object.keys(SCREEN_EMOJI).sort());
     for (const name of pushed) expect(stack).toContain(`...titled('${name}',`);
-    for (const s of SCREENS) expect([s.path, s.text.includes('<Heading')]).toEqual([s.path, true]);
+    // A screen that shows a component (site/[id] shows SiteDetail, MOB-22) has its headings there.
+    const shown = (s: { text: string }) =>
+      [...s.text.matchAll(/from '@\/components\/(\w+Detail)'/g)].map((m) => SOURCES.find((f) => f.path === `components/${m[1]}.tsx`)!.text);
+    for (const s of SCREENS) expect([s.path, [s.text, ...shown(s)].some((text) => text.includes('<Heading'))]).toEqual([s.path, true]);
   });
 
   it('no heading goes without its emoji', () => {
