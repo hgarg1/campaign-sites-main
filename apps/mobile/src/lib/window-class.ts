@@ -1,0 +1,32 @@
+/**
+ * How wide the app's window is, in Material's window size classes (plan
+ * §14.2): compact under 600 points, medium 600 to 839, expanded 840 and over.
+ * Layouts follow the window, not the device: an iPad in a narrow split view is
+ * compact, and an unfolded phone can be medium. The form factor says what the
+ * device is, for analytics and for words ("phone", "iPad", "tablet").
+ */
+import { Platform, useWindowDimensions } from 'react-native';
+import * as Device from 'expo-device';
+
+export type WindowClass = 'compact' | 'medium' | 'expanded';
+export type FormFactor = 'phone' | 'tablet' | 'desktop' | 'unknown';
+
+export function windowClass(width: number): WindowClass {
+  if (width < 600) return 'compact';
+  if (width < 840) return 'medium';
+  return 'expanded';
+}
+
+/** What the device is. An iPad is a tablet even when the iPhone app runs on it. */
+export function formFactor(type: Device.DeviceType | null = Device.deviceType, isPad = Platform.OS === 'ios' && Boolean((Platform as { isPad?: boolean }).isPad)): FormFactor {
+  if (isPad || type === Device.DeviceType.TABLET) return 'tablet';
+  if (type === Device.DeviceType.PHONE) return 'phone';
+  if (type === Device.DeviceType.DESKTOP) return 'desktop';
+  return 'unknown';
+}
+
+/** The window's size class, updated as it is resized or rotated. */
+export function useWindowClass(): { windowClass: WindowClass; width: number; height: number } {
+  const { width, height } = useWindowDimensions();
+  return { windowClass: windowClass(width), width, height };
+}

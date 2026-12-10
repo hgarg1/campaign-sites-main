@@ -8,6 +8,7 @@ import { Button, Heading, Screen, T } from '@/components/ui';
 import { SessionProvider } from '@/lib/session';
 import { describeUse, initCrashReports, reportError, screenName, screenView, startTelemetry, textSize } from '@/lib/telemetry';
 import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
+import { formFactor, useWindowClass } from '@/lib/window-class';
 
 // As the code loads, so a crash while the app starts is reported (lib/telemetry).
 initCrashReports();
@@ -16,12 +17,15 @@ initCrashReports();
 function UsageTracker() {
   const t = useTheme();
   const { fontScale } = useWindowDimensions();
+  const { windowClass } = useWindowClass();
   const name = screenName(useSegments());
   useEffect(() => {
     void startTelemetry().catch(() => undefined);
   }, []);
   useEffect(() => screenView(name), [name]);
   useEffect(() => describeUse({ theme: t.mode, text_size: textSize(fontScale) }), [t.mode, fontScale]);
+  // MOB-19: how much the app is used on tablets and wide windows, and where.
+  useEffect(() => describeUse({ window_class: windowClass, form_factor: formFactor() }), [windowClass]);
   return null;
 }
 

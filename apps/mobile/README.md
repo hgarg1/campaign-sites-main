@@ -124,7 +124,7 @@ What PostHog receives:
 | `$screen` | screen: its route pattern (`sites`, `proposal/[id]`) | which screens are opened |
 | `screen_time` | `screen`, `seconds` (in front, background time excluded, capped at 30 min) | where time is spent |
 | `tap` | `control` (a fixed name such as `vote.approve`), `screen` | which controls are used |
-| every event | `workspace_role`, `theme`, `text_size`, and PostHog's device and app-version properties | who, on what |
+| every event | `workspace_role`, `theme`, `text_size`, `window_class` (`compact` under 600 points, `medium` to 839, `expanded`; follows resizing and rotation), `form_factor` (`phone`, `tablet`), and PostHog's device and app-version properties | who, on what |
 
 Never names, emails, organization or site names, ids, or anything typed: no
 person profiles (`personProfiles: 'never'`), no location lookup, and a random
@@ -138,6 +138,10 @@ In PostHog, the two questions this was built for:
   `control` (add `screen` to see where).
 - **Where time goes:** Trends, event `screen_time`, property sum of `seconds`,
   breakdown by `screen`; the average per visit is property average.
+- **Tablet use (MOB-19):** Trends, event `screen_time`, property sum of
+  `seconds`, breakdown by `window_class` (or `form_factor`), shown as a
+  stacked bar by week. Add `screen` as a second breakdown to see which screens
+  people use on wide windows: that decides MOB-21 and MOB-22 (plan §14).
 
 Sentry gets crashes and errors a screen caught (the root `ErrorBoundary`
 shows "Something went wrong" and reports it), with the last screens and taps

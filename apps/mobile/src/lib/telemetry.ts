@@ -16,7 +16,9 @@
  *   tap           a control used: a fixed name chosen in the code ("vote.approve"),
  *                 never its label or anything typed, and the screen it is on
  *   registered with each event: the role in the open workspace, the theme, the
- *                 text size bucket
+ *                 text size bucket, the window's size class (compact, medium,
+ *                 expanded; updated as it is resized or rotated) and the form
+ *                 factor (phone, tablet)
  * Never names, emails, organization or site names, ids, or what was typed. No
  * person profile and no location lookup: the install has a random id, which is
  * reset when someone signs out. Crash reports carry the stack, the device and
@@ -206,7 +208,13 @@ export function track(control: string, extra?: Record<string, string | number | 
 }
 
 /** Properties sent with every later event. Only low-cardinality, non-personal values. */
-export function describeUse(props: { workspace_role?: string | null; theme?: string; text_size?: string }): void {
+export function describeUse(props: {
+  workspace_role?: string | null;
+  theme?: string;
+  text_size?: string;
+  window_class?: string;
+  form_factor?: string;
+}): void {
   const clean = Object.fromEntries(Object.entries(props).filter(([, v]) => v !== undefined)) as Record<string, string | null>;
   described = { ...described, ...clean };
   send((c) => c.register(clean));
