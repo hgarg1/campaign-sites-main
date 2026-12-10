@@ -99,9 +99,7 @@ their credentials are in Expo. `ascAppId` for iOS submissions is added to
 ## Usage analytics and crash reports
 
 `src/lib/telemetry.ts`: PostHog for usage, Sentry for crashes. Both are off
-unless the build has their keys (EAS environment variables
-`EXPO_PUBLIC_POSTHOG_KEY`, optionally `EXPO_PUBLIC_POSTHOG_HOST`, and
-`EXPO_PUBLIC_SENTRY_DSN`), never run in the web preview, and stop when the
+unless the build has their keys, never run in the web preview, and stop when the
 person turns "Share usage and crash reports" off in More. When it is off,
 Sentry is not started at all.
 
@@ -132,6 +130,15 @@ shows "Something went wrong" and reports it), with the last screens and taps
 as breadcrumbs. Console output and touch labels are dropped, and so are user
 and request data. A build uploads source maps when `SENTRY_ORG`,
 `SENTRY_PROJECT` and `SENTRY_AUTH_TOKEN` are set.
+
+Where the keys live: the PostHog project key (`EXPO_PUBLIC_POSTHOG_KEY`, US
+region, so no `EXPO_PUBLIC_POSTHOG_HOST`) and Sentry's organisation and
+project (`SENTRY_ORG` campaign-sites, `SENTRY_PROJECT` react-native) are in
+`eas.json`, for preview and production builds only, so development builds
+send nothing. The PostHog key can only send events, and it ships inside the
+app anyway. The Sentry DSN (`EXPO_PUBLIC_SENTRY_DSN`) and `SENTRY_AUTH_TOKEN`
+are EAS environment variables; the token is a secret and never goes in the
+repo.
 
 When the accounts are made: in PostHog turn on "Discard client IP data" and set
 a billing limit; in Sentry turn on "Prevent storing of IP addresses". Free

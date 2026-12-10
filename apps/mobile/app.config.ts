@@ -5,6 +5,10 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
  * personal developer accounts (§11): bundle ID and package
  * com.campaignsites.app, links on campaign-sites.com.
  *
+ * In eas.json (public by design: the key ships inside the app), for preview
+ * and production builds only: EXPO_PUBLIC_POSTHOG_KEY, SENTRY_ORG,
+ * SENTRY_PROJECT.
+ *
  * Per environment, from EAS environment variables (never in the repo):
  *   EXPO_PUBLIC_API_URL  the web app the app talks to (default: production)
  *   EAS_PROJECT_ID       the Expo project, once it exists (EAS Update, push)

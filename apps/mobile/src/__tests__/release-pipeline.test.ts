@@ -114,4 +114,14 @@ describe('workflows', () => {
     expect(eas.build.development).toMatchObject({ developmentClient: true, distribution: 'internal' });
     expect(eas.build.base.pnpm).toBe('8.15.0');
   });
+
+  it('eas.json: analytics only from preview and production builds, and no secrets', () => {
+    const raw = readFileSync(join(APP, 'eas.json'), 'utf8');
+    const eas = JSON.parse(raw);
+    expect(eas.build.preview.extends).toBe('telemetry');
+    expect(eas.build.production.extends).toBe('telemetry');
+    expect(eas.build.development.extends).toBe('base');
+    expect(eas.build.telemetry.env.EXPO_PUBLIC_POSTHOG_KEY).toMatch(/^phc_\w+$/);
+    expect(raw).not.toMatch(/SENTRY_AUTH_TOKEN|sntrys_|phx_/);
+  });
 });
