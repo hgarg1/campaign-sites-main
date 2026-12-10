@@ -82,24 +82,33 @@ export interface TenantIntegration {
   updatedAt: string;
 }
 
+interface FundraisingTotals {
+  donations: number;
+  grossCents: number;
+  refundedCents: number;
+  reversals: number;
+  missingAmounts: number;
+}
+
 export interface TenantAnalytics {
-  totalVisitors: number;
-  totalDonations: number;
-  donationAmount: number;
-  conversionRate: number;
-  websiteStats: Array<{
+  totalVisitors: null;
+  conversionRate: null;
+  fundraising: {
+    windowDays: number;
+    totals: FundraisingTotals;
+    byWebsite: Array<FundraisingTotals & { websiteId: string; websiteName: string }>;
+    unattributed: FundraisingTotals;
+  } | null;
+  totalBuilds: number;
+  completedBuilds: number;
+  successRate: number;
+  recentBuilds: Array<{
+    id: string;
+    status: string;
     websiteId: string;
     websiteName: string;
-    visitors: number;
-    donations: number;
-    pageViews?: number;
+    createdAt: string;
   }>;
-  // Extended fields
-  totalPageViews?: number;
-  uniqueVisitors?: number;
-  totalRaisedUsd?: number;
-  byWebsite?: Record<string, { pageViews?: number; visitors?: number }>;
-  donationsByMonth?: Array<{ label: string; amount: number }>;
 }
 
 export interface TenantSettings {
