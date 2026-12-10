@@ -17,7 +17,7 @@ describe('resolveHost', () => {
   });
 
   it('never serves reserved, lookalike or nested labels', () => {
-    for (const label of ['www', 'admin', 'api', 'preview', 'xn--80ak6aa92e', 'jane--smith', 'a.b', '-x']) {
+    for (const label of ['www', 'admin', 'api', 'preview', 'team', 'xn--80ak6aa92e', 'jane--smith', 'a.b', '-x']) {
       expect(r(`${label}.${P}`)).toEqual({ kind: 'none' });
     }
   });

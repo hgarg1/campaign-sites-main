@@ -46,6 +46,8 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   'status', 'docs', 'help', 'support', 'blog', 'news', 'about', 'legal', 'security',
   'domainconnect', 'autodiscover', 'autoconfig', 'well-known',
   'campaign-sites', 'campaignsites', 'renderer', 'official', 'vote', 'elections', 'fec',
+  // team.<platform> sends our email (Resend); a site there would sit on our mail domain.
+  'team', 'send',
 ]);
 
 export function isServableSlug(slug: string): boolean {

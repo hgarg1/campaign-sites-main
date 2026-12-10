@@ -43,7 +43,7 @@ describe('website slugs', () => {
   });
 
   it('refuses platform hosts and lookalike shapes as subdomains', () => {
-    for (const s of ['www', 'admin', 'preview', 'api', 'mail', 'vote']) {
+    for (const s of ['www', 'admin', 'preview', 'api', 'mail', 'vote', 'team']) {
       expect(isReservedSlug(s)).toBe(true);
       expect(isValidSlug(s)).toBe(false);
     }
