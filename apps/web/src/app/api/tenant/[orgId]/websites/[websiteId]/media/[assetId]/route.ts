@@ -24,10 +24,22 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 
 /** DELETE: only while no release uses the image; releases are immutable and may be live. */
 export async function DELETE(_req: NextRequest, { params }: Params) {
-  const access = await authorizeWebsiteRequest({ orgId: params.orgId, websiteId: params.websiteId, permission: { resource: 'websites', action: 'update' } });
+  let access = await authorizeWebsiteRequest({ orgId: params.orgId, websiteId: params.websiteId, permission: { resource: 'websites', action: 'update' } });
+  // ADD-7: whoever uploaded a held photo for an addition may remove it again.
+  let ownHeldOnly = false;
+  if (!access.ok && access.response.status === 403) {
+    const asker = await authorizeWebsiteRequest({ orgId: params.orgId, websiteId: params.websiteId, permission: { resource: 'websites', action: 'request_addition' } });
+    if (asker.ok) {
+      access = asker;
+      ownHeldOnly = true;
+    }
+  }
   if (!access.ok) return access.response;
   const websiteId = access.website!.id;
-  const asset = await prisma.siteAsset.findFirst({ where: { id: params.assetId, websiteId: access.website!.id }, select: { id: true } });
+  const asset = await prisma.siteAsset.findFirst({
+    where: { id: params.assetId, websiteId: access.website!.id, ...(ownHeldOnly && { held: true, createdById: access.userId }) },
+    select: { id: true },
+  });
   if (!asset) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   const ref = `asset:${asset.id}`;
   const used = await prisma.$queryRaw<Array<{ n: bigint }>>`

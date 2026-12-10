@@ -10,6 +10,9 @@ export const dynamic = 'force-dynamic';
 
 type Params = { params: { orgId: string; websiteId: string } };
 
+/** Uploads a site may hold for additions at once (ADD-7). */
+const MAX_HELD_UPLOADS = 60;
+
 /** GET: the website's images, newest first (PW-114). */
 export async function GET(_req: NextRequest, { params }: Params) {
   const access = await authorizeWebsiteRequest({ orgId: params.orgId, websiteId: params.websiteId, permission: { resource: 'websites', action: 'read' } });
@@ -29,8 +32,21 @@ export async function GET(_req: NextRequest, { params }: Params) {
  * sanitized and normalized before it is stored; see lib/site-media.ts.
  */
 export async function POST(req: NextRequest, { params }: Params) {
-  const access = await authorizeWebsiteRequest({ orgId: params.orgId, websiteId: params.websiteId, permission: { resource: 'websites', action: 'update' } });
+  let access = await authorizeWebsiteRequest({ orgId: params.orgId, websiteId: params.websiteId, permission: { resource: 'websites', action: 'update' } });
+  // ADD-7: someone who may ask for site additions may upload the photos for one. The upload
+  // is held: public site hosts do not show it until a release they serve uses it.
+  let held = false;
+  if (!access.ok && access.response.status === 403) {
+    const asker = await authorizeWebsiteRequest({ orgId: params.orgId, websiteId: params.websiteId, permission: { resource: 'websites', action: 'request_addition' } });
+    if (asker.ok) {
+      access = asker;
+      held = true;
+    }
+  }
   if (!access.ok) return access.response;
+  if (held && (await prisma.siteAsset.count({ where: { websiteId: access.website!.id, held: true } })) >= MAX_HELD_UPLOADS) {
+    return NextResponse.json({ error: `This site has ${MAX_HELD_UPLOADS} photos waiting for site additions. Remove some you no longer need first.` }, { status: 409 });
+  }
 
   let form: FormData;
   try {
@@ -65,10 +81,11 @@ export async function POST(req: NextRequest, { params }: Params) {
         sha256: processed.sha256,
         data: processed.data,
         createdById: access.userId,
+        held,
       },
       select: ASSET_SELECT,
     });
-    await writeAuditLog({ orgId: params.orgId, actorUserId: access.userId, action: 'website.media.upload', extra: { websiteId: access.website!.id, assetId: asset.id } });
+    await writeAuditLog({ orgId: params.orgId, actorUserId: access.userId, action: 'website.media.upload', extra: { websiteId: access.website!.id, assetId: asset.id, ...(held && { via: 'request_addition', held: true }) } });
     return NextResponse.json({ asset, src: `asset:${asset.id}` }, { status: 201 });
   } catch (e) {
     if (e instanceof MediaRejected) return NextResponse.json({ error: e.message }, { status: 422 });

@@ -1003,6 +1003,9 @@ model SiteAsset {
   sha256         String
   data           Bytes
   createdById    String?
+  /// ADD-7: uploaded by someone who may ask for site additions but not edit the
+  /// site. Public site hosts serve it only once a release they serve uses it.
+  held           Boolean  @default(false)
   createdAt      DateTime @default(now())
 
   website Website @relation(fields: [websiteId], references: [id], onDelete: Cascade)

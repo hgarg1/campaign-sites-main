@@ -179,6 +179,9 @@ export default function WebsiteDetailPage() {
               <Link href={`/tenant/${orgId}/websites/${websiteId}/editor`} className="flex items-center gap-2 text-brand hover:text-brand-700 text-sm font-medium">
                 Edit sections →
               </Link>
+              <Link href={`/tenant/${orgId}/websites/${websiteId}/additions`} className="flex items-center gap-2 text-brand hover:text-brand-700 text-sm font-medium">
+                Site additions: ask for something new →
+              </Link>
               <Link href={`/tenant/${orgId}/websites/${websiteId}/launch`} className="flex items-center gap-2 text-brand hover:text-brand-700 text-sm font-medium">
                 Launch checklist: get found in search →
               </Link>

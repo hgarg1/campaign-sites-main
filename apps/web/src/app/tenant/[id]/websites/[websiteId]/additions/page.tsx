@@ -1,0 +1,165 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useParams, useRouter } from 'next/navigation';
+import { TenantLayout } from '@/components/tenant/shared';
+import { AdditionForm } from '@/components/tenant/additions/AdditionForm';
+import { CLOSED, STATUS, Skeleton, StatusBadge, readJson, type AdditionsIndex } from '@/components/tenant/additions/shared';
+
+/**
+ * ADD-7: site additions. Ask for something new on the site (photos, your own
+ * words, a prompt); a preview is prepared, and once an approver agrees it goes
+ * live. Everyone who can see the site sees the requests; only people allowed
+ * to ask for additions can make one.
+ */
+export default function AdditionsPage() {
+  const params = useParams();
+  const router = useRouter();
+  const orgId = params.id as string;
+  const websiteId = params.websiteId as string;
+  const apiBase = `/api/tenant/${orgId}/websites/${websiteId}`;
+  const [index, setIndex] = useState<AdditionsIndex | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [view, setView] = useState<'open' | 'finished'>('open');
+
+  const load = useCallback(() => {
+    setError(null);
+    return fetch(`${apiBase}/additions`)
+      .then((r) => readJson<AdditionsIndex>(r))
+      .then(setIndex)
+      .catch((e) => setError(e instanceof Error ? e.message : 'Could not load requests'));
+  }, [apiBase]);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const atLimit = index ? index.open >= index.limits.openPerSite : false;
+  const detail = (id: string) => `/tenant/${orgId}/websites/${websiteId}/additions/${id}`;
+
+  return (
+    <TenantLayout title="Site additions" subtitle="Ask for something new on the site, see a preview, then put it live once it is approved" orgId={orgId}>
+      <Link href={`/tenant/${orgId}/websites/${websiteId}`} className="mb-4 inline-block text-sm font-medium text-brand hover:text-brand-700">
+        ← Back to website
+      </Link>
+
+      {error && (
+        <p className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">
+          {error}
+        </p>
+      )}
+      {!index && !error && <Skeleton label="Loading requests" />}
+
+      {index && creating && (
+        <section className="mb-6 rounded-xl border border-gray-200 bg-white p-6" aria-labelledby="new-addition-title">
+          <h2 id="new-addition-title" className="mb-1 text-lg font-semibold text-gray-900">
+            New request
+          </h2>
+          <p className="mb-5 text-sm text-gray-600">
+            {index.live
+              ? 'It is added to the live version of the site. Nothing changes on the live site until an approver agrees.'
+              : 'The site is not live yet, so it is added to the draft.'}
+          </p>
+          <AdditionForm
+            apiBase={apiBase}
+            pages={index.pages}
+            limits={index.limits}
+            onCancel={() => setCreating(false)}
+            onSaved={(a) => router.push(detail(a.id))}
+          />
+        </section>
+      )}
+
+      {index && !creating && (
+        <div className="mb-6 flex flex-col gap-3 rounded-xl border border-gray-200 bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-sm font-semibold text-gray-900">How it works</h2>
+            <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-sm text-gray-600">
+              <li>Describe what you want, with your photos and words.</li>
+              <li>We prepare a preview link from the site’s building blocks, or ask platform staff to build something new.</li>
+              <li>An approver in your organization agrees, and it goes live.</li>
+            </ol>
+          </div>
+          {index.canRequest ? (
+            <div className="flex shrink-0 flex-col items-start gap-1 sm:items-end">
+              <button
+                type="button"
+                onClick={() => setCreating(true)}
+                disabled={atLimit || index.pages.length === 0}
+                className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+              >
+                New request
+              </button>
+              {atLimit && (
+                <p className="text-xs text-gray-600" role="status">
+                  {index.limits.openPerSite} requests are open. Finish or withdraw one to ask again.
+                </p>
+              )}
+              {index.pages.length === 0 && <p className="text-xs text-gray-600">Add a page to the site first.</p>}
+            </div>
+          ) : (
+            <p className="max-w-xs text-sm text-gray-600">Your role can see requests but not make them. An owner can give you “Request additions”.</p>
+          )}
+        </div>
+      )}
+
+      {index && index.data.length === 0 && !creating && (
+        <div className="rounded-xl border border-dashed border-gray-300 p-10 text-center">
+          <p className="text-sm font-medium text-gray-900">No requests yet</p>
+          <p className="mt-1 text-sm text-gray-600">Requests and their previews appear here.</p>
+        </div>
+      )}
+
+      {index && index.data.length > 0 && (() => {
+        const groups = { open: index.data.filter((a) => !CLOSED.has(a.status)), finished: index.data.filter((a) => CLOSED.has(a.status)) };
+        const shown = groups[view];
+        return (
+          <section aria-labelledby="requests-title">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <h2 id="requests-title" className="text-sm font-semibold text-gray-900">
+                Requests
+              </h2>
+              <div className="inline-flex rounded-lg border border-gray-300 p-0.5 text-sm" role="group" aria-label="Show">
+                {(['open', 'finished'] as const).map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    aria-pressed={view === k}
+                    onClick={() => setView(k)}
+                    className={`rounded-md px-3 py-1 ${view === k ? 'bg-brand text-white' : 'text-gray-700 hover:bg-gray-50'}`}
+                  >
+                    {k === 'open' ? 'Open' : 'Finished'} <span className="ml-0.5 opacity-75">{groups[k].length}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            {shown.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-gray-300 p-6 text-center text-sm text-gray-600">{view === 'open' ? 'Nothing open.' : 'Nothing finished yet.'}</p>
+            ) : (
+              <ul className="divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200 bg-white">
+                {shown.map((a) => (
+                  <li key={a.id}>
+                    <Link href={detail(a.id)} className="flex flex-col gap-1 px-5 py-4 hover:bg-gray-50 focus:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-ring sm:flex-row sm:items-center sm:gap-4">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-medium text-gray-900">{a.title}</p>
+                        <p className="truncate text-sm text-gray-600">{STATUS[a.status].next}</p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-3 text-xs text-gray-500">
+                        <span>
+                          {a.requester ? `${a.requester.name} · ` : ''}
+                          <time dateTime={a.updatedAt}>{new Date(a.updatedAt).toLocaleDateString()}</time>
+                        </span>
+                        <StatusBadge status={a.status} />
+                      </div>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        );
+      })()}
+    </TenantLayout>
+  );
+}

@@ -198,7 +198,31 @@ Notes the later stories must keep:
 - **ADD-5 · `websites:request_addition` everywhere — S.** The `WebsitePermission` union, the policy builder and simulator lists, the team-role pickers. Guard and unit tests in the `website-access.test.ts` pattern.
 - **ADD-6 · `additions:*` claims — S.** Migration, JSON catalogue entry, nav item, RBAC coverage.
 
-### Phase 2 — the tenant asks
+### Phase 2 — the tenant asks (done 2026-12-10)
+
+Built, then a UI pass and a security pass:
+
+- **The Additions tab.** A list split into open and finished requests, a request page with its progress in four steps, and a form. In the form, the page is drawn as an outline and you pick the slot; your words are kept verbatim; photos are picked or uploaded and can be reordered.
+- **Routes.** Every handler authorizes on the website and queries by its id. State changes are conditional updates.
+- **Limits.** At most 3 open requests per site and 10 submits a day, both counted under a per-site advisory lock. Running 6 creates at once against Postgres made exactly 3.
+- **Input checks.**
+  - Text is NFKC-normalised and loses every invisible character: format characters, tag characters and stray variation selectors. Emoji joiners are kept.
+  - Pages, places and photos are checked against the site again on submit.
+- **Photos uploaded by a requester are held.** If they may not edit the site, public hosts show the photo only once a release they serve uses it, and the requester may delete their own held photos. A site may hold at most 60.
+- **Withdrawing.** An approver may not withdraw while the org is suspended. A withdraw that loses a race cancels nothing.
+- **Names.** Someone who left the org shows as a former member, not by email. Tenants see only the fit's curated summary.
+- **Submitting.** Submit moves a request to `FITTING`. `startAdditionFit` is a stub until ADD-8.
+
+Notes ADD-8 must keep:
+
+- **Transitions.**
+  - Write every status change conditionally (`where: { status: 'FITTING' }` and so on), because a withdraw can land mid-fit; cancel the fit's BuildJob when that happens. The same applies to a STALE re-fit.
+  - Refuse to start a fit while the site's previous fit job still runs.
+- **Untrusted input.** The prompt, title, labels and text go to the model as quoted, untrusted data. `providedText` stays plain text.
+- **The model's output.** The patch is validated against the site-spec schema. It may add or fill the new section only. It never changes links, CTAs or other sections, even if the prompt asks.
+- **What tenants and staff see.**
+  - `fit.summary` is written by our code, never copied from the model.
+  - Staff views escape the prompt.
 
 - **ADD-7 · Additions tab — M.**
   - Where: `tenant/[id]/websites/[websiteId]/additions`, with a list, a new-request form and a request page.

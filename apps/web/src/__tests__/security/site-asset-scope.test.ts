@@ -69,6 +69,50 @@ describe('GET /api/render/media (ADD-2)', () => {
   });
 });
 
+describe('GET /api/render/media: photos held for a site addition (ADD-7)', () => {
+  let png: Buffer;
+  beforeAll(async () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const sharp = require('sharp');
+    png = await sharp({ create: { width: 4, height: 4, channels: 3, background: '#336699' } }).png().toBuffer();
+  });
+  const specs: Record<string, unknown> = {
+    rel_live: { pages: [{ sections: [{ content: { image: { src: 'asset:other' } } }] }] },
+    rel_preview: { pages: [{ sections: [{ content: { image: { src: `asset:${MINE}` } } }] }] },
+  };
+  beforeEach(() => {
+    db.siteAsset.findFirst.mockResolvedValue({ id: MINE, held: true, data: png, width: 4, height: 4, hasAlpha: false });
+    db.website.findUnique.mockResolvedValue({ id: 'w1', mode: 'NORMAL', liveReleaseId: 'rel_live' });
+    db.siteRelease.findUnique.mockImplementation(async ({ where, select }: { where: { id: string }; select: Record<string, boolean> }) =>
+      select.spec ? (specs[where.id] ? { spec: specs[where.id] } : null) : { websiteId: 'w1' },
+    );
+  });
+
+  it('is not shown on the live site until the live release uses it', async () => {
+    expect((await get('?slug=avery')).status).toBe(404);
+    expect((await get('?host=averyforsenate.com')).status).toBe(404);
+    specs.rel_live = specs.rel_preview;
+    expect((await get('?slug=avery')).status).toBe(200);
+    specs.rel_live = { pages: [] };
+  });
+
+  it('is shown in the preview that proposes it, and in no other', async () => {
+    expect((await get('?release=ckpreviewaaaaaaaaaaaaaaaa')).status).toBe(404);
+    specs.ckpreviewaaaaaaaaaaaaaaaa = specs.rel_preview;
+    expect((await get('?release=ckpreviewaaaaaaaaaaaaaaaa')).status).toBe(200);
+  });
+
+  it('is not shown by a site that was never published', async () => {
+    db.website.findUnique.mockResolvedValue({ id: 'w1', mode: 'NORMAL', liveReleaseId: null });
+    expect((await get('?slug=avery')).status).toBe(404);
+  });
+
+  it('leaves photos an editor uploaded as they were', async () => {
+    db.siteAsset.findFirst.mockResolvedValue({ id: MINE, held: false, data: png, width: 4, height: 4, hasAlpha: false });
+    expect((await get('?slug=avery')).status).toBe(200);
+  });
+});
+
 describe('foreignAssetIssues (ADD-2)', () => {
   it('flags images that are not this site\'s uploads, and malformed references', async () => {
     db.siteAsset.findMany.mockResolvedValue([{ id: MINE }]);

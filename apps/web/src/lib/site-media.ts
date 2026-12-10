@@ -161,14 +161,21 @@ export const DERIVATIVE_CACHE = 'public, max-age=31536000, s-maxage=31536000, im
  * website is always named, so a site can only ever serve its own images.
  * `public` is the renderer's year-long cache; the editor's copy stays private.
  */
-export async function derivativeResponse(segments: string[], websiteId: string, cache: 'public' | 'private' = 'private'): Promise<Response> {
+export async function derivativeResponse(
+  segments: string[],
+  websiteId: string,
+  cache: 'public' | 'private' = 'private',
+  /** ADD-7: whether a held upload may be shown here. Without it, held uploads are not. */
+  showsHeld?: (assetId: string) => Promise<boolean>,
+): Promise<Response> {
   const req = parseMediaPath(segments);
   if (!req) return new Response('Not found', { status: 404 });
   const asset = await prisma.siteAsset.findFirst({
     where: { id: req.id, websiteId },
-    select: { data: true, width: true, height: true, hasAlpha: true },
+    select: { id: true, held: true, data: true, width: true, height: true, hasAlpha: true },
   });
   if (!asset) return new Response('Not found', { status: 404 });
+  if (asset.held && !(showsHeld && (await showsHeld(asset.id)))) return new Response('Not found', { status: 404 });
   const { body, contentType } = await renderDerivative(asset, req);
   return new Response(new Uint8Array(body), {
     headers: {
