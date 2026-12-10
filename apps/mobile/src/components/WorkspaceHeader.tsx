@@ -59,6 +59,10 @@ export function WorkspaceHeader() {
             accessible={false}
             importantForAccessibility="no-hide-descendants"
             accessibilityElementsHidden
+            // Nor does the keyboard stop on it (Android keyboard navigation, MOB-24).
+            focusable={false}
+            tabIndex={-1}
+            pointer={false}
             onPress={() => setOpen(false)}
             style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(3, 7, 18, 0.6)' }}
           />

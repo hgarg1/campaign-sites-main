@@ -236,7 +236,8 @@ export function SiteDetail({ id }: { id: string }) {
                   : 'It won’t go live. The next build makes a new version.'}
             </T>
             {confirm.kind !== 'publish' ? (
-              <Field label="Note (optional)" value={note} onChangeText={setNote} maxLength={500} />
+              // Return closes the keyboard; approving or rejecting still takes the tap below (§5.3).
+              <Field label="Note (optional)" value={note} onChangeText={setNote} maxLength={500} returnKeyType="done" submitBehavior="blurAndSubmit" />
             ) : null}
             <Button
               label={

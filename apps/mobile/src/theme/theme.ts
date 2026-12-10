@@ -12,7 +12,7 @@
  * the same contrast rule as the web (campaignAccent), else the platform blue.
  * Status colours never take the accent.
  */
-import { app, campaignAccent, type ColorMode } from '@campaignsites/design-tokens';
+import { app, campaignAccent, parseHex, type ColorMode } from '@campaignsites/design-tokens';
 
 export type Theme = {
   mode: ColorMode;
@@ -33,11 +33,14 @@ export type Theme = {
 
 export function buildTheme(mode: ColorMode, campaignColor?: string | null): Theme {
   const base = app.base[mode];
-  const accent = campaignAccent(campaignColor ?? base.platformAccent, base.surface);
+  // A campaign's colour is free text on the web; one that isn't #rgb/#rrggbb
+  // ("red", rgb(), a typo) can't be checked for contrast, so the platform blue stands in.
+  const own = campaignColor && parseHex(campaignColor) ? campaignColor : null;
+  const accent = campaignAccent(own ?? base.platformAccent, base.surface);
   return {
     mode,
     colors: { ...base, ...app.status[mode], accent: accent.accent, onAccent: accent.onAccent },
-    accentAdjusted: Boolean(campaignColor) && accent.adjusted,
+    accentAdjusted: Boolean(own) && accent.adjusted,
     type: app.typeScale,
     radii: app.radii,
     space: (steps) => steps * app.spacing.unit,

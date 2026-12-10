@@ -13,7 +13,7 @@
  * Screens use Button and Tap, never a bare Pressable, so no control goes
  * uncounted (src/__tests__/telemetry.test.tsx checks).
  */
-import type { ReactNode, Ref } from 'react';
+import { useState, type ReactNode, type Ref } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -261,7 +261,73 @@ export function Card({ children, style }: { children: ReactNode; style?: ViewSty
  * Anything tappable that is not a Button: a row, a link, a chip. Counts the tap
  * under `track`, then runs onPress.
  */
-export function Tap({ track, onPress, accessibilityRole = 'button', ...props }: Omit<PressableProps, 'onPress'> & { track: string; onPress: () => void }) {
+/**
+ * A pointer over a control, or the keyboard's focus on it (MOB-24: an iPad's
+ * trackpad, a hardware keyboard, Android keyboard navigation, a Chromebook,
+ * the web).
+ *
+ * The pointer: `cursor: 'pointer'` gives the iPad's own pointer effect (iPadOS
+ * 17) and the hand on the web. React Native sends hover events on the web
+ * only, so a button's stronger edge is a web extra. Nothing changes a label's
+ * colours, so its contrast is the same with a pointer over it.
+ *
+ * The focus: a ring, except on iOS, which draws its own for Full Keyboard
+ * Access. On the web only for the keyboard (:focus-visible), not after a click.
+ */
+const POINTER = { cursor: 'pointer' } as const;
+
+function keyboardFocus(e: { target?: unknown; nativeEvent?: { target?: unknown } } | undefined): boolean {
+  if (Platform.OS !== 'web') return true;
+  const el = (e?.target ?? e?.nativeEvent?.target) as { matches?: (q: string) => boolean } | undefined;
+  try {
+    return el?.matches?.(':focus-visible') ?? true;
+  } catch {
+    return true;
+  }
+}
+
+function usePointer(props: Pick<PressableProps, 'onHoverIn' | 'onHoverOut' | 'onFocus' | 'onBlur'>) {
+  const t = useTheme();
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  return {
+    hovered,
+    ring: focused && Platform.OS !== 'ios' ? ({ outlineColor: t.colors.text, outlineWidth: 2, outlineOffset: 2, outlineStyle: 'solid' } as const) : null,
+    handlers: {
+      onHoverIn: (e: Parameters<NonNullable<PressableProps['onHoverIn']>>[0]) => {
+        setHovered(true);
+        props.onHoverIn?.(e);
+      },
+      onHoverOut: (e: Parameters<NonNullable<PressableProps['onHoverOut']>>[0]) => {
+        setHovered(false);
+        props.onHoverOut?.(e);
+      },
+      onFocus: (e: Parameters<NonNullable<PressableProps['onFocus']>>[0]) => {
+        setFocused(keyboardFocus(e as never));
+        props.onFocus?.(e);
+      },
+      onBlur: (e: Parameters<NonNullable<PressableProps['onBlur']>>[0]) => {
+        setFocused(false);
+        props.onBlur?.(e);
+      },
+    },
+  };
+}
+
+export function Tap({
+  track,
+  onPress,
+  accessibilityRole = 'button',
+  style,
+  pointer: showsPointer = true,
+  ...props
+}: Omit<PressableProps, 'onPress'> & {
+  track: string;
+  onPress: () => void;
+  /** False for something that isn't a control to the eye (a modal's backdrop). */
+  pointer?: boolean;
+}) {
+  const pointer = usePointer(props);
   return (
     <Pressable
       accessibilityRole={accessibilityRole}
@@ -270,6 +336,12 @@ export function Tap({ track, onPress, accessibilityRole = 'button', ...props }: 
         onPress();
       }}
       {...props}
+      {...pointer.handlers}
+      style={(state) => [
+        typeof style === 'function' ? style(state) : style,
+        showsPointer && !props.disabled ? POINTER : null,
+        showsPointer ? pointer.ring : null,
+      ]}
     />
   );
 }
@@ -303,8 +375,13 @@ export function Button({
   const filled = kind === 'primary';
   // Destructive actions are outlined danger, never a filled accent (§5.4).
   const fg = filled ? t.colors.onAccent : kind === 'danger' ? t.colors.danger : t.colors.accent;
+  const pointer = usePointer({});
+  const hover = pointer.hovered && !off;
+  // The outlined kinds' edge turns to their label's colour, the filled one's to the text colour.
+  const edge = filled ? t.colors.accent : kind === 'danger' ? t.colors.danger : t.colors.control;
   return (
     <Pressable
+      {...pointer.handlers}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={hint}
@@ -319,9 +396,11 @@ export function Button({
         {
           borderRadius: t.radii.button,
           backgroundColor: filled ? t.colors.accent : 'transparent',
-          borderColor: filled ? t.colors.accent : kind === 'danger' ? t.colors.danger : t.colors.control,
+          borderColor: hover ? (filled ? t.colors.text : fg) : edge,
           opacity: off ? 0.55 : pressed ? 0.8 : 1,
         },
+        off ? null : POINTER,
+        pointer.ring,
       ]}
     >
       {busy ? <ActivityIndicator color={fg} /> : emoji ? (
