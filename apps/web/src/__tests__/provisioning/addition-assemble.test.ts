@@ -25,6 +25,7 @@ jest.mock('@/lib/logger', () => ({ logger: { error: jest.fn(), warn: jest.fn(), 
 jest.mock('@/lib/notifications', () => ({ createNotification: jest.fn(async () => undefined) }));
 jest.mock('@/lib/provisioning-limits', () => ({ getProvisioningLimits: jest.fn(async () => ({ llmBudgetUsdPerMonth: 500, estimatedSectionActionUsd: 0.25 })) }));
 jest.mock('@/lib/section-ai', () => ({ monthSpend: jest.fn(async () => 0) }));
+jest.mock('@/lib/billing/entitlements', () => ({ entitlements: jest.fn() }));
 jest.mock('@/lib/member-policy', () => ({ checkMemberPermission: jest.fn(async () => true) }));
 jest.mock('workflow/api', () => ({ start: jest.fn() }));
 jest.mock('@/lib/addition-staff', () => ({ tellStaff: jest.fn(async () => undefined) }));
@@ -50,6 +51,7 @@ import { markStale } from '@/lib/addition-stale';
 import { refitStale } from '@/lib/addition-refresh';
 import { createNotification } from '@/lib/notifications';
 import { monthSpend } from '@/lib/section-ai';
+import { entitlements } from '@/lib/billing/entitlements';
 import { checkMemberPermission } from '@/lib/member-policy';
 import { additionView } from '@/lib/additions';
 import { reconcileStale } from '@/lib/addition-stale';
@@ -65,6 +67,8 @@ beforeEach(() => {
   jest.clearAllMocks();
   db.$transaction.mockImplementation(async (fn: (tx: typeof db) => unknown) => fn(db));
   db.buildJob.count.mockResolvedValue(0);
+  // BILL-5: the plan's model budget, not billed through a payer.
+  (entitlements as jest.Mock).mockResolvedValue({ limits: { buildsPerMonth: null, llmBudgetUsdPerMonth: 500 }, pool: null });
   db.buildJob.updateMany.mockResolvedValue({ count: 1 });
   (checkMemberPermission as jest.Mock).mockResolvedValue(true);
   db.additionRequest.findFirst.mockResolvedValue(REQUEST);
@@ -204,6 +208,29 @@ describe('the fit run', () => {
     expect(db.$executeRaw).toHaveBeenCalled();
     expect(db.buildJob.count.mock.calls[0][0].where).toMatchObject({ stage: 'EDITOR', status: 'IN_PROGRESS', website: { organizationId: 'o1' } });
     expect(db.buildJob.create).not.toHaveBeenCalled();
+  });
+
+  it('counts against the budget shared with the orgs billed together, fits running there included', async () => {
+    db.additionRequest.findUnique.mockResolvedValue({ ...REQUEST, buildJobId: null });
+    (entitlements as jest.Mock).mockResolvedValue({
+      limits: { buildsPerMonth: null, llmBudgetUsdPerMonth: 500 },
+      pool: { orgIds: ['payer', 'o1', 'o2'], buildsPerMonth: null, llmBudgetUsdPerMonth: 800 },
+    });
+    // The org has room; the pool has 796 spent and one fit (2.5) running elsewhere in it: 801 with this one.
+    (monthSpend as jest.Mock).mockImplementation(async (ids: string | string[]) => (Array.isArray(ids) ? 796 : 10));
+    db.buildJob.count.mockImplementation(async ({ where }: { where: { website: { organizationId: unknown } } }) => (typeof where.website.organizationId === 'string' ? 0 : 1));
+    expect(await prepareFit('add_1')).toEqual({ ok: false, reason: 'budget' });
+    expect(monthSpend).toHaveBeenCalledWith(['payer', 'o1', 'o2']);
+    expect(db.buildJob.create).not.toHaveBeenCalled();
+    (monthSpend as jest.Mock).mockImplementation(async () => 0);
+  });
+
+  it('admits a fit on a plan with no model budget cap', async () => {
+    db.additionRequest.findUnique.mockResolvedValue({ ...REQUEST, buildJobId: null });
+    (entitlements as jest.Mock).mockResolvedValue({ limits: { buildsPerMonth: null, llmBudgetUsdPerMonth: null }, pool: null });
+    (monthSpend as jest.Mock).mockResolvedValueOnce(100000);
+    db.buildJob.create.mockResolvedValue({ id: 'job_9' });
+    expect(await prepareFit('add_1')).toEqual({ ok: true, jobId: 'job_9' });
   });
 
   it('makes one EDITOR job and claims the request for it; a retry finds the same job', async () => {

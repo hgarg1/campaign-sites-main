@@ -11,7 +11,7 @@ import path from 'node:path';
 
 const root = path.resolve(__dirname, '../../../../..');
 const catalogue = JSON.parse(readFileSync(path.join(root, 'apps/web/config/system-admin-portal-claims.json'), 'utf8'));
-const migration = readFileSync(path.join(root, 'packages/database/prisma/migrations/20261210120100_additions_claims/migration.sql'), 'utf8');
+const migration = readFileSync(path.join(root, 'packages/database/prisma/migrations/20261210210100_additions_claims/migration.sql'), 'utf8');
 
 const EXPECTED = ['read', 'triage', 'build', 'catalog'].map((a) => `system_admin_portal:additions:${a}`);
 

@@ -20,6 +20,8 @@ import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
 import { getProvisioningLimits } from '@/lib/provisioning-limits';
 import { monthSpend } from '@/lib/section-ai';
+import { entitlements } from '@/lib/billing/entitlements';
+import { budgetRefusal } from '@/lib/billing/budget';
 import { assembleAddition, storedFit, type AssembleDeps } from '@/lib/addition-assemble';
 import type { TextBlock } from '@/lib/additions';
 import { tellStaff } from '@/lib/addition-staff';
@@ -54,18 +56,31 @@ export async function prepareFit(requestId: string): Promise<Prepared> {
     const job = await prisma.buildJob.findUnique({ where: { id: request.buildJobId }, select: { id: true, input: true } });
     if (job && obj(job.input).additionId === requestId && obj(job.input).submittedAt === request.submittedAt?.toISOString()) return { ok: true, jobId: job.id };
   }
-  const limits = await getProvisioningLimits();
+  // BILL-5: the plan's model budget, and the pool's when a payer bills the org.
+  const [limits, ent] = await Promise.all([getProvisioningLimits(), entitlements(request.organizationId)]);
   const perFit = limits.estimatedSectionActionUsd * FIT_COST_FACTOR;
   // One org's fits are admitted one at a time, each counting the fits still
   // running as already spent: three requests submitted together cannot all
   // pass a check that none of them has charged yet.
   const admitted = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'addition-fit:' + request.organizationId}))`;
-    const [spent, running] = await Promise.all([
+    const pool = ent.pool?.orgIds ?? null;
+    const fitsRunning = (organizationId: string | { in: string[] }) =>
+      tx.buildJob.count({ where: { stage: 'EDITOR', status: 'IN_PROGRESS', website: { organizationId }, input: { path: ['kind'], equals: 'addition' } } });
+    const [spent, running, poolSpent, poolRunning] = await Promise.all([
       monthSpend(request.organizationId),
-      tx.buildJob.count({ where: { stage: 'EDITOR', status: 'IN_PROGRESS', website: { organizationId: request.organizationId }, input: { path: ['kind'], equals: 'addition' } } }),
+      fitsRunning(request.organizationId),
+      pool ? monthSpend(pool) : null,
+      pool ? fitsRunning({ in: pool }) : 0,
     ]);
-    if (spent + (running + 1) * perFit > limits.llmBudgetUsdPerMonth) return null;
+    // Each running fit is counted at its worst case, in the org's month and in its pool's.
+    const over = budgetRefusal(
+      ent,
+      { runs: 0, spentUsd: spent + running * perFit },
+      poolSpent === null ? null : { runs: 0, spentUsd: poolSpent + poolRunning * perFit },
+      { runs: 0, usd: perFit, kind: 'action' },
+    );
+    if (over) return null;
     const job = await tx.buildJob.create({
       data: {
         websiteId: request.websiteId,

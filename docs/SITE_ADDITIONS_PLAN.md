@@ -422,6 +422,14 @@ Left as they are:
 - The tenant web bell still lists governance notices only. Addition notices reach people in the app, by email and by push.
 - Writing, editing and withdrawing a request stay on the web.
 
+### Joined with billing and the tablet app (2026-12-10)
+
+The feature was rebased onto main after BILL Phase 1 and MOB-19 to MOB-26 landed:
+
+- **Model budget.** A fit is admitted against the plan's model budget (BILL-5 `entitlements` and `budgetRefusal`), and against the pool's when a payer bills the org. Fits still running count at their worst case in both. The old global `llmBudgetUsdPerMonth` limit is no longer read.
+- **Migrations.** Ours are renamed to run after `20261210200100_billing_claims`, so a fresh database and production apply them in the same order. The two sets touch different tables.
+- **Phone.** The site screen moved into `components/SiteDetail` (list and detail side by side). The addition cards and the lock went with it, with the shared emoji, and the lock text says iPad or tablet where it should (`deviceWord`). Addition notices have their own emoji in Activity.
+
 **Rough size:** about 6–8 weeks for one engineer through Phase 5, not counting the components
 that requests turn out to need.
 
