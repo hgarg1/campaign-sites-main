@@ -17,6 +17,20 @@ import { logger } from '@/lib/logger';
  */
 export const MISCONFIGURED_GRACE_MS = 14 * 86_400_000;
 
+/**
+ * SEO-45: a domain removed while it served is RETIRED, not detached. For this
+ * long it stays attached to the renderer project and every path 308-redirects
+ * to the site's main address (site-state.ts), so links and rankings follow;
+ * then the hygiene sweep detaches it. The site can release it sooner.
+ */
+export const RETIRED_HOLD_DAYS = 180;
+export const RETIRED_HOLD_MS = RETIRED_HOLD_DAYS * 86_400_000;
+
+/** When a RETIRED domain's hold ends. */
+export function holdEndsAt(retiredAt: Date): Date {
+  return new Date(retiredAt.getTime() + RETIRED_HOLD_MS);
+}
+
 type Serving = { status: DomainStatus | string; misconfiguredAt?: Date | null };
 
 export function serves(d: Serving, now = new Date()): boolean {
@@ -39,7 +53,7 @@ export function servingWhere(now = new Date()): Prisma.SiteDomainWhereInput {
  */
 export async function ensurePrimary(websiteId: string, now = new Date()): Promise<string | null> {
   const rows = await prisma.siteDomain.findMany({
-    where: { websiteId, status: { not: 'REMOVING' } },
+    where: { websiteId, status: { notIn: ['REMOVING', 'RETIRED'] } },
     select: { id: true, hostname: true, status: true, isPrimary: true, misconfiguredAt: true },
     orderBy: [{ activatedAt: 'asc' }, { createdAt: 'asc' }],
   });
@@ -65,7 +79,7 @@ export async function makePrimary(websiteId: string, domainId: string): Promise<
     select: { slug: true, domains: { where: { status: { not: 'REMOVING' } }, select: { hostname: true } } },
   });
   if (!site) return;
-  // Every page names the canonical host, so every copy is stale.
+  // Every page names the canonical host, so every copy is stale (and a RETIRED host's redirect target moved).
   const ok = await revalidateSite({ slug: site.slug, hostnames: site.domains.map((d) => d.hostname) }, { immediate: true });
   if (!ok) logger.warn('The renderer was not told about a new primary domain', 'domains', { websiteId });
 }

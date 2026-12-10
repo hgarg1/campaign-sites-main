@@ -18,7 +18,7 @@ import { GET } from '@/app/api/render/state/route';
 import { siteState } from '@/lib/site-state';
 
 const since = new Date('2026-12-01T00:00:00Z');
-const site = (over: Record<string, unknown> = {}) => ({ id: 'w1', mode: 'NORMAL', modeChangedAt: null, liveReleaseId: 'r1', domains: [], ...over });
+const site = (over: Record<string, unknown> = {}) => ({ id: 'w1', slug: 'jordan', mode: 'NORMAL', modeChangedAt: null, liveReleaseId: 'r1', domains: [], ...over });
 
 beforeEach(() => {
   jest.resetAllMocks();
@@ -91,6 +91,31 @@ describe('one canonical copy (SEO-45)', () => {
     expect(await siteState({ host: 'jordanforcouncil.com' })).toEqual({ state: 'live' });
     db.siteDomain.findUnique.mockResolvedValue({ websiteId: 'w1', status: 'MISCONFIGURED', misconfiguredAt: new Date(Date.now() - 15 * 86_400_000) });
     expect(await siteState({ host: 'jordanforcouncil.com' })).toEqual({ state: 'none' });
+  });
+});
+
+describe('a removed domain during its hold (SEO-45)', () => {
+  const retired = { websiteId: 'w1', status: 'RETIRED', misconfiguredAt: null };
+  const withSite = (over: Record<string, unknown> = {}) =>
+    db.website.findUnique.mockImplementation(async (q: { where: { slug?: string } }) => (q.where.slug ? { id: 'w1' } : site(over)));
+
+  it('redirects to the main custom domain, or to the <slug> address when there is none', async () => {
+    db.siteDomain.findUnique.mockResolvedValue(retired);
+    withSite({ domains: [{ hostname: 'jordanforcouncil.com' }] });
+    expect(await siteState({ host: 'jordan2026.com' })).toEqual({ state: 'redirect', to: 'jordanforcouncil.com' });
+    withSite();
+    expect(await siteState({ host: 'jordan2026.com' })).toEqual({ state: 'redirect', to: 'jordan.campaign-sites.com' });
+    withSite({ mode: 'ARCHIVED' });
+    expect(await siteState({ host: 'jordan2026.com' })).toEqual({ state: 'redirect', to: 'jordan.campaign-sites.com' });
+  });
+
+  it("gives the site's own answer when the site is not readable", async () => {
+    db.siteDomain.findUnique.mockResolvedValue(retired);
+    withSite({ mode: 'MAINTENANCE' });
+    expect(await siteState({ host: 'jordan2026.com' })).toEqual({ state: 'maintenance' });
+    withSite({ liveReleaseId: null });
+    db.siteRelease.count.mockResolvedValue(1);
+    expect(await siteState({ host: 'jordan2026.com' })).toEqual({ state: 'gone' });
   });
 });
 

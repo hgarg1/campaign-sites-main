@@ -12,6 +12,10 @@ export const dynamic = 'force-dynamic';
  * answers with the records the tenant should now delete. 202 when the
  * hosting provider could not be reached: the domain stays REMOVING, is no
  * longer served, and the sweep finishes it.
+ *
+ * SEO-45: a domain that serves is held instead (RETIRED): it redirects to the
+ * site's main address for 180 days, and `held` names it. DELETE ?release=1
+ * detaches at once, a held domain included.
  */
 /**
  * SEO-45: PATCH { primary: true } makes a working domain the site's main
@@ -37,17 +41,18 @@ export async function PATCH(req: NextRequest, { params }: { params: { orgId: str
   }
 }
 
-export async function DELETE(_req: NextRequest, { params }: { params: { orgId: string; websiteId: string; domainId: string } }) {
+export async function DELETE(req: NextRequest, { params }: { params: { orgId: string; websiteId: string; domainId: string } }) {
   const access = await authorizeWebsiteRequest({ orgId: params.orgId, websiteId: params.websiteId, permission: { resource: 'websites', action: 'publish' } });
   if (!access.ok) return access.response;
   try {
-    const result = await removeDomain(access.website!, params.domainId);
+    const release = req.nextUrl.searchParams.get('release') === '1';
+    const result = await removeDomain(access.website!, params.domainId, { hold: !release });
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
     await writeAuditLog({
       orgId: params.orgId,
       actorUserId: access.userId,
-      action: 'website.domain.remove',
-      extra: { websiteId: access.website!.id, hostnames: [...result.value.removed, ...result.value.pending] },
+      action: result.value.held.length ? 'website.domain.retire' : 'website.domain.remove',
+      extra: { websiteId: access.website!.id, hostnames: [...result.value.removed, ...result.value.pending, ...result.value.held], release },
     });
     return NextResponse.json(result.value, { status: result.status });
   } catch {

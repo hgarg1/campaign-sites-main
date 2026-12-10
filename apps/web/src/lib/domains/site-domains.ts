@@ -1,6 +1,6 @@
 import type { DomainStatus, Prisma } from '@prisma/client';
 import { revalidateSite } from '@campaignsites/provisioning-core';
-import { ensurePrimary } from './serving';
+import { ensurePrimary, holdEndsAt, serves } from './serving';
 import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
 import { parseHostname } from './hostnames';
@@ -28,6 +28,8 @@ import {
  *   MISCONFIGURED a later check failed (PW-304)
  *   CONFLICT      in use by another Vercel project
  *   REMOVING      being detached; the row goes once Vercel lets go of it
+ *   RETIRED       SEO-45: removed while serving; still attached, redirecting
+ *                 to the site's main address for 180 days, then REMOVING
  * Every transition is recorded on the domain's `domain.lifecycle` OpsJob.
  */
 
@@ -35,10 +37,12 @@ export const TRANSITIONS: Record<DomainStatus, DomainStatus[]> = {
   PENDING: ['AWAITING_DNS', 'CONFLICT', 'REMOVING'],
   AWAITING_DNS: ['VERIFYING', 'CONFLICT', 'REMOVING'],
   VERIFYING: ['ACTIVE', 'AWAITING_DNS', 'CONFLICT', 'REMOVING'],
-  ACTIVE: ['MISCONFIGURED', 'REMOVING'],
-  MISCONFIGURED: ['VERIFYING', 'ACTIVE', 'AWAITING_DNS', 'REMOVING'],
+  ACTIVE: ['MISCONFIGURED', 'REMOVING', 'RETIRED'],
+  MISCONFIGURED: ['VERIFYING', 'ACTIVE', 'AWAITING_DNS', 'REMOVING', 'RETIRED'],
   CONFLICT: ['PENDING', 'REMOVING'],
   REMOVING: [],
+  // Released (or the hold ended), or connected again by the same site.
+  RETIRED: ['REMOVING', 'AWAITING_DNS'],
 };
 
 export const canMove = (from: DomainStatus, to: DomainStatus) => TRANSITIONS[from].includes(to);
@@ -82,6 +86,7 @@ const GUIDANCE: Record<DomainStatus, string> = {
   MISCONFIGURED: 'Our checks can no longer find the records below. If visitors still reach the site here, it keeps working for 14 days, then stops. Put the records back before then.',
   CONFLICT: 'This domain is connected to another Vercel project.',
   REMOVING: 'Being removed.',
+  RETIRED: 'Removed. Every page here redirects to the site\'s main address for now.',
 };
 
 export interface DomainView {
@@ -96,6 +101,8 @@ export interface DomainView {
   problems: string[];
   lastCheckedAt: string | null;
   activatedAt: string | null;
+  /** SEO-45: for a RETIRED domain, when its redirect stops and it is detached. */
+  holdEndsAt: string | null;
 }
 
 type Row = {
@@ -106,10 +113,12 @@ type Row = {
   verification: Prisma.JsonValue | null;
   lastCheckedAt: Date | null;
   activatedAt: Date | null;
+  retiredAt: Date | null;
 };
 
 export function domainView(row: Row): DomainView {
   const d = detailsOf(row);
+  const holdEnd = row.status === 'RETIRED' && row.retiredAt ? holdEndsAt(row.retiredAt) : null;
   return {
     id: row.id,
     hostname: row.hostname,
@@ -122,14 +131,17 @@ export function domainView(row: Row): DomainView {
         ? d.conflict
         : row.status === 'AWAITING_DNS' && d?.lastCheck?.stoppedAt
           ? 'Still waiting for DNS. We stopped checking automatically; once the records are in place, press Check again.'
-          : GUIDANCE[row.status],
+          : holdEnd
+            ? `Removed. Until ${holdEnd.toISOString().slice(0, 10)}, every page here redirects to the same page at the site's main address, so old links and search rankings carry over. Keep its DNS records until then. Release it now to use this domain somewhere else.`
+            : GUIDANCE[row.status],
     problems: row.status === 'ACTIVE' ? [] : ((d?.lastCheck?.problems as string[] | undefined) ?? []),
     lastCheckedAt: row.lastCheckedAt?.toISOString() ?? null,
     activatedAt: row.activatedAt?.toISOString() ?? null,
+    holdEndsAt: holdEnd?.toISOString() ?? null,
   };
 }
 
-const ROW = { id: true, hostname: true, status: true, isPrimary: true, verification: true, lastCheckedAt: true, activatedAt: true, websiteId: true } as const;
+const ROW = { id: true, hostname: true, status: true, isPrimary: true, verification: true, lastCheckedAt: true, activatedAt: true, retiredAt: true, misconfiguredAt: true, websiteId: true } as const;
 
 export async function listDomains(websiteId: string): Promise<DomainView[]> {
   const rows = await prisma.siteDomain.findMany({ where: { websiteId }, orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }], select: ROW });
@@ -182,13 +194,16 @@ export async function moveDomain(
       ...(to === 'ACTIVE' ? { activatedAt: new Date(), misconfiguredAt: null } : {}),
       // SEO-45: the 14 days a MISCONFIGURED domain keeps serving start now.
       ...(to === 'MISCONFIGURED' ? { misconfiguredAt: new Date() } : {}),
+      // SEO-45: a retired domain is never the main address; its 180-day hold starts now.
+      ...(to === 'RETIRED' ? { retiredAt: new Date(), isPrimary: false } : {}),
+      ...(row.status === 'RETIRED' ? { retiredAt: null } : {}),
     },
   });
   if (!count) return false;
   await recordTransition(domainId, row.status, to, note);
-  if (row.status === 'ACTIVE' || to === 'ACTIVE') await purgeHost(row.websiteId, row.hostname);
+  if (row.status === 'ACTIVE' || to === 'ACTIVE' || to === 'RETIRED') await purgeHost(row.websiteId, row.hostname);
   // SEO-45: the first domain to go ACTIVE becomes primary; a removed primary hands over.
-  if (row.status === 'ACTIVE' || to === 'ACTIVE' || to === 'REMOVING') await ensurePrimary(row.websiteId);
+  if (row.status === 'ACTIVE' || to === 'ACTIVE' || to === 'REMOVING' || to === 'RETIRED') await ensurePrimary(row.websiteId);
   return true;
 }
 
@@ -223,7 +238,11 @@ async function attachRow(cfg: VercelDomainsConfig, id: string, fetchFn?: Fetch):
   const details = detailsOf(row);
   if (!details) return fail(500, 'The domain record is incomplete');
   if (row.status === 'CONFLICT') await moveDomain(id, 'PENDING', 'Retrying');
-  else if (row.status !== 'PENDING') return { ok: true, status: 200, value: null };
+  else if (row.status === 'RETIRED') {
+    // SEO-45: connected again during its hold. Still attached, records known: check DNS again.
+    await moveDomain(id, 'AWAITING_DNS', 'Connected again during its hold');
+    return { ok: true, status: 200, value: null };
+  } else if (row.status !== 'PENDING') return { ok: true, status: 200, value: null };
 
   let domain: ProjectDomain;
   try {
@@ -333,27 +352,46 @@ async function removalSet(websiteId: string, domainId: string) {
  * is told which records to delete; reminders run for 30 days (PW-308, from
  * the `domain.cleanup` job). When Vercel cannot be reached the domain stays
  * REMOVING and the sweep finishes it (finishRemoval).
+ *
+ * SEO-45: with `hold`, a domain that serves is RETIRED instead: it stays
+ * attached and redirects to the site's main address for 180 days, and its
+ * records must stay. Only the site's own "Remove" asks for a hold; releasing
+ * a RETIRED domain, deleting a site and the end of a hold do not.
  */
 export async function removeDomain(
   website: { id: string },
   domainId: string,
-  opts: { cfg?: VercelDomainsConfig | null; fetchFn?: Fetch } = {},
-): Promise<DomainResult<{ removed: string[]; pending: string[]; recordsToDelete: DnsRecord[] }>> {
+  opts: { cfg?: VercelDomainsConfig | null; fetchFn?: Fetch; hold?: boolean } = {},
+): Promise<DomainResult<{ removed: string[]; pending: string[]; held: string[]; holdEndsAt: string | null; recordsToDelete: DnsRecord[] }>> {
   const rows = await removalSet(website.id, domainId);
   if (!rows.length) return fail(404, 'Domain not found');
   const cfg = opts.cfg === undefined ? vercelDomainsConfig() : opts.cfg;
 
-  for (const row of rows) if (row.status !== 'REMOVING') await moveDomain(row.id, 'REMOVING', 'Removed by the site');
+  const held: string[] = [];
+  const detach: typeof rows = [];
+  for (const row of rows) {
+    if (opts.hold && (row.status === 'RETIRED' || (serves(row) && (await moveDomain(row.id, 'RETIRED', 'Removed by the site: held, redirecting'))))) {
+      held.push(row.hostname);
+      continue;
+    }
+    if (row.status !== 'REMOVING') await moveDomain(row.id, 'REMOVING', row.status === 'RETIRED' ? 'Released by the site' : 'Removed by the site');
+    detach.push(row);
+  }
 
   const removed: string[] = [];
   const pending: string[] = [];
   const recordsToDelete: DnsRecord[] = [];
-  for (const row of rows) {
+  for (const row of detach) {
     const done = await finishRemoval(row.id, { cfg, fetchFn: opts.fetchFn });
     (done ? removed : pending).push(row.hostname);
     recordsToDelete.push(...(detailsOf(row)?.records ?? []));
   }
-  return { ok: true, status: pending.length ? 202 : 200, value: { removed, pending, recordsToDelete } };
+  const firstHeld = held.length ? await prisma.siteDomain.findFirst({ where: { websiteId: website.id, hostname: { in: held } }, select: { retiredAt: true } }) : null;
+  return {
+    ok: true,
+    status: pending.length ? 202 : 200,
+    value: { removed, pending, held, holdEndsAt: firstHeld?.retiredAt ? holdEndsAt(firstHeld.retiredAt).toISOString() : null, recordsToDelete },
+  };
 }
 
 /** Days the tenant is reminded to delete records that still point at us. */

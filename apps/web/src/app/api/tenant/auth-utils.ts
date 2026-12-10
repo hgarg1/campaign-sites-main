@@ -189,6 +189,7 @@ export async function writeAuditLog(payload: {
     | 'website.ai_edit'
     | 'website.domain.add'
     | 'website.domain.remove'
+    | 'website.domain.retire'
     | 'website.domain.primary'
     | 'website.domain.connect'
     | 'file.download';

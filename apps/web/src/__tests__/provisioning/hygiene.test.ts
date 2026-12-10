@@ -15,7 +15,7 @@ jest.mock('@/lib/org-notices', () => ({ notifyOrgAdmins: jest.fn(async () => ({ 
 jest.mock('@/lib/build-runs', () => ({ runHasEnded: jest.fn(async () => true) }));
 
 import { notifyOrgAdmins } from '@/lib/org-notices';
-import { finishRemovals, remindDomainCleanups, retentionDays } from '@/lib/hygiene';
+import { endDomainHolds, finishRemovals, remindDomainCleanups, retentionDays } from '@/lib/hygiene';
 import type { DnsLookup } from '@/lib/domains/dns-preflight';
 import { resetTables, tables } from './helpers/domain-fakes';
 
@@ -123,6 +123,26 @@ describe('domains left REMOVING', () => {
     const finish = jest.fn(async () => false);
     expect(await finishRemovals({ now: NOW, finish })).toEqual({ finished: 0, pending: 1 });
     expect(finish).toHaveBeenCalledWith('d1');
+  });
+});
+
+describe('domain holds (SEO-45)', () => {
+  it('end after 180 days: the domain is released like any removal', async () => {
+    tables.siteDomain.push(
+      { id: 'd1', websiteId: 'w1', hostname: 'old.com', status: 'RETIRED', retiredAt: ago(180 * DAY) },
+      { id: 'd2', websiteId: 'w1', hostname: 'recent.com', status: 'RETIRED', retiredAt: ago(179 * DAY) },
+      { id: 'd3', websiteId: 'w2', hostname: 'live.com', status: 'ACTIVE', retiredAt: null },
+    );
+    const finish = jest.fn(async () => true);
+    expect(await endDomainHolds({ now: NOW, finish })).toEqual({ ended: 1, pending: 0 });
+    expect(finish).toHaveBeenCalledWith('d1');
+    expect(tables.siteDomain.map((d) => [d.hostname, d.status])).toEqual([['old.com', 'REMOVING'], ['recent.com', 'RETIRED'], ['live.com', 'ACTIVE']]);
+  });
+
+  it('leave the domain REMOVING for the retry sweep when Vercel cannot be reached', async () => {
+    tables.siteDomain.push({ id: 'd1', websiteId: 'w1', hostname: 'old.com', status: 'RETIRED', retiredAt: ago(200 * DAY) });
+    expect(await endDomainHolds({ now: NOW, finish: async () => false })).toEqual({ ended: 0, pending: 1 });
+    expect(tables.siteDomain[0].status).toBe('REMOVING');
   });
 });
 

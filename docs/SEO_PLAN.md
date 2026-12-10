@@ -45,7 +45,6 @@ exists and stays out of search, or is a 404, until the named field is set:
 - SEO-29: the marketing home page's JavaScript was not measured after the change.
 - SEO-30: a closed job opening answers 200 with "This role has closed" and noindex, not 410.
 - SEO-44: a removed page is still a 404, and staff have no screen to add a redirect by hand.
-- SEO-45: a removed custom domain is not held for 180 days to redirect; the owner decides.
 - SEO-47: no automatic match against FEC filings; staff confirm by hand.
 
 **Owner actions** (settings and decisions, not code):
@@ -65,7 +64,6 @@ exists and stays out of search, or is a 404, until the named field is set:
   events a month per team), with `@vercel/speed-insights` 2, which measures soft navigations.
   Plus ($10 per project a month and usage) is worth it once campaign sites have real traffic.
 - Done 2026-12-10: `EMAIL_FROM` is "CampaignSites <noreply@team.campaign-sites.com>".
-- Whether to hold removed custom domains for 180 days (SEO-45).
 - The review fields in the table above.
 
 There are three parts:
@@ -200,6 +198,11 @@ by the proxy, kept for a year, editable by staff. Fact pages whose date has pass
   until the domain has failed for 14 days.
 - A removed domain stays attached for 180 days, redirecting to the new canonical while its
   DNS still points at us, and the campaign is told to use Search Console's Change of Address.
+  Built 2026-12-10 (owner's decision): a domain removed while it serves is RETIRED. Every path
+  308-redirects to the site's main address, worked out per request, so it follows a later
+  change of main address. The hourly hygiene sweep detaches it after 180 days. "Release now"
+  detaches it at once; connecting it again sends it back to the DNS check; deleting the site
+  detaches it with the rest. A domain that never went live is removed at once, as before.
 
 **SEO-46 · Search checks in the site monitor (0.1.7 and everything above). Small.**
 Add to `api/cron/site-monitor`, for every live, non-test site: the home page answers 200 with

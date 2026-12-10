@@ -11,7 +11,7 @@ import { TenantLayout } from '@/components/tenant/shared';
  * as found, missing or wrong, until the domain is live.
  */
 
-type Status = 'PENDING' | 'AWAITING_DNS' | 'VERIFYING' | 'ACTIVE' | 'MISCONFIGURED' | 'CONFLICT' | 'REMOVING';
+type Status = 'PENDING' | 'AWAITING_DNS' | 'VERIFYING' | 'ACTIVE' | 'MISCONFIGURED' | 'CONFLICT' | 'REMOVING' | 'RETIRED';
 interface DnsRecord {
   type: string;
   name: string;
@@ -45,6 +45,7 @@ const BADGE: Record<Status, [string, string]> = {
   MISCONFIGURED: ['Not working', 'bg-red-50 text-red-800'],
   CONFLICT: ['In use elsewhere', 'bg-red-50 text-red-800'],
   REMOVING: ['Removing', 'bg-gray-100 text-gray-700'],
+  RETIRED: ['Redirecting', 'bg-gray-100 text-gray-700'],
 };
 const STATE: Record<Setup['records'][number]['state'], [string, string]> = {
   found: ['Found', 'text-green-700'],
@@ -273,7 +274,7 @@ export default function DomainsPage() {
   useEffect(() => {
     load();
   }, [load]);
-  const settling = domains?.some((d) => d.status !== 'ACTIVE' && d.status !== 'CONFLICT');
+  const settling = domains?.some((d) => d.status !== 'ACTIVE' && d.status !== 'CONFLICT' && d.status !== 'RETIRED');
   // PW-313: the Domain Connect popup reports back here when the provider returns.
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
@@ -310,8 +311,18 @@ export default function DomainsPage() {
   const add = () =>
     call('add', api, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ hostname }) }, () => setHostname(''));
   const check = (d: Domain) => call(d.id, `${api}/${d.id}/check`, { method: 'POST' }, () => setNotice(`Checking ${d.hostname}…`));
-  const remove = (d: Domain) =>
-    call(d.id, `${api}/${d.id}`, { method: 'DELETE' }, (r) => {
+  const remove = (d: Domain, release = false) =>
+    call(d.id, `${api}/${d.id}${release ? '?release=1' : ''}`, { method: 'DELETE' }, (r) => {
+      const held = (r.held as string[] | undefined) ?? [];
+      const until = typeof r.holdEndsAt === 'string' ? r.holdEndsAt.slice(0, 10) : null;
+      // SEO-45: a domain that was live keeps redirecting, so its DNS records must stay.
+      if (held.length) {
+        setNotice(
+          `Removed. Until ${until ?? 'the hold ends'}, every page at ${held.join(' and ')} redirects to the same page at the site's main address, so old links and search rankings carry over. ` +
+            'Keep its DNS records until then. If the site was found in search at this address, use "Change of Address" in Google Search Console too.',
+        );
+        return;
+      }
       const recs = (r.recordsToDelete as DnsRecord[] | undefined) ?? [];
       // SEO-45: a main address that moves loses its search rankings unless Google is told.
       const moved = d.isPrimary && d.status === 'ACTIVE' ? ' If the site was found in search at this address, use "Change of Address" in Google Search Console to tell Google where it went.' : '';
@@ -379,9 +390,14 @@ export default function DomainsPage() {
                     Make main address
                   </button>
                 )}
-                {d.status !== 'REMOVING' && (
+                {d.status !== 'REMOVING' && d.status !== 'RETIRED' && (
                   <button type="button" disabled={busy === d.id} onClick={() => remove(d)} className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50">
                     Remove
+                  </button>
+                )}
+                {d.status === 'RETIRED' && (
+                  <button type="button" disabled={busy === d.id} onClick={() => remove(d, true)} className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+                    Release now
                   </button>
                 )}
               </span>

@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/database';
 import { serves, servingWhere } from '@/lib/domains/serving';
+import { platformSiteHost } from '@/lib/site-address';
 
 /**
  * SEO-42: what an address of a campaign site should tell search engines, for
@@ -13,7 +14,9 @@ import { serves, servingWhere } from '@/lib/domains/serving';
  *   gone         410: this address served a live site that is no longer there
  *   redirect     308 to `to` (a renamed slug or a moved domain, SEO-43/45; and,
  *                for a live site with a custom domain, every other host of it
- *                and its <slug> subdomain, so there is one canonical copy)
+ *                and its <slug> subdomain, so there is one canonical copy; and
+ *                a domain the site removed, during its 180-day hold, to the
+ *                main address, custom or <slug>)
  *   none         404: nothing was ever here
  *
  * Keep the shape in step with apps/sites/src/lib/site-state.ts.
@@ -33,11 +36,13 @@ export const tombstoneKey = (target: { slug: string } | { host: string }) =>
 /** A slug or a hostname (already validated) to its state. */
 export async function siteState(target: { slug: string } | { host: string }): Promise<SiteState> {
   let websiteId: string | null = null;
+  let retired = false;
   if ('slug' in target) {
     websiteId = (await prisma.website.findUnique({ where: { slug: target.slug }, select: { id: true } }))?.id ?? null;
   } else {
     const domain = await prisma.siteDomain.findUnique({ where: { hostname: target.host }, select: { websiteId: true, status: true, misconfiguredAt: true } });
-    websiteId = domain && serves(domain) ? domain.websiteId : null;
+    retired = domain?.status === 'RETIRED';
+    websiteId = domain && (serves(domain) || retired) ? domain.websiteId : null;
   }
 
   if (websiteId) {
@@ -45,6 +50,7 @@ export async function siteState(target: { slug: string } | { host: string }): Pr
       where: { id: websiteId },
       select: {
         id: true,
+        slug: true,
         mode: true,
         modeChangedAt: true,
         liveReleaseId: true,
@@ -54,7 +60,9 @@ export async function siteState(target: { slug: string } | { host: string }): Pr
     // SEO-45: one canonical copy. Other hosts and the subdomain of a readable site send people there.
     const primary = site?.domains[0]?.hostname;
     const elsewhere = primary && ('slug' in target || target.host !== primary);
-    if (site?.liveReleaseId && elsewhere && (site.mode === 'NORMAL' || site.mode === 'ARCHIVED')) return { state: 'redirect', to: primary };
+    const readable = Boolean(site?.liveReleaseId) && (site?.mode === 'NORMAL' || site?.mode === 'ARCHIVED');
+    if (readable && retired) return { state: 'redirect', to: primary ?? platformSiteHost(site!.slug) };
+    if (readable && elsewhere) return { state: 'redirect', to: primary };
     if (site) {
       if (!site.liveReleaseId) {
         // Unpublished: gone if it was ever live here, else never anything.

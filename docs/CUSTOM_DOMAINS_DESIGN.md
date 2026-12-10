@@ -120,8 +120,9 @@ callback therefore does nothing. Activation comes only from DNS and Vercel verif
 
 **State machine** (`SiteDomain.status`):
 `PENDING → AWAITING_DNS (connect or manual) → VERIFYING → ACTIVE`, with `MISCONFIGURED` (a later
-check failed), `CONFLICT` (in use elsewhere) and `REMOVING`. Every transition is recorded on the
-`OpsJob` for that domain.
+check failed), `CONFLICT` (in use elsewhere), `REMOVING`, and `RETIRED` (SEO-45: removed by the
+site while serving; it stays attached and redirects to the site's main address for 180 days, then
+goes `REMOVING`). Every transition is recorded on the `OpsJob` for that domain.
 
 ## 6. Manual path (providers without Domain Connect)
 

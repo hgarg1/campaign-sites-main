@@ -10,6 +10,7 @@ let rows: Row[] = [];
 const matches = (r: Row, where: Record<string, unknown>) =>
   Object.entries(where).every(([k, v]) => {
     if (v && typeof v === 'object' && 'not' in v) return r[k as keyof Row] !== (v as { not: unknown }).not;
+    if (v && typeof v === 'object' && 'notIn' in v) return !(v as { notIn: unknown[] }).notIn.includes(r[k as keyof Row]);
     return r[k as keyof Row] === v;
   });
 const db = {
@@ -55,7 +56,7 @@ describe('serves', () => {
     expect(serves({ status: 'MISCONFIGURED', misconfiguredAt: at(13) }, NOW)).toBe(true);
     expect(serves({ status: 'MISCONFIGURED', misconfiguredAt: new Date(NOW.getTime() - MISCONFIGURED_GRACE_MS) }, NOW)).toBe(false);
     expect(serves({ status: 'MISCONFIGURED', misconfiguredAt: null }, NOW)).toBe(false);
-    for (const status of ['PENDING', 'AWAITING_DNS', 'VERIFYING', 'CONFLICT', 'REMOVING']) expect(serves({ status }, NOW)).toBe(false);
+    for (const status of ['PENDING', 'AWAITING_DNS', 'VERIFYING', 'CONFLICT', 'REMOVING', 'RETIRED']) expect(serves({ status }, NOW)).toBe(false);
   });
 });
 

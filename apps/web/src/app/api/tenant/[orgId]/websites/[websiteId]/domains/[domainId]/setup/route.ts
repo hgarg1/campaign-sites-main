@@ -17,7 +17,7 @@ export async function GET(_req: NextRequest, { params }: { params: { orgId: stri
   try {
     const row = await prisma.siteDomain.findFirst({
       where: { id: params.domainId, websiteId: access.website!.id },
-      select: { id: true, hostname: true, status: true, isPrimary: true, verification: true, lastCheckedAt: true, activatedAt: true },
+      select: { id: true, hostname: true, status: true, isPrimary: true, verification: true, lastCheckedAt: true, activatedAt: true, retiredAt: true },
     });
     const details = row && detailsOf(row);
     if (!row || !details) return NextResponse.json({ error: 'Domain not found' }, { status: 404 });

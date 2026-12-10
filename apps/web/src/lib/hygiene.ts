@@ -13,7 +13,8 @@ import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
 import { retryUnstartedEvents } from '@/lib/domain-events';
 import { recheckDomains } from '@/lib/domains/verification';
-import { detailsOf, finishRemoval, type DnsRecord } from '@/lib/domains/site-domains';
+import { detailsOf, finishRemoval, moveDomain, type DnsRecord } from '@/lib/domains/site-domains';
+import { RETIRED_HOLD_MS } from '@/lib/domains/serving';
 import { preflight, type DnsLookup } from '@/lib/domains/dns-preflight';
 import { parseHostname } from '@/lib/domains/hostnames';
 import { notifyOrgAdmins } from '@/lib/org-notices';
@@ -246,6 +247,31 @@ export async function finishRemovals(opts: { now?: Date; limit?: number; finish?
   return { finished, pending: rows.length - finished };
 }
 
+/**
+ * SEO-45: domains whose 180-day hold has ended are detached like any removal
+ * (REMOVING, then finishRemoval; the records reminder starts then). When
+ * Vercel cannot be reached the domain stays REMOVING for finishRemovals.
+ */
+export async function endDomainHolds(
+  opts: { now?: Date; limit?: number; finish?: (id: string) => Promise<boolean> } = {},
+): Promise<{ ended: number; pending: number }> {
+  const now = opts.now ?? new Date();
+  const finish = opts.finish ?? ((id: string) => finishRemoval(id));
+  const rows = await prisma.siteDomain.findMany({
+    where: { status: 'RETIRED', retiredAt: { lte: new Date(now.getTime() - RETIRED_HOLD_MS) } },
+    select: { id: true },
+    take: opts.limit ?? 20,
+  });
+  let ended = 0;
+  let pending = 0;
+  for (const r of rows) {
+    if (!(await moveDomain(r.id, 'REMOVING', 'Hold ended after 180 days'))) continue;
+    if (await finish(r.id)) ended += 1;
+    else pending += 1;
+  }
+  return { ended, pending };
+}
+
 interface CleanupInput {
   hostname: string;
   organizationId: string | null;
@@ -327,13 +353,14 @@ export async function remindDomainCleanups(
 
 // ─── The sweep ───────────────────────────────────────────────────────────────
 
-export type SweepName = 'intakes' | 'domainEvents' | 'domainRechecks' | 'domainRemovals' | 'domainCleanups' | 'stuckRuns' | 'llmLogs' | 'orphanedFiles' | 'stalePreviews' | 'integrationHealth' | 'contributionPayloads' | 'usageRollups' | 'pushReceipts' | 'sitePurges' | 'identityReviews';
+export type SweepName = 'intakes' | 'domainEvents' | 'domainRechecks' | 'domainRemovals' | 'domainHolds' | 'domainCleanups' | 'stuckRuns' | 'llmLogs' | 'orphanedFiles' | 'stalePreviews' | 'integrationHealth' | 'contributionPayloads' | 'usageRollups' | 'pushReceipts' | 'sitePurges' | 'identityReviews';
 
 export const SWEEPS: Record<SweepName, (now: Date) => Promise<Record<string, number>>> = {
   intakes: (now) => retryIntakes({ now }),
   domainEvents: (now) => retryUnstartedEvents({ now, limit: 50 }) as Promise<Record<string, number>>,
   domainRechecks: (now) => recheckDomains({ now, limit: 50 }) as unknown as Promise<Record<string, number>>,
   domainRemovals: (now) => finishRemovals({ now }),
+  domainHolds: (now) => endDomainHolds({ now }),
   domainCleanups: (now) => remindDomainCleanups({ now }),
   stuckRuns: (now) => reapStuckRuns({ now }) as unknown as Promise<Record<string, number>>,
   llmLogs: (now) => redactLlmLogs({ now }),

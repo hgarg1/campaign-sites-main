@@ -403,6 +403,8 @@ model SiteDomain {
   activatedAt      DateTime?
   /// SEO-45: when it went MISCONFIGURED. It keeps serving, canonical unchanged, for 14 days from here.
   misconfiguredAt  DateTime?
+  /// SEO-45: when it was removed while serving (status RETIRED). The hold ends 180 days later.
+  retiredAt        DateTime?
   createdAt        DateTime             @default(now())
   updatedAt        DateTime             @updatedAt
 
@@ -421,6 +423,8 @@ enum DomainStatus {
   MISCONFIGURED
   CONFLICT
   REMOVING
+  /// SEO-45: removed by the site while serving; redirects to the site's main address until 180 days after retiredAt, then detached.
+  RETIRED
 }
 
 /// PW-313: Domain Connect discovery and apply events, per DNS provider, so

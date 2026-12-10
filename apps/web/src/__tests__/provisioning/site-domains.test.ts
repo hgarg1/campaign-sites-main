@@ -21,6 +21,14 @@ import { resetTables, resetVercel, row, tables, vercel, vercelCfg as cfg, vercel
 const site = { id: 'w1' };
 const attach = (name: string, opts: { cfg?: typeof cfg | null } = {}) => attachDomain(site, name, { cfg: opts.cfg === undefined ? cfg : opts.cfg, fetchFn });
 const remove = (id: string) => removeDomain(site, id, { cfg, fetchFn });
+const removeHeld = (id: string) => removeDomain(site, id, { cfg, fetchFn, hold: true });
+/** Takes an attached domain straight to ACTIVE, as verification would. */
+const goLive = async (name: string) => {
+  const id = row(name).id;
+  await moveDomain(id, 'VERIFYING', 'found');
+  await moveDomain(id, 'ACTIVE', 'verified');
+  return id;
+};
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -162,6 +170,64 @@ describe('the state machine', () => {
   });
 });
 
+describe('the 180-day hold (SEO-45)', () => {
+  it('holds a live domain: still attached, no longer the main address, and no records to delete', async () => {
+    await attach('vote.janesmith.com');
+    await goLive('vote.janesmith.com');
+    expect(row('vote.janesmith.com').isPrimary).toBe(true);
+    const out = await removeHeld(row('vote.janesmith.com').id);
+    expect(out).toMatchObject({ ok: true, status: 200, value: { held: ['vote.janesmith.com'], removed: [], pending: [], recordsToDelete: [] } });
+    if (!out.ok) throw new Error('unreachable');
+    const r = row('vote.janesmith.com');
+    expect(r).toMatchObject({ status: 'RETIRED', isPrimary: false });
+    expect(r.retiredAt).toBeInstanceOf(Date);
+    expect(new Date(out.value.holdEndsAt!).getTime() - r.retiredAt.getTime()).toBe(180 * 86_400_000);
+    expect(vercel.ours.has('vote.janesmith.com')).toBe(true);
+    expect(tables.opsJob.filter((j) => j.kind === 'domain.cleanup')).toHaveLength(0);
+    // The renderer drops its copies at once, so the redirect starts now.
+    expect(revalidateSite).toHaveBeenLastCalledWith({ slug: 'jordan', hostnames: ['vote.janesmith.com'] }, { immediate: true });
+    const [view] = await listDomains('w1');
+    expect(view.holdEndsAt).toBe(out.value.holdEndsAt);
+    expect(view.guidance).toMatch(/redirects to the same page at the site's main address/);
+  });
+
+  it('removes at once a domain that never went live, even when a hold is asked for', async () => {
+    await attach('vote.janesmith.com');
+    const out = await removeHeld(row('vote.janesmith.com').id);
+    expect(out).toMatchObject({ ok: true, value: { held: [], removed: ['vote.janesmith.com'] } });
+    expect(tables.siteDomain).toHaveLength(0);
+  });
+
+  it('releases a held domain on request, and nothing else holds one', async () => {
+    await attach('vote.janesmith.com');
+    await goLive('vote.janesmith.com');
+    await removeHeld(row('vote.janesmith.com').id);
+    expect(await removeHeld(row('vote.janesmith.com').id)).toMatchObject({ ok: true, value: { held: ['vote.janesmith.com'] } });
+    const out = await remove(row('vote.janesmith.com').id);
+    expect(out).toMatchObject({ ok: true, value: { held: [], removed: ['vote.janesmith.com'] } });
+    expect(tables.siteDomain).toHaveLength(0);
+    expect(vercel.ours.size).toBe(0);
+    expect(tables.opsJob.filter((j) => j.kind === 'domain.cleanup')).toHaveLength(1);
+  });
+
+  it('connecting a held domain again sends it back to the DNS check', async () => {
+    await attach('vote.janesmith.com');
+    await goLive('vote.janesmith.com');
+    await removeHeld(row('vote.janesmith.com').id);
+    expect(await attach('vote.janesmith.com')).toMatchObject({ ok: true });
+    expect(row('vote.janesmith.com')).toMatchObject({ status: 'AWAITING_DNS', retiredAt: null });
+  });
+
+  it('a held domain can only be released or connected again', () => {
+    expect(canMove('ACTIVE', 'RETIRED')).toBe(true);
+    expect(canMove('MISCONFIGURED', 'RETIRED')).toBe(true);
+    expect(canMove('PENDING', 'RETIRED')).toBe(false);
+    expect(canMove('RETIRED', 'ACTIVE')).toBe(false);
+    expect(canMove('RETIRED', 'REMOVING')).toBe(true);
+    expect(canMove('RETIRED', 'AWAITING_DNS')).toBe(true);
+  });
+});
+
 describe('removeDomain', () => {
   it('detaches both halves of an apex, deletes them and leaves the records to delete', async () => {
     await attach('janesmith.com');
@@ -185,6 +251,7 @@ describe('removeDomain', () => {
 
   it('cannot remove another site’s domain', async () => {
     tables.siteDomain.push({ id: 'd_other', websiteId: 'w2', hostname: 'casey.com', status: 'ACTIVE', verification: null });
+    expect(await removeHeld('d_other')).toMatchObject({ ok: false, status: 404 });
     expect(await remove('d_other')).toMatchObject({ ok: false, status: 404 });
   });
 });

@@ -12,7 +12,10 @@ function cond(value: any, c: any): boolean {
   if (c === null) return value === null || value === undefined;
   if (c && typeof c === 'object' && !(c instanceof Date)) {
     if ('in' in c) return (c.in as unknown[]).includes(value);
+    if ('notIn' in c) return !(c.notIn as unknown[]).includes(value);
     if ('lt' in c) return value instanceof Date && value.getTime() < c.lt.getTime();
+    if ('lte' in c) return value instanceof Date && value.getTime() <= c.lte.getTime();
+    if ('gt' in c) return value instanceof Date && value.getTime() > c.gt.getTime();
     if ('not' in c) return !cond(value, c.not);
     return true;
   }
