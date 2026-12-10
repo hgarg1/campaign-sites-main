@@ -274,6 +274,33 @@ async function samePixels(browser: Browser, origin: string, a: string, b: string
   return `${diff} pixels differ from the page`;
 }
 
+/** Rows a gap may take before the shot is treated as broken rather than glitched. */
+const MAX_GAP_ROWS = 3;
+
+/**
+ * Chrome sometimes leaves a raster gap in a shot: one row across the whole piece with nothing
+ * painted, fully transparent (CI: green-base@390 pledge.banner, row 33, in 3 runs of 6; one
+ * baseline was even taken with one). Pieces have opaque backgrounds, so a fully transparent row
+ * where the other image has paint is never the page. Each such row is copied from the other image
+ * before comparing, in either direction, up to MAX_GAP_ROWS; more than that is left to fail.
+ */
+function healRasterGaps(a: Buffer, b: Buffer, w: number, h: number): number {
+  const row = w * 4;
+  const clear = (data: Buffer, y: number) => {
+    for (let i = y * row + 3; i < (y + 1) * row; i += 4) if (data[i] !== 0) return false;
+    return true;
+  };
+  const gaps: { y: number; from: Buffer; to: Buffer }[] = [];
+  for (let y = 0; y < h; y++) {
+    const ca = clear(a, y);
+    const cb = clear(b, y);
+    if (ca !== cb) gaps.push(ca ? { y, from: b, to: a } : { y, from: a, to: b });
+  }
+  if (gaps.length === 0 || gaps.length > MAX_GAP_ROWS) return 0;
+  for (const g of gaps) g.from.copy(g.to, g.y * row, g.y * row, (g.y + 1) * row);
+  return gaps.length;
+}
+
 async function comparePixels(page: Page, keys: string[], dir: string, update: boolean, pixelmatch: typeof Pixelmatch): Promise<string[]> {
   const problems: string[] = [];
   // Shots are half resolution, so a piece whose top falls on an odd CSS pixel starts half a device
@@ -323,16 +350,17 @@ async function comparePixels(page: Page, keys: string[], dir: string, update: bo
         PNG.bitblt(img, out, 1, 1, w, h, 0, 0);
         return out.data;
       };
+      const da = inner(a);
+      const db = inner(b);
+      healRasterGaps(da, db, w, h);
       const diff = new PNG({ width: w, height: h });
-      pixelmatch(inner(a), inner(b), diff.data, w, h, { threshold: 0.1, diffMask: true });
+      pixelmatch(da, db, diff.data, w, h, { threshold: 0.1, diffMask: true });
       const n = countDiffs(diff, w, h);
       return n > w * h * MAX_DIFF_RATIO ? { problem: `${key}: ${n} pixels differ`, diff } : null;
     };
     let result = check(shot);
     if (result) {
-      // Chrome's compositor now and then hands back a shot with a raster glitch (a solid black row
-      // across a tile seam, seen in CI on green-base pledge.banner). The page itself is unchanged,
-      // so take the piece once more: a real change differs both times, a glitch doesn't.
+      // A shot that doesn't match is taken once more: a real change differs both times.
       shot = Buffer.from(await el.screenshot({ type: 'png' }));
       result = check(shot);
     }
