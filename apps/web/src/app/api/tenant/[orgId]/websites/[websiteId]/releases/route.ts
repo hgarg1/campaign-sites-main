@@ -3,6 +3,7 @@ import { prisma } from '@/lib/database';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { createRelease, releaseSummary } from '@campaignsites/provisioning-core';
 import { canApprove } from '@/lib/release-approvals';
+import { additionsForReleases } from '@/lib/addition-mobile';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,6 +15,9 @@ type Params = { params: { orgId: string; websiteId: string } };
  * the caller may decide on one. MOB-14: `canPublish` says whether the publish
  * route would let the caller put a release live (role, policies, org active),
  * so the app offers the button only to those it would work for.
+ * ADD-16: a site addition's release carries its request (`addition`): what it
+ * is, and whether this caller may decide on it now. `canApprove` alone does
+ * not say so for an addition: its requester decides only as the sole approver.
  */
 export async function GET(_req: NextRequest, { params }: Params) {
   const access = await authorizeWebsiteRequest({
@@ -37,11 +41,12 @@ export async function GET(_req: NextRequest, { params }: Params) {
       canApprove(params.orgId, access.userId),
       authorizeWebsiteRequest({ orgId: params.orgId, websiteId: params.websiteId, permission: { resource: 'websites', action: 'publish' } }),
     ]);
+    const additions = await additionsForReleases({ orgId: params.orgId, websiteId: website.id, userId: access.userId, liveReleaseId: website.liveReleaseId, releases });
     return NextResponse.json({
       liveReleaseId: website.liveReleaseId,
       canApprove: approver,
       canPublish: publisher.ok,
-      releases: releases.map((r) => ({ ...releaseSummary(r), approval: r.approval ?? null })),
+      releases: releases.map((r) => ({ ...releaseSummary(r), approval: r.approval ?? null, addition: additions.get(r.id) ?? null })),
     });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

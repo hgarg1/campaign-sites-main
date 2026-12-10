@@ -370,7 +370,7 @@ Built, then a UI pass and a security pass:
 
 Notes later phases must keep:
 
-- **Mobile (ADD-16).** Still: `ADDITION_*` types are not in `PUSH_TYPES`; the tenant bell shows governance notices only.
+- **Mobile (ADD-16).** Done in Phase 6: tenant `ADDITION_*` types are pushed. The tenant web bell still shows governance notices only.
 - **Standard list.** A component that joins the catalogue for everyone in code goes into `STANDARD_COMPONENTS`. One built for an organization stays out of it and is reserved (accept, or link) before its deploy.
 - **Renderer rollback.** The capability check catches a rollback at the next publish; it does not yet warn at the time of the renderer rollback itself.
 - **A component scoped while a build is between its check and its insert** can land in that build's release; that organization's next releases are then refused until staff grant or promote it.
@@ -401,9 +401,26 @@ Planned:
   - A renderer rollback check warns if live sites use a component the rollback target lacks.
 - **ADD-15 · Notifications — M.** `systemAdminsWithClaim`, the new event types, email through the `approval-request` and `notification` templates, push mapping, dedupe, and preference labels (admin and mobile).
 
-### Phase 6 — optional
+### Phase 6 — on the phone (done 2026-12-10)
 
-- **ADD-16 · Approve on the phone — S.** Additions waiting for approval appear on the site screen (MOB-14 already posts to the approve route), behind the MOB-17 sensitive lock.
+Built, then a UI pass and a security pass:
+
+- **ADD-16 · Approve on the phone.**
+  - **Release history.** Each addition release carries its request (`lib/addition-mobile.ts`, `MobileAddition`): title, status, requester (a former member by that name, as on the web), whether it is the caller's, whether it is stale, what the review flagged (approvers only), when an approved one lapses, and `canDecide`.
+  - **`canDecide`.** It agrees with decideAddition: mayDecide (A2), the approval open and not past its deadline, the preview made on today's live site, the organization not suspended. mayDecide is asked at most once per screen, for the caller's own requests; anyone else's request needs only `canApprove`.
+  - **Overview.** It flags a site whose addition waits on the caller: an approval they may decide, or an approved one within its 14 days for a publisher.
+  - **Site screen.** A card per addition with something to do: See the preview (opens on the phone), Share a preview, Approve or Reject after a confirming tap, or for the requester's own ready preview, Ask for approval (the existing request-approval route). An approved addition shows in Ready to publish with its deadline. One the live site has outdated says it needs a fresh preview. An addition release is never offered as an ordinary version.
+  - **The phone's lock.** Publishing, approving and rejecting (any version, not only additions) ask for the phone's lock every time (`confirmWithLock`). Backing out leaves the confirmation up. A phone with no screen lock still decides, and is told so. Unlocking donor details does not open decisions. The 5-minute window ignores a clock set back, and is forgotten on sign-out.
+- **Push.**
+  - The tenant addition notices are pushed: `ADDITION_PREVIEW_READY`, `ADDITION_APPROVAL_REQUESTED`, `ADDITION_UPDATED`, `ADDITION_LIVE`. Platform staff's types are not pushed, and the app links none of them.
+  - A notice whose body quotes a note someone typed (an approver's rejection, staff's send back or decline) gives a `pushBody` without it, so the note stays off lock screens.
+  - The request's title still appears in pushes, as a site's name does today. It is flattened and cut by `lib/push`.
+- **Notification settings.** The app's settings have a "Site additions" group.
+
+Left as they are:
+
+- The tenant web bell still lists governance notices only. Addition notices reach people in the app, by email and by push.
+- Writing, editing and withdrawing a request stay on the web.
 
 **Rough size:** about 6–8 weeks for one engineer through Phase 5, not counting the components
 that requests turn out to need.

@@ -15,6 +15,15 @@ export const NOTIFICATION_GROUPS: { title: string; types: [type: string, label: 
     ],
   },
   {
+    title: 'Site additions',
+    types: [
+      ['ADDITION_APPROVAL_REQUESTED', 'An addition needs approval'],
+      ['ADDITION_PREVIEW_READY', 'Your addition has a preview'],
+      ['ADDITION_UPDATED', 'An addition was decided or expired'],
+      ['ADDITION_LIVE', 'An addition went live'],
+    ],
+  },
+  {
     title: 'Votes',
     types: [
       ['GOVERNANCE_VOTE_REQUESTED', 'Your vote is needed'],

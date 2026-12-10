@@ -365,10 +365,13 @@ export function Button({
   hint,
   emoji,
   selected,
+  a11yLabel,
 }: {
   label: string;
   /** The action's emoji, from the shared set (SIGN, AREA), shown before the label. */
   emoji?: string;
+  /** What a screen reader says, when the label alone is ambiguous on the screen (several "Approve" buttons). */
+  a11yLabel?: string;
   onPress: () => void;
   /** Fixed name for usage analytics, e.g. "vote.approve". */
   track: string;
@@ -392,7 +395,7 @@ export function Button({
     <Pressable
       {...pointer.handlers}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={a11yLabel ?? label}
       accessibilityHint={hint}
       accessibilityState={{ disabled: off, busy, ...(selected === undefined ? {} : { selected }) }}
       disabled={off}

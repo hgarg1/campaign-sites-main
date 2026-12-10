@@ -220,6 +220,50 @@ export type SiteRelease = {
   failedChecks: string[] | null;
   /** The approval request, when publishing it needs one. */
   approval: { status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED' | 'CANCELLED'; requestedAt: string; expiresAt: string; note: string | null } | null;
+  /** ADD-4: a build run, the editor's draft, or a site addition. */
+  origin?: 'RUN' | 'EDITOR' | 'ADDITION';
+  /** ADD-16: for a site addition's release, the request it is the preview of. */
+  addition?: MobileAddition | null;
+};
+
+export type AdditionStatus =
+  | 'DRAFT'
+  | 'FITTING'
+  | 'FIT_FAILED'
+  | 'NEEDS_COMPONENT'
+  | 'COMPONENT_BUILDING'
+  | 'PREVIEW_READY'
+  | 'AWAITING_SIGNOFF'
+  | 'AWAITING_APPROVAL'
+  | 'APPROVED'
+  | 'LIVE'
+  | 'DECLINED'
+  | 'REJECTED'
+  | 'EXPIRED'
+  | 'WITHDRAWN'
+  | 'STALE';
+
+/**
+ * ADD-16: a site addition, as the app sees it on its release. Its prompt, text
+ * and photos stay on the web's request page.
+ */
+export type MobileAddition = {
+  id: string;
+  /** The requester's short name for it. */
+  title: string;
+  status: AdditionStatus;
+  /** Who asked for it, by name. */
+  requestedBy: string | null;
+  /** Whether this person asked for it. */
+  mine: boolean;
+  /** Whether this person may approve or reject it now (A2: not their own, unless they are the only approver). */
+  canDecide: boolean;
+  /** Made on a live site that has changed since: a fresh preview is prepared, and this one can't be decided on. */
+  stale: boolean;
+  /** For approvers: the review asked for a human look at its wording. Null for others. */
+  flagged: boolean | null;
+  /** For an approved one waiting for someone to publish it: when it lapses. */
+  lapsesAt: string | null;
 };
 
 /** GET /api/tenant/{orgId}/websites/{id}/releases: newest first, at most 50. */

@@ -7,8 +7,16 @@ import { Button, Card, Field, Heading, KeyboardSafe, T, usePageStyle } from '@/c
 import { SiteStatus, StatusChip } from '@/components/status';
 import { apiUrl } from '@/lib/config';
 import { ago } from '@/lib/open-target';
-import { readyToPublish, waitingForApproval } from '@/lib/releases';
+import {
+  additionsWaiting,
+  approvedButStale,
+  readyToPublish,
+  waitingForApproval,
+  type AdditionRelease,
+} from '@/lib/releases';
+import { confirmWithLock } from '@/lib/sensitive-lock';
 import { useSession } from '@/lib/session';
+import { deviceWord } from '@/lib/window-class';
 import { useWorkspace } from '@/lib/workspace';
 import { useTheme } from '@/theme/ThemeProvider';
 
@@ -16,7 +24,23 @@ type Load =
   | { status: 'loading' }
   | { status: 'ready'; data: SiteReleases }
   | { status: 'error'; message: string };
-type Confirm = { kind: 'publish' | 'approve' | 'reject'; release: SiteRelease } | null;
+type ConfirmKind = 'publish' | 'approve' | 'reject' | 'ask';
+type Confirm = { kind: ConfirmKind; release: SiteRelease } | null;
+const ADDITION_CONFIRM_TRACK = {
+  publish: 'addition.confirm_publish',
+  approve: 'addition.confirm_approve',
+  reject: 'addition.confirm_reject',
+  ask: 'addition.confirm_ask',
+} as const;
+const CONFIRM_EMOJI: Record<ConfirmKind, string> = {
+  publish: SIGN.publish,
+  approve: SIGN.approve,
+  reject: SIGN.reject,
+  ask: SIGN.attention,
+};
+/** The approve route's answer for a site addition (ADD-10). */
+type AdditionDecided = { status: 'APPROVED' | 'REJECTED'; live?: boolean; held?: string };
+type Asked = { approvers: number; selfApproval: boolean; expiresAt: string };
 
 const RELEASE: Record<
   SiteRelease['status'],
@@ -45,6 +69,9 @@ const at = (iso: string) =>
  * waiting to go live (published here when the person's role and the campaign's
  * policies allow, after a confirming tap), an approval waiting for this
  * person, and the recent versions. Editing stays on the web.
+ * ADD-16: a site addition waiting for a decision has its own card; approving
+ * or rejecting it asks for the phone's lock first (MOB-17). Its requester can
+ * ask for approval of a ready preview here; writing the request stays on the web.
  */
 export function SiteDetail({ id }: { id: string }) {
   const t = useTheme();
@@ -91,13 +118,15 @@ export function SiteDetail({ id }: { id: string }) {
 
   const sharePreview = async (release: SiteRelease) => {
     if (!base) return;
-    setBusy('preview');
+    setBusy(`preview:${release.id}`);
     setMessage(null);
     try {
       const link = await api.post<PreviewLink>(
         `${base}/releases/${encodeURIComponent(release.id)}/preview`
       );
-      const name = site?.name ?? 'the site';
+      const name = release.addition
+        ? `“${release.addition.title}” on ${site?.name ?? 'the site'}`
+        : (site?.name ?? 'the site');
       await Share.share({
         message: `Preview of ${name}: ${link.url}\nThe link works until ${at(link.expiresAt)}.`,
         url: link.url,
@@ -112,17 +141,95 @@ export function SiteDetail({ id }: { id: string }) {
     }
   };
 
+  /** Opens a version's preview on this phone, to look before deciding. */
+  const openPreview = async (release: SiteRelease) => {
+    if (!base) return;
+    setBusy(`open:${release.id}`);
+    setMessage(null);
+    try {
+      const link = await api.post<PreviewLink>(
+        `${base}/releases/${encodeURIComponent(release.id)}/preview`
+      );
+      await Linking.openURL(link.url);
+    } catch (e) {
+      setMessage({
+        tone: 'danger',
+        text: e instanceof Error ? e.message : 'Could not open the preview.',
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const decide = async () => {
     if (!base || !confirm) return;
     const { kind, release } = confirm;
+    const addition = release.addition;
     setBusy(kind);
     setMessage(null);
+    // A decision on the live site asks for the phone's own lock first (MOB-17, ADD-16).
+    // Backing out of it leaves the confirmation up, to try again or cancel.
+    const lock =
+      kind === 'ask'
+        ? 'ok'
+        : await confirmWithLock(
+            kind === 'publish'
+              ? 'Publish the site'
+              : kind === 'approve'
+                ? 'Approve the version'
+                : 'Reject the version'
+          );
+    if (lock === 'cancelled') {
+      setBusy(null);
+      return;
+    }
+    if (lock === 'failed') {
+      setMessage({
+        tone: 'danger',
+        text: 'That didn’t unlock it. Nothing was decided. Try again.',
+      });
+      setBusy(null);
+      return;
+    }
+    const unprotected =
+      lock === 'unprotected'
+        ? ` This ${deviceWord()} has no screen lock, so anyone holding it can do the same. Set one in its settings.`
+        : '';
     try {
-      if (kind === 'publish') {
+      if (addition && (kind === 'approve' || kind === 'reject')) {
+        const decided = await api.post<AdditionDecided>(
+          `${base}/releases/${encodeURIComponent(release.id)}/approve`,
+          {
+            decision: kind,
+            ...(note.trim() ? { note: note.trim() } : {}),
+          }
+        );
+        setMessage({
+          tone: 'success',
+          text:
+            decided.status === 'REJECTED'
+              ? `Rejected. “${addition.title}” won’t go live.`
+              : decided.live
+                ? `Approved. “${addition.title}” is live now.`
+                : `Approved. “${addition.title}” isn’t live yet. ${(decided.held ?? 'Someone who can publish puts it live').replace(/\.$/, '')}.`,
+        });
+      } else if (addition && kind === 'ask') {
+        const asked = await api.post<Asked>(
+          `${base}/additions/${encodeURIComponent(addition.id)}/request-approval`
+        );
+        setMessage({
+          tone: 'success',
+          text: asked.selfApproval
+            ? 'You’re the only approver, so the decision is yours. It’s below.'
+            : `Asked ${asked.approvers === 1 ? 'your approver' : `${asked.approvers} approvers`}. They have until ${at(asked.expiresAt)}.`,
+        });
+      } else if (kind === 'publish') {
         await api.post(`${base}/publish`, { releaseId: release.id });
         setMessage({
           tone: 'success',
-          text: `Published. Visitors now see the version from ${at(release.createdAt)}.`,
+          text: addition
+            ? `Published. “${addition.title}” is live now.`
+            : `Published. Visitors now see the version from ${at(release.createdAt)}.`,
         });
       } else {
         await api.post(`${base}/releases/${encodeURIComponent(release.id)}/approve`, {
@@ -137,14 +244,18 @@ export function SiteDetail({ id }: { id: string }) {
               : 'Rejected. This version won’t go live.',
         });
       }
+      if (unprotected) setMessage((m) => (m ? { ...m, text: m.text + unprotected } : m));
+      // The page shows what is true now before the confirmation goes, so no stale button is left to tap.
+      await Promise.all([fetchReleases(), reload()]);
       setConfirm(null);
       setNote('');
-      await Promise.all([fetchReleases(), reload()]);
     } catch (e) {
       setMessage({
         tone: 'danger',
         text: e instanceof Error ? e.message : 'That didn’t work. Try again.',
       });
+      // Someone else may have decided meanwhile: show what is true now.
+      if (addition) void fetchReleases();
     } finally {
       setBusy(null);
     }
@@ -155,7 +266,10 @@ export function SiteDetail({ id }: { id: string }) {
   const data = load.status === 'ready' ? load.data : null;
   const ready = data ? readyToPublish(data) : null;
   const waiting = data ? waitingForApproval(data) : null;
-  const latest = data?.releases[0] ?? null;
+  // The site's own newest version: an addition's preview is shared from its card.
+  const latest = data?.releases.find((r) => !r.addition || r.status === 'LIVE') ?? null;
+  const additions = data ? additionsWaiting(data) : [];
+  const outdated = data ? approvedButStale(data) : [];
 
   return (
     <KeyboardSafe>
@@ -180,7 +294,9 @@ export function SiteDetail({ id }: { id: string }) {
               ) : (
                 <StatusChip tone="neutral" label="Not live" />
               )}
-              {site.status !== 'PUBLISHED' || !site.live ? <SiteStatus status={site.status} /> : null}
+              {site.status !== 'PUBLISHED' || !site.live ? (
+                <SiteStatus status={site.status} />
+              ) : null}
             </View>
           ) : null}
           {host ? (
@@ -189,7 +305,7 @@ export function SiteDetail({ id }: { id: string }) {
             </T>
           ) : null}
         </View>
-  
+
         {message ? (
           <Heading
             emoji={message.tone === 'success' ? SIGN.recovered : SIGN.warning}
@@ -200,7 +316,7 @@ export function SiteDetail({ id }: { id: string }) {
             {message.text}
           </Heading>
         ) : null}
-  
+
         {site?.lastFailure ? (
           <Card>
             <Heading emoji={SIGN.build}>The last build failed</Heading>
@@ -211,33 +327,60 @@ export function SiteDetail({ id }: { id: string }) {
             </T>
           </Card>
         ) : null}
-  
+
         {confirm ? (
           <Card>
-            <Heading
-              emoji={
-                confirm.kind === 'publish'
-                  ? SIGN.publish
-                  : confirm.kind === 'approve'
-                    ? SIGN.approve
-                    : SIGN.reject
-              }
-              role="alert"
-            >
-              {confirm.kind === 'publish'
-                ? `Publish the version from ${at(confirm.release.createdAt)}?`
-                : `${confirm.kind === 'approve' ? 'Approve' : 'Reject'} the version from ${at(confirm.release.createdAt)}?`}
-            </Heading>
-            <T tone="secondary">
-              {confirm.kind === 'publish'
-                ? `Visitors${host ? ` to ${host}` : ''} see it right away. The version live now can be put back from the web.`
-                : confirm.kind === 'approve'
-                  ? 'It goes live when your campaign publishes approved versions on its own; otherwise someone who can publish puts it live.'
-                  : 'It won’t go live. The next build makes a new version.'}
-            </T>
-            {confirm.kind !== 'publish' ? (
+            {confirm.release.addition ? (
+              <>
+                <AdditionConfirm
+                  kind={confirm.kind}
+                  addition={confirm.release.addition}
+                  host={host}
+                />
+                {confirm.kind === 'approve' || confirm.kind === 'ask' ? (
+                  <Button
+                    label="See the preview"
+                    track="addition.open_preview"
+                    emoji={SIGN.view}
+                    kind="secondary"
+                    busy={busy === `open:${confirm.release.id}`}
+                    disabled={busy !== null && busy !== `open:${confirm.release.id}`}
+                    onPress={() => void openPreview(confirm.release)}
+                  />
+                ) : null}
+              </>
+            ) : (
+              <>
+                <Heading emoji={CONFIRM_EMOJI[confirm.kind]} role="alert">
+                  {confirm.kind === 'publish'
+                    ? `Publish the version from ${at(confirm.release.createdAt)}?`
+                    : `${confirm.kind === 'approve' ? 'Approve' : 'Reject'} the version from ${at(confirm.release.createdAt)}?`}
+                </Heading>
+                <T tone="secondary">
+                  {confirm.kind === 'publish'
+                    ? `Visitors${host ? ` to ${host}` : ''} see it right away. The version live now can be put back from the web.`
+                    : confirm.kind === 'approve'
+                      ? 'It goes live when your campaign publishes approved versions on its own; otherwise someone who can publish puts it live.'
+                      : 'It won’t go live. The next build makes a new version.'}
+                </T>
+              </>
+            )}
+            {confirm.kind !== 'ask' ? (
+              <Heading emoji={SIGN.verify} kind="footnote" tone="caption" role="none">
+                {`Your ${deviceWord()} asks for Face ID, a fingerprint or its code first.`}
+              </Heading>
+            ) : null}
+            {confirm.kind === 'approve' || confirm.kind === 'reject' ? (
               // Return closes the keyboard; approving or rejecting still takes the tap below (§5.3).
-              <Field label="Note (optional)" value={note} onChangeText={setNote} maxLength={500} returnKeyType="done" submitBehavior="blurAndSubmit" />
+              <Field
+                label="Note (optional)"
+                value={note}
+                onChangeText={setNote}
+                maxLength={500}
+                editable={busy === null}
+                returnKeyType="done"
+                submitBehavior="blurAndSubmit"
+              />
             ) : null}
             <Button
               label={
@@ -245,24 +388,26 @@ export function SiteDetail({ id }: { id: string }) {
                   ? 'Yes, publish'
                   : confirm.kind === 'approve'
                     ? 'Yes, approve'
-                    : 'Yes, reject'
+                    : confirm.kind === 'ask'
+                      ? 'Yes, ask'
+                      : 'Yes, reject'
               }
               track={
-                confirm.kind === 'publish'
-                  ? 'site.confirm_publish'
-                  : confirm.kind === 'approve'
-                    ? 'site.confirm_approve'
-                    : 'site.confirm_reject'
+                confirm.release.addition
+                  ? ADDITION_CONFIRM_TRACK[confirm.kind]
+                  : confirm.kind === 'publish'
+                    ? 'site.confirm_publish'
+                    : confirm.kind === 'approve'
+                      ? 'site.confirm_approve'
+                      : 'site.confirm_reject'
               }
-              emoji={
-                confirm.kind === 'publish'
-                  ? SIGN.publish
-                  : confirm.kind === 'approve'
-                    ? SIGN.approve
-                    : SIGN.reject
-              }
+              emoji={CONFIRM_EMOJI[confirm.kind]}
               kind={confirm.kind === 'reject' ? 'danger' : 'primary'}
               busy={busy === confirm.kind}
+              disabled={busy !== null}
+              hint={
+                confirm.kind === 'ask' ? undefined : `Your ${deviceWord()} asks for its lock first`
+              }
               onPress={() => void decide()}
             />
             <Button
@@ -278,7 +423,7 @@ export function SiteDetail({ id }: { id: string }) {
             />
           </Card>
         ) : null}
-  
+
         {load.status === 'error' ? (
           <View style={{ gap: t.space(2) }}>
             <Heading emoji={SIGN.warning} kind="body" tone="danger" role="alert">
@@ -301,7 +446,9 @@ export function SiteDetail({ id }: { id: string }) {
                 <Heading emoji={SIGN.attention}>Waiting for approval</Heading>
                 <T tone="secondary">
                   A version built {ago(waiting.createdAt)} needs an approver before it goes live.
-                  {waiting.approval ? ` The request expires ${at(waiting.approval.expiresAt)}.` : ''}
+                  {waiting.approval
+                    ? ` The request expires ${at(waiting.approval.expiresAt)}.`
+                    : ''}
                 </T>
                 {data.canApprove ? (
                   <>
@@ -310,7 +457,7 @@ export function SiteDetail({ id }: { id: string }) {
                       track="site.preview"
                       emoji={SIGN.view}
                       kind="secondary"
-                      busy={busy === 'preview'}
+                      busy={busy === `preview:${waiting.id}`}
                       onPress={() => void sharePreview(waiting)}
                     />
                     <Button
@@ -334,17 +481,49 @@ export function SiteDetail({ id }: { id: string }) {
                 )}
               </Card>
             ) : null}
-  
+
+            {additions.length && !confirm
+              ? additions.map((r) => (
+                  <AdditionCard
+                    key={r.id}
+                    release={r}
+                    orgName={current.name}
+                    busy={busy}
+                    onOpen={() => void openPreview(r)}
+                    onShare={() => void sharePreview(r)}
+                    onConfirm={(kind) => setConfirm({ kind, release: r })}
+                  />
+                ))
+              : null}
+
+            {outdated.length && !confirm
+              ? outdated.map((r) => (
+                  <Card key={r.id}>
+                    <Heading emoji={SIGN.warning}>{r.addition.title}</Heading>
+                    <T tone="secondary">
+                      It was approved, but the live site changed since. It needs a fresh preview and
+                      approval on the web.
+                    </T>
+                  </Card>
+                ))
+              : null}
+
             {ready && !confirm ? (
               <Card>
-                <Heading emoji={SIGN.publish}>Ready to publish</Heading>
-                <T tone="secondary">A version built {ago(ready.createdAt)} isn’t live yet.</T>
+                <Heading emoji={SIGN.publish}>
+                  {ready.addition ? 'Approved, ready to put live' : 'Ready to publish'}
+                </Heading>
+                <T tone="secondary">
+                  {ready.addition
+                    ? `The site addition “${ready.addition.title}” was approved and isn’t live yet.${ready.addition.lapsesAt ? ` It lapses ${at(ready.addition.lapsesAt)} if nobody publishes it.` : ''}`
+                    : `A version built ${ago(ready.createdAt)} isn’t live yet.`}
+                </T>
                 <Button
                   label="Share a preview"
                   track="site.preview"
                   emoji={SIGN.view}
                   kind="secondary"
-                  busy={busy === 'preview'}
+                  busy={busy === `preview:${ready.id}`}
                   onPress={() => void sharePreview(ready)}
                 />
                 {data.canPublish ? (
@@ -356,24 +535,24 @@ export function SiteDetail({ id }: { id: string }) {
                   />
                 ) : (
                   <Heading emoji={SIGN.locked} kind="footnote" tone="caption" role="none">
-                    Your role or your campaign’s rules don’t let you publish. Someone who can will put
-                    it live.
+                    Your role or your campaign’s rules don’t let you publish. Someone who can will
+                    put it live.
                   </Heading>
                 )}
               </Card>
             ) : null}
-  
+
             {!ready && !waiting && latest ? (
               <Button
                 label="Share a preview"
                 track="site.preview"
                 emoji={SIGN.view}
                 kind="secondary"
-                busy={busy === 'preview'}
+                busy={busy === `preview:${latest.id}`}
                 onPress={() => void sharePreview(latest)}
               />
             ) : null}
-  
+
             {site?.live ? (
               <>
                 <Button
@@ -393,7 +572,7 @@ export function SiteDetail({ id }: { id: string }) {
                 />
               </>
             ) : null}
-  
+
             <View style={{ gap: t.space(2) }}>
               <Heading emoji={SIGN.history}>Versions</Heading>
               {data.releases.length === 0 ? (
@@ -408,6 +587,11 @@ export function SiteDetail({ id }: { id: string }) {
                     >
                       <View style={{ flex: 1, gap: t.space(1) }}>
                         <T>Built {ago(r.createdAt)}</T>
+                        {r.addition ? (
+                          <T kind="footnote" tone="secondary">
+                            Site addition: {r.addition.title}
+                          </T>
+                        ) : null}
                         {r.failedChecks?.length ? (
                           <T kind="footnote" tone="danger">
                             Can’t go live: {r.failedChecks[0]}
@@ -427,7 +611,7 @@ export function SiteDetail({ id }: { id: string }) {
             </View>
           </>
         )}
-  
+
         <Button
           label="Open on the web"
           track="site.open_web"
@@ -442,5 +626,155 @@ export function SiteDetail({ id }: { id: string }) {
         />
       </ScrollView>
     </KeyboardSafe>
+  );
+}
+
+const WHO_DECIDES = (a: AdditionRelease['addition'], orgName: string) =>
+  a.mine
+    ? `You asked for it, so another approver of ${orgName} decides.`
+    : `An owner or admin of ${orgName} decides.`;
+
+/**
+ * ADD-16: a site addition with something to do. An approver decides (behind
+ * the phone's lock); its requester asks for approval of a ready preview.
+ */
+function AdditionCard({
+  release,
+  orgName,
+  busy,
+  onOpen,
+  onShare,
+  onConfirm,
+}: {
+  release: AdditionRelease;
+  orgName: string;
+  busy: string | null;
+  onOpen: () => void;
+  onShare: () => void;
+  onConfirm: (kind: 'approve' | 'reject' | 'ask') => void;
+}) {
+  const a = release.addition;
+  const deciding = a.status === 'AWAITING_APPROVAL';
+  return (
+    <Card>
+      <T kind="caption" tone="secondary">
+        {deciding ? 'Site addition waiting for approval' : 'Your site addition has a preview'}
+      </T>
+      <Heading emoji={deciding ? SIGN.attention : SIGN.sparkle}>{a.title}</Heading>
+      <T tone="secondary">
+        {deciding
+          ? `${a.mine ? 'You asked for it' : a.requestedBy ? `${a.requestedBy} asked for it` : 'Someone asked for it'} ${ago(release.approval?.requestedAt ?? release.createdAt).toLowerCase()}.${
+              release.approval ? ` The request expires ${at(release.approval.expiresAt)}.` : ''
+            }`
+          : 'Check the preview, then ask your approvers to put it live.'}
+      </T>
+      {a.stale ? (
+        <T kind="footnote" tone="warning">
+          The live site changed after this preview was made. A fresh one is being prepared;{' '}
+          {deciding ? 'decide on that one' : 'ask once it’s ready'}.
+        </T>
+      ) : null}
+      {deciding && a.flagged ? (
+        <T kind="footnote" tone="warning">
+          The review asked for a human look at its wording. Read it in the preview before you
+          decide.
+        </T>
+      ) : null}
+      <Button
+        label="See the preview"
+        a11yLabel={`See the preview of “${a.title}”`}
+        track="addition.open_preview"
+        emoji={SIGN.view}
+        kind="secondary"
+        busy={busy === `open:${release.id}`}
+        disabled={busy !== null}
+        onPress={onOpen}
+      />
+      <Button
+        label="Share a preview"
+        a11yLabel={`Share a preview of “${a.title}”`}
+        track="addition.preview"
+        emoji={SIGN.link}
+        kind="secondary"
+        busy={busy === `preview:${release.id}`}
+        disabled={busy !== null}
+        onPress={onShare}
+      />
+      {a.stale ? null : deciding ? (
+        a.canDecide ? (
+          <>
+            <Button
+              label="Approve"
+              a11yLabel={`Approve “${a.title}”`}
+              track="addition.approve"
+              emoji={SIGN.approve}
+              disabled={busy !== null}
+              onPress={() => onConfirm('approve')}
+            />
+            <Button
+              label="Reject"
+              a11yLabel={`Reject “${a.title}”`}
+              track="addition.reject"
+              emoji={SIGN.reject}
+              kind="danger"
+              disabled={busy !== null}
+              onPress={() => onConfirm('reject')}
+            />
+          </>
+        ) : (
+          <Heading emoji={SIGN.locked} kind="footnote" tone="caption" role="none">
+            {WHO_DECIDES(a, orgName)}
+          </Heading>
+        )
+      ) : (
+        <Button
+          label="Ask for approval"
+          a11yLabel={`Ask for approval of “${a.title}”`}
+          track="addition.ask"
+          emoji={SIGN.attention}
+          disabled={busy !== null}
+          onPress={() => onConfirm('ask')}
+        />
+      )}
+    </Card>
+  );
+}
+
+function AdditionConfirm({
+  kind,
+  addition,
+  host,
+}: {
+  kind: ConfirmKind;
+  addition: AdditionRelease['addition'];
+  host: string | undefined;
+}) {
+  const headline =
+    kind === 'approve'
+      ? `Approve “${addition.title}”?`
+      : kind === 'reject'
+        ? `Reject “${addition.title}”?`
+        : kind === 'ask'
+          ? `Ask for approval of “${addition.title}”?`
+          : `Publish “${addition.title}”?`;
+  const body =
+    kind === 'approve'
+      ? `It goes live${host ? ` on ${host}` : ''} as the preview shows it, unless your campaign publishes approved changes by hand.${
+          addition.mine
+            ? ' You asked for it and you’re the only approver, so this is recorded as approving your own request.'
+            : ''
+        }`
+      : kind === 'reject'
+        ? `It won’t go live. ${addition.mine ? 'You' : (addition.requestedBy ?? 'Whoever asked')} can ask again with changes.`
+        : kind === 'ask'
+          ? 'Your campaign’s approvers are told. What they approve goes live exactly as the preview shows it. Open it first.'
+          : `Visitors${host ? ` to ${host}` : ''} see it right away. The version live now can be put back from the web.`;
+  return (
+    <>
+      <Heading emoji={CONFIRM_EMOJI[kind]} role="alert">
+        {headline}
+      </Heading>
+      <T tone="secondary">{body}</T>
+    </>
   );
 }

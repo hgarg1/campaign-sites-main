@@ -10,6 +10,7 @@
  * MOB-14: each site says when a version waits on this person: an approval
  * they may decide, or a verified version newer than the live one that they
  * may publish (the same checks as the approve and publish routes).
+ * ADD-16: a site addition counts too, by its own rules (lib/addition-mobile).
  * Works with an app session (allowMobile, through the tenant auth helper).
  */
 import { NextRequest, NextResponse } from 'next/server';
@@ -19,6 +20,7 @@ import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { resolveEffectiveTheme } from '@/lib/tenant-theme-server';
 import { canApprove } from '@/lib/release-approvals';
+import { additionWaits } from '@/lib/addition-mobile';
 import { verificationBlocks } from '@campaignsites/provisioning-core';
 import { platformSiteHost } from '@/lib/site-address';
 import { getAuthUserId, verifyOrgAccess, verifyOrgAdmin } from '@/app/api/tenant/auth-utils';
@@ -38,19 +40,20 @@ function firstLine(text: string | null | undefined): string {
 type Waits = { canPublish: boolean; canApprove: boolean };
 
 /** Per site, what a READY version waits for from this person, if anything. */
-async function waitingOn(sites: { id: string; liveReleaseId: string | null }[], can: Waits): Promise<Map<string, MobileSite['waiting']>> {
+async function waitingOn(orgId: string, userId: string, sites: { id: string; liveReleaseId: string | null }[], can: Waits): Promise<Map<string, MobileSite['waiting']>> {
   const out = new Map<string, MobileSite['waiting']>();
   if (!sites.length || (!can.canPublish && !can.canApprove)) return out;
   const liveIds = sites.map((s) => s.liveReleaseId).filter((id): id is string => id !== null);
-  const [ready, live] = await Promise.all([
+  const [ready, live, additions] = await Promise.all([
     prisma.siteRelease.findMany({
-      // Site additions' previews are decided on their request page (ADD-10); mobile approval of them is ADD-16.
+      // A site addition's release follows its request's rules, not these (additionWaits).
       where: { websiteId: { in: sites.map((s) => s.id) }, status: 'READY', origin: { not: 'ADDITION' } },
       orderBy: { createdAt: 'desc' },
       take: 200,
       select: { websiteId: true, createdAt: true, verification: true, approval: { select: { status: true } } },
     }),
     liveIds.length ? prisma.siteRelease.findMany({ where: { id: { in: liveIds } }, select: { websiteId: true, createdAt: true } }) : Promise.resolve([]),
+    additionWaits(orgId, userId, sites, can),
   ]);
   const liveAt = new Map(live.map((r) => [r.websiteId, r.createdAt.getTime()]));
   for (const r of ready) {
@@ -63,10 +66,13 @@ async function waitingOn(sites: { id: string; liveReleaseId: string | null }[], 
     const held = r.approval && r.approval.status !== 'APPROVED';
     if (can.canPublish && newer && !held && !verificationBlocks(r.verification)) out.set(r.websiteId, 'publish');
   }
+  for (const [websiteId, wait] of additions) {
+    if (wait === 'approval' || !out.has(websiteId)) out.set(websiteId, wait);
+  }
   return out;
 }
 
-async function sitesFor(orgId: string, can: Waits): Promise<MobileSite[]> {
+async function sitesFor(orgId: string, userId: string, can: Waits): Promise<MobileSite[]> {
   const sites = await prisma.website.findMany({
     where: { organizationId: orgId, archivedAt: null },
     orderBy: { updatedAt: 'desc' },
@@ -88,7 +94,7 @@ async function sitesFor(orgId: string, can: Waits): Promise<MobileSite[]> {
       },
     },
   });
-  const waits = await waitingOn(sites, can);
+  const waits = await waitingOn(orgId, userId, sites, can);
   return sites.map((s) => {
     const failed = s.status === 'FAILED' ? s.buildJobs[0] : undefined;
     return {
@@ -141,7 +147,7 @@ export async function GET(_req: NextRequest, { params }: { params: { orgId: stri
     }
     const [theme, sites, pending, admin] = await Promise.all([
       resolveEffectiveTheme(org.id),
-      sitesAccess.ok ? sitesFor(org.id, can) : Promise.resolve(null),
+      sitesAccess.ok ? sitesFor(org.id, userId, can) : Promise.resolve(null),
       pendingVotes(org.id),
       verifyOrgAdmin(userId, org.id),
     ]);

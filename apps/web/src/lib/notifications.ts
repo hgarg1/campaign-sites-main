@@ -26,6 +26,8 @@ export interface CreateNotificationOpts {
   type: NotificationEventType;
   title: string;
   body: string;
+  /** What a phone's lock screen shows instead of body, when body quotes a note someone wrote. */
+  pushBody?: string;
   data?: Record<string, unknown>;
   recipientIds: string[];
   orgId?: string;
@@ -107,7 +109,7 @@ export async function createNotification(opts: CreateNotificationOpts): Promise<
   if (pushTo.length === 0) return;
   const pushing = pushToUsers(pushTo, {
     title: opts.title,
-    body: opts.body,
+    body: opts.pushBody ?? opts.body,
     // What the app needs to open the item the notification is about.
     data: { ...(opts.data ?? {}), type: opts.type, ...(opts.orgId ? { orgId: opts.orgId } : {}) },
   }).catch((error) => {

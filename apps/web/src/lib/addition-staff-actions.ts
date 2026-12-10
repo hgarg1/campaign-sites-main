@@ -139,6 +139,7 @@ async function tellRequester(
   title: string,
   body: string,
   staffId: string,
+  pushBody?: string,
 ): Promise<void> {
   await tell({
     type: NotificationEventType.ADDITION_UPDATED,
@@ -146,6 +147,7 @@ async function tellRequester(
     recipients: await requesterRecipient(r.organizationId, r.requestedById),
     title,
     body,
+    ...(pushBody ? { pushBody } : {}),
     path: tenantPath(r),
     actionText: 'See the request',
     data: { additionId: r.id, websiteId: r.websiteId },
@@ -196,7 +198,7 @@ export async function staffAct(input: StaffActionInput): Promise<StaffResult> {
         const moved = await prisma.additionRequest.updateMany({ where, data: { status: 'DRAFT', staffNote: note, staffById: input.staffId, fit: Prisma.DbNull } });
         if (moved.count !== 1) throw new Moved();
         await audit('DRAFT');
-        await tellRequester(r, `Sent back to you: ${r.title}`, `Platform staff looked at your request for ${r.website.name} and sent it back with a note: ${note} Change it and send it again.`, input.staffId);
+        await tellRequester(r, `Sent back to you: ${r.title}`, `Platform staff looked at your request for ${r.website.name} and sent it back with a note: ${note} Change it and send it again.`, input.staffId, `Platform staff sent your request for ${r.website.name} back with a note. Open it on the web to read it.`);
         return { ok: true, status: 'DRAFT' };
       }
       case 'decline': {
@@ -212,7 +214,7 @@ export async function staffAct(input: StaffActionInput): Promise<StaffResult> {
           }
         });
         await audit('DECLINED');
-        await tellRequester(r, `Declined: ${r.title}`, `Platform staff declined your request for ${r.website.name}. Their note: ${note}`, input.staffId);
+        await tellRequester(r, `Declined: ${r.title}`, `Platform staff declined your request for ${r.website.name}. Their note: ${note}`, input.staffId, `Platform staff declined your request for ${r.website.name}. Open it on the web to read why.`);
         return { ok: true, status: 'DECLINED' };
       }
       case 'accept': {

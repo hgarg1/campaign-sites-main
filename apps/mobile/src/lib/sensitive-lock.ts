@@ -25,9 +25,36 @@ export function resetSensitiveLock() {
 
 type State = 'checking' | 'locked' | 'open' | 'unprotected';
 
+/** Unlocked within the window. A clock set back never counts as recent. */
+const recentlyUnlocked = (now = Date.now()) => unlockedAt > 0 && now >= unlockedAt && now - unlockedAt < LOCK_AFTER_MS;
+
+/**
+ * ADD-16: a decision that changes the live site (publishing, approving or
+ * rejecting) asks for the phone's lock every time: a phone left unlocked for
+ * someone else to pick up never decides on its own, and unlocking donor
+ * details does not open decisions. 'ok' when it may go ahead (the web preview
+ * is not locked); 'unprotected' when the phone has no screen lock to ask, which
+ * the person is told; 'cancelled' when they backed out; 'failed' when it didn't unlock.
+ */
+export async function confirmWithLock(promptMessage: string): Promise<'ok' | 'unprotected' | 'cancelled' | 'failed'> {
+  if (Platform.OS === 'web') return 'ok';
+  try {
+    const level = await LocalAuthentication.getEnrolledLevelAsync();
+    if (level === LocalAuthentication.SecurityLevel.NONE) return 'unprotected';
+    const result = await LocalAuthentication.authenticateAsync({ promptMessage, cancelLabel: 'Cancel', disableDeviceFallback: false });
+    if (result.success) {
+      unlockedAt = Date.now();
+      return 'ok';
+    }
+    return result.error === 'user_cancel' || result.error === 'system_cancel' || result.error === 'app_cancel' ? 'cancelled' : 'failed';
+  } catch {
+    return 'failed';
+  }
+}
+
 export function useSensitiveLock() {
   const exempt = Platform.OS === 'web';
-  const [state, setState] = useState<State>(() => (exempt || Date.now() - unlockedAt < LOCK_AFTER_MS ? 'open' : 'checking'));
+  const [state, setState] = useState<State>(() => (exempt || recentlyUnlocked() ? 'open' : 'checking'));
   const [hidden, setHidden] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

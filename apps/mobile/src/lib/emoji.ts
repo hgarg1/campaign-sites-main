@@ -43,6 +43,10 @@ const NOTIFICATION_EMOJI: Record<string, string> = {
   ORG_MEMBER_REMOVED: SIGN.signOut,
   ORG_ROLE_CHANGED: SIGN.roles,
   CONTRIBUTION_SYNC_FAILED: AREA.contributions,
+  ADDITION_APPROVAL_REQUESTED: SIGN.attention,
+  ADDITION_PREVIEW_READY: SIGN.view,
+  ADDITION_UPDATED: SIGN.history,
+  ADDITION_LIVE: SIGN.sparkle,
 };
 
 export function notificationEmoji(type: string): string {
@@ -54,4 +58,5 @@ export const GROUP_EMOJI: Record<string, string> = {
   Sites: AREA.websites,
   Votes: AREA.governance,
   'Team and contributions': AREA.team,
+  'Site additions': SIGN.sparkle,
 };

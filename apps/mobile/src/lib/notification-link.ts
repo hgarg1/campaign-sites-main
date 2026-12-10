@@ -7,6 +7,8 @@
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 
+const TENANT_ADDITIONS = new Set(['ADDITION_PREVIEW_READY', 'ADDITION_APPROVAL_REQUESTED', 'ADDITION_UPDATED', 'ADDITION_LIVE']);
+
 export type NotificationTarget = {
   /** The campaign workspace to open first, when the account belongs to it. */
   orgId: string | null;
@@ -26,7 +28,9 @@ export function targetFor(type: unknown, data: unknown, orgId?: unknown): Notifi
     const proposal = id(d.proposalId);
     return proposal ? { orgId: org, path: `/proposal/${proposal}` } : { orgId: org, path: '/votes' };
   }
-  if (kind.startsWith('WEBSITE_')) {
+  // ADD-16: a campaign's own site addition opens its site, where a decision waiting on the person is.
+  // Platform staff's queue notices (ADDITION_NEEDS_COMPONENT and the like) are not the app's.
+  if (kind.startsWith('WEBSITE_') || TENANT_ADDITIONS.has(kind)) {
     const site = id(d.websiteId);
     return { orgId: org, path: site ? `/site/${site}` : '/sites' };
   }

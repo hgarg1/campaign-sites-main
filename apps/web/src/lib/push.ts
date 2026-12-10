@@ -2,9 +2,11 @@
  * Push to the mobile app (MOB-6), through Expo's push service.
  *
  * Only the types in PUSH_TYPES are pushed: website events and governance votes
- * (the plan's phase 1), whose text is about the campaign's own work. Account
- * and admin notices (member emails, intake budgets) stay in the portal, off
- * lock screens.
+ * (the plan's phase 1), and a campaign's own site additions (ADD-16), whose
+ * text is about the campaign's own work. Account and admin notices (member
+ * emails, intake budgets, platform staff's additions queue) stay in the
+ * portal, off lock screens. A notice whose body quotes someone's free-text
+ * note gives a pushBody without it (lib/notifications).
  *
  * A notification is pushed to each of the recipient's phones whose app session
  * is still valid, by the same rules lib/session-auth applies to every request
@@ -62,6 +64,10 @@ export const PUSH_TYPES: ReadonlySet<NotificationEventType> = new Set<Notificati
   NotificationEventType.GOVERNANCE_PROPOSAL_APPROVED,
   NotificationEventType.GOVERNANCE_PROPOSAL_REJECTED,
   NotificationEventType.GOVERNANCE_PROPOSAL_EXPIRED,
+  NotificationEventType.ADDITION_PREVIEW_READY,
+  NotificationEventType.ADDITION_APPROVAL_REQUESTED,
+  NotificationEventType.ADDITION_UPDATED,
+  NotificationEventType.ADDITION_LIVE,
 ]);
 
 export const MAX_DEVICES_PER_USER = 10;

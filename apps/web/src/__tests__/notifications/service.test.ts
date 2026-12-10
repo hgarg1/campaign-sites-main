@@ -100,6 +100,23 @@ describe('createNotification channels', () => {
     expect(mockPush).not.toHaveBeenCalled();
   });
 
+  it('pushes a campaign\'s own site additions, never platform staff\'s queue (ADD-16)', async () => {
+    mockFindMany.mockResolvedValue([makeUser({ id: 'a1', role: 'ADMIN' })]);
+    await announce(['a1'], NotificationEventType.ADDITION_APPROVAL_REQUESTED);
+    expect(mockPush).toHaveBeenCalledTimes(1);
+    for (const staff of [NotificationEventType.ADDITION_NEEDS_COMPONENT, NotificationEventType.ADDITION_ESCALATED, NotificationEventType.ADDITION_SIGNOFF_REQUESTED]) {
+      await announce(['a1'], staff);
+    }
+    expect(mockPush).toHaveBeenCalledTimes(1);
+  });
+
+  it('a note someone wrote stays off the lock screen: the push carries pushBody', async () => {
+    mockFindMany.mockResolvedValueOnce([makeUser({ id: 'a1', role: 'ADMIN' })]);
+    await createNotification({ type: NotificationEventType.ADDITION_UPDATED, title: 'Declined: Rides', body: 'Their note: private words', pushBody: 'Open it to read why.', recipientIds: ['a1'] });
+    expect(mockCreateMany.mock.calls[0][0].data[0].body).toBe('Their note: private words');
+    expect(mockPush.mock.calls[0][1]).toMatchObject({ title: 'Declined: Rides', body: 'Open it to read why.' });
+  });
+
   it('does not hold the notification up waiting on Expo', async () => {
     jest.useFakeTimers();
     try {

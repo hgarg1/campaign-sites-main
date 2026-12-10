@@ -117,6 +117,8 @@ export async function tell(input: {
   recipients: Approver[];
   title: string;
   body: string;
+  /** The body for a phone's lock screen, when body quotes a note (lib/push). */
+  pushBody?: string;
   path: string;
   actionText: string;
   data: Record<string, unknown>;
@@ -129,6 +131,7 @@ export async function tell(input: {
       type: input.type,
       title: input.title,
       body: input.body,
+      ...(input.pushBody ? { pushBody: input.pushBody } : {}),
       data: { ...input.data, actionPath: input.path },
       recipientIds: recipients.map((r) => r.userId),
       orgId: input.orgId,
@@ -301,6 +304,7 @@ export async function decideAddition(input: {
       recipients: requester,
       title: `Not approved: ${request.title}`,
       body: `An approver decided “${request.title}” should not go live on ${name}.${note ? ` Their note: ${note}` : ''} You can ask again with changes.`,
+      pushBody: `An approver decided “${request.title}” should not go live on ${name}.${note ? ' Open the request to read their note.' : ''} You can ask again with changes.`,
       path,
       actionText: 'See the request',
       data: { additionId: request.id, websiteId: input.websiteId },

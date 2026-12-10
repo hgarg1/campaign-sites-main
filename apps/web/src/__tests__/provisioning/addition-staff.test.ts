@@ -95,6 +95,8 @@ describe('triage', () => {
     expect(out).toEqual({ ok: true, status: 'DRAFT' });
     expect(db.additionRequest.updateMany.mock.calls[0][0].data).toMatchObject({ status: 'DRAFT', staffNote: 'Say which towns.', staffById: 'u_staff' });
     expect((tell as jest.Mock).mock.calls[0][0].body).toContain('Say which towns.');
+    // ADD-16: the note is not pushed to a lock screen.
+    expect((tell as jest.Mock).mock.calls[0][0].pushBody).not.toContain('Say which towns.');
     expect(logSystemAdminAction).toHaveBeenCalledWith(expect.objectContaining({ action: 'ADDITION_SEND_BACK', resourceId: 'add_1', justification: 'Say which towns.' }));
   });
 

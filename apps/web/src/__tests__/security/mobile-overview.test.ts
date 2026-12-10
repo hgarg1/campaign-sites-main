@@ -22,6 +22,7 @@ jest.mock('@/lib/build-notifications', () => ({ platformDomain: () => 'campaign-
 jest.mock('@/app/api/tenant/auth-utils', () => ({ getAuthUserId: jest.fn(), verifyOrgAccess: jest.fn(), verifyOrgAdmin: jest.fn() }));
 jest.mock('@/lib/logger', () => ({ logger: { error: jest.fn() } }));
 jest.mock('@/lib/release-approvals', () => ({ canApprove: jest.fn() }));
+jest.mock('@/lib/addition-mobile', () => ({ additionWaits: jest.fn(async () => new Map()) }));
 jest.mock('@campaignsites/provisioning-core', () => ({
   verificationBlocks: (v: { ok?: boolean } | null) => (v && v.ok === false ? ['Broken link'] : null),
 }));
@@ -31,6 +32,7 @@ import { prisma } from '@/lib/database';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { getAuthUserId, verifyOrgAccess, verifyOrgAdmin } from '@/app/api/tenant/auth-utils';
 import { canApprove } from '@/lib/release-approvals';
+import { additionWaits } from '@/lib/addition-mobile';
 
 const db = prisma as unknown as {
   organization: { findUnique: jest.Mock };
@@ -161,5 +163,20 @@ describe('MOB-10 mobile overview', () => {
     sites = (await (await call()).json()).sites;
     expect(sites.map((s: { waiting: unknown }) => s.waiting)).toEqual([null, null, null, null]);
     expect(db.siteRelease.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('ADD-16 overview: site additions', () => {
+  it('a site whose addition waits on this person is flagged, an approval ahead of a publish', async () => {
+    (canApprove as jest.Mock).mockResolvedValue(true);
+    db.website.findMany.mockResolvedValue([site({}), site({ id: 'w2' })]);
+    // w2 has an ordinary version ready to publish, and an addition this person may decide on.
+    db.siteRelease.findMany.mockImplementation(async ({ where }: { where: { status?: string } }) =>
+      where.status === 'READY' ? [{ websiteId: 'w2', createdAt: new Date('2026-12-05T10:00:00Z'), verification: { ok: true }, approval: null }] : [{ websiteId: 'w2', createdAt: updatedAt }],
+    );
+    (additionWaits as jest.Mock).mockResolvedValue(new Map([['w1', 'publish'], ['w2', 'approval']]));
+    const body = await (await call()).json();
+    expect(additionWaits).toHaveBeenCalledWith('o1', 'u1', expect.any(Array), { canPublish: true, canApprove: true });
+    expect(body.sites.map((s: { id: string; waiting: string | null }) => [s.id, s.waiting])).toEqual([['w1', 'publish'], ['w2', 'approval']]);
   });
 });
