@@ -9,6 +9,7 @@ import {
 } from '@/app/api/tenant/auth-utils';
 import { createProposal } from '@/lib/governance';
 import { GovernanceActionType, Prisma } from '@prisma/client';
+import { validatePolicyRules } from '@/lib/org-policy';
 
 export const dynamic = 'force-dynamic';
 
@@ -184,6 +185,11 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
 
   if (typeof payload !== 'object' || Array.isArray(payload)) {
     return NextResponse.json({ error: 'payload must be an object' }, { status: 400 });
+  }
+  // ADD-3: a proposed child policy must be one the engine can read.
+  if (actionType === 'SET_CHILD_POLICY') {
+    const rules = validatePolicyRules((payload as { rules?: unknown }).rules);
+    if (rules instanceof Error) return NextResponse.json({ error: rules.message }, { status: 400 });
   }
 
   const blocked = await enforceSystemPolicy(orgId, 'governance', 'propose');

@@ -1,0 +1,257 @@
+# Site additions — plan
+
+**Status:** decisions A1–A6 decided 2026-12-10; building phase by phase.
+
+A qualified tenant admin asks for something new on their site: photos, their own text, and a
+prompt ("add a section about our ride-to-the-polls drive with these three photos"). They get a
+**preview link** first. After a **qualified approval** the same release goes live, and they get
+the **live link**. When the catalogue cannot do what they asked, the request goes to system
+admins, who build a new component, scoped to that tenant or added to the catalogue for everyone.
+
+Every step is checked by the policy engine and by RBAC. Tenants are checked by member role and
+policy rules, and system admins by claims. Every step is audited.
+
+## The rule that shapes everything
+
+A site is data, not code (see [AI_PIPELINE.md](./AI_PIPELINE.md)). The AI and the tenant only
+ever produce a **SiteSpec**, and the renderer draws it with the shared components. This plan
+keeps that rule:
+
+- **A request the catalogue can serve** (most of them) becomes a SiteSpec change. That means
+  sections, variants or layout cards from the 34 types, with the tenant's photos and words. It
+  is assembled into an ordinary `SiteRelease`, then previewed, approved and published by the
+  machinery that already exists.
+- **A request the catalogue cannot serve** becomes a **component brief** for engineers. The
+  component is written, reviewed and design-QA'd like any other section. The AI never writes
+  code that ships.
+
+**The renderer never decides between "custom" and "catalogue".** It renders whatever release
+it is given. That decision is made before any release exists, by the *fit* stage (ADD-8)
+plus a system admin (ADD-12). The renderer gets only two changes. It refuses to show a release
+that needs a component it was not deployed with, and it fails safe on an unknown section
+(ADD-14).
+
+## Request lifecycle
+
+```
+DRAFT ──submit──▶ FITTING ──fits catalogue──▶ PREVIEW_READY ──request approval──▶ AWAITING_APPROVAL
+                     │                            ▲                                     │
+                     └─needs a component─▶ NEEDS_COMPONENT ──admin: build, scope──▶ COMPONENT_BUILDING
+                                                  │                                     │
+                                          admin: decline (reason)             component shipped
+                                                  ▼                                     │
+                                              DECLINED                    re-fit ──────┘
+AWAITING_APPROVAL ──approve──▶ APPROVED ──publish (policy)──▶ LIVE
+                  └─reject / expire (7 days) / withdraw / base moved ─▶ REJECTED | EXPIRED | WITHDRAWN | STALE
+```
+
+`STALE`: the live release changed after the preview was built. The request is re-fitted onto
+the new live spec. If the patch still applies cleanly, a new preview follows automatically.
+Otherwise the requester is asked to look again.
+
+## Who may do what
+
+### Tenant side: member roles plus the policy engine. There are no tenant claims.
+
+| Step | Check | Default |
+|---|---|---|
+| Create, edit and submit a request; upload its photos | `authorizeWebsiteRequest` with **new** `websites:request_addition` | OWNER, ADMIN; a custom role can grant it; **not** a plain MEMBER |
+| See requests and open the preview | `websites:read` | every member |
+| Approve or reject going live | existing `websites:approve` through `canApprove` / `approversFor` (`lib/release-approvals.ts`) | OWNER, ADMIN, or a custom role with `approve` |
+| Publish after approval | existing `websites:publish`, plus the D1 rule (`lib/go-live-policy.ts`) | automatic on approval unless policy holds it |
+| Withdraw | the requester, or anyone with `websites:approve` | — |
+
+A system or parent-org policy can deny `websites:request_addition` for an org; `enforceSystemPolicy`
+already handles any new key. Add the key to the policy builder
+(`app/admin/portal/policies/page.tsx:25`), the simulator list, the team-role pickers
+(`team/roles/page.tsx:23`, `team/page.tsx:70`) and the `WebsitePermission` union
+(`lib/website-access.ts:34`). Leave it out of `MEMBER_DEFAULT_PERMISSIONS`.
+
+### System admin side: claims
+
+New category `additions`, shipped as an idempotent SQL migration in the house pattern
+(`20261208040000_mobile_app_claims`) and granted to `Global_Admin`:
+
+| Claim | Lets the admin |
+|---|---|
+| `system_admin_portal:additions:read` | see the queue and request details |
+| `system_admin_portal:additions:triage` | reply, send back, decline with a reason, re-run the fit |
+| `system_admin_portal:additions:build` | accept a component brief, link the shipped component, scope it to the tenant |
+| `system_admin_portal:additions:catalog` | add a component to the global catalogue, or promote a scoped one |
+
+Routes use `requireAdmin(claim)` (`lib/require-admin.ts:48`). Nav items get a `requiredClaim`
+(`AdminNavigation.tsx`). Every decision writes `logSystemAdminAction`.
+
+## Data
+
+New models (one migration):
+
+- **`AdditionRequest`**
+  - Owner and target: `organizationId`, `websiteId`, `requestedById`, `targetPage`, `placement` (after section *n*, or "let the AI choose").
+  - What the tenant gave: `prompt`, `providedText` (JSON of labelled blocks), `assetIds[]`.
+  - State: `status`, `fit` (the fit stage's result: a spec patch or a component brief), `baseReleaseId`, `previewReleaseId`.
+  - Links: `approvalId`, `componentKey?`, `declineReason?`, timestamps.
+- **`ComponentEntitlement`**
+  - Fields: `componentKey` (`type` or `type.variant`), `organizationId`, `includeDescendants`, `grantedById`, `reason`.
+  - With no rows a component is global. With rows it is scoped.
+  - This is the same table PW-409 needs for plan entitlements, so build it once for both.
+- **`ReleaseApproval`**: make `runId` and `token` optional, and add `source` (`RUN` | `ADDITION`), so an addition's release uses the same approval rows, approve route, reminders and expiry. The route and the mobile approve button (MOB-14) then work unchanged.
+- **`SiteRelease`**: add `origin` (`RUN` | `EDITOR` | `ADDITION`) and `components` (the `type.variant` keys the spec uses, computed at assembly).
+- **`NotificationEventType`**: add `ADDITION_PREVIEW_READY`, `ADDITION_APPROVAL_REQUESTED`, `ADDITION_DECIDED`, `ADDITION_LIVE` (tenant); `ADDITION_NEEDS_COMPONENT`, `ADDITION_ESCALATED` (admin).
+- **`writeAuditLog` actions**: `website.addition.create|submit|withdraw|approve|reject|publish`.
+
+## How it connects to the renderer
+
+**A request the catalogue can serve** needs no renderer change:
+
+1. Fit returns a **spec patch**: insert or replace sections on one page. The tenant's photos are `asset:<id>` refs, and their words go in staff-origin fields verbatim.
+2. Validation. The patch is applied to the **live** release's spec (`baseReleaseId`), then checked by:
+   - `parseSiteSpec`;
+   - composition rules, `VARIANT_LIMITS` and the 16-section cap;
+   - provenance (`generatedStaffOnlyChanges`), so the AI changed no staff-only value;
+   - the copy rules and the cross-model prose review, on AI-written words only;
+   - asset ownership (ADD-2);
+   - component entitlement for the org (ADD-13).
+3. `buildFromDraft` → `SiteRelease { origin: ADDITION }`, then `verifyRelease` (the same render verification a run gets; editor releases skip it today).
+4. **Preview link.** The existing `POST …/releases/[id]/preview` mints a 2-hour signed link to `<releaseId>.preview.campaign-sites.com`. The request page has an "Open preview" button that mints a fresh one each time, so an expired link is never the only way in. Notifications link to the request page, never to a token.
+5. **Approval** is a `ReleaseApproval { source: ADDITION }` for `approversFor(orgId)`.
+6. **Go live.** On approval, `publishWebsite` moves `liveReleaseId` (a conditional swap) and purges the renderer's cache by tag. The request page then shows the **live link** (the site's primary domain, or `<slug>.campaign-sites.com`).
+
+**A request that needs a new component** adds three things:
+
+1. The component is code in `site-spec` and `site-components`, with every registry entry the catalogue needs. The checklist is in ADD-12: `CONTENT_SECTIONS`, `VARIANT_LIMITS`, `CAPABILITIES`, `SECTION_VIEWS`, fixtures, pixel baselines, `VARIANT_NOTES`, the copy `jobFor` case, version bumps, and `plannable` if the AI may place it.
+2. **Order:** the renderer deploys first, then the web app. This is the same rule as ADR 0003.
+3. **Scope** is data, not code. A tenant-scoped component ships in the one shared bundle but has `ComponentEntitlement` rows, so only that org (and, by choice, its descendants) can see it in the editor, get it from art direction, or put it in a release. To promote it to the catalogue, delete the rows. Nothing about a live site changes. To make promotion free, component keys are **always neutral names** (`rideShareBoard`), never tenant names.
+
+## Notifications that respect RBAC and policy
+
+- **Tenant recipients** come from the policy engine:
+  - `approversFor(orgId)` for approval requests;
+  - the requester and current `request_addition` holders for status changes.
+  - A member who loses the permission stops getting them.
+- **Admin recipients**: new `systemAdminsWithClaim(claim)` in `lib/notifications.ts`. It:
+  - lists active `SystemAdmin`s;
+  - resolves claims with `resolveSystemAdminPermissions` and `checkResolved`;
+  - keeps only users who can open the admin portal (`app/admin/layout.tsx:29` requires `GLOBAL_ADMIN` today).
+
+  `createNotification` then takes those ids as pre-resolved recipients instead of filtering on `User.role`.
+- **Admin events:**
+  - `ADDITION_NEEDS_COMPONENT` → holders of `additions:build`;
+  - `ADDITION_ESCALATED` → holders of `additions:triage`. It fires when a fit fails twice, or when the tenant asks for a human.
+- **Settings and channels:**
+  - `UserNotificationSettings` is honoured: `inApp`, `push`, `disabledTypes`.
+  - Email uses the `approval-request` template, which exists but is unused, and `notification`.
+  - Push adds the tenant types to `PUSH_TYPES`, and the mobile `notification-link.ts` maps them to the site screen.
+- **Duplicates** are guarded on `type + data.requestId`, as in `lib/intake-processing.ts:149`.
+
+## Things to fix first (found while planning)
+
+These are holes this feature would otherwise go through:
+
+1. **Publishing skips approval.** `POST …/publish` checks only `websites:publish`, and a plain MEMBER has that permission by default. `publishWebsite` never looks at `ReleaseApproval`. So a release with a PENDING or REJECTED approval can be published by hand.
+2. **Parent-org policy fails open.** `checkOrgPolicy` returns allowed on error (`lib/org-policy.ts:159`). The fail-closed path in `enforceSystemPolicy` covers only the system layer.
+3. **Site photos are not scanned**, and **asset ownership is never checked.** `SiteAsset` has no malware scan; only `StoredFile` does. A release, or `/api/render/media`, will serve any asset id from any site.
+4. **The two policy layers disagree.** On a mixed system policy, system policy uses deny-beats-allow while `checkOrgPolicy` uses first-match-wins. It does not block this feature, but the explain page will say the wrong thing.
+5. **An unknown section type makes the renderer return a 500**, and an unknown variant renders nothing. Before scoped components exist this cannot happen. After them, a renderer rollback could cause it.
+
+## Stories
+
+Sizes as in the provisioning plan: **S** ≤ 2 days, **M** 3–5 days, **L** 1–2 weeks.
+
+### Phase 0 — close the holes (done 2026-12-10)
+
+Built, then a UI pass and a security pass. The security pass found more, and all of it is fixed here:
+
+- **Approval:** a release that was sent to approvers goes live only once it is approved. Cancelling the build, an expired request, or reaching it again through an unchanged draft no longer gets around that.
+- **Checks:** a build's release cannot be published by hand before its checks (PW-208) have run.
+- **Rebuilds:** a rebuild that changed nothing does not ask anyone to approve the live release.
+- **Ancestor policies:** a denial by any ancestor now stands. Before, a closer parent's `allow` lifted a grandparent's `deny`.
+- **Rule validation:** policy rules are validated when they are written, by the child-policy route and by governance.
+- **Outages:** an unreadable policy now answers 503, not a denial.
+- **Images:** they are served only for sites in a served mode. Specs may not embed another site's `/cs-media` address. Legacy hosts redirect image addresses. Images picked by the preview cookie are not cached publicly.
+
+As decision D1 intends, anyone with `websites:publish` may still publish a *different* draft by hand while a build waits for approval. A parent that wants every release approved denies `websites:publish` to the members who should not publish.
+
+- **ADD-1 · Publish respects approval — S.** `publishWebsite` refuses a release that has a PENDING or REJECTED `ReleaseApproval`, or that came from an addition and is not APPROVED. Test the manual-publish bypass.
+- **ADD-2 · Assets belong to the site — M.** `buildFromDraft` refuses `asset:` refs that are not the website's. `/api/render/media` checks the asset against the host's site. New `SiteAsset.scanStatus`, scanned by the existing scanner on upload. An unscanned or infected asset cannot be released.
+- **ADD-3 · Parent policy fails closed — S.** `checkOrgPolicy` errors deny. Align its system-rule evaluation with `checkSystemPolicy`.
+
+### Phase 1 — model, permissions, claims
+
+- **ADD-4 · AdditionRequest and the release/approval changes — M.** The migration above. `ReleaseApproval.source`. `SiteRelease.origin` and `components`.
+- **ADD-5 · `websites:request_addition` everywhere — S.** The `WebsitePermission` union, the policy builder and simulator lists, the team-role pickers. Guard and unit tests in the `website-access.test.ts` pattern.
+- **ADD-6 · `additions:*` claims — S.** Migration, JSON catalogue entry, nav item, RBAC coverage.
+
+### Phase 2 — the tenant asks
+
+- **ADD-7 · Additions tab — M.**
+  - Where: `tenant/[id]/websites/[websiteId]/additions`, with a list, a new-request form and a request page.
+  - Form: pick the page and placement, upload photos (the existing media route, so the "not AI" attestation and 4 MB/WebP rules apply), labelled text blocks, and the prompt.
+  - Routes go under `api/tenant/[orgId]/websites/[websiteId]/additions/**` and follow the guard-test rules: `authorizeWebsiteRequest` in every handler, queries by `access.website!.id`.
+  - Limit: 3 open requests per site, set in config.
+
+### Phase 3 — fit and preview
+
+- **ADD-8 · The fit stage — L.** `packages/ai-pipeline/src/edit/addition-fit.ts`.
+  - Input: the page's current sections, the catalogue *this org may use* (entitlement-filtered, plannable types only), the media inventory, and the prompt and text as **untrusted data** (`untrusted.ts`).
+  - Output, one of:
+    - a spec patch built from `writeSection` briefs (`copy.ts:68`) with `PlannedSection.media`;
+    - a structured **component brief**: what is asked, why no catalogue type fits, the closest types, and the fields it would need.
+  - Runs as an `EDITOR` BuildJob, on the org's monthly budget. Pinned prompt version. A fixed test set of real-shaped requests, so "catalogue fits" is not over-called either way.
+- **ADD-9 · Assemble, verify, preview — M.**
+  - Apply the patch to the live spec, run the checks listed in step 2 above, then create the release and run `verifyRelease`.
+  - Request page: Open preview, with a before/after section list.
+  - `ADDITION_PREVIEW_READY` to the requester.
+  - Re-fit when stale.
+
+### Phase 4 — approve and go live
+
+- **ADD-10 · Approval for addition releases — M.**
+  - The requester asks for approval, which creates a `ReleaseApproval { source: ADDITION }` and sends `ADDITION_APPROVAL_REQUESTED` to `approversFor`.
+  - Decisions go through the **existing** approve route.
+  - On approval, publish follows the D1 rule: a policy hold leaves it READY with a "publish" button for `websites:publish`.
+  - Reminder at 48 hours, expiry at 7 days, both reused.
+  - Then `ADDITION_LIVE` with the live link.
+
+### Phase 5 — system admins
+
+- **ADD-11 · Admin queue — M.**
+  - Where: `admin/portal/additions`, modelled on the governance proposals tab (paged list, status badges, detail drawer, actions that need a reason through `useConfirm({requireReason:true})`).
+  - Shows the brief, photos, prompt, fit output and org chain.
+  - Actions: triage (send back, decline, re-fit) and build (accept the brief).
+- **ADD-12 · Component lane — M (process) + per-component size.**
+  - Accepting a brief opens a Jira story with the brief and the catalogue checklist.
+  - Shipping it links `componentKey` and chooses the scope:
+    - **tenant**: entitlement rows (`additions:build`);
+    - **catalogue**: no rows (`additions:catalog`).
+  - The request then re-fits automatically. Each component itself is ordinary catalogue work, usually S–M.
+- **ADD-13 · Component entitlements — M.**
+  - `ComponentEntitlement` is enforced in three places:
+    - the editor's add-section list (`SiteEditor.tsx:482`);
+    - art direction and fit (a new `PlanInput.catalogue`, passed through `menu()`, `finalizePlan`, the critic and `applyCritique`);
+    - `buildFromDraft`, which has `organizationId`.
+  - Promotion = delete rows, audited. This also gives PW-409 its enforcement.
+- **ADD-14 · Renderer capability gate — M.**
+  - The renderer serves `/.well-known/campaign-sites/capabilities`: its build id plus the `SECTION_VIEWS` keys and variants.
+  - Preview and publish refuse a release whose `components` the deployed renderer lacks, and say why.
+  - Defence in depth: an unknown type or variant renders nothing and logs an error, never a 500.
+  - A renderer rollback check warns if live sites use a component the rollback target lacks.
+- **ADD-15 · Notifications — M.** `systemAdminsWithClaim`, the new event types, email through the `approval-request` and `notification` templates, push mapping, dedupe, and preference labels (admin and mobile).
+
+### Phase 6 — optional
+
+- **ADD-16 · Approve on the phone — S.** Additions waiting for approval appear on the site screen (MOB-14 already posts to the approve route), behind the MOB-17 sensitive lock.
+
+**Rough size:** about 6–8 weeks for one engineer through Phase 5, not counting the components
+that requests turn out to need.
+
+## Decisions (decided 2026-12-10)
+
+| # | Decision | Decided |
+|---|---|---|
+| A1 | Who may request by default | **OWNER and ADMIN.** A custom role can grant `websites:request_addition`; a plain MEMBER does not get it. Each request spends model budget and leads to a live change. |
+| A2 | May the requester approve their own addition? | **No when the org has another qualified approver; yes when they are the only one**, so a one-admin campaign is not stuck. A new policy key `websites:self_approve`, when denied by a system or parent-org policy, forbids self-approval outright. |
+| A3 | Can a parent org's admins approve a child's addition? | **Not in v1.** Approvers are the child org's own members, as for releases today. Parents keep control by denying `websites:auto_publish` or `websites:request_addition`. |
+| A4 | Tenant-scoped components | **Allowed; the catalogue is the default.** Scope only what is truly one-off (a party's own program, a state-specific tool). Keys are always neutral, so promotion is deleting entitlement rows. Pricing waits for D5. |
+| A5 | Org-scoped system admins | **Not in v1.** Admin claims stay global; every holder of an `additions:*` claim sees every org's requests. |
+| A6 | Platform sign-off for a new component's first use | **Yes.** The first preview that uses a newly built component needs an `additions:build` admin's sign-off before the tenant can ask for approval. Later uses of the same component do not. |

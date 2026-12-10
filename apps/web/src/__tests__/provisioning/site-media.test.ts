@@ -81,3 +81,26 @@ describe('image pipeline (PW-114)', () => {
     expect((await sharp(noUpscale.body).metadata()).width).toBe(2048);
   });
 });
+
+describe('malware scan of site images (ADD-2)', () => {
+  const scanner = (result: { infected: boolean; signature?: string } | Error) => ({
+    name: 'fake',
+    scan: jest.fn(async () => {
+      if (result instanceof Error) throw result;
+      return result;
+    }),
+  });
+
+  it('scans the original bytes before decoding, and refuses what it flags', async () => {
+    const input = await photo().jpeg().toBuffer();
+    const flagged = scanner({ infected: true, signature: 'EICAR' });
+    await expect(processUpload(input, { kind: 'landscape', attestedNotAi: true, scanner: flagged })).rejects.toThrow(/flagged by our malware scan/);
+    expect(flagged.scan).toHaveBeenCalledWith(input, 'site-image');
+  });
+
+  it('refuses when a configured scanner cannot run, and accepts a clean scan', async () => {
+    const input = await photo().jpeg().toBuffer();
+    await expect(processUpload(input, { kind: 'landscape', attestedNotAi: true, scanner: scanner(new Error('timeout')) })).rejects.toThrow(/could not check/);
+    await expect(processUpload(input, { kind: 'landscape', attestedNotAi: true, scanner: scanner({ infected: false }) })).resolves.toMatchObject({ mimeType: 'image/webp' });
+  });
+});

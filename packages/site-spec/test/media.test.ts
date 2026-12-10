@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assetIdOf, mediaPath, parseMediaPath, ratioToken } from '../src';
+import { assetIdOf, assetRefs, mediaPath, parseMediaPath, ratioToken } from '../src';
 
 const id = 'classet00000000000000001';
 
@@ -28,5 +28,20 @@ describe('media addressing (PW-114)', () => {
     expect(assetIdOf(`asset:${id}`)).toBe(id);
     expect(assetIdOf('asset:../x')).toBeNull();
     expect(assetIdOf('ph:rally')).toBeNull();
+  });
+});
+
+describe('assetRefs (ADD-2)', () => {
+  it('finds every asset reference with its path, and flags malformed ones', () => {
+    const spec = {
+      chrome: { header: { logo: { src: 'asset:ckabcdefghijklmnopqrstuv' } } },
+      pages: [{ sections: [{ content: { media: { src: 'asset:not-an-id' }, other: 'https://x.test/a.jpg', items: [{ photo: { src: 'asset:ckzyxwvutsrqponmlkjihgfe' } }] } }] }],
+    };
+    expect(assetRefs(spec)).toEqual([
+      { id: 'ckabcdefghijklmnopqrstuv', path: 'chrome.header.logo.src' },
+      { id: null, path: 'pages[0].sections[0].content.media.src' },
+      { id: 'ckzyxwvutsrqponmlkjihgfe', path: 'pages[0].sections[0].content.items[0].photo.src' },
+    ]);
+    expect(assetRefs({ a: 'placeholder:portrait', b: 3, c: null })).toEqual([]);
   });
 });

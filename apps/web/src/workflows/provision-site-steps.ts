@@ -636,6 +636,9 @@ export async function deployRelease(input: ProvisionInput, releaseId: string, ru
   if (!input.canPublish) {
     return { live: false, held: 'Your role does not allow publishing. The release is ready for someone who can.' };
   }
+  // A rebuild that changed nothing reuses the live release: it is already live, so nobody is asked to approve it.
+  const current = await prisma.website.findUnique({ where: { id: input.websiteId }, select: { liveReleaseId: true } });
+  if (current?.liveReleaseId === releaseId) return { live: true };
   const outcome = await goLiveAfterJob({ websiteId: input.websiteId, releaseId, actorUserId: input.actorUserId });
   if (outcome.live) return { live: true };
   if (outcome.held) {

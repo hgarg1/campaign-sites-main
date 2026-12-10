@@ -22,6 +22,19 @@ export function assetIdOf(src: string): string | null {
   return ASSET_ID.test(id) ? id : null;
 }
 
+/**
+ * ADD-2: every `asset:` reference in a spec (or any JSON value), with where it
+ * is. `id` is null for a reference that is not a well-formed asset id.
+ */
+export function assetRefs(value: unknown, path = ''): { id: string | null; path: string }[] {
+  if (typeof value === 'string') return value.startsWith(ASSET_PREFIX) ? [{ id: assetIdOf(value), path }] : [];
+  if (Array.isArray(value)) return value.flatMap((v, i) => assetRefs(v, `${path}[${i}]`));
+  if (value && typeof value === 'object') {
+    return Object.entries(value as Record<string, unknown>).flatMap(([k, v]) => assetRefs(v, path ? `${path}.${k}` : k));
+  }
+  return [];
+}
+
 /** "16/9" (CSS) → "16x9"; anything not in the set → "orig". */
 export function ratioToken(cssRatio?: string): MediaRatio {
   const t = (cssRatio ?? '').replace(/\s/g, '').replace('/', 'x');

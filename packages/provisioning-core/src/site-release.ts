@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { Prisma, type SiteRelease } from '@campaignsites/database';
 import {
+  assetRefs,
   checkCompliance,
   compliance as complianceSchema,
   CURRENT_SPEC_VERSION,
@@ -209,8 +210,45 @@ export async function createReleaseFromSpec(
   return storeBuilt(websiteId, validateSpec(spec), createdBy, opts);
 }
 
+/**
+ * ADD-2: the images a release names must be this website's own uploads. Asset
+ * ids are not secrets (they appear in page URLs), so without this a spec could
+ * show another campaign's photo, or one that was deleted.
+ */
+export async function foreignAssetIssues(websiteId: string, spec: unknown): Promise<SpecIssue[]> {
+  // A site's own images are `asset:` references; an address of any site's /cs-media route is not one.
+  const hotlinks = urlStrings(spec)
+    .filter((u) => CS_MEDIA_URL.test(u.value))
+    .map((u) => ({ severity: 'error' as const, path: u.path, message: 'Use an uploaded image here, not the address of one on a site.' }));
+  const refs = assetRefs(spec);
+  if (!refs.length) return hotlinks;
+  const ids = [...new Set(refs.map((r) => r.id).filter((id): id is string => id !== null))];
+  const owned = ids.length
+    ? new Set((await prisma.siteAsset.findMany({ where: { id: { in: ids }, websiteId }, select: { id: true } })).map((a) => a.id))
+    : new Set<string>();
+  return [
+    ...hotlinks,
+    ...refs
+      .filter((r) => r.id === null || !owned.has(r.id))
+      .map((r) => ({ severity: 'error' as const, path: r.path, message: 'This image is not one of this site\'s uploads. Upload it again or choose another.' })),
+  ];
+}
+
+const CS_MEDIA_URL = /^(?:https?:)?\/\/[^/]+\/cs-media\//i;
+
+function urlStrings(value: unknown, path = ''): { value: string; path: string }[] {
+  if (typeof value === 'string') return [{ value: value.trim(), path }];
+  if (Array.isArray(value)) return value.flatMap((v, i) => urlStrings(v, `${path}[${i}]`));
+  if (value && typeof value === 'object') {
+    return Object.entries(value as Record<string, unknown>).flatMap(([k, v]) => urlStrings(v, path ? `${path}.${k}` : k));
+  }
+  return [];
+}
+
 async function storeBuilt(websiteId: string, built: BuildResult, createdBy: string, opts: { runId?: string }): Promise<CreateReleaseResult> {
   if (!built.ok) return { ok: false, reason: 'invalid', issues: built.issues };
+  const foreign = await foreignAssetIssues(websiteId, built.spec);
+  if (foreign.length) return { ok: false, reason: 'invalid', issues: foreign };
 
   const where = { websiteId_specHash: { websiteId, specHash: built.hash } };
   const existing = await prisma.siteRelease.findUnique({ where });

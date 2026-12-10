@@ -6,6 +6,7 @@ const db = {
   siteRelease: { findFirst: jest.fn(), findUnique: jest.fn(), updateMany: jest.fn(), update: jest.fn() },
   website: { updateMany: jest.fn(), findUnique: jest.fn(async () => ({ name: 'Avery for Senate', testSite: false })) },
   siteDomain: { findMany: jest.fn() },
+  releaseApproval: { findUnique: jest.fn(async () => null) },
   opsJob: { create: jest.fn(async () => ({})) },
   $transaction: jest.fn(),
 };
@@ -143,6 +144,42 @@ describe('publishWebsite (PW-108)', () => {
     expect(revalidateSite).not.toHaveBeenCalled();
   });
 
+  it('puts a release that was sent to approvers live only once they approve it, whoever publishes it (ADD-1)', async () => {
+    db.siteRelease.findFirst.mockResolvedValue(draft);
+    for (const [status, error] of [
+      ['PENDING', /waiting for an approver/],
+      ['REJECTED', /rejected this release/],
+      ['EXPIRED', /Nobody approved this release in time/],
+      ['CANCELLED', /cancelled before anyone approved it/],
+    ] as const) {
+      db.releaseApproval.findUnique.mockResolvedValueOnce({ status });
+      const r = await publishWebsite(site, 'u1', { releaseId: 'rel_draft' });
+      expect(r).toMatchObject({ ok: false, status: 409 });
+      if (r.ok) throw new Error('unreachable');
+      expect(r.error).toMatch(error);
+    }
+    // The draft path too: an unchanged draft reuses the release that is waiting.
+    (createRelease as jest.Mock).mockResolvedValue({ ok: true, release: draft, warnings: [] });
+    db.releaseApproval.findUnique.mockResolvedValueOnce({ status: 'CANCELLED' });
+    await expect(publishWebsite(site, 'u1')).resolves.toMatchObject({ ok: false, status: 409 });
+    expect(db.website.updateMany).not.toHaveBeenCalled();
+
+    db.releaseApproval.findUnique.mockResolvedValueOnce({ status: 'APPROVED' });
+    await expect(publishWebsite(site, 'u1', { releaseId: 'rel_draft' })).resolves.toMatchObject({ ok: true });
+  });
+
+  it('refuses a rejected release reached through an unchanged draft', async () => {
+    (createRelease as jest.Mock).mockResolvedValue({ ok: true, release: { ...draft, status: 'REJECTED' }, warnings: [] });
+    await expect(publishWebsite(site, 'u1')).resolves.toEqual({ ok: false, status: 409, error: 'A rejected release cannot go live' });
+  });
+
+  it('refuses a build\'s release whose checks have not run yet, but not one that was live before (ADD-1)', async () => {
+    db.siteRelease.findFirst.mockResolvedValueOnce({ ...draft, runId: 'wrun_1', verification: null });
+    await expect(publishWebsite(site, 'u1', { releaseId: 'rel_draft' })).resolves.toMatchObject({ ok: false, status: 409, error: expect.stringMatching(/still being checked/) });
+    db.siteRelease.findFirst.mockResolvedValueOnce({ ...older, runId: 'wrun_0', verification: null });
+    await expect(publishWebsite(site, 'u1', { releaseId: 'rel_old' })).resolves.toMatchObject({ ok: true, action: 'rollback' });
+  });
+
   it('refuses rejected, foreign and invalid releases', async () => {
     db.siteRelease.findFirst.mockResolvedValueOnce({ ...older, status: 'REJECTED' });
     expect(await publishWebsite(site, 'u1', { releaseId: 'rel_old' })).toMatchObject({ ok: false, status: 409 });
@@ -190,7 +227,7 @@ describe('unpublishWebsite (PW-108)', () => {
 describe('search checks at publish (SEO-10)', () => {
   it('blocks template text inside a sentence, and passes the other findings on as warnings', async () => {
     const page = { slug: '', title: 'Home', description: undefined as string | undefined, sections: [{ type: 'hero', content: { headline: "Meet [Candidate Name]'s plan" } }] };
-    (createRelease as jest.Mock).mockResolvedValue({ ok: true, release: { ...draft, runId: 'run_1', spec: { site: { name: 'Avery' }, pages: [page] } }, warnings: [] });
+    (createRelease as jest.Mock).mockResolvedValue({ ok: true, release: { ...draft, runId: 'run_1', verification: { ok: true, failures: [] }, spec: { site: { name: 'Avery' }, pages: [page] } }, warnings: [] });
     const blocked = await publishWebsite(site, 'u1');
     expect(blocked).toMatchObject({ ok: false, status: 422, issues: [{ severity: 'error', message: 'Replace the template text [Candidate Name]' }] });
 

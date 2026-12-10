@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import sharp, { type Metadata, type OutputInfo, type Sharp } from 'sharp';
 import { MEDIA_KINDS, parseMediaPath, ratioValue, type MediaRequest } from '@campaignsites/site-spec';
 import { prisma } from '@/lib/database';
+import { logger } from '@/lib/logger';
+import { malwareScanner, scanBytes, type MalwareScanner } from '@/lib/malware-scan';
 
 /**
  * PW-114: the image pipeline.
@@ -63,10 +65,21 @@ export class MediaRejected extends Error {}
 
 export async function processUpload(
   input: Buffer,
-  opts: { kind: MediaKind; attestedNotAi: boolean },
+  opts: { kind: MediaKind; attestedNotAi: boolean; scanner?: MalwareScanner | null },
 ): Promise<ProcessedUpload> {
   if (input.length > MAX_UPLOAD_BYTES) throw new MediaRejected('Images can be up to 4 MB.');
   if (!sniffImage(input)) throw new MediaRejected('Upload a JPEG, PNG, WebP or AVIF image.');
+  // ADD-2: the original bytes pass the malware scan (PW-307) before the decoder sees them.
+  // What is stored is re-encoded pixels, so nothing hidden in the file survives either way.
+  const scan = await scanBytes(input, 'site-image', opts.scanner === undefined ? malwareScanner() : opts.scanner);
+  if (scan.status === 'infected') {
+    logger.warn('Site image refused: malware scan matched', 'uploads', { engine: scan.engine, signature: scan.signature, sizeBytes: input.length });
+    throw new MediaRejected('This image was flagged by our malware scan and cannot be used.');
+  }
+  if (scan.status === 'failed') {
+    logger.error('Site image refused: malware scan unavailable', 'uploads', { engine: scan.engine, error: scan.error });
+    throw new MediaRejected('We could not check this image just now. Try again in a few minutes.');
+  }
   if (opts.kind !== 'logo') {
     if (isLabelledAiGenerated(input)) throw new MediaRejected('This image is labelled as AI-generated. Only real photos can be used.');
     if (!opts.attestedNotAi) throw new MediaRejected('Confirm the photo is real and not AI-generated.');
@@ -143,12 +156,16 @@ export const ASSET_SELECT = { id: true, kind: true, alt: true, width: true, heig
 
 export const DERIVATIVE_CACHE = 'public, max-age=31536000, s-maxage=31536000, immutable';
 
-/** A derivative as an HTTP response, for one asset (optionally scoped to a website). */
-export async function derivativeResponse(segments: string[], websiteId?: string): Promise<Response> {
+/**
+ * A derivative as an HTTP response, for one asset of one website. ADD-2: the
+ * website is always named, so a site can only ever serve its own images.
+ * `public` is the renderer's year-long cache; the editor's copy stays private.
+ */
+export async function derivativeResponse(segments: string[], websiteId: string, cache: 'public' | 'private' = 'private'): Promise<Response> {
   const req = parseMediaPath(segments);
   if (!req) return new Response('Not found', { status: 404 });
   const asset = await prisma.siteAsset.findFirst({
-    where: { id: req.id, ...(websiteId ? { websiteId } : {}) },
+    where: { id: req.id, websiteId },
     select: { data: true, width: true, height: true, hasAlpha: true },
   });
   if (!asset) return new Response('Not found', { status: 404 });
@@ -156,7 +173,7 @@ export async function derivativeResponse(segments: string[], websiteId?: string)
   return new Response(new Uint8Array(body), {
     headers: {
       'content-type': contentType,
-      'cache-control': websiteId ? 'private, max-age=86400' : DERIVATIVE_CACHE,
+      'cache-control': cache === 'public' ? DERIVATIVE_CACHE : 'private, max-age=86400',
       'x-content-type-options': 'nosniff',
     },
   });

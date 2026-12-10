@@ -39,6 +39,13 @@ export type UnpublishResult =
 
 const CONFLICT = 'The site changed while this was running. Reload and try again.';
 
+const APPROVAL_BLOCK: Record<string, string> = {
+  PENDING: 'This release is waiting for an approver. It goes live when it is approved.',
+  REJECTED: 'An approver rejected this release, so it cannot go live',
+  EXPIRED: 'Nobody approved this release in time, so it cannot go live. Build again to ask again.',
+  CANCELLED: 'The approval request for this release was cancelled before anyone approved it. Build again to ask again.',
+};
+
 async function activeHostnames(websiteId: string): Promise<string[]> {
   // SEO-45: a MISCONFIGURED domain still serves the site for 14 days, so its copy is purged too.
   const rows = await prisma.siteDomain.findMany({ where: { websiteId, status: { in: ['ACTIVE', 'MISCONFIGURED'] } }, select: { hostname: true } });
@@ -68,7 +75,6 @@ export async function publishWebsite(
   if (opts.releaseId) {
     const found = await prisma.siteRelease.findFirst({ where: { id: opts.releaseId, websiteId: site.id } });
     if (!found) return { ok: false, status: 404, error: 'Release not found' };
-    if (found.status === 'REJECTED') return { ok: false, status: 409, error: 'A rejected release cannot go live' };
     target = found;
   } else {
     const built = await createRelease(site.id, actorUserId, { runId: opts.runId });
@@ -78,6 +84,24 @@ export async function publishWebsite(
     }
     target = built.release;
     warnings = built.warnings;
+  }
+
+  // A release an approver turned down, or whose request lapsed, never goes live,
+  // whether it is named or reached again through an unchanged draft.
+  if (target.status === 'REJECTED') return { ok: false, status: 409, error: 'A rejected release cannot go live' };
+
+  // ADD-1: once a release has been put to the approvers, only their approval
+  // makes it live. Publishing by hand, cancelling the build that asked, or
+  // letting the request lapse does not.
+  const approval = await prisma.releaseApproval.findUnique({ where: { releaseId: target.id }, select: { status: true } });
+  if (approval && approval.status !== 'APPROVED') {
+    return { ok: false, status: 409, error: APPROVAL_BLOCK[approval.status] ?? APPROVAL_BLOCK.CANCELLED };
+  }
+
+  // ADD-1: a build's release goes live only after its checks (PW-208) have run.
+  // Until then its verification is empty, which would otherwise read as a pass.
+  if (target.runId && target.verification == null && !target.publishedAt) {
+    return { ok: false, status: 409, error: 'This release is still being checked. It can go live once its checks pass. If its build stopped, build again.' };
   }
 
   // PW-208: a release whose verification failed stays READY and cannot go live.

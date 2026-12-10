@@ -12,7 +12,7 @@ import { prisma } from '@/lib/database';
 import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { getAuthUserId, verifyOrgAdmin } from '@/app/api/tenant/auth-utils';
 import { isAncestor } from '@/lib/ancestry';
-import { invalidateOrgPolicyCache } from '@/lib/org-policy';
+import { invalidateOrgPolicyCache, validatePolicyRules } from '@/lib/org-policy';
 
 export const dynamic = 'force-dynamic';
 
@@ -60,8 +60,11 @@ export async function PUT(req: NextRequest, { params }: { params: Params }) {
   if (!access) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
   const body = await req.json().catch(() => ({})) as { rules?: unknown[]; note?: string };
-  if (!Array.isArray(body.rules)) {
-    return NextResponse.json({ error: 'rules must be an array' }, { status: 400 });
+  // ADD-3: only rules the engine can read are stored.
+  const rules = validatePolicyRules(body.rules);
+  if (rules instanceof Error) return NextResponse.json({ error: rules.message }, { status: 400 });
+  if (body.note != null && (typeof body.note !== 'string' || body.note.length > 500)) {
+    return NextResponse.json({ error: 'Keep the note under 500 characters' }, { status: 400 });
   }
 
   const policy = await prisma.orgInheritedPolicy.upsert({
@@ -69,12 +72,12 @@ export async function PUT(req: NextRequest, { params }: { params: Params }) {
     create: {
       parentOrgId: params.orgId,
       targetOrgId: params.childId,
-      rules: body.rules as never,
+      rules: rules as never,
       note: body.note ?? null,
       createdByUserId: userId,
     },
     update: {
-      rules: body.rules as never,
+      rules: rules as never,
       note: body.note ?? null,
     },
   });

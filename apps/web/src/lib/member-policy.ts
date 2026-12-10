@@ -150,7 +150,7 @@ export async function getMemberEffectivePermissions(
         ]);
 
         if (!sys.allowed) return { resource, action, allowed: false, reason: 'System policy' };
-        if (!org.allowed) return { resource, action, allowed: false, reason: 'Parent org policy' };
+        if (!org.allowed) return { resource, action, allowed: false, reason: org.source === 'unavailable' ? 'Policy unavailable' : org.source === 'system' ? 'System policy' : 'Parent org policy' };
 
         if (member.role === 'OWNER' || member.role === 'ADMIN') {
           return { resource, action, allowed: true, reason: `Base role: ${member.role}` };
@@ -165,7 +165,8 @@ export async function getMemberEffectivePermissions(
         const allowed = matchesDefault(MEMBER_DEFAULT_PERMISSIONS, resource, action);
         return { resource, action, allowed, reason: allowed ? 'Default MEMBER access' : 'Default MEMBER restriction' };
       } catch {
-        return { resource, action, allowed: true, reason: 'Policy unavailable (fail open)' };
+        // Display only, but it must not claim a permission the routes would refuse.
+        return { resource, action, allowed: false, reason: 'Policy unavailable' };
       }
     })
   );

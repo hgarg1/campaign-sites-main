@@ -1153,8 +1153,10 @@ async function performAction(proposal: GovernanceProposal): Promise<void> {
 
     case 'SET_CHILD_POLICY': {
       if (!payload.childOrgId) throw new Error('SET_CHILD_POLICY requires payload.childOrgId');
-      const { invalidateOrgPolicyCache } = await import('@/lib/org-policy');
-      const policyRules = (payload as ActionPayload & { rules?: unknown[] }).rules ?? [];
+      const { invalidateOrgPolicyCache, validatePolicyRules } = await import('@/lib/org-policy');
+      // ADD-3: proposals made before rules were checked are checked again here.
+      const policyRules = validatePolicyRules((payload as ActionPayload & { rules?: unknown[] }).rules ?? []);
+      if (policyRules instanceof Error) throw new Error(`SET_CHILD_POLICY: ${policyRules.message}`);
       const policyNote = (payload as ActionPayload & { note?: string }).note ?? null;
       await prisma.orgInheritedPolicy.upsert({
         where: {

@@ -120,6 +120,10 @@ export async function enforceSystemPolicy(
     }
 
     const orgResult = await checkOrgPolicy(orgId, resource, action);
+    // ADD-3: checkOrgPolicy refuses when it cannot read the policies; say it is an outage, not a denial.
+    if (!orgResult.allowed && orgResult.source === 'unavailable') {
+      return NextResponse.json({ error: 'Policy check unavailable, please retry' }, { status: 503 });
+    }
     if (!orgResult.allowed) {
       return NextResponse.json(
         {
