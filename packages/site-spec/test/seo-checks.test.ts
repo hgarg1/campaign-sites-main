@@ -1,10 +1,14 @@
 /** SEO-10: what search engines would hold against a site, checked at publish. */
 import { describe, expect, it } from 'vitest';
-import { siteSpec, seoFindings, type SiteSpec } from '../src';
-import { sampleSections, sampleSite } from '@campaignsites/site-components/src/fixtures';
+import { seoFindings, type SiteSpec } from '../src';
+import { parseSiteSpec } from '../src/site';
+import fixture from './fixtures/v1.json';
 
-const s = sampleSections('GREEN');
-const base = siteSpec.parse(sampleSite('GREEN', [s['hero.statement']]));
+const parsed = parseSiteSpec(fixture);
+if (!parsed.ok) throw new Error(JSON.stringify(parsed.issues));
+const v1 = parsed.spec;
+// The home page alone: the fixture's other pages are not what these tests are about.
+const base: SiteSpec = { ...v1, pages: [v1.pages[0]] };
 const described = (spec: SiteSpec): SiteSpec => ({ ...spec, pages: spec.pages.map((p) => ({ ...p, description: 'Jordan Ruiz is running for city council to fix the roads, fund the libraries and keep rents fair for families.' })) });
 const ctx = { testSite: false, slug: 'jordan', name: 'Jordan for Council' };
 const messages = (spec: SiteSpec, c = ctx) => seoFindings(spec, c).map((f) => `${f.severity}: ${f.message}`);
