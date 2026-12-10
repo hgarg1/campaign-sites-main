@@ -116,6 +116,12 @@ describe('the app palette', () => {
         expect({ mode, role, ok: contrastRatio(color, p.surface) >= AA_TEXT }).toEqual({ mode, role, ok: true });
       }
     });
+
+    it(`outlines controls at 3:1 in ${mode} mode (MOB-18, WCAG 1.4.11)`, () => {
+      for (const [ground, bg] of Object.entries({ background: p.background, surface: p.surface })) {
+        expect({ mode, ground, ok: contrastRatio(p.control, bg) >= 3 }).toEqual({ mode, ground, ok: true });
+      }
+    });
   }
 
   it('makes the platform admin band readable', () => {

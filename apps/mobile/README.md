@@ -138,6 +138,43 @@ a billing limit; in Sentry turn on "Prevent storing of IP addresses". Free
 tiers (December 2026): PostHog 1M events a month, Sentry 5,000 errors a month
 for one user.
 
+## Accessibility
+
+`src/__tests__/accessibility.test.tsx` checks the whole app's source, so a new
+screen can't skip these:
+
+- every control (`Tap`, `Switch`, `TextInput`) has an `accessibilityLabel`,
+  which is also what the Maestro flows select by;
+- text grows with the phone's text size to 200% (`maxFontSizeMultiplier`);
+  the tab bar's labels stop at 150%, because a tab bar can't grow;
+- nothing tappable is drawn shorter than 44 points;
+- a choice (`accessibilityRole="radio"`) says whether it's chosen;
+- with Reduce Motion on, screens fade in place instead of sliding and the
+  campaign switcher fades up (`src/lib/motion.ts`).
+
+Contrast is checked with the palette: every text colour at 4.5:1 and the
+`control` edge of fields and choices at 3:1, light and dark
+(`apps/web/src/__tests__/security/design-tokens-contrast.test.ts`), and every
+party colour and a sample of campaigns' own through the accent rule
+(`src/__tests__/theme.test.ts`).
+
+## End-to-end flows
+
+`.maestro/` holds the flows from plan §9: sign in, switch campaign, open a
+site, vote, the team, notification settings and contributions. They select by
+accessibility label and change nothing: each confirming step is cancelled.
+They haven't been run yet; they need a preview build on a simulator or phone
+and a staging account:
+
+```sh
+maestro test .maestro \
+  -e MAESTRO_EMAIL=… -e MAESTRO_PASSWORD=… -e MAESTRO_OTHER_CAMPAIGN="…"
+```
+
+The account must be an owner or admin in at least two campaigns, with an open
+proposal it may vote on. Receiving a push can't be driven from Maestro; check
+it by hand on a device.
+
 ## Known gaps (tracked for later phases)
 
 - **iOS keeps keychain items after the app is deleted**, so a reinstall can

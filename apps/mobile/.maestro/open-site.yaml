@@ -1,0 +1,22 @@
+# Open a site from Sites and make a preview link; publishing is only asked
+# about, then cancelled, so the flow changes nothing.
+appId: com.campaignsites.app
+---
+- launchApp
+- tapOn: "Sites"
+- tapOn:
+    text: "(Review and approve|Preview and publish|Details and preview)"
+    index: 0
+- extendedWaitUntil:
+    visible: "Versions"
+- runFlow:
+    when:
+      visible: "Publish"
+    commands:
+      - tapOn: "Publish"
+      - assertVisible: "Yes, publish"
+      - tapOn: "Cancel"
+      - assertNotVisible: "Yes, publish"
+- tapOn: "Share a preview"
+# The share sheet is the system's; leave it.
+- back

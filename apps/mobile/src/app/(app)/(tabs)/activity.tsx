@@ -163,7 +163,7 @@ export default function Activity() {
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: t.space(2) }}>
               <AsOf loadedAt={list.loadedAt} offline={list.offline} />
               {list.unread > 0 && !list.offline ? (
-                <Tap track="activity.mark_all_read" onPress={() => markRead('all')} style={{ minHeight: 44, justifyContent: 'center' }}>
+                <Tap track="activity.mark_all_read" accessibilityLabel="Mark all read" onPress={() => markRead('all')} style={{ minHeight: 44, justifyContent: 'center' }}>
                   <T tone="accent" style={{ fontWeight: '600' }}>
                     Mark all read
                   </T>

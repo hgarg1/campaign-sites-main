@@ -10,13 +10,16 @@ and the four workflows (§6) are in `apps/mobile`; internal builds to testers
 wait on the Apple, Google and Expo accounts (§11). The styling decision in §5.3 is made: a typed
 `StyleSheet` theme (see `apps/mobile/README.md`).
 
-Phase 3 (without the beta) is under way. Decided 2026-12-08: the first
+Phase 3 (without the beta) is built (MOB-13 to MOB-18). Decided 2026-12-08: the first
 version is the whole campaign workspace (§3.1 plus team management) with
 contributions read-only for owners and admins; usage analytics in PostHog
 (screens, time on each, taps by control name; nothing personal) and crash
 reports in Sentry, both on their free tiers and off until their keys are set.
 The beta (TestFlight, Google Play closed test, usability test) waits on the
-accounts.
+accounts. Built: usage and crash reporting, a site's page (preview, publish,
+approve), notification settings and adding a passkey, the team, contributions
+behind the phone's lock, and an accessibility pass with the Maestro flows of
+§9 written (not yet run: they need a preview build).
 
 This replaces the system-admin desktop app's place in the admin portal. The
 tenant desktop app and the desktop release workflow are unchanged.

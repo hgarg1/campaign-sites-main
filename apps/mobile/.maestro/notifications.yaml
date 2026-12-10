@@ -1,0 +1,12 @@
+# Notification preferences: turn one kind off and back on.
+appId: com.campaignsites.app
+---
+- launchApp
+- tapOn: "More"
+- tapOn: "Notifications"
+- extendedWaitUntil:
+    visible: "Push notifications"
+- tapOn: "A build failed"
+- tapOn: "A build failed"
+- assertNotVisible:
+    text: ".*wasn’t saved.*"

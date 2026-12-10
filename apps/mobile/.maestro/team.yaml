@@ -1,0 +1,17 @@
+# The team: an owner or admin sees the invite form; a change asks first and is
+# cancelled here.
+appId: com.campaignsites.app
+---
+- launchApp
+- tapOn: "More"
+- tapOn: "Team"
+- extendedWaitUntil:
+    visible: "Invite someone"
+- assertVisible:
+    text: '.*\(you\)'
+- tapOn:
+    text: ".*, Member"
+    index: 0
+- tapOn: "Remove from the team"
+- assertVisible: "Yes, remove"
+- tapOn: "Keep as it is"

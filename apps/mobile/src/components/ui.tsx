@@ -158,7 +158,7 @@ export function Button({
         {
           borderRadius: t.radii.button,
           backgroundColor: filled ? t.colors.accent : 'transparent',
-          borderColor: filled ? t.colors.accent : kind === 'danger' ? t.colors.danger : t.colors.border,
+          borderColor: filled ? t.colors.accent : kind === 'danger' ? t.colors.danger : t.colors.control,
           opacity: off ? 0.55 : pressed ? 0.8 : 1,
         },
       ]}
@@ -188,7 +188,7 @@ export function Field({ label, style, ref, ...props }: TextInputProps & { label:
           {
             color: t.colors.text,
             backgroundColor: t.colors.surface,
-            borderColor: t.colors.border,
+            borderColor: t.colors.control,
             borderRadius: t.radii.button,
             fontSize: t.type.body,
           },

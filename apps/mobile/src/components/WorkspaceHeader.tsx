@@ -7,11 +7,13 @@ import { Modal, ScrollView, View } from 'react-native';
 import { Check, ChevronDown } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, T, Tap } from './ui';
+import { useReduceMotion } from '@/lib/motion';
 import { useWorkspace } from '@/lib/workspace';
 import { useTheme } from '@/theme/ThemeProvider';
 
 export function WorkspaceHeader() {
   const t = useTheme();
+  const reduceMotion = useReduceMotion();
   const { organizations, current, choose } = useWorkspace();
   const [open, setOpen] = useState(false);
   if (!current) return null;
@@ -33,7 +35,7 @@ export function WorkspaceHeader() {
         {many ? <ChevronDown color={t.colors.accent} size={18} /> : null}
       </Tap>
 
-      <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setOpen(false)}>
+      <Modal visible={open} animationType={reduceMotion ? 'fade' : 'slide'} presentationStyle="pageSheet" onRequestClose={() => setOpen(false)}>
         <SafeAreaView style={{ flex: 1, backgroundColor: t.colors.background }}>
           <ScrollView contentContainerStyle={{ padding: t.screenMargin, gap: t.space(2) }}>
             <T kind="title" role="header">

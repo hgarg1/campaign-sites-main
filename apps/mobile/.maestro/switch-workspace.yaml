@@ -1,0 +1,13 @@
+# Switch campaign. The account must belong to at least two; MAESTRO_OTHER_CAMPAIGN
+# names the one to switch to.
+appId: com.campaignsites.app
+---
+- launchApp
+- tapOn:
+    text: ".*Switch campaign"
+- extendedWaitUntil:
+    visible: "Your campaigns"
+- tapOn: ${MAESTRO_OTHER_CAMPAIGN}
+- extendedWaitUntil:
+    visible: "Needs you now"
+- assertVisible: ${MAESTRO_OTHER_CAMPAIGN}

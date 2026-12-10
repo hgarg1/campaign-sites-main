@@ -126,7 +126,7 @@ export default function Home() {
                       <View>{s.live ? <StatusChip tone="success" label="Live" /> : <SiteStatus status={s.status} />}</View>
                     </View>
                   ))}
-                  <Tap track="home.all_sites" onPress={() => router.push('/sites')} style={{ minHeight: 44, justifyContent: 'center' }}>
+                  <Tap track="home.all_sites" accessibilityLabel="All sites" onPress={() => router.push('/sites')} style={{ minHeight: 44, justifyContent: 'center' }}>
                     <T tone="accent" style={{ fontWeight: '600' }}>
                       All sites
                     </T>

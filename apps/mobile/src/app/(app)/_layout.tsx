@@ -1,6 +1,7 @@
 import { Redirect, Stack } from 'expo-router';
 import { ActivityIndicator, Platform, View } from 'react-native';
 import { PushRouter } from '@/components/PushRouter';
+import { useReduceMotion } from '@/lib/motion';
 import { useSession } from '@/lib/session';
 import { WorkspaceProvider } from '@/lib/workspace';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -13,6 +14,7 @@ import { useTheme } from '@/theme/ThemeProvider';
 export default function SignedInLayout() {
   const t = useTheme();
   const { state } = useSession();
+  const reduceMotion = useReduceMotion();
 
   if (state.status === 'loading') {
     return (
@@ -33,6 +35,7 @@ export default function SignedInLayout() {
           headerStyle: { backgroundColor: t.colors.surface },
           headerTintColor: t.colors.accent,
           headerTitleStyle: { color: t.colors.text },
+          animation: reduceMotion ? 'fade' : 'default',
         }}
       >
         <Stack.Screen name="(tabs)" />

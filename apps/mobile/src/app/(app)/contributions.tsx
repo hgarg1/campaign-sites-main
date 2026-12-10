@@ -134,7 +134,7 @@ function Body({ data, at, range, setRange, web }: { data: MobileContributions; a
                 alignItems: 'center',
                 borderRadius: t.radii.button,
                 borderWidth: 1,
-                borderColor: on ? t.colors.accent : t.colors.border,
+                borderColor: on ? t.colors.accent : t.colors.control,
                 backgroundColor: on ? t.colors.accent : t.colors.surface,
               }}
             >

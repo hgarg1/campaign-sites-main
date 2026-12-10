@@ -9,7 +9,10 @@ import type { ColorMode } from './contrast';
 export type BasePalette = {
   background: string;
   surface: string;
+  /** Dividers and card edges: decoration, quiet on purpose. */
   border: string;
+  /** The edge that shows where a control is (a field, an unselected choice): 3:1 on the grounds (WCAG 1.4.11). */
+  control: string;
   raised: string;
   text: string;
   textSecondary: string;
@@ -23,6 +26,7 @@ export const base: Record<ColorMode, BasePalette> = {
     background: '#f8fafc',
     surface: '#ffffff',
     border: '#e2e8f0',
+    control: '#7f8ea3',
     raised: '#ffffff',
     text: '#0f172a',
     textSecondary: '#475569',
@@ -33,6 +37,7 @@ export const base: Record<ColorMode, BasePalette> = {
     background: '#020617',
     surface: '#0f172a',
     border: '#1e293b',
+    control: '#64748b',
     raised: '#1e293b',
     text: '#f1f5f9',
     textSecondary: '#94a3b8',

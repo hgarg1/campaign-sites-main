@@ -1,0 +1,12 @@
+# MOB-18: end-to-end flows (plan §9), written but not yet run: they need a
+# preview build on a simulator or device and a staging account. See the README
+# ("End-to-end flows"). Run them in this order; each starts signed in, except
+# sign-in.yaml.
+flows:
+  - sign-in.yaml
+  - switch-workspace.yaml
+  - open-site.yaml
+  - vote.yaml
+  - team.yaml
+  - notifications.yaml
+  - contributions.yaml

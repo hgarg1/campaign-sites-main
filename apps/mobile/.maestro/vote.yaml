@@ -1,0 +1,16 @@
+# Open a proposal and get as far as the confirming tap, then cancel: a vote
+# can't be taken back. Needs an open proposal the account may vote on.
+appId: com.campaignsites.app
+---
+- launchApp
+- tapOn: "Votes"
+- tapOn:
+    # A row reads "<action>: <campaign>. Closes in …".
+    text: ".*Closes (in|within).*"
+    index: 0
+- extendedWaitUntil:
+    visible: "Approve"
+- tapOn: "Approve"
+- assertVisible:
+    text: "Yes, approve.*"
+- tapOn: "Cancel"

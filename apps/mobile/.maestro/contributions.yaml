@@ -1,0 +1,16 @@
+# Contributions open behind the phone's lock. An owner or admin account is
+# needed. On a simulator, enrol Face ID first (iOS: Features → Face ID →
+# Enrolled) and match it when the prompt shows (Features → Face ID → Matching
+# Face); the flow waits 30 seconds for that. A phone with no screen lock skips
+# the prompt.
+appId: com.campaignsites.app
+---
+- launchApp
+- tapOn: "More"
+- tapOn: "Contributions"
+- extendedWaitUntil:
+    visible:
+      text: "Raised in the last .*"
+    timeout: 30000
+- tapOn: "Last 30 days"
+- assertVisible: "Raised in the last 30 days"

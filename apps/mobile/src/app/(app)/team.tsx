@@ -374,7 +374,7 @@ function RoleChoice({ value, onChange, allowOwner, label }: { value: MemberRole;
                 alignItems: 'center',
                 borderRadius: t.radii.button,
                 borderWidth: 1,
-                borderColor: on ? t.colors.accent : t.colors.border,
+                borderColor: on ? t.colors.accent : t.colors.control,
                 backgroundColor: on ? t.colors.accent : t.colors.surface,
               }}
             >
