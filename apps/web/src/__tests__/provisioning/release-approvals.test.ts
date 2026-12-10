@@ -6,7 +6,7 @@ const db = {
   organizationMember: { findMany: jest.fn(), findFirst: jest.fn() },
   organization: { findUnique: jest.fn() },
   website: { findUnique: jest.fn(async () => ({ name: 'Jordan for Senate' })) },
-  releaseApproval: { findUnique: jest.fn(), upsert: jest.fn(), updateMany: jest.fn() },
+  releaseApproval: { findUnique: jest.fn(), findFirst: jest.fn(async () => ({ source: 'RUN', additionRequestId: null })), upsert: jest.fn(), updateMany: jest.fn() },
   siteRelease: { updateMany: jest.fn(async () => ({ count: 1 })) },
   $transaction: jest.fn(async (ops: Promise<unknown>[]) => Promise.all(ops)),
 };
@@ -20,6 +20,7 @@ jest.mock('@/lib/build-notifications', () => ({ ensureNotificationTemplate: jest
 jest.mock('@/lib/website-access', () => ({ authorizeWebsiteRequest: jest.fn() }));
 jest.mock('@/app/api/tenant/auth-utils', () => ({ writeAuditLog: jest.fn() }));
 jest.mock('workflow/api', () => ({ resumeHook: jest.fn() }));
+jest.mock('@/lib/addition-approval', () => ({ decideAddition: jest.fn() }));
 
 import { NextRequest } from 'next/server';
 import { resumeHook } from 'workflow/api';
@@ -28,6 +29,7 @@ import { createNotification } from '@/lib/notifications';
 import { emailService } from '@/lib/email-service';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { writeAuditLog } from '@/app/api/tenant/auth-utils';
+import { decideAddition } from '@/lib/addition-approval';
 import {
   approversFor,
   expireApproval,
@@ -55,6 +57,7 @@ const PENDING = {
   releaseId: 'rel_1',
   websiteId: 'w1',
   organizationId: 'o1',
+  source: 'RUN',
   runId: 'run_1',
   token: 'release-approval:rel_1:run_1',
   status: 'PENDING',
@@ -153,7 +156,7 @@ describe('recordDecision (PW-209)', () => {
   it('lets only approvers decide', async () => {
     expect(await decide('writer')).toMatchObject({ ok: false, status: 403 });
     expect(db.releaseApproval.updateMany).not.toHaveBeenCalled();
-    expect(await decide('reviewer')).toEqual({ ok: true, status: 'APPROVED', token: PENDING.token, runId: 'run_1' });
+    expect(await decide('reviewer')).toMatchObject({ ok: true, status: 'APPROVED', token: PENDING.token, runId: 'run_1', source: 'RUN' });
     expect(db.releaseApproval.updateMany).toHaveBeenCalledWith({
       where: { id: 'ap1', status: 'PENDING' },
       data: { status: 'APPROVED', decidedBy: 'reviewer', decidedAt: NOW, note: 'Looks good' },
@@ -179,6 +182,19 @@ describe('recordDecision (PW-209)', () => {
   });
 });
 
+describe('ADD-10 boundaries of the build approval', () => {
+  it('never decides a site addition\'s request through the build path', async () => {
+    db.releaseApproval.findUnique.mockResolvedValueOnce({ ...PENDING, source: 'ADDITION', runId: null, token: null });
+    await expect(recordDecision({ organizationId: 'o1', websiteId: 'w1', releaseId: 'rel_1', userId: 'admin', decision: 'approve', now: NOW })).resolves.toMatchObject({ ok: false, status: 409 });
+    expect(db.releaseApproval.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('counts only people who can sign in as approvers', async () => {
+    await approversFor('o1');
+    expect(db.organizationMember.findMany.mock.calls[0][0].where).toEqual({ organizationId: 'o1', user: { suspendedAt: null, deletedAt: null } });
+  });
+});
+
 describe('POST …/releases/:rid/approve (PW-209)', () => {
   const params = { params: { orgId: 'o1', websiteId: 'w1', releaseId: 'rel_1' } };
   const call = (body: unknown) =>
@@ -200,6 +216,29 @@ describe('POST …/releases/:rid/approve (PW-209)', () => {
       extra: { websiteId: 'w1', releaseId: 'rel_1', runId: 'run_1', note: 'Wrong photo' },
     });
     expect(resumeHook).toHaveBeenCalledWith(PENDING.token, { decision: 'reject', userId: 'admin', note: 'Wrong photo' });
+  });
+
+  it('hands a site addition\'s request to its own decision, which no build waits on (ADD-10)', async () => {
+    db.releaseApproval.findFirst.mockResolvedValueOnce({ source: 'ADDITION', additionRequestId: 'add_1' });
+    (decideAddition as jest.Mock).mockResolvedValueOnce({ ok: true, status: 'APPROVED', live: true, liveUrl: 'https://avery.campaign-sites.com' });
+    const res = await call({ decision: 'approve' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ status: 'APPROVED', live: true, liveUrl: 'https://avery.campaign-sites.com' });
+    expect(db.releaseApproval.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { releaseId: 'rel_1', websiteId: 'w1' } }));
+    expect((decideAddition as jest.Mock).mock.calls[0][0]).toMatchObject({ orgId: 'o1', websiteId: 'w1', releaseId: 'rel_1', userId: 'admin', decision: 'approve' });
+    expect(writeAuditLog).toHaveBeenCalledWith(expect.objectContaining({ action: 'website.addition.approve', extra: expect.objectContaining({ additionId: 'add_1', live: true }) }));
+    expect(writeAuditLog).toHaveBeenCalledWith(expect.objectContaining({ action: 'website.addition.publish' }));
+    expect(resumeHook).not.toHaveBeenCalled();
+    expect(db.releaseApproval.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('passes on an addition decision\'s refusal, with its reason, and audits nothing', async () => {
+    db.releaseApproval.findFirst.mockResolvedValueOnce({ source: 'ADDITION', additionRequestId: 'add_1' });
+    (decideAddition as jest.Mock).mockResolvedValueOnce({ ok: false, status: 409, error: 'stale', reason: 'addition_stale' });
+    const res = await call({ decision: 'approve' });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'stale', reason: 'addition_stale' });
+    expect(writeAuditLog).not.toHaveBeenCalled();
   });
 
   it('refuses a bad decision before touching anything', async () => {

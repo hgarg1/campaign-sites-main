@@ -7,7 +7,7 @@ const db = {
   website: { updateMany: jest.fn(), findUnique: jest.fn(async () => ({ name: 'Avery for Senate', testSite: false })) },
   siteDomain: { findMany: jest.fn() },
   releaseApproval: { findUnique: jest.fn(async () => null) },
-  additionRequest: { findFirst: jest.fn(async () => null) },
+  additionRequest: { findFirst: jest.fn(async () => null), findMany: jest.fn(async () => []), updateMany: jest.fn(async () => ({ count: 1 })) },
   opsJob: { create: jest.fn(async () => ({})) },
   $transaction: jest.fn(),
 };
@@ -177,12 +177,61 @@ describe('publishWebsite (PW-108)', () => {
     expect(db.website.updateMany).not.toHaveBeenCalled();
 
     db.siteRelease.findFirst.mockResolvedValue({ ...draft, origin: 'ADDITION', verification: null });
-    db.additionRequest.findFirst.mockResolvedValueOnce({ id: 'add_1' });
+    db.additionRequest.findFirst.mockResolvedValueOnce({ id: 'add_1', baseReleaseId: 'rel_new' });
     await expect(publishWebsite(site, 'u1', { releaseId: 'rel_draft' })).resolves.toMatchObject({ ok: false, error: expect.stringMatching(/still being checked/) });
 
     db.siteRelease.findFirst.mockResolvedValue({ ...draft, origin: 'ADDITION', verification: { ok: true, failures: [] } });
-    db.additionRequest.findFirst.mockResolvedValueOnce({ id: 'add_1' });
+    db.additionRequest.findFirst.mockResolvedValueOnce({ id: 'add_1', baseReleaseId: 'rel_new' });
     await expect(publishWebsite(site, 'u1', { releaseId: 'rel_draft' })).resolves.toMatchObject({ ok: true });
+  });
+
+  it('puts an approved addition live only over the live release it was made on, and marks it LIVE in the same swap', async () => {
+    db.siteRelease.findFirst.mockResolvedValue({ ...draft, origin: 'ADDITION', verification: { ok: true, failures: [] } });
+    db.additionRequest.findFirst.mockResolvedValueOnce({ id: 'add_1', baseReleaseId: 'rel_older' });
+    await expect(publishWebsite(site, 'u1', { releaseId: 'rel_draft' })).resolves.toMatchObject({ ok: false, status: 409, reason: 'addition_stale' });
+    expect(db.website.updateMany).not.toHaveBeenCalled();
+
+    db.additionRequest.findFirst.mockResolvedValueOnce({ id: 'add_1', baseReleaseId: 'rel_new' });
+    await expect(publishWebsite(site, 'u1', { releaseId: 'rel_draft' })).resolves.toMatchObject({ ok: true });
+    expect(db.website.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'w1', liveReleaseId: 'rel_new' } }));
+    expect(db.additionRequest.updateMany).toHaveBeenCalledWith({ where: { id: 'add_1', status: 'APPROVED', previewReleaseId: 'rel_draft', baseReleaseId: 'rel_new' }, data: { status: 'LIVE', liveAt: expect.any(Date) } });
+  });
+
+  it('undoes the publish when the addition moved meanwhile (withdrawn as it went live)', async () => {
+    db.siteRelease.findFirst.mockResolvedValue({ ...draft, origin: 'ADDITION', verification: { ok: true, failures: [] } });
+    db.additionRequest.findFirst.mockResolvedValueOnce({ id: 'add_1', baseReleaseId: 'rel_new' });
+    db.additionRequest.updateMany.mockResolvedValueOnce({ count: 0 });
+    await expect(publishWebsite(site, 'u1', { releaseId: 'rel_draft' })).resolves.toMatchObject({ ok: false, status: 409, error: expect.stringMatching(/changed while it was being published/) });
+    expect(db.siteRelease.update).not.toHaveBeenCalled();
+  });
+
+  it('asks before a draft publish takes a live site addition off the site, and remembers when it was on purpose (ADD-10)', async () => {
+    const description = 'Avery Lee is running for state senate to fund schools, fix roads and keep rents fair for working families.';
+    const edited = { ...draft, runId: null, spec: { site: { name: 'Avery' }, pages: [{ slug: '', description, sections: [{ id: 'add-kept', type: 'bio' }] }] } };
+    (createRelease as jest.Mock).mockResolvedValue({ ok: true, release: edited, warnings: [] });
+    const liveAdditions = [
+      { id: 'kept', title: 'Kept', fit: { sectionId: 'add-kept' } },
+      { id: 'lost', title: 'Schools plan', fit: { sectionId: 'add-lost' } },
+      { id: 'gone', title: 'Removed before', fit: { sectionId: 'add-gone', removedFromSite: '2026-12-01T00:00:00Z' } },
+    ];
+    db.additionRequest.findMany.mockResolvedValueOnce(liveAdditions).mockResolvedValueOnce(liveAdditions);
+    const refused = await publishWebsite(site, 'u1');
+    expect(refused).toMatchObject({ ok: false, status: 409, reason: 'drops_additions', additions: [{ id: 'lost', title: 'Schools plan' }], error: expect.stringContaining('“Schools plan”') });
+    expect(db.website.updateMany).not.toHaveBeenCalled();
+    expect(db.additionRequest.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { websiteId: 'w1', status: 'LIVE' } }));
+
+    // The first lookup is the "is this an unapproved addition's preview" check; the second reads the dropped one.
+    db.additionRequest.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ fit: { sectionId: 'add-lost' } });
+    await expect(publishWebsite(site, 'u1', { dropAdditions: true })).resolves.toMatchObject({ ok: true, additionWentLive: null });
+    expect(db.additionRequest.updateMany).toHaveBeenCalledWith({ where: { id: 'lost', websiteId: 'w1', status: 'LIVE' }, data: { fit: { sectionId: 'add-lost', removedFromSite: expect.any(String) } } });
+  });
+
+  it('says which addition went live, only the first time', async () => {
+    db.siteRelease.findFirst.mockResolvedValue({ ...draft, origin: 'ADDITION', verification: { ok: true, failures: [] } });
+    db.additionRequest.findFirst.mockResolvedValueOnce({ id: 'add_1', baseReleaseId: 'rel_new' });
+    await expect(publishWebsite(site, 'u1', { releaseId: 'rel_draft' })).resolves.toMatchObject({ ok: true, additionWentLive: 'add_1' });
+    db.siteRelease.findFirst.mockResolvedValue({ ...older, origin: 'ADDITION', verification: { ok: true, failures: [] } });
+    await expect(publishWebsite(site, 'u1', { releaseId: 'rel_old' })).resolves.toMatchObject({ ok: true, action: 'rollback', additionWentLive: null });
   });
 
   it('never publishes an addition release no request points at any more: a replaced preview, or one made as its request was withdrawn', async () => {

@@ -8,6 +8,7 @@
  * (source `hygiene`).
  */
 
+import { sweepAdditions } from '@/lib/addition-approval';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
@@ -353,9 +354,11 @@ export async function remindDomainCleanups(
 
 // ─── The sweep ───────────────────────────────────────────────────────────────
 
-export type SweepName = 'intakes' | 'domainEvents' | 'domainRechecks' | 'domainRemovals' | 'domainHolds' | 'domainCleanups' | 'stuckRuns' | 'llmLogs' | 'orphanedFiles' | 'stalePreviews' | 'integrationHealth' | 'contributionPayloads' | 'usageRollups' | 'pushReceipts' | 'sitePurges' | 'identityReviews';
+export type SweepName = 'additions' | 'intakes' | 'domainEvents' | 'domainRechecks' | 'domainRemovals' | 'domainHolds' | 'domainCleanups' | 'stuckRuns' | 'llmLogs' | 'orphanedFiles' | 'stalePreviews' | 'integrationHealth' | 'contributionPayloads' | 'usageRollups' | 'pushReceipts' | 'sitePurges' | 'identityReviews';
 
 export const SWEEPS: Record<SweepName, (now: Date) => Promise<Record<string, number>>> = {
+  // ADD-10: site additions' approval reminders and expiry, and fits whose run died.
+  additions: (now) => sweepAdditions({ now }),
   intakes: (now) => retryIntakes({ now }),
   domainEvents: (now) => retryUnstartedEvents({ now, limit: 50 }) as Promise<Record<string, number>>,
   domainRechecks: (now) => recheckDomains({ now, limit: 50 }) as unknown as Promise<Record<string, number>>,

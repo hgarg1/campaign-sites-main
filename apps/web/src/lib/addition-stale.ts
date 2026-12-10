@@ -5,7 +5,8 @@
  *
  * `markStale` finds the site's previews and waiting approvals made on an
  * older live release, marks them STALE and cancels their open approval.
- * `refitStale` then puts the same written section on the new live spec, with
+ * `refitStale` (lib/addition-refresh.ts, kept apart so this check loads no
+ * model code) then puts the same written section on the new live spec, with
  * no model calls, when the request's page is exactly as it was: the result is
  * a fresh preview. If the page itself changed, the request stays STALE and
  * the requester is asked to look again.
@@ -14,14 +15,12 @@
  * approve path before it decides (ADD-10), so a stale preview is caught
  * before anyone can act on it.
  */
-import type { AdditionFitResult } from '@campaignsites/ai-pipeline';
-import { canonicalJson, upgradeStoredSpec } from '@campaignsites/provisioning-core';
 import { start } from 'workflow/api';
 import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
-import { assembleAddition, type AssembleDeps } from '@/lib/addition-assemble';
 
-const MOVABLE = ['PREVIEW_READY', 'AWAITING_APPROVAL'] as const;
+// APPROVED too: an approval held for a person to publish is for the live site of its day.
+const MOVABLE = ['PREVIEW_READY', 'AWAITING_APPROVAL', 'APPROVED'] as const;
 
 /** Marks the site's out-of-date previews STALE. Returns the ids marked. */
 export async function markStale(websiteId: string): Promise<string[]> {
@@ -86,42 +85,4 @@ export async function reconcileStale(websiteId: string): Promise<void> {
   } catch (error) {
     logger.warn('Stale addition check failed', 'provisioning', { websiteId, error: error instanceof Error ? error.message : String(error) });
   }
-}
-
-type PageOf = { slug: string } & Record<string, unknown>;
-
-export type RefreshOutcome = 'PREVIEW_READY' | 'page_changed' | 'FIT_FAILED' | 'gone';
-
-/** Puts a STALE request's section on the new live spec, when its page is as it was. No model calls. */
-export async function refitStale(requestId: string, deps: Partial<AssembleDeps> = {}): Promise<RefreshOutcome> {
-  const request = await prisma.additionRequest.findUnique({ where: { id: requestId } });
-  if (!request || request.status !== 'STALE' || !request.buildJobId || !request.baseReleaseId) return 'gone';
-  const fit = request.fit as unknown as AdditionFitResult | null;
-  if (fit?.kind !== 'section') return 'gone';
-  const [old, site] = await Promise.all([
-    prisma.siteRelease.findUnique({ where: { id: request.baseReleaseId }, select: { spec: true } }),
-    prisma.website.findUnique({ where: { id: request.websiteId }, select: { liveRelease: { select: { spec: true } } } }),
-  ]);
-  if (!old || !site?.liveRelease) return 'gone';
-  const pageIn = (spec: unknown) => ((upgradeStoredSpec(spec) as { pages: PageOf[] }).pages ?? []).find((p) => p.slug === request.pageSlug) ?? null;
-  const before = pageIn(old.spec);
-  const now = pageIn(site.liveRelease.spec);
-  // The section was written from the page and from the site's facts (name, office, contact
-  // email), so it is reused only when both are as they were.
-  const siteOf = (spec: unknown) => canonicalJson((upgradeStoredSpec(spec) as { site?: unknown }).site ?? null);
-  if (!before || !now || canonicalJson(before) !== canonicalJson(now) || siteOf(old.spec) !== siteOf(site.liveRelease.spec)) {
-    await prisma.additionRequest.updateMany({
-      where: { id: requestId, status: 'STALE', buildJobId: request.buildJobId },
-      data: {
-        fit: {
-          ...(request.fit as object),
-          refresh: 'page_changed',
-          summary: 'The page or the site\u2019s details changed on the live site after the preview was made, so it could not be updated on its own. Withdraw this request and ask again.',
-        },
-      },
-    });
-    return 'page_changed';
-  }
-  const out = await assembleAddition(requestId, request.buildJobId, fit, { ...deps, from: 'STALE' });
-  return out.status;
 }

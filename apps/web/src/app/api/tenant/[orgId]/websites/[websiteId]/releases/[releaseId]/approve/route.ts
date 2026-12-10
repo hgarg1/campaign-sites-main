@@ -5,6 +5,7 @@ import { logger } from '@/lib/logger';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { writeAuditLog } from '@/app/api/tenant/auth-utils';
 import { recordDecision, type ApprovalDecision } from '@/lib/release-approvals';
+import { decideAddition } from '@/lib/addition-approval';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,6 +39,31 @@ export async function POST(req: NextRequest, { params }: Params) {
   const note = typeof body.note === 'string' ? body.note : null;
 
   try {
+    // ADD-10: a site addition's request is decided and carried out here; no build waits on it.
+    const pending = await prisma.releaseApproval.findFirst({ where: { releaseId: params.releaseId, websiteId: access.website!.id }, select: { source: true, additionRequestId: true } });
+    if (pending?.source === 'ADDITION') {
+      const decided = await decideAddition({ orgId: params.orgId, websiteId: access.website!.id, releaseId: params.releaseId, userId: access.userId, decision: body.decision, note });
+      if (!decided.ok) return NextResponse.json({ error: decided.error, ...(decided.reason ? { reason: decided.reason } : {}) }, { status: decided.status });
+      await writeAuditLog({
+        orgId: params.orgId,
+        actorUserId: access.userId,
+        action: decided.status === 'APPROVED' ? 'website.addition.approve' : 'website.addition.reject',
+        extra: {
+          websiteId: access.website!.id,
+          releaseId: params.releaseId,
+          additionId: pending.additionRequestId,
+          // A2: a sole approver deciding on their own request is allowed, and always visible here.
+          selfApproved: decided.selfApproved,
+          ...(note ? { note } : {}),
+          ...(decided.status === 'APPROVED' ? { live: decided.live } : {}),
+        },
+      });
+      if (decided.status === 'APPROVED' && decided.live) {
+        await writeAuditLog({ orgId: params.orgId, actorUserId: access.userId, action: 'website.addition.publish', extra: { websiteId: access.website!.id, releaseId: params.releaseId, additionId: pending.additionRequestId } });
+      }
+      return NextResponse.json(decided.status === 'APPROVED' ? { status: 'APPROVED', live: decided.live, ...(decided.live ? { liveUrl: decided.liveUrl } : { held: decided.held }) } : { status: 'REJECTED' });
+    }
+
     const result = await recordDecision({
       organizationId: params.orgId,
       websiteId: access.website!.id,

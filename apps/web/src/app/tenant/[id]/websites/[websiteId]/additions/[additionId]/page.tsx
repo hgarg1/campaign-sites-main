@@ -7,9 +7,10 @@ import { TenantLayout } from '@/components/tenant/shared';
 import { AdditionForm } from '@/components/tenant/additions/AdditionForm';
 import { thumbUrl } from '@/components/editor/MediaPicker';
 import { PreviewCard } from '@/components/tenant/additions/PreviewCard';
+import { ApprovalPanel, showsApproval, type ApprovalContext } from '@/components/tenant/additions/ApprovalPanel';
 import { Progress, STATUS, Skeleton, StatusBadge, WorkingBar, isWorking, nextStep, usePolling, placementText, readJson, type Addition, type AdditionsIndex } from '@/components/tenant/additions/shared';
 
-const WITHDRAWABLE = new Set(['DRAFT', 'FITTING', 'FIT_FAILED', 'NEEDS_COMPONENT', 'COMPONENT_BUILDING', 'PREVIEW_READY', 'AWAITING_SIGNOFF', 'AWAITING_APPROVAL', 'STALE']);
+const WITHDRAWABLE = new Set(['DRAFT', 'FITTING', 'FIT_FAILED', 'NEEDS_COMPONENT', 'COMPONENT_BUILDING', 'PREVIEW_READY', 'AWAITING_SIGNOFF', 'AWAITING_APPROVAL', 'APPROVED', 'STALE']);
 
 /** ADD-7: one site-addition request: what was asked, where it is, and what can be done with it now. */
 export default function AdditionPage() {
@@ -23,6 +24,7 @@ export default function AdditionPage() {
 
   const [index, setIndex] = useState<AdditionsIndex | null>(null);
   const [addition, setAddition] = useState<Addition | null>(null);
+  const [ctx, setCtx] = useState<ApprovalContext | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -34,10 +36,11 @@ export default function AdditionPage() {
     try {
       const [idx, one] = await Promise.all([
         fetch(`${apiBase}/additions`).then((r) => readJson<AdditionsIndex>(r)),
-        fetch(`${apiBase}/additions/${additionId}`).then((r) => readJson<{ addition: Addition }>(r)),
+        fetch(`${apiBase}/additions/${additionId}`).then((r) => readJson<{ addition: Addition } & ApprovalContext>(r)),
       ]);
       setIndex(idx);
       setAddition(one.addition);
+      setCtx(one);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load the request');
     }
@@ -54,12 +57,15 @@ export default function AdditionPage() {
 
   // While the platform works on it, the page follows along; a change of status is announced.
   const working = !!addition && isWorking(addition) && !editing;
-  usePolling(working, async () => {
+  // A decision made elsewhere (by an approver, or the hourly expiry) shows here too; no working bar for it.
+  const following = working || addition?.status === 'AWAITING_APPROVAL';
+  usePolling(following, async () => {
     const r = await fetch(`${apiBase}/additions/${additionId}`).catch(() => null);
     if (!r?.ok) return;
-    const d = (await r.json()) as { addition: Addition };
+    const d = (await r.json()) as { addition: Addition } & ApprovalContext;
     if (shownStatus.current && shownStatus.current !== d.addition.status) setNotice(`Now: ${STATUS[d.addition.status].label}.`);
     keep(d.addition);
+    setCtx(d);
   });
 
   const act = async (path: string, method: 'POST' | 'DELETE', done: string) => {
@@ -72,6 +78,9 @@ export default function AdditionPage() {
       if (method === 'DELETE') return router.push(listHref);
       if (d.addition) keep(d.addition);
       setNotice(done);
+      // The approval step depends on the new state; read it again.
+      const fresh = await fetch(`${apiBase}/additions/${additionId}`).then((r) => (r.ok ? (r.json() as Promise<ApprovalContext>) : null)).catch(() => null);
+      if (fresh) setCtx(fresh);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'That did not work');
     } finally {
@@ -151,6 +160,19 @@ export default function AdditionPage() {
               <PreviewCard apiBase={apiBase} addition={addition} page={page ?? undefined} />
             )}
 
+            {showsApproval(addition, ctx, mine) && ctx && (
+              <ApprovalPanel
+                apiBase={apiBase}
+                addition={addition}
+                ctx={ctx}
+                mine={mine}
+                onChanged={(message) => {
+                  setNotice(message);
+                  load();
+                }}
+              />
+            )}
+
             <section className="rounded-xl border border-gray-200 bg-white p-6" aria-labelledby="ask-title">
               <h2 id="ask-title" className="text-sm font-semibold text-gray-900">
                 What was asked
@@ -196,7 +218,9 @@ export default function AdditionPage() {
               <h2 id="actions-title" className="text-sm font-semibold text-gray-900">
                 Actions
               </h2>
-              {!canEdit && !canWithdraw && <p className="mt-2 text-sm text-gray-600">Nothing to do here right now.</p>}
+              {!canEdit && !canWithdraw && (
+                <p className="mt-2 text-sm text-gray-600">{showsApproval(addition, ctx, mine) ? 'See Approval.' : 'Nothing to do here right now.'}</p>
+              )}
               <div className="mt-3 flex flex-col gap-2">
                 {canEdit && (
                   <>

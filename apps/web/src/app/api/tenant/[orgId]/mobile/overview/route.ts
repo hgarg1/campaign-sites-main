@@ -44,7 +44,8 @@ async function waitingOn(sites: { id: string; liveReleaseId: string | null }[], 
   const liveIds = sites.map((s) => s.liveReleaseId).filter((id): id is string => id !== null);
   const [ready, live] = await Promise.all([
     prisma.siteRelease.findMany({
-      where: { websiteId: { in: sites.map((s) => s.id) }, status: 'READY' },
+      // Site additions' previews are decided on their request page (ADD-10); mobile approval of them is ADD-16.
+      where: { websiteId: { in: sites.map((s) => s.id) }, status: 'READY', origin: { not: 'ADDITION' } },
       orderBy: { createdAt: 'desc' },
       take: 200,
       select: { websiteId: true, createdAt: true, verification: true, approval: { select: { status: true } } },

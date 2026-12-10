@@ -59,11 +59,7 @@ export default function AdditionsPage() {
           <h2 id="new-addition-title" className="mb-1 text-lg font-semibold text-gray-900">
             New request
           </h2>
-          <p className="mb-5 text-sm text-gray-600">
-            {index.live
-              ? 'It is added to the live version of the site. Nothing changes on the live site until an approver agrees.'
-              : 'The site is not live yet, so it is added to the draft.'}
-          </p>
+          <p className="mb-5 text-sm text-gray-600">It is added to the live version of the site. Nothing changes on the live site until an approver agrees.</p>
           <AdditionForm
             apiBase={apiBase}
             pages={index.pages}
@@ -115,10 +111,18 @@ export default function AdditionsPage() {
       )}
 
       {index && index.data.length > 0 && (() => {
+        // ADD-10: an approver sees what waits on them; their own requests are decided by someone else.
+        const forMe = (a: (typeof index.data)[number]) => index.canApprove && a.status === 'AWAITING_APPROVAL' && a.requestedById !== index.userId;
+        const waiting = index.data.filter(forMe).length;
         const groups = { open: index.data.filter((a) => !CLOSED.has(a.status)), finished: index.data.filter((a) => CLOSED.has(a.status)) };
         const shown = groups[view];
         return (
           <section aria-labelledby="requests-title">
+            {waiting > 0 && (
+              <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900" role="status">
+                {waiting === 1 ? 'One request is' : `${waiting} requests are`} waiting for your decision.
+              </p>
+            )}
             <div className="mb-3 flex items-center justify-between gap-3">
               <h2 id="requests-title" className="text-sm font-semibold text-gray-900">
                 Requests
@@ -145,7 +149,10 @@ export default function AdditionsPage() {
                   <li key={a.id}>
                     <Link href={detail(a.id)} className="flex flex-col gap-1 px-5 py-4 hover:bg-gray-50 focus:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-ring sm:flex-row sm:items-center sm:gap-4">
                       <div className="min-w-0 flex-1">
-                        <p className="truncate font-medium text-gray-900">{a.title}</p>
+                        <p className="flex min-w-0 items-center gap-2">
+                          <span className="truncate font-medium text-gray-900">{a.title}</span>
+                          {forMe(a) && <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">Needs your decision</span>}
+                        </p>
                         <p className="truncate text-sm text-gray-600">{nextStep(a).lead}</p>
                       </div>
                       <div className="flex shrink-0 items-center gap-3 text-xs text-gray-500">

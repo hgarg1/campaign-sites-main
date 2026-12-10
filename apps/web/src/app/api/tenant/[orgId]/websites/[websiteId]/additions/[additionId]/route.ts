@@ -3,6 +3,7 @@ import { prisma } from '@/lib/database';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { writeAuditLog } from '@/app/api/tenant/auth-utils';
 import { reconcileStale } from '@/lib/addition-stale';
+import { approvalContext } from '@/lib/addition-approval';
 import { AdditionInputError, EDITABLE_STATUSES, additionView, checkAgainstSite, parseAdditionInput, requesters } from '@/lib/additions';
 
 export const dynamic = 'force-dynamic';
@@ -18,7 +19,8 @@ export async function GET(_req: NextRequest, { params }: Params) {
     const row = await prisma.additionRequest.findFirst({ where: { id: params.additionId, websiteId: access.website!.id } });
     if (!row) return NextResponse.json({ error: 'Not found' }, { status: 404 });
     const people = await requesters([row.requestedById], access.website!.organizationId);
-    return NextResponse.json({ addition: additionView(row, people.get(row.requestedById)) });
+    const context = await approvalContext({ orgId: params.orgId, websiteId: access.website!.id, userId: access.userId, request: row });
+    return NextResponse.json({ addition: additionView(row, people.get(row.requestedById)), ...context });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }

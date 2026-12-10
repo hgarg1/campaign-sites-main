@@ -39,8 +39,10 @@ export const approvalToken = (releaseId: string, runId: string) => `release-appr
 export async function approversFor(orgId: string): Promise<Array<{ userId: string; email: string | null; disabledTypes: string[] }>> {
   const [sys, org] = await Promise.all([checkSystemPolicy(orgId, 'websites', 'approve'), checkOrgPolicy(orgId, 'websites', 'approve')]);
   if (!sys.allowed || !org.allowed) return [];
+  // Only people who can sign in: a suspended or deleted account is not an approver (and,
+  // for a site addition, must not count as "another approver" under A2).
   const members = await prisma.organizationMember.findMany({
-    where: { organizationId: orgId },
+    where: { organizationId: orgId, user: { suspendedAt: null, deletedAt: null } },
     include: { customRole: true, user: { select: { email: true, notificationSettings: { select: { disabledTypes: true } } } } },
   });
   return members
@@ -195,6 +197,8 @@ export async function recordDecision(input: {
   if (!request || request.websiteId !== input.websiteId || request.organizationId !== input.organizationId) {
     return { ok: false, status: 404, error: 'There is no approval request for this release' };
   }
+  // A site addition's request is decided by lib/addition-approval.ts, under its own rules (A2).
+  if (request.source !== 'RUN') return { ok: false, status: 409, error: 'This is a site addition; decide it on its request page' };
   const now = input.now ?? new Date();
   if (request.status !== 'PENDING') return { ok: false, status: 409, error: `This request is already ${request.status.toLowerCase()}` };
   if (request.expiresAt <= now) return { ok: false, status: 410, error: 'This request has expired' };

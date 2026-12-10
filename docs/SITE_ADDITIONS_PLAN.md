@@ -284,7 +284,51 @@ Notes later phases must keep:
   - `ADDITION_PREVIEW_READY` to the requester.
   - Re-fit when stale.
 
-### Phase 4 — approve and go live
+### Phase 4 — approve and go live (done 2026-12-10)
+
+Built, then a UI pass and a security pass:
+
+- **Asking** (`lib/addition-approval.ts`, `additions/[id]/request-approval`).
+  - The requester asks once the preview has passed its checks. A `ReleaseApproval { source: ADDITION }` opens on the preview release.
+  - The approvers hear of it in the app and by email (`ADDITION_APPROVAL_REQUESTED`).
+  - The request records how many other approvers were asked.
+- **Who decides (A2).**
+  - Someone other than the requester, when there is another approver.
+  - A sole approver may approve their own, unless a system or parent policy denies `websites:self_approve`. A policy outage fails closed.
+  - Once others were asked, the requester never decides, even if those approvers are removed later.
+  - Suspended and deleted accounts don't count as approvers, for builds as well.
+  - Every addition decision's audit entry says whether it was a self-approval.
+- **Deciding.**
+  - Through the existing approve route, which hands ADDITION rows to `decideAddition`. `recordDecision` refuses them.
+  - The decision is checked against the live release first: a stale preview is refreshed, never decided.
+  - The approval and the request close together, or neither does.
+  - Rejecting marks the release REJECTED, and the requester sees the approver's note.
+- **Going live (D1).**
+  - Approving publishes at once: the approval is the person a denied `auto_publish` asks for.
+  - It is held APPROVED only when publishing itself is held (denied, a suspended org, a policy outage) or the org publishes approved changes by hand. Then the people who may publish are told, anyone who may withdraw can still stop it, and it lapses after 14 days.
+  - `site-publish.ts` puts an addition live only over the live release it was made on, and moves the request to LIVE in the same transaction. The request becomes LIVE once, not again on a rollback.
+- **The draft.**
+  - When it goes live, the section is copied into the editor's draft exactly as it went live: after the same neighbour, else at the same position, and only over the draft as it was read.
+  - A draft publish that would leave out a live addition asks first (`drops_additions`). Removing it on purpose is remembered.
+- **Sweep** (hourly hygiene, `additions`).
+  - A reminder at 48 hours, not sent to suspended orgs.
+  - Expiry at 7 days.
+  - Held approvals lapse at 14 days.
+  - A fit still running after 2 hours is marked failed.
+- **UI.**
+  - The request page has an Approval panel: who will decide (or why nobody can), Approve and put live, Turn it down with a note, a warning when the review flagged the wording, Put it live for publishers, and a link to the live page.
+  - The list tells approvers which requests wait for them.
+  - Pages follow a pending approval.
+  - Release history links addition releases to their request.
+  - `self_approve` is back in the policy pickers.
+
+Notes later phases must keep:
+
+- **Mobile (ADD-16).** The overview leaves out ADDITION releases. `ADDITION_*` types are not in `PUSH_TYPES` yet.
+- **The editor's page save is last-writer-wins.** An editor holding a page from before an addition went live can save over the copied section. The draft-publish guard catches that before it reaches the live site. Optimistic concurrency on the page PATCH would close it fully.
+- **Staff.** The stuck-fit and fit-failed summaries say platform staff will follow up; ADD-11's queue and ADD-15's notices make that true.
+- **Audit.** The sweep's expiries and stale cancellations write no audit entries, because there is no actor.
+
 
 - **ADD-10 · Approval for addition releases — M.**
   - The requester asks for approval, which creates a `ReleaseApproval { source: ADDITION }` and sends `ADDITION_APPROVAL_REQUESTED` to `approversFor`.

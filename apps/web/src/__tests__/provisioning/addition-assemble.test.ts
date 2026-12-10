@@ -44,7 +44,8 @@ import { start } from 'workflow/api';
 import { additionProblems, additionSectionId, assembleAddition, placeAddition, type Spec } from '@/lib/addition-assemble';
 import { prepareFit, runFit, settleFit } from '@/lib/addition-fit-run';
 import { startAdditionFit } from '@/lib/addition-fit-runner';
-import { markStale, refitStale } from '@/lib/addition-stale';
+import { markStale } from '@/lib/addition-stale';
+import { refitStale } from '@/lib/addition-refresh';
 import { createNotification } from '@/lib/notifications';
 import { monthSpend } from '@/lib/section-ai';
 import { checkMemberPermission } from '@/lib/member-policy';
@@ -236,7 +237,7 @@ describe('stale previews', () => {
   it('marks previews made on an older live release STALE and cancels their open approval', async () => {
     db.additionRequest.findMany.mockResolvedValue([{ id: 'add_1', baseReleaseId: 'rel_old' }]);
     expect(await markStale('w1')).toEqual(['add_1']);
-    expect(db.additionRequest.findMany.mock.calls[0][0].where).toMatchObject({ websiteId: 'w1', status: { in: ['PREVIEW_READY', 'AWAITING_APPROVAL'] }, NOT: { baseReleaseId: 'rel_live' } });
+    expect(db.additionRequest.findMany.mock.calls[0][0].where).toMatchObject({ websiteId: 'w1', status: { in: ['PREVIEW_READY', 'AWAITING_APPROVAL', 'APPROVED'] }, NOT: { baseReleaseId: 'rel_live' } });
     expect(db.additionRequest.updateMany.mock.calls[0][0]).toMatchObject({ where: { id: 'add_1', baseReleaseId: 'rel_old' }, data: { status: 'STALE' } });
     expect(db.releaseApproval.updateMany.mock.calls[0][0]).toMatchObject({ where: { additionRequestId: 'add_1', status: 'PENDING' }, data: { status: 'CANCELLED' } });
   });

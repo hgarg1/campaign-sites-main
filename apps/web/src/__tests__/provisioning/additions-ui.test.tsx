@@ -9,6 +9,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { AdditionForm } from '@/components/tenant/additions/AdditionForm';
 import { PageOutline } from '@/components/tenant/additions/PageOutline';
 import { PreviewCard } from '@/components/tenant/additions/PreviewCard';
+import { ApprovalPanel, showsApproval } from '@/components/tenant/additions/ApprovalPanel';
 import { Progress, STATUS, StatusBadge, WorkingBar, isWorking, nextStep, placementText, type Limits, type SitePage } from '@/components/tenant/additions/shared';
 
 const PAGE: SitePage = {
@@ -151,5 +152,45 @@ describe('nextStep and isWorking', () => {
   it('keeps the generic line first while the request is moving, with what was made beneath', () => {
     const ready = { status: 'PREVIEW_READY', stuck: false, outcome: { kind: 'section', summary: 'Prepared as a biography.' } } as const;
     expect(nextStep(ready as never)).toEqual({ lead: STATUS.PREVIEW_READY.next, detail: 'Prepared as a biography.' });
+  });
+});
+
+describe('ApprovalPanel (ADD-10)', () => {
+  const base = {
+    id: 'a1', title: 'Schools plan', pageSlug: '', placement: { auto: true }, prompt: 'x', providedText: [], assetIds: [], requestedById: 'u1', requester: null,
+    outcome: null, previewReleaseId: 'rel_p', placedAt: 1, stuck: false, staffNote: null, submittedAt: null, liveAt: null, createdAt: '2026-12-10T00:00:00Z', updatedAt: '2026-12-10T00:00:00Z',
+  };
+  const ctx = { approval: null, canDecide: false, canPublish: false, approvers: null, liveUrl: null, reviewFlagged: null };
+  const render = (status: string, c: Partial<typeof ctx> & Record<string, unknown>, mine = true) =>
+    renderToStaticMarkup(<ApprovalPanel apiBase="/api/x" addition={{ ...base, status } as never} ctx={{ ...ctx, ...c } as never} mine={mine} onChanged={() => undefined} />);
+  const pending = { status: 'PENDING', requestedAt: '2026-12-10T00:00:00Z', expiresAt: '2026-12-17T00:00:00Z', decidedAt: null, note: null, decidedBy: null };
+
+  it('tells the requester who will decide, including when it is themselves alone, or why nobody can', () => {
+    expect(render('PREVIEW_READY', { approvers: { selfApproval: false, count: 2 } })).toContain('2 approvers will be asked');
+    expect(render('PREVIEW_READY', { approvers: { selfApproval: true, count: 1 } })).toContain('You are the only approver');
+    const blocked = render('PREVIEW_READY', { approvers: { blocked: 'Another approver is needed.' } });
+    expect(blocked).toContain('Another approver is needed.');
+    expect(blocked).not.toContain('Ask for approval');
+  });
+
+  it('gives an approver both choices, and warns when the review asked for a careful look', () => {
+    const out = render('AWAITING_APPROVAL', { approval: pending, canDecide: true, reviewFlagged: true }, false);
+    expect(out).toContain('Approve and put live');
+    expect(out).toContain('Turn it down');
+    expect(out).toContain('careful human look');
+    expect(render('AWAITING_APPROVAL', { approval: pending, canDecide: false }, true)).not.toContain('Approve and put live');
+  });
+
+  it('links to the live page safely once live, and shows a turned-down note', () => {
+    const live = render('LIVE', { liveUrl: 'https://avery.campaign-sites.com/about' });
+    expect(live).toContain('href="https://avery.campaign-sites.com/about"');
+    expect(live).toContain('rel="noopener noreferrer"');
+    expect(render('REJECTED', { approval: { ...pending, status: 'REJECTED', note: 'Not before the debate.', decidedBy: 'Sam' } })).toContain('Not before the debate.');
+  });
+
+  it('shows only where there is an approval step for this person', () => {
+    expect(showsApproval({ ...base, status: 'PREVIEW_READY' } as never, { ...ctx, approvers: null } as never, false)).toBe(false);
+    expect(showsApproval({ ...base, status: 'FITTING' } as never, ctx as never, true)).toBe(false);
+    expect(showsApproval({ ...base, status: 'AWAITING_APPROVAL' } as never, ctx as never, false)).toBe(true);
   });
 });

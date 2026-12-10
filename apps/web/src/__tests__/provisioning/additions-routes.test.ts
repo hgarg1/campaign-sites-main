@@ -30,6 +30,10 @@ jest.mock('@/app/api/tenant/auth-utils', () => ({ writeAuditLog: jest.fn(), isOr
 jest.mock('@/lib/release-approvals', () => ({ canApprove: jest.fn(async () => false) }));
 jest.mock('@/lib/addition-fit-runner', () => ({ startAdditionFit: jest.fn() }));
 jest.mock('@/lib/addition-stale', () => ({ reconcileStale: jest.fn() }));
+jest.mock('@/lib/addition-approval', () => ({
+  askForApproval: jest.fn(),
+  approvalContext: jest.fn(async () => ({ approval: null, canDecide: false, canPublish: false, approvers: null, liveUrl: null, reviewFlagged: null })),
+}));
 jest.mock('@campaignsites/provisioning-core', () => ({ ...jest.requireActual('@campaignsites/provisioning-core'), upgradeStoredSpec: (s: unknown) => s }));
 
 import { NextRequest, NextResponse } from 'next/server';
@@ -37,6 +41,8 @@ import { reconcileStale } from '@/lib/addition-stale';
 import { GET as LIST, POST as CREATE } from '@/app/api/tenant/[orgId]/websites/[websiteId]/additions/route';
 import { DELETE as DISCARD, GET as ONE, PATCH as EDIT } from '@/app/api/tenant/[orgId]/websites/[websiteId]/additions/[additionId]/route';
 import { POST as SUBMIT } from '@/app/api/tenant/[orgId]/websites/[websiteId]/additions/[additionId]/submit/route';
+import { POST as ASK } from '@/app/api/tenant/[orgId]/websites/[websiteId]/additions/[additionId]/request-approval/route';
+import { askForApproval, approvalContext } from '@/lib/addition-approval';
 import { POST as WITHDRAW } from '@/app/api/tenant/[orgId]/websites/[websiteId]/additions/[additionId]/withdraw/route';
 import { POST as UPLOAD } from '@/app/api/tenant/[orgId]/websites/[websiteId]/media/route';
 import { DELETE as REMOVE_PHOTO } from '@/app/api/tenant/[orgId]/websites/[websiteId]/media/[assetId]/route';
@@ -311,9 +317,12 @@ describe('POST …/additions/:id/withdraw', () => {
     expect(db.releaseApproval.updateMany).not.toHaveBeenCalled();
   });
 
-  it('cannot stop a request that is approved or already over', async () => {
+  it('can stop an approval still waiting for someone to publish it (ADD-10), but not one that is over', async () => {
     grant('read', 'request_addition');
-    for (const status of ['APPROVED', 'LIVE', 'WITHDRAWN']) {
+    db.additionRequest.findFirst.mockResolvedValueOnce({ ...ROW, status: 'APPROVED' });
+    expect((await WITHDRAW(new NextRequest('http://x'), one)).status).toBe(200);
+    db.additionRequest.updateMany.mockClear();
+    for (const status of ['LIVE', 'WITHDRAWN', 'REJECTED', 'EXPIRED']) {
       db.additionRequest.findFirst.mockResolvedValue({ ...ROW, status });
       expect((await WITHDRAW(new NextRequest('http://x'), one)).status).toBe(409);
     }
@@ -368,5 +377,45 @@ describe('requester names', () => {
     expect(db.user.findMany.mock.calls[0][0]).toMatchObject({ where: { id: { in: ['u1', 'u2'] } }, select: { organizations: { where: { organizationId: 'org_real' } } } });
     expect(people.get('u1')).toEqual({ id: 'u1', name: null, email: 'dana@x.org' });
     expect(people.get('u2')).toEqual({ id: 'u2', name: 'A former member', email: '' });
+  });
+});
+
+describe('POST …/additions/:id/request-approval (ADD-10)', () => {
+  it('needs request_addition, asks through the approval library as this user, and audits it', async () => {
+    grant('request_addition');
+    (askForApproval as jest.Mock).mockResolvedValueOnce({ ok: true, approvers: 2, selfApproval: false, expiresAt: '2026-12-17T00:00:00.000Z' });
+    db.additionRequest.findFirst.mockResolvedValue({ ...ROW, status: 'AWAITING_APPROVAL' });
+    const res = await ASK(new NextRequest('http://x', { method: 'POST' }), one);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ approvers: 2, selfApproval: false, addition: { status: 'AWAITING_APPROVAL' } });
+    expect((authorizeWebsiteRequest as jest.Mock).mock.calls[0][0].permission).toEqual({ resource: 'websites', action: 'request_addition' });
+    expect((askForApproval as jest.Mock).mock.calls[0][0]).toEqual({ orgId: 'org_real', websiteId: 'w1', additionId: 'add_1', userId: 'u1' });
+    expect(writeAuditLog).toHaveBeenCalledWith(expect.objectContaining({ action: 'website.addition.request_approval' }));
+  });
+
+  it('passes a refusal on with its reason, and audits nothing', async () => {
+    grant('request_addition');
+    (askForApproval as jest.Mock).mockResolvedValueOnce({ ok: false, status: 409, error: 'Nobody may approve', reason: 'nobody' });
+    const res = await ASK(new NextRequest('http://x', { method: 'POST' }), one);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'Nobody may approve', reason: 'nobody' });
+    expect(writeAuditLog).not.toHaveBeenCalled();
+  });
+
+  it('is refused to someone who may only read', async () => {
+    grant('read');
+    expect((await ASK(new NextRequest('http://x', { method: 'POST' }), one)).status).toBe(403);
+    expect(askForApproval).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET …/additions/:id approval context', () => {
+  it('says what this user may do next, for this request', async () => {
+    grant('read');
+    db.additionRequest.findFirst.mockResolvedValueOnce({ ...ROW, status: 'AWAITING_APPROVAL' });
+    (approvalContext as jest.Mock).mockResolvedValueOnce({ approval: { status: 'PENDING' }, canDecide: true, canPublish: false, approvers: null, liveUrl: null, reviewFlagged: false });
+    const body = await (await ONE(new NextRequest('http://x'), one)).json();
+    expect(body).toMatchObject({ canDecide: true, approval: { status: 'PENDING' }, reviewFlagged: false });
+    expect((approvalContext as jest.Mock).mock.calls[0][0]).toMatchObject({ orgId: 'org_real', websiteId: 'w1', userId: 'u1', request: expect.objectContaining({ id: 'add_1' }) });
   });
 });

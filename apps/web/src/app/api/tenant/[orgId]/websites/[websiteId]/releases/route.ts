@@ -31,7 +31,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
         orderBy: { createdAt: 'desc' },
         take: 50,
         include: {
-          approval: { select: { status: true, requestedAt: true, remindedAt: true, expiresAt: true, decidedBy: true, decidedAt: true, note: true } },
+          approval: { select: { status: true, requestedAt: true, remindedAt: true, expiresAt: true, decidedBy: true, decidedAt: true, note: true, additionRequestId: true } },
         },
       }),
       canApprove(params.orgId, access.userId),

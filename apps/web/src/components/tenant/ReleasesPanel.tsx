@@ -13,6 +13,8 @@ interface Release {
   id: string;
   status: 'READY' | 'LIVE' | 'SUPERSEDED' | 'REJECTED';
   specHash: string;
+  /** ADD-4: a build run, the editor's draft, or a site addition. */
+  origin?: 'RUN' | 'DRAFT' | 'ADDITION';
   createdAt: string;
   publishedAt: string | null;
   /** PW-208: set when the release failed its checks; it cannot go live. */
@@ -23,6 +25,8 @@ interface Release {
     expiresAt: string;
     decidedAt: string | null;
     note: string | null;
+    /** ADD-10: a site addition's request, decided on its own page. */
+    additionRequestId?: string | null;
   } | null;
 }
 
@@ -102,6 +106,19 @@ export function ReleasesPanel({
         body: JSON.stringify(body ?? {}),
       });
       const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      // ADD-10: the draft leaves out a site addition that is live. Only on purpose.
+      if (res.status === 409 && data.reason === 'drops_additions' && !(body as { dropAdditions?: boolean })?.dropAdditions) {
+        setBusy(null);
+        const ok = await dialogs.confirm({
+          title: 'Take site additions off the site?',
+          body: `${String(data.error ?? '')} Publish anyway to remove ${Array.isArray(data.additions) && data.additions.length > 1 ? 'them' : 'it'}, or cancel and add ${Array.isArray(data.additions) && data.additions.length > 1 ? 'them' : 'it'} back to the draft first.`,
+          emoji: '⚠️',
+          tone: 'warning',
+          confirmLabel: 'Publish and remove',
+        });
+        if (ok) await run(key, url, { ...(body as object), dropAdditions: true }, done);
+        return;
+      }
       if (!res.ok) {
         setError(String(data.error ?? `Request failed (${res.status})`));
         if (Array.isArray(data.issues)) setIssues(data.issues as Issue[]);
@@ -261,7 +278,12 @@ export function ReleasesPanel({
                   >
                     {busy === `preview:${r.id}` ? 'Opening…' : 'Preview'}
                   </button>
-                  {r.approval?.status === 'PENDING' && approver && (
+                  {r.origin === 'ADDITION' && r.approval?.additionRequestId && (
+                    <a href={`/tenant/${orgId}/websites/${websiteId}/additions/${r.approval.additionRequestId}`} className="text-brand hover:text-brand-700 font-medium">
+                      Site addition
+                    </a>
+                  )}
+                  {r.approval?.status === 'PENDING' && approver && r.origin !== 'ADDITION' && (
                     <>
                       <button
                         type="button"
@@ -287,7 +309,7 @@ export function ReleasesPanel({
                       </button>
                     </>
                   )}
-                  {!isLive && r.status !== 'REJECTED' && !r.failedChecks && r.approval?.status !== 'PENDING' && (
+                  {!isLive && r.status !== 'REJECTED' && !r.failedChecks && r.approval?.status !== 'PENDING' && !(r.origin === 'ADDITION' && !r.publishedAt) && (
                     <button
                       type="button"
                       disabled={busy !== null}

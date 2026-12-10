@@ -28,9 +28,10 @@ const ACTIONS_BY_RESOURCE: Record<string, string[]> = {
   members:      ['invite', 'remove', 'update'],
   branding:     ['update'],
   integrations: ['create', 'update', 'delete'],
-  // request_addition: site additions (A1). Not `approve`: denying it leaves nobody to approve, so a held
-  // release waits for anyone who may publish, which is laxer than requiring approval.
-  websites:     ['create', 'publish', 'auto_publish', 'request_addition', 'preview', 'delete'],
+  // request_addition: site additions (A1); self_approve: a sole approver approving their own (A2).
+  // Not `approve`: denying it leaves nobody to approve, so a held release waits for anyone who may
+  // publish, which is laxer than requiring approval.
+  websites:     ['create', 'publish', 'auto_publish', 'request_addition', 'self_approve', 'preview', 'delete'],
   settings:     ['update'],
   governance:   ['create', 'vote'],
   hierarchy:    ['add-parent', 'remove-parent', 'add-child'],

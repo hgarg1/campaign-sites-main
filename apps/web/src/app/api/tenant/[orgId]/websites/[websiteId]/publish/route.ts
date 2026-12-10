@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { writeAuditLog } from '@/app/api/tenant/auth-utils';
 import { publishWebsite, releaseSummary } from '@campaignsites/provisioning-core';
+import { afterAdditionLive } from '@/lib/addition-approval';
+import { reconcileStale } from '@/lib/addition-stale';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,28 +22,41 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
   if (!access.ok) return access.response;
 
   let releaseId: string | undefined;
+  let dropAdditions = false;
   const text = await req.text();
   if (text.trim()) {
     try {
-      const body = JSON.parse(text) as { releaseId?: unknown };
+      const body = JSON.parse(text) as { releaseId?: unknown; dropAdditions?: unknown };
       if (body.releaseId !== undefined && typeof body.releaseId !== 'string') throw new Error();
+      if (body.dropAdditions !== undefined && typeof body.dropAdditions !== 'boolean') throw new Error();
       releaseId = body.releaseId as string | undefined;
+      dropAdditions = body.dropAdditions === true;
     } catch {
-      return NextResponse.json({ error: 'Body must be {} or { "releaseId": "…" }' }, { status: 400 });
+      return NextResponse.json({ error: 'Body must be {}, or { "releaseId": "…" }, with an optional "dropAdditions": true' }, { status: 400 });
     }
   }
 
   try {
-    const result = await publishWebsite(access.website!, access.userId, { releaseId });
+    const result = await publishWebsite(access.website!, access.userId, { releaseId, dropAdditions });
     if (!result.ok) {
-      return NextResponse.json({ error: result.error, ...(result.issues ? { issues: result.issues } : {}) }, { status: result.status });
+      // An approved addition made on an older live site gets a fresh preview (ADD-10).
+      if (result.reason === 'addition_stale') await reconcileStale(access.website!.id);
+      return NextResponse.json(
+        { error: result.error, ...(result.issues ? { issues: result.issues } : {}), ...(result.reason ? { reason: result.reason } : {}), ...(result.additions ? { additions: result.additions } : {}) },
+        { status: result.status },
+      );
+    }
+    if (result.additionWentLive) {
+      // The draft gets the section and the requester hears it is live (not again on a rollback); never fails the publish.
+      await afterAdditionLive({ orgId: params.orgId, websiteId: access.website!.id, releaseId: result.release.id, userId: access.userId }).catch(() => undefined);
+      await writeAuditLog({ orgId: params.orgId, actorUserId: access.userId, action: 'website.addition.publish', extra: { websiteId: access.website!.id, releaseId: result.release.id, additionId: result.additionWentLive } });
     }
     if (result.action !== 'unchanged') {
       await writeAuditLog({
         orgId: params.orgId,
         actorUserId: access.userId,
         action: result.action === 'rollback' ? 'website.rollback' : 'website.publish',
-        extra: { websiteId: access.website!.id, releaseId: result.release.id, previousReleaseId: result.previousReleaseId },
+        extra: { websiteId: access.website!.id, releaseId: result.release.id, previousReleaseId: result.previousReleaseId, ...(dropAdditions ? { dropAdditions: true } : {}) },
       });
     }
     return NextResponse.json({

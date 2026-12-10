@@ -5,7 +5,7 @@
  */
 import type { AdditionFitResult } from '@campaignsites/ai-pipeline';
 import { prepareFit, runFit, settleFit, type Prepared, type SettleOutcome } from '@/lib/addition-fit-run';
-import { refitStale, type RefreshOutcome } from '@/lib/addition-stale';
+import { refitStale, type RefreshOutcome } from '@/lib/addition-refresh';
 
 export async function prepareAdditionFit(requestId: string): Promise<Prepared> {
   'use step';

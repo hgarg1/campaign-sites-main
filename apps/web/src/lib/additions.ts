@@ -44,6 +44,8 @@ export const WITHDRAWABLE_STATUSES: readonly AdditionStatus[] = [
   'AWAITING_SIGNOFF',
   'AWAITING_APPROVAL',
   'STALE',
+  // ADD-10: an approval held for someone to publish can still be stopped.
+  'APPROVED',
 ];
 
 export type Placement = { auto: true } | { after: number };

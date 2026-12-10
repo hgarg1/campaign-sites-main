@@ -19,8 +19,9 @@ const ACTIONS: Record<string, string[]> = {
   branding: ['update'],
   members: ['invite', 'update', 'remove'],
   integrations: ['create', 'update', 'delete'],
-  // A parent can hold a child's releases for a person (auto_publish), and decide who may ask for additions.
-  websites: ['create', 'publish', 'auto_publish', 'request_addition', 'delete'],
+  // A parent can hold a child's releases for a person (auto_publish), decide who may ask for additions,
+  // and forbid a sole approver from approving their own addition (self_approve, A2).
+  websites: ['create', 'publish', 'auto_publish', 'request_addition', 'self_approve', 'delete'],
   governance: ['create', 'vote'],
   hierarchy: ['add-child', 'remove-parent'],
 };

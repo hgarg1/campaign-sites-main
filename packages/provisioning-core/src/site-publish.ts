@@ -19,6 +19,10 @@ import { findPlaceholders, seoFindings, type SiteSpec, type SpecIssue } from '@c
 
 type SiteRef = Pick<Website, 'id' | 'slug' | 'organizationId' | 'liveReleaseId'>;
 
+/** Thrown inside the publish transaction to undo it when a site addition moved meanwhile. */
+class AdditionMoved extends Error {}
+const ADDITION_MOVED = 'addition_moved' as const;
+
 export type PointerAction = 'publish' | 'rollback' | 'unchanged';
 
 export type PublishResult =
@@ -30,8 +34,21 @@ export type PublishResult =
       /** False when the renderer could not be told; the page then updates within its hourly revalidate. */
       cacheRefreshed: boolean;
       warnings: SpecIssue[];
+      /** ADD-10: the site addition this publish put live (only the first time; not on a rollback). */
+      additionWentLive?: string | null;
     }
-  | { ok: false; status: 404 | 409 | 422; error: string; issues?: SpecIssue[] };
+  | {
+      ok: false;
+      status: 404 | 409 | 422;
+      error: string;
+      issues?: SpecIssue[];
+      /**
+       * 'addition_stale': an approved site addition was made on an older live release.
+       * 'drops_additions': the draft leaves out live site additions; `additions` names them.
+       */
+      reason?: 'addition_stale' | 'drops_additions';
+      additions?: Array<{ id: string; title: string }>;
+    };
 
 export type UnpublishResult =
   | { ok: true; changed: boolean; previousReleaseId: string | null; cacheRefreshed: boolean }
@@ -67,7 +84,12 @@ async function purge(site: SiteRef): Promise<boolean> {
 export async function publishWebsite(
   site: SiteRef,
   actorUserId: string,
-  opts: { releaseId?: string; runId?: string } = {},
+  opts: {
+    releaseId?: string;
+    runId?: string;
+    /** ADD-10: publish a draft even though it leaves out site additions that are live (the person confirmed it). */
+    dropAdditions?: boolean;
+  } = {},
 ): Promise<PublishResult> {
   let target: SiteRelease;
   let warnings: SpecIssue[] = [];
@@ -103,14 +125,21 @@ export async function publishWebsite(
   // Fail closed: an addition release that was never live needs a request that
   // points at it and is APPROVED. One no request points at any more (replaced
   // by a refreshed preview, or made while its request was withdrawn) never goes live.
+  let additionId: string | null = null;
   if (target.origin === 'ADDITION' && !target.publishedAt) {
     const approved = await prisma.additionRequest.findFirst({
       where: { previewReleaseId: target.id, websiteId: site.id, status: 'APPROVED' },
-      select: { id: true },
+      select: { id: true, baseReleaseId: true },
     });
     if (!approved) {
       return { ok: false, status: 409, error: 'This release is a site addition that has not been approved. It goes live when it is approved.' };
     }
+    // It is the live site of its day plus one section. Put over a newer live site, it would
+    // undo whatever went live since; it needs a fresh preview (and approval) instead.
+    if (approved.baseReleaseId !== site.liveReleaseId) {
+      return { ok: false, status: 409, error: 'The live site changed after this addition was approved, so it needs a fresh preview. It is being prepared.', reason: 'addition_stale' };
+    }
+    additionId = approved.id;
   } else {
     const addition = await prisma.additionRequest.findFirst({
       where: { previewReleaseId: target.id, websiteId: site.id, status: { notIn: ['APPROVED', 'LIVE'] } },
@@ -157,6 +186,30 @@ export async function publishWebsite(
   }
   warnings = [...warnings, ...seo.filter((f) => f.severity === 'warning')];
 
+  // ADD-10: a live site addition is in the live release and (copied there when it went live) in
+  // the draft. A draft that lost it, by an editor's save from before it went live or on purpose,
+  // would take it off the site: that needs the person to say so.
+  let dropped: Array<{ id: string; title: string }> = [];
+  if (!opts.releaseId && !opts.runId && Array.isArray(spec?.pages)) {
+    const ids = new Set(spec.pages.flatMap((p) => (p.sections ?? []).map((x) => (x as { id?: string }).id).filter(Boolean)));
+    const live = await prisma.additionRequest.findMany({ where: { websiteId: site.id, status: 'LIVE' }, select: { id: true, title: true, fit: true } });
+    dropped = live
+      .filter((a) => {
+        const fit = (a.fit ?? {}) as { sectionId?: string; removedFromSite?: string };
+        return fit.sectionId && !fit.removedFromSite && !ids.has(fit.sectionId);
+      })
+      .map((a) => ({ id: a.id, title: a.title }));
+    if (dropped.length && !opts.dropAdditions) {
+      return {
+        ok: false,
+        status: 409,
+        reason: 'drops_additions',
+        additions: dropped,
+        error: `Publishing this draft would take ${dropped.length === 1 ? 'a site addition' : `${dropped.length} site additions`} off the live site: ${dropped.map((d) => `“${d.title}”`).join(', ')}. The draft does not have ${dropped.length === 1 ? 'it' : 'them'}.`,
+      };
+    }
+  }
+
   // PW-215: a release made from the editor's draft is audited before it first goes live.
   // A run's release was audited by the run; one that was live before is a rollback.
   if (!target.runId && !target.publishedAt && Array.isArray(spec?.pages)) {
@@ -175,12 +228,18 @@ export async function publishWebsite(
   }
 
   const now = new Date();
-  const moved = await prisma.$transaction(async (tx) => {
+  const moved = await prisma
+    .$transaction(async (tx) => {
     const res = await tx.website.updateMany({
       where: { id: site.id, liveReleaseId: previousId },
       data: { liveReleaseId: target.id, status: 'PUBLISHED', publishedAt: now },
     });
     if (res.count !== 1) return null;
+    // ADD-10: the addition is live with its release, or neither is.
+    if (additionId) {
+      const live = await tx.additionRequest.updateMany({ where: { id: additionId, status: 'APPROVED', previewReleaseId: target.id, baseReleaseId: previousId }, data: { status: 'LIVE', liveAt: now } });
+      if (live.count !== 1) throw new AdditionMoved();
+    }
     await tx.siteRelease.updateMany({
       where: { websiteId: site.id, status: 'LIVE', id: { not: target.id } },
       data: { status: 'SUPERSEDED' },
@@ -189,13 +248,24 @@ export async function publishWebsite(
       where: { id: target.id },
       data: { status: 'LIVE', publishedAt: target.publishedAt ?? now },
     });
-  });
+  })
+    .catch((error: unknown) => {
+      if (error instanceof AdditionMoved) return ADDITION_MOVED;
+      throw error;
+    });
   if (!moved) return { ok: false, status: 409, error: CONFLICT };
+  if (moved === ADDITION_MOVED) return { ok: false, status: 409, error: 'This site addition changed while it was being published. Reload it.' };
 
   let action: PointerAction = 'publish';
   if (previousId) {
     const previous = await prisma.siteRelease.findUnique({ where: { id: previousId }, select: { createdAt: true } });
     if (previous && moved.createdAt < previous.createdAt) action = 'rollback';
+  }
+
+  // Taken off on purpose (the person confirmed it): those requests no longer hold the draft back.
+  for (const d of dropped) {
+    const row = await prisma.additionRequest.findFirst({ where: { id: d.id, websiteId: site.id, status: 'LIVE' }, select: { fit: true } });
+    if (row) await prisma.additionRequest.updateMany({ where: { id: d.id, websiteId: site.id, status: 'LIVE' }, data: { fit: { ...((row.fit ?? {}) as object), removedFromSite: now.toISOString() } } });
   }
 
   const cacheRefreshed = await purge(site);
@@ -208,6 +278,7 @@ export async function publishWebsite(
     previousReleaseId: previousId,
     cacheRefreshed,
     warnings,
+    additionWentLive: additionId,
   };
 }
 
