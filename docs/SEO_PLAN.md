@@ -36,8 +36,8 @@ exists and stays out of search, or is a 404, until the named field is set:
 - SEO-14: no table of voting facts per state; a `/vote` page that only links to vote.gov
   stays out of the sitemap instead.
 - SEO-16: the direction's two font files are not preloaded (the renderer would need to serve
-  fonts from stable URLs); Fraunces is still loaded with its SOFT and WONK axes (a design
-  call); there is no measured fallback for condensed Archivo. The fallback faces only work
+  fonts from stable URLs); Fraunces keeps its SOFT and WONK axes (decided 2026-12-10: the
+  hometown look stays, at about 84 KB); there is no measured fallback for condensed Archivo. The fallback faces only work
   where Arial or Liberation Sans is installed: a lab machine without them (a bare WSL image)
   measures layout shifts no visitor sees.
 - SEO-21: Organization data has no `sameAs` until the company's own profiles exist.
@@ -61,9 +61,10 @@ exists and stays out of search, or is a 404, until the named field is set:
   environment and takes effect with the next deploy.
 - SEO-47: create a Web Risk API key and set `WEB_RISK_API_KEY` on the web project. With
   sites on campaign-sites.com, this check is what catches a bad site before it taints the rest.
-- SEO-22: turn on Speed Insights for both Vercel projects (billed beyond the plan's allowance).
-- The sender name in `EMAIL_FROM`, which the launch and notification emails show.
-- Whether the hometown direction keeps Fraunces's SOFT and WONK axes (SEO-16; dropping them saves about 84 KB).
+- SEO-22: done 2026-12-10. Speed Insights is on for both projects on the free tier (10,000
+  events a month per team), with `@vercel/speed-insights` 2, which measures soft navigations.
+  Plus ($10 per project a month and usage) is worth it once campaign sites have real traffic.
+- Done 2026-12-10: `EMAIL_FROM` is "CampaignSites <noreply@team.campaign-sites.com>".
 - Whether to hold removed custom domains for 180 days (SEO-45).
 - The review fields in the table above.
 
