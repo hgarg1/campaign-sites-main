@@ -50,14 +50,15 @@ exists and stays out of search, or is a 404, until the named field is set:
 
 **Owner actions** (settings and decisions, not code):
 
-- SEO-41: choose the sites domain, set its DNS and `SITES_DOMAIN`, and submit it to the
-  Public Suffix List (steps in `docs/adr/0003-campaign-sites-domain.md`).
+- SEO-41: choose the sites domain, set its DNS and `SITES_DOMAIN` (steps in
+  `docs/adr/0003-campaign-sites-domain.md`). The Public Suffix List submission waits until
+  the platform serves thousands of users; the list declines smaller projects.
 - Deploy: the web deploy applies the migrations these stories added (site identity, search
   verification, showcase, and earlier ones).
 - Search Console: a Domain property for campaign-sites.com and for the sites domain; Bing
   Webmaster Tools for both.
-- SEO-11: generate a 32-character hex key and set `INDEXNOW_KEY` on the web and renderer
-  projects.
+- SEO-11: done 2026-12-10. One `INDEXNOW_KEY` is set on both projects' production
+  environment and takes effect with the next deploy.
 - SEO-47: create a Web Risk API key and set `WEB_RISK_API_KEY` on the web project.
 - SEO-22: turn on Speed Insights for both Vercel projects (billed beyond the plan's allowance).
 - The sender name in `EMAIL_FROM`, which the launch and notification emails show.

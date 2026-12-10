@@ -44,7 +44,16 @@ follow the redirects.
 3. Set `SITES_DOMAIN` (and `NEXT_PUBLIC_SITES_DOMAIN` for the dashboard's client) on both
    Vercel projects, then deploy the renderer, then the web app.
 4. Submit the domain to the PSL (github.com/publicsuffix/list, "private domains" section,
-   with the `_psl` TXT record it asks for).
+   with the `_psl` TXT record it asks for), **once there are thousands of users**. The PSL
+   guidelines (read 2026-12-10) say "projects not serving more then thousands of users are
+   quite likely to be declined", and the PR template asks for the number of thousands of
+   users served. They also require more than two years left on the registration when the PR
+   is opened, kept above one year after; a role-based contact address answered within 30
+   days; and an abuse contact (an abuse page, abuse@ or security@, and a `security.txt`
+   Contact). The `_psl` TXT record holds the PR's URL and stays after the merge. There is no
+   promised review time. Until the listing, the separate domain still keeps every campaign
+   site off campaign-sites.com's reputation and cookies; only the sites' isolation from
+   *each other* waits for the PSL.
 5. Add the new domain as a Search Console *domain* property and submit no sitemap for it
    (each site names its own in robots.txt).
 6. Keep `*.campaign-sites.com` pointing at the renderer **for good**. Its subdomains now
