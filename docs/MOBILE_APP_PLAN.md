@@ -517,12 +517,74 @@ In rough order of value; each is re-ranked by what beta usage shows.
 6. **Quick site updates** (about 2 weeks): post an announcement or event,
    change the donate link; small edits, not the full editor.
 7. **Later:** home-screen widgets and Live Activities (contribution totals,
-   election-day countdown), tablet layouts, acting on a notification without
-   opening the app (vote with Face ID).
+   election-day countdown), acting on a notification without opening the app
+   (vote with Face ID). Tablets have their own epic: §14.
 
 Not planned: a voter-facing app. Campaign websites already reach voters; a
 public app would be a different product with different store and privacy
 obligations.
+
+## 14. Tablets: iPad and Android tablets (epic MOB-TAB)
+
+Audit of 2026-12-10, against `main` at the end of phase 3.
+
+### 14.1 Where the app stands
+
+| Area | Today | Why it matters |
+| --- | --- | --- |
+| iPad | `supportsTablet: false`: the iPhone app runs in an iPhone-sized window on an iPad, scaled up. | It works, but looks like a phone app on a big screen and can't use the space. Making it an iPad app means windows of any size: Apple is retiring `UIRequiresFullScreen` (TN3192), so iPad apps must handle being resized in Split View, Stage Manager and iPadOS 26 windows. |
+| Android tablets | The build targets API 36. On a screen at least 600dp wide, Android 16 ignores `orientation: 'portrait'` and the app is resizable. | **Already true the day the Android app ships**, with no tablet work: it runs in landscape, split screen and desktop windows on tablets, foldables' inner screens and Chromebooks. The opt-out property only lasts while the app targets 36; Play requires 37 from August 2027. |
+| Layout | One `Screen` for every screen, full width. Only sign-in caps its width (480). Nothing reads the window size except text scale. | On a 13-inch tablet in landscape, a row runs about 1,300 points: names on the far left, amounts and chevrons on the far right, lines of text too long to read. |
+| Navigation | A bottom bar of five tabs at every width; the campaign switcher is a page sheet. | Tablets put navigation in a side rail. The page sheet is a centred card on iPad but full screen on Android. |
+| Lists and detail | Sites, Votes and Activity open their item as a new screen over the list. | A wide window can show the list and the open item side by side. |
+| Orientation | The whole app is portrait. | An iPad app needs all four orientations. iPhone stays portrait. |
+| Pointer and keyboard | No hover state on controls. The Return key moves through sign-in and sends an invite. No shortcuts. | iPads and Android tablets are often used with a trackpad, mouse or keyboard. |
+| Wording | 16 messages say "phone", such as "This phone has no screen lock". | Wrong on a tablet. |
+| Measurement | Analytics record role, theme and text size, plus PostHog's device model. | Nothing says how wide the window was, so we can't tell how much tablet use there is, or in which layouts. |
+| Tests | Unit tests at one width; the Maestro flows assume a phone. | Nothing would catch a broken wide layout. |
+| Stores | No tablet screenshots. | The App Store needs 13-inch iPad screenshots once the app supports iPad. Google Play shows tablet screenshots to tablet users and checks its large-screen app quality guidelines. |
+
+Not affected: passkeys (the same `webcredentials` domain on iPad), the
+biometric lock (Touch ID iPads and Android tablets without biometrics fall
+back to the device code), push, and images (the app shows none).
+
+### 14.2 Stories
+
+Material's window size classes set the breakpoints, by width in points or dp:
+compact under 600, medium 600 to 839, expanded 840 and over. Layouts follow
+the **window**, not the device, so an iPad in a narrow split view gets the
+phone layout.
+
+| Story | Delivers | Size |
+| --- | --- | --- |
+| MOB-19 Measure tablet use | `window_class` (compact, medium, expanded) and `form_factor` (phone, tablet) registered with every event, updated as the window changes. A PostHog chart of screen time by window class. | ½ day |
+| MOB-20 Readable at any width | `useWindowClass()`. `Screen` keeps content to a readable column (about 680 points, centred) and widens margins on wider windows. Rows keep names and values together. "Phone" becomes "device", or "iPad" and "tablet" where the platform is known. Tests at 375, 744 and 1,024 points. | 1–1½ days |
+| MOB-21 Navigation for wide windows | A side rail at expanded width (the same five tabs, badge and analytics names), the bottom bar below that. The campaign switcher as a sized sheet on wide windows on both platforms. | 1 day |
+| MOB-22 List and detail side by side | At expanded width, Sites, Votes and Activity show the list beside the open item. A push or link opens its item in the detail pane. Back and the selection stay right through rotation. | 2–3 days |
+| MOB-23 Rotation, resizing and windows | iPad in all four orientations, iPhone portrait. Android: check the built manifest's `configChanges`, so a resize doesn't restart the screen and lose state. Keyboard and sheets correct in landscape. Checked in Split View, Slide Over, Stage Manager, Android split screen and a free-form window down to 320 points wide. | 1 day |
+| MOB-24 Pointer and keyboard | Hover and focus states on `Button` and `Tap`. Full Keyboard Access (iPad) and keyboard navigation (Android) reach every control in order. Return submits every form. Optional: shortcuts for refresh and the five sections. | 1 day |
+| MOB-25 Turn on iPad | `supportsTablet: true`, with the iPad's icon and launch screen. Passkey sign-in, Touch ID and Face ID iPads, and push checked on a real iPad. | ½–1 day |
+| MOB-26 Tablet QA and store assets | The Maestro flows on an iPad simulator, a Pixel Tablet emulator and a foldable's inner screen. The accessibility pass again at 200% text on a tablet. 13-inch iPad screenshots, 7- and 10-inch Android tablet screenshots, and Google's large-screen quality checklist. | 1–2 days |
+
+About **1½ to 2 weeks** in all. **MOB-19 and MOB-20 come before the first
+Android release**, because Android tablets get the wide layout regardless.
+MOB-21 and MOB-22 can follow what MOB-19 shows about tablet use. MOB-25 can
+wait: the iPhone app already runs on iPads.
+
+### 14.3 Open question
+
+Shared office tablets: a campaign office may share one tablet between staff.
+Contributions open without a lock on a device with no screen lock (MOB-17
+warns), and the session lasts until someone signs out. A shared-device mode
+(sign out after a period, no saved passkey offer) is a product decision to
+make with the beta's feedback, not part of this epic.
+
+Sources: Android Developers Blog, "Orientation and resizability changes in
+Android 16" (android-developers.googleblog.com/2025/01/orientation-and-resizability-changes-in-android-16.html);
+Android Developers, app orientation, aspect ratio, and resizability
+(developer.android.com/develop/adaptive-apps/guides/app-orientation-aspect-ratio-resizability);
+Apple, TN3192: migrating your app from the deprecated UIRequiresFullScreen key
+(developer.apple.com/documentation/technotes/tn3192-migrating-your-app-from-the-deprecated-uirequiresfullscreen-key).
 
 Sources: Google Play Console Help, app testing requirements for new personal
 developer accounts (support.google.com/googleplay/android-developer/answer/14151465);
