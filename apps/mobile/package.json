@@ -9,7 +9,10 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "jest"
+    "test": "jest",
+    "release:testers": "node scripts/release.mjs testers",
+    "release:store": "node scripts/release.mjs store",
+    "release:hotfix": "node scripts/release.mjs hotfix"
   },
   "dependencies": {
     "@campaignsites/api-types": "workspace:*",

@@ -26,7 +26,7 @@ pnpm --filter @campaignsites/mobile test
 ```
 
 CI runs the same three. Builds, store submissions and over-the-air updates run
-on EAS, never in GitHub Actions.
+on EAS, started by hand from the command line, never in GitHub Actions.
 
 ## How it fits together
 
@@ -75,27 +75,33 @@ on EAS, never in GitHub Actions.
 
 ## Builds and releases
 
-On Expo (EAS), not GitHub Actions; GitHub only runs the checks above.
+Started by hand with the EAS CLI; there are no EAS Workflows, so nothing builds
+or ships on a push. GitHub only runs the checks above. From `apps/mobile`, in a
+checkout with nothing uncommitted (the script refuses otherwise, because EAS
+uploads what is on disk):
 
+```sh
+pnpm release:testers                    # preview build for testers, any branch
+pnpm release:store                      # store builds -> TestFlight + Play internal track
+pnpm release:hotfix --message "Fix the vote button" --rollout 10
+```
+
+- `store` and `hotfix` refuse a commit that is not on `main` (fetched from
+  origin). `--platform ios|android` builds one platform; `--dry-run` shows the
+  checks and the `eas` command without running it.
+- A store release: bump `version` in `app.config.ts`, commit to main, run
+  `release:store`. Releasing to the public stays a step in App Store Connect
+  and the Play Console.
+- A hotfix reaches a share of phones first; when it looks right,
+  `npx eas-cli@latest update:edit --branch production --rollout-percentage 100`.
+  To roll back, `npx eas-cli@latest update:republish` the previous update.
 - `eas.json`: `development` (dev client), `preview` (testers, internal
   distribution, `preview` channel) and `production` (stores, `production`
   channel). EAS owns build numbers (`appVersionSource: remote`).
-- `.eas/workflows/`: `pr.yml` and `main.yml` give testers each change (an
-  over-the-air update when the native fingerprint is unchanged, else a
-  preview build); `release.yml` (tag `mobile-vX.Y.Z`) builds for the stores
-  and, after an approval, sends the builds to TestFlight and the Play
-  internal track; `hotfix.yml` publishes an over-the-air update to a share of
-  production phones, then to all after an approval.
-- `scripts/check-release-ref.sh` guards both release workflows: the commit
-  must be on main and the tag must match `version` in `app.config.ts`. It
-  refuses anything it can't check.
-- To release: bump `version` in `app.config.ts`, merge, tag that commit on
-  main `mobile-vX.Y.Z`, push the tag, approve the run in Expo.
 
 The Expo project is "Campaign Sites App" (`campaign-sites-app`, under the
-team account harshit-garg-campaign-sitess-team; `app.config.ts`). None of this runs until it is
-connected to the GitHub repository (Project settings → GitHub), and the Apple and Google accounts and
-their credentials are in Expo. `ascAppId` for iOS submissions is added to
+team account harshit-garg-campaign-sitess-team; `app.config.ts`). It is not connected to GitHub, on
+purpose. Store builds wait on the Apple and Google accounts and their credentials in Expo. `ascAppId` for iOS submissions is added to
 `eas.json` once the App Store Connect app exists.
 
 ## Usage analytics and crash reports

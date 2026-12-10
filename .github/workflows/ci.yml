@@ -72,7 +72,7 @@ jobs:
         run: pnpm --filter @campaignsites/web build
 
   # MOB-9: the mobile app's fast checks. Builds, store submissions and OTA
-  # updates run on EAS (docs/MOBILE_APP_PLAN.md §6), not here.
+  # updates run on EAS, started by hand (docs/MOBILE_APP_PLAN.md §6), not here.
   mobile:
     name: Mobile app (typecheck, lint, test)
     runs-on: ubuntu-latest

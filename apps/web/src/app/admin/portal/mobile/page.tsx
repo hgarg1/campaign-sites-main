@@ -7,36 +7,34 @@ import { MobileHistory } from '@/components/admin/mobile/MobileHistory';
 /**
  * Mobile App Operations (replaces the system-admin "Desktop App" download page).
  *
- * Builds, store submissions and over-the-air updates run on Expo (EAS). This
- * page shows which parts of the pipeline this deployment has configured
- * (yes/no only, from /api/admin/mobile/status), the builds and submissions
- * Expo's webhooks have reported (MOB-8, /api/admin/mobile/history), and points
- * to the plan. Release buttons arrive in the plan's phase 4; nothing here
- * pretends they exist yet.
+ * Builds, store submissions and over-the-air updates run on Expo (EAS), started
+ * by hand with the EAS CLI (apps/mobile/scripts/release.mjs). This page shows
+ * which parts of the pipeline this deployment has configured (yes/no only, from
+ * /api/admin/mobile/status), the builds and submissions Expo's webhooks have
+ * reported (MOB-8, /api/admin/mobile/history), and the release commands. It
+ * starts nothing: there are no release buttons (plan §7).
  */
 
 const PLAN_URL = 'https://github.com/hgarg1/campaign-sites-main/blob/main/docs/MOBILE_APP_PLAN.md';
 
-type Status = { configured: { projectId: boolean; token: boolean; webhookSecret: boolean } };
+type Status = { configured: { projectId: boolean; webhookSecret: boolean } };
 
 const SETTINGS: { key: keyof Status['configured']; env: string; what: string }[] = [
-  { key: 'projectId', env: 'EXPO_PROJECT_ID', what: 'Which Expo project releases are started for' },
-  { key: 'token', env: 'EXPO_TOKEN', what: 'Expo robot-user token used to start release workflows' },
+  { key: 'projectId', env: 'EXPO_PROJECT_ID', what: 'Which Expo project’s builds and submissions are recorded' },
   { key: 'webhookSecret', env: 'EXPO_WEBHOOK_SECRET', what: 'Verifies Expo’s build and submission webhooks' },
 ];
 
-const PIPELINE: { name: string; file: string; when: string; does: string }[] = [
-  { name: 'Pull request', file: 'pr.yml', when: 'A PR changes the app, or the types and theme it shares', does: 'Preview build, or an over-the-air update on the PR’s own branch when the native code is unchanged; links posted on the PR' },
-  { name: 'Main', file: 'main.yml', when: 'The same changes reach main', does: 'Same, on the preview channel: testers always have main' },
-  { name: 'Release', file: 'release.yml', when: 'A mobile-vX.Y.Z tag, or started by hand', does: 'Guard (on main, tag matches the app version) → production builds → approval → TestFlight and the Play internal track. Releasing to the public stays a step in App Store Connect and the Play Console' },
-  { name: 'Hotfix', file: 'hotfix.yml', when: 'Started by hand', does: 'Guard (on main) → over-the-air update to production for a chosen share of phones → approval → everyone' },
+const COMMANDS: { name: string; command: string; from: string; does: string }[] = [
+  { name: 'Testers', command: 'pnpm release:testers', from: 'Any branch', does: 'A preview build, installed by testers from Expo' },
+  { name: 'Store release', command: 'pnpm release:store', from: 'main', does: 'Production builds for iOS and Android, sent to TestFlight and the Play internal track. Releasing to the public stays a step in App Store Connect and the Play Console' },
+  { name: 'Hotfix', command: 'pnpm release:hotfix --message "…"', from: 'main', does: 'An over-the-air update to a share of phones (10% unless --rollout says otherwise), then to everyone with eas update:edit' },
 ];
 
 const PHASES = [
   'Backend for mobile: one session helper for cookie or bearer tokens, devices, push, passkey domain files, shared theme',
-  'App and pipeline: personal Apple, Google and Expo accounts; internal builds to testers; build history on this page (history and workflows are ready; builds wait on the accounts)',
+  'App and pipeline: personal Apple, Google and Expo accounts; internal builds to testers; build history on this page (history and the release script are ready; builds wait on the accounts)',
   'Campaign workspace: websites, governance votes, notifications; light and dark themes; beta with campaign staff',
-  'Store release: listings, privacy, review (Google first needs a 14-day closed test); release buttons on this page',
+  'Store release: listings, privacy, review (Google first needs a 14-day closed test)',
   'Platform-admin workspace: alerts, users, organizations, sites; passkey-only, with step-up for destructive actions',
 ];
 
@@ -61,7 +59,8 @@ export default function MobileAppOperationsPage() {
           <h2 className="text-lg font-semibold text-gray-900">Builds run on Expo, not here</h2>
           <p className="mt-1 text-sm text-gray-600">
             The app&rsquo;s builds, store submissions and over-the-air updates run on Expo (EAS). Expo reports each build and
-            submission to this deployment, and they are listed below. Starting a release from this page comes later.
+            submission to this deployment, and they are listed below. Releases are started by hand from the command line, not
+            from this page.
           </p>
           <a
             href={PLAN_URL}
@@ -105,30 +104,30 @@ export default function MobileAppOperationsPage() {
         </section>
 
         <section className="bg-white rounded-xl border border-gray-200 p-6">
-          <h2 className="text-base font-semibold text-gray-900">How builds and releases run</h2>
+          <h2 className="text-base font-semibold text-gray-900">How builds and releases are started</h2>
           <p className="mt-1 text-sm text-gray-600">
-            EAS Workflows in <code className="font-mono text-xs">apps/mobile/.eas/workflows</code>, with the build profiles in{' '}
-            <code className="font-mono text-xs">apps/mobile/eas.json</code>. A release or hotfix can only be started by an Expo
-            release manager, runs one at a time, and waits for an approval in Expo. Store credentials are held by Expo, never in
-            the repository. They run once the Expo project is connected to the repository.
+            With the EAS CLI, from <code className="font-mono text-xs">apps/mobile</code> in a checkout with nothing uncommitted
+            (<code className="font-mono text-xs">scripts/release.mjs</code>, build profiles in{' '}
+            <code className="font-mono text-xs">eas.json</code>). Nothing builds or ships on a push. Store releases and hotfixes
+            are refused unless the commit is on main. Store credentials are held by Expo, never in the repository.
           </p>
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-xs uppercase tracking-wide text-gray-500">
-                  <th className="py-2 pr-4 font-medium">Workflow</th>
-                  <th className="py-2 pr-4 font-medium">Runs when</th>
+                  <th className="py-2 pr-4 font-medium">Command</th>
+                  <th className="py-2 pr-4 font-medium">From</th>
                   <th className="py-2 font-medium">Does</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {PIPELINE.map((p) => (
+                {COMMANDS.map((p) => (
                   <tr key={p.name}>
                     <td className="py-2.5 pr-4 whitespace-nowrap">
                       <span className="font-medium text-gray-900">{p.name}</span>
-                      <span className="block font-mono text-xs text-gray-500">{p.file}</span>
+                      <span className="block font-mono text-xs text-gray-500">{p.command}</span>
                     </td>
-                    <td className="py-2.5 pr-4 text-gray-700">{p.when}</td>
+                    <td className="py-2.5 pr-4 text-gray-700">{p.from}</td>
                     <td className="py-2.5 text-gray-700">{p.does}</td>
                   </tr>
                 ))}

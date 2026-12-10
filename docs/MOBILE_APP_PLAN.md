@@ -6,7 +6,7 @@ passkey, triages a campaign on Home (failed builds, votes waiting), lists its
 sites and casts a governance vote, lists the person's notifications on
 Activity (where it asks for push, which opens each item), and Mobile App
 Operations lists the builds and store submissions Expo reports. `eas.json`
-and the four workflows (§6) are in `apps/mobile`; internal builds to testers
+and the release script (§6) are in `apps/mobile`; internal builds to testers
 wait on the Apple, Google and Expo accounts (§11). The styling decision in §5.3 is made: a typed
 `StyleSheet` theme (see `apps/mobile/README.md`).
 
@@ -325,10 +325,11 @@ inside the app, never on the home screen.
 
 ## 6. Builds and releases through Expo (EAS)
 
-All builds, store submissions and over-the-air (OTA) updates run on EAS.
-GitHub Actions keeps only the fast checks (lint, typecheck, unit tests for
-`apps/mobile`); Expo has deprecated GitHub build triggers in favour of EAS
-Workflows.
+All builds, store submissions and over-the-air (OTA) updates run on EAS, and
+each one is started by hand with the EAS CLI. Decided 2026-12-10: no EAS
+Workflows, so nothing builds or ships because of a push, a pull request or a
+tag, and the Expo project is not connected to GitHub. GitHub Actions keeps only
+the fast checks (lint, typecheck, unit tests for `apps/mobile`).
 
 ### 6.1 `eas.json`
 
@@ -344,19 +345,22 @@ Workflows.
   whose native code matches. This makes an update that crashes an
   incompatible build extremely unlikely, at the cost of more native builds.
 
-### 6.2 Workflows (`.eas/workflows/`)
+### 6.2 Starting a build or release (`scripts/release.mjs`)
 
-| File | Trigger | Does |
-| --- | --- | --- |
-| `pr.yml` | pull request touching `apps/mobile/**`, `packages/api-types/**` or `packages/design-tokens/**` | fingerprint → if a build with that fingerprint exists, publish an OTA update to a PR branch; else build `preview`. Comment the install / update link on the PR. |
-| `main.yml` | push to `main` (same paths) | same, against the `preview` channel: testers always have main. |
-| `release.yml` | tag `mobile-v*.*.*` on main, or manual | build `production` (iOS + Android) → submit: TestFlight (internal group) and Play internal track → `require-approval` → submit to production review. Store release itself stays a manual step in App Store Connect / Play Console at first. |
-| `hotfix.yml` | manual, inputs: message, rollout % | OTA update to `production` at the given rollout percentage → `require-approval` → `update-rollout` to 100%. Rolling back = republish the previous update. |
+Run from `apps/mobile` (or with `pnpm --filter @campaignsites/mobile`):
 
-Guards, as for the desktop release: release tags must be reachable from
-`main` (a custom step checks this and fails loudly), one release at a time
-(concurrency group), and production jobs require an approver with the EAS
-`release_manager` role.
+| Command | Does |
+| --- | --- |
+| `pnpm release:testers` | `eas build --profile preview`: an internal build for testers, from any branch. |
+| `pnpm release:store` | `eas build --profile production --auto-submit`: store builds, sent to TestFlight and the Play internal track (as a draft). Releasing to the public stays a manual step in App Store Connect / Play Console. |
+| `pnpm release:hotfix --message "…" [--rollout 10]` | `eas update` on the `production` channel to the given share of phones. Then `eas update:edit --rollout-percentage 100` sends it to all; rolling back = `eas update:republish` of the previous update. |
+
+`--platform ios|android` limits a build to one platform; `--dry-run` shows the
+checks and the command without running it. The script refuses uncommitted or
+untracked files (EAS uploads what is on disk, so what ships must be a commit),
+and for `store` and `hotfix` a commit that is not on `main`, fetched from
+origin. The person running it is the approval; a version bump for a store
+release is a commit to `version` in `app.config.ts`.
 
 ### 6.3 Credentials (held by EAS, never in the repo)
 
@@ -373,7 +377,7 @@ Guards, as for the desktop release: release tags must be reachable from
 The page replaces "Desktop App" under System. It grows in three steps:
 
 1. **Now:** shows that the app is not built yet, which pieces are configured
-   (Expo project ID, Expo robot token, webhook secret — read from server
+   (Expo project ID and webhook secret — read from server
    environment, shown as yes/no only), and links to this plan.
 2. **Build and submission history:** EAS webhooks (`BUILD`, `SUBMIT`) post to
    `POST /api/webhooks/expo`. The route verifies the `expo-signature` header
@@ -383,23 +387,14 @@ The page replaces "Desktop App" under System. It grows in three steps:
    commit, Expo links, error. The page lists them, filterable by platform and
    profile. (Expo documents no API to list builds, so webhooks are the source
    of truth.)
-3. **Starting releases:** buttons that start `release.yml` and `hotfix.yml`
-   through Expo's REST API (`POST https://api.expo.dev/v2/workflows/dispatch`
-   with a robot-user token), then poll the run
-   (`GET /v2/workflows/runs/:id`) for status and the build / submission IDs it
-   produced. Each start needs a justification, is audited, and is gated by
-   claims that already exist:
-   - `system_admin_portal:mobile:read` — view the page,
-   - `system_admin_portal:mobile:release` — start a store release,
-   - `system_admin_portal:mobile:update` — start an OTA update / rollout.
-   Approvals stay in Expo (`require-approval`); the page links to the run.
-   OTA updates have no Expo webhook, so the page records the updates it
-   starts from the run results.
+3. **Starting releases:** not on this page. Decided 2026-12-10: releases
+   are started by hand with the EAS CLI (§6.2), so there are no release
+   buttons, no workflow dispatch and no Expo robot token on the server. OTA
+   updates have no Expo webhook, so they are seen in Expo, not here.
 
-The same history and buttons appear in the app's admin workspace (§3.2).
+The same history appears in the app's admin workspace (§3.2).
 
-Server secrets (Vercel, production only): `EXPO_PROJECT_ID`, `EXPO_TOKEN`
-(robot user with the narrowest role that can dispatch), `EXPO_WEBHOOK_SECRET`
+Server secrets (Vercel, production only): `EXPO_PROJECT_ID`, `EXPO_WEBHOOK_SECRET`
 (16+ characters).
 
 ## 8. Phases
@@ -407,15 +402,15 @@ Server secrets (Vercel, production only): `EXPO_PROJECT_ID`, `EXPO_TOKEN`
 | Phase | Delivers | Needs from you |
 | --- | --- | --- |
 | 1. Backend for mobile | shared session helper (cookie or bearer), `MobileDevice`, mobile auth routes, `.well-known` files, push sending, shared theme and contrast package, tests | — |
-| 2. App skeleton + pipeline | `apps/mobile`, design tokens, the five main flows (rough), `eas.json`, the four workflows, internal builds reaching testers; webhook ingestion + history on the ops page | personal Apple Developer ($99/year) and Google Play ($25 once) accounts and an Expo account; bundle ID / package name, app name and icon; Expo project ID, robot token, webhook secret in Vercel |
+| 2. App skeleton + pipeline | `apps/mobile`, design tokens, the five main flows (rough), `eas.json`, the release script, internal builds reaching testers; webhook ingestion + history on the ops page | personal Apple Developer ($99/year) and Google Play ($25 once) accounts and an Expo account; bundle ID / package name, app name and icon; Expo project ID and webhook secret in Vercel |
 | 3. Campaign workspace | §3.1, light and dark themes, accessibility pass, crash reporting; beta on TestFlight and a Google Play **closed** test; usability test of the five flows in the beta's first week | 15 or more testers with Android and iPhone (Google needs 12 opted in for 14 days, §11), three to five of them for the usability test |
-| 4. Store release | privacy labels / data safety, review notes, App Store review; Google production-access application once the closed test has run 14 days, then Play review; release buttons on the ops page | store listing copy, privacy policy URL, approver(s) |
+| 4. Store release | privacy labels / data safety, review notes, App Store review; Google production-access application once the closed test has run 14 days, then Play review | store listing copy, privacy policy URL, approver(s) |
 | 5. Admin workspace | §3.2, `mobile:admin_access` claim, passkey-only admin sessions, step-up confirmation, device sign-out | which roles get mobile admin access |
 
 ## 9. Testing
 
 - Unit tests (Jest) for app logic and the new API routes, in CI as today.
-- End-to-end with Maestro on EAS (`maestro` job) against preview builds:
+- End-to-end with Maestro, run by hand against a preview build:
   sign in, switch workspace, open a site, vote, receive a push; for the admin
   workspace, the passkey-only gate and a step-up suspend.
 - Every backend change keeps the web's security tests green; the bearer-token
@@ -439,8 +434,8 @@ Server secrets (Vercel, production only): `EXPO_PROJECT_ID`, `EXPO_TOKEN`
   sign-out; the admin scope is also deliberately smaller than the web's.
 - **Fingerprint policy cost:** more native builds than an `appVersion`
   policy; acceptable for safety, revisit if build minutes become expensive.
-- **Expo API surface:** only workflow dispatch / run status and BUILD / SUBMIT
-  webhooks are documented; the ops page is designed around exactly those.
+- **Expo API surface:** the ops page uses only the BUILD / SUBMIT webhooks,
+  which fire for builds and submissions started from the CLI too.
 - **Desktop system-admin app:** removed from the portal nav; its code and the
   desktop release workflow are untouched. Decide whether to retire it.
 
@@ -473,8 +468,8 @@ Server secrets (Vercel, production only): `EXPO_PROJECT_ID`, `EXPO_TOKEN`
     package name, ratings and users carry over.
   - Expo: create the project under the personal account; move it to an Expo
     organization when incorporated (confirm Expo's current transfer steps
-    then). Robot tokens and webhooks are recreated, and the three Vercel
-    settings updated.
+    then). The webhooks are recreated, and the two Vercel settings (project
+    ID, webhook secret) updated.
 - **Use names that outlive the personal account:** bundle ID and package
   name `com.campaignsites.app` (not your name), support and privacy URLs on
   `campaign-sites.com`, and a shared support email, so nothing user-facing
@@ -589,7 +584,6 @@ Apple, TN3192: migrating your app from the deprecated UIRequiresFullScreen key
 Sources: Google Play Console Help, app testing requirements for new personal
 developer accounts (support.google.com/googleplay/android-developer/answer/14151465);
 App Store Connect Help, app transfer overview and criteria
-(developer.apple.com/help/app-store-connect/transfer-an-app). Expo docs — EAS Workflows syntax and pre-packaged jobs, Workflows REST
-API, webhooks, EAS Update runtime versions and rollouts, app versions, iOS and
+(developer.apple.com/help/app-store-connect/transfer-an-app). Expo docs — EAS CLI build, submit and update commands, webhooks, EAS Update runtime versions and rollouts, app versions, iOS and
 Android submit, environment variables, SDK 58 versions page (docs.expo.dev,
 read December 2026).
