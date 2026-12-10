@@ -18,7 +18,8 @@
  *   registered with each event: the role in the open workspace, the theme, the
  *                 text size bucket, the window's size class (compact, medium,
  *                 expanded; updated as it is resized or rotated) and the form
- *                 factor (phone, tablet)
+ *                 factor (phone, tablet; desktop for the iPad app on a Mac,
+ *                 unknown when the device doesn't say)
  * Never names, emails, organization or site names, ids, or what was typed. No
  * person profile and no location lookup: the install has a random id, which is
  * reset when someone signs out. Crash reports carry the stack, the device and
@@ -177,6 +178,8 @@ export async function setSharingUsage(on: boolean): Promise<void> {
   if (!on) closeScreen(Date.now());
   sharing = on;
   if (client) await (on ? client.optIn() : client.optOut());
+  // Whatever changed while sharing was off (a rotation, a new theme) is current again.
+  if (on && Object.keys(described).length) send((c) => c.register(described));
   if (!on && crashReports) {
     crashReports = false;
     await Sentry.close();
@@ -220,12 +223,19 @@ export function describeUse(props: {
   send((c) => c.register(clean));
 }
 
-/** Someone signed out: the next person on this phone gets a new random id. */
+/**
+ * Someone signed out: the next person on this device gets a new random id.
+ * Their role goes; what describes the device (theme, text size, window,
+ * form factor) is registered again, as PostHog's reset clears it too.
+ */
 export function resetTelemetry(): void {
   closeScreen(Date.now());
   current = null;
-  described = {};
+  const { workspace_role: _role, ...device } = described;
+  void _role;
+  described = device;
   send((c) => c.reset());
+  if (Object.keys(device).length) send((c) => c.register(device));
 }
 
 /**

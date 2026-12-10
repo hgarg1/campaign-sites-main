@@ -15,6 +15,7 @@ import { deviceInput } from './device';
 import { getPasskeyAssertion } from './passkey';
 import { deleteSecure, readSecure, writeSecure } from './secure-storage';
 import { resetTelemetry } from './telemetry';
+import { deviceWord } from './window-class';
 import {
   DEVICE_KEY,
   PASSKEY_SETUP_MESSAGE,
@@ -158,7 +159,7 @@ export function SessionProvider({ children, apiOverride }: { children: ReactNode
     await forget(
       reached
         ? undefined
-        : 'Signed out on this phone, but CampaignSites couldn’t be reached to end the session there. To end it, sign this phone out from your profile at campaign-sites.com.',
+        : `Signed out on this ${deviceWord()}, but CampaignSites couldn’t be reached to end the session there. To end it, sign this ${deviceWord()} out from your profile at campaign-sites.com.`,
     );
   }, [api, forget, holder]);
 

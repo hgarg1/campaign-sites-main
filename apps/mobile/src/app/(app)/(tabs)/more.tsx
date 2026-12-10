@@ -8,6 +8,7 @@ import { useWorkspace } from '@/lib/workspace';
 import { useSession } from '@/lib/session';
 import { setSharingUsage, sharingUsage, telemetryAvailable } from '@/lib/telemetry';
 import { useTheme } from '@/theme/ThemeProvider';
+import { deviceWord } from '@/lib/window-class';
 
 /** More: the account, notification preferences, a passkey, usage sharing, and signing this phone out. */
 export default function More() {
@@ -31,7 +32,7 @@ export default function More() {
           {session.user.name ? <T>{session.user.name}</T> : null}
           <T tone="secondary">{session.user.email}</T>
           <T kind="footnote" tone="caption">
-            Signed in on this phone with {session.signedInWith === 'passkey' ? 'a passkey' : 'a password'}.
+            {`Signed in on this ${deviceWord()} with ${session.signedInWith === 'passkey' ? 'a passkey' : 'a password'}.`}
           </T>
         </View>
       </Card>
@@ -55,7 +56,7 @@ export default function More() {
             <Tap
               track="more.contributions"
               accessibilityLabel="Contributions"
-              accessibilityHint="What came in, behind this phone's lock"
+              accessibilityHint={`What came in, behind this ${deviceWord()}'s lock`}
               onPress={() => router.push('/contributions')}
               style={{ flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: t.space(3) }}
             >
@@ -71,7 +72,7 @@ export default function More() {
         <Tap
           track="more.notifications"
           accessibilityLabel="Notifications"
-          accessibilityHint="Choose what you're told about, and whether it's pushed to your phones"
+          accessibilityHint="Choose what you're told about, and whether it's pushed to your devices"
           onPress={() => router.push('/settings/notifications')}
           style={{ flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: t.space(3) }}
         >
@@ -113,14 +114,14 @@ export default function More() {
         emoji={SIGN.signOut}
         kind="secondary"
         busy={busy}
-        hint="Signs this phone out. Your other devices stay signed in."
+        hint={`Signs this ${deviceWord()} out. Your other devices stay signed in.`}
         onPress={async () => {
           setBusy(true);
           await signOut();
         }}
       />
       <T kind="footnote" tone="caption">
-        You can also sign this phone out from your profile at campaign-sites.com.
+        {`You can also sign this ${deviceWord()} out from your profile at campaign-sites.com.`}
       </T>
     </Screen>
   );

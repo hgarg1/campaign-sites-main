@@ -6,6 +6,7 @@
  */
 import { Platform } from 'react-native';
 import type { PasskeyChallenge, PasskeyRegistration } from '@campaignsites/api-types';
+import { deviceWord } from './window-class';
 
 export class PasskeyCancelled extends Error {}
 
@@ -44,7 +45,7 @@ export async function getPasskeyAssertion(challenge: PasskeyChallenge, rpId: str
   } catch (e) {
     const code = (e as { error?: string })?.error;
     if (code === 'UserCancelled' || code === 'Interrupted' || code === 'Aborted') throw new PasskeyCancelled();
-    if (code === 'NoCredentials') throw new Error('This phone has no passkey for CampaignSites. Use your password, or add a passkey on the web.');
+    if (code === 'NoCredentials') throw new Error(`This ${deviceWord()} has no passkey for CampaignSites. Use your password, or add a passkey on the web.`);
     throw new Error('The passkey didn’t work. Try again, or use your password.');
   }
 }
@@ -63,7 +64,7 @@ export async function createPasskey(options: PasskeyRegistration['options']): Pr
   } catch (e) {
     const code = (e as { error?: string })?.error;
     if (code === 'UserCancelled' || code === 'Interrupted' || code === 'Aborted') throw new PasskeyCancelled();
-    if (code === 'InvalidChallenge' || code === 'NotSupported') throw new Error('This phone can’t make a passkey for CampaignSites.');
+    if (code === 'InvalidChallenge' || code === 'NotSupported') throw new Error(`This ${deviceWord()} can’t make a passkey for CampaignSites.`);
     throw new Error('The passkey wasn’t made. Try again, or add one on the web.');
   }
 }

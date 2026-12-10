@@ -3,13 +3,14 @@ import { Linking, RefreshControl, ScrollView, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import type { MobileContribution, MobileContributions } from '@campaignsites/api-types';
 import { SIGN } from '@campaignsites/design-tokens';
-import { Button, Card, Emoji, Heading, T, Tap } from '@/components/ui';
+import { Button, Card, Emoji, Heading, T, Tap, usePageStyle } from '@/components/ui';
 import { apiUrl } from '@/lib/config';
 import { ago } from '@/lib/open-target';
 import { useSensitiveLock } from '@/lib/sensitive-lock';
 import { useSession } from '@/lib/session';
 import { useWorkspace } from '@/lib/workspace';
 import { useTheme } from '@/theme/ThemeProvider';
+import { deviceWord } from '@/lib/window-class';
 
 type Window = keyof MobileContributions['totals'];
 const WINDOWS: [Window, string][] = [
@@ -33,6 +34,7 @@ const plural = (n: number, one: string, many: string) => `${n.toLocaleString('en
  */
 export default function Contributions() {
   const t = useTheme();
+  const page = usePageStyle();
   const { api } = useSession();
   const { current } = useWorkspace();
   const lock = useSensitiveLock();
@@ -59,13 +61,13 @@ export default function Contributions() {
 
   if (!open || lock.hidden) {
     return (
-      <View style={{ flex: 1, backgroundColor: t.colors.background, padding: t.screenMargin, gap: t.space(3), justifyContent: 'center', alignItems: 'center' }}>
+      <View style={[page, { flex: 1, gap: t.space(3), justifyContent: 'center', alignItems: 'center' }]}>
         <Emoji size={36}>{SIGN.locked}</Emoji>
         <T kind="headline" style={{ textAlign: 'center' }}>
           Contributions are locked
         </T>
         <T tone="secondary" style={{ textAlign: 'center' }}>
-          Donor details stay behind this phone’s lock.
+          {`Donor details stay behind this ${deviceWord()}’s lock.`}
         </T>
         {lock.error ? (
           <T tone="danger" role="alert">
@@ -87,12 +89,12 @@ export default function Contributions() {
   return (
     <ScrollView
       style={{ backgroundColor: t.colors.background }}
-      contentContainerStyle={{ padding: t.screenMargin, gap: t.space(4) }}
+      contentContainerStyle={page}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
     >
       {lock.state === 'unprotected' ? (
         <Heading emoji={SIGN.warning} kind="footnote" tone="warning" role="none">
-          This phone has no screen lock, so contributions can’t be locked here. Set one in the phone’s settings.
+          {`This ${deviceWord()} has no screen lock, so contributions can’t be locked here. Set one in its settings.`}
         </Heading>
       ) : null}
       {load.status === 'loading' ? (
@@ -187,7 +189,7 @@ function Body({ data, at, range, setRange, web }: { data: MobileContributions; a
           </Card>
         )}
         <T kind="footnote" tone="caption">
-          Names are shortened on the phone. Full details and exports are on the web.
+          Names are shortened in the app. Full details and exports are on the web.
         </T>
       </View>
     </>

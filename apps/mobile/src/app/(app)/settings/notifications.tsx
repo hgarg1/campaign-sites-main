@@ -3,13 +3,14 @@ import { Linking, ScrollView, Switch, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import type { NotificationSettings } from '@campaignsites/api-types';
 import { AREA, SIGN } from '@campaignsites/design-tokens';
-import { Button, Card, Heading, T } from '@/components/ui';
+import { Button, Card, Heading, T, usePageStyle } from '@/components/ui';
 import { GROUP_EMOJI } from '@/lib/emoji';
 import { NOTIFICATION_GROUPS as GROUPS } from '@/lib/notification-kinds';
 import { currentPushState, type PushState } from '@/lib/push';
 import { useSession } from '@/lib/session';
 import { track } from '@/lib/telemetry';
 import { useTheme } from '@/theme/ThemeProvider';
+import { deviceWord } from '@/lib/window-class';
 
 type Load = { status: 'loading' } | { status: 'ready'; settings: NotificationSettings } | { status: 'error'; message: string };
 
@@ -21,6 +22,7 @@ type Load = { status: 'loading' } | { status: 'ready'; settings: NotificationSet
  */
 export default function NotificationPreferences() {
   const t = useTheme();
+  const page = usePageStyle();
   const { api } = useSession();
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const [error, setError] = useState<string | null>(null);
@@ -68,7 +70,7 @@ export default function NotificationPreferences() {
   };
 
   return (
-    <ScrollView style={{ backgroundColor: t.colors.background }} contentContainerStyle={{ padding: t.screenMargin, gap: t.space(4) }}>
+    <ScrollView style={{ backgroundColor: t.colors.background }} contentContainerStyle={page}>
       {error ? (
         <Heading emoji={SIGN.warning} kind="body" tone="danger" role="alert">
           {error}
@@ -86,7 +88,7 @@ export default function NotificationPreferences() {
       ) : (
         <>
           <Card>
-            <Heading emoji={AREA.mobileApp}>Your phones</Heading>
+            <Heading emoji={AREA.mobileApp}>Your devices</Heading>
             <Toggle
               label="Push notifications"
               value={load.settings.push}
@@ -96,12 +98,12 @@ export default function NotificationPreferences() {
               }}
             />
             <T kind="footnote" tone="caption">
-              To every phone you’re signed in on. You’ll still see everything in Activity.
+              To every phone and tablet you’re signed in on. You’ll still see everything in Activity.
             </T>
             {phone === 'denied' && load.settings.push ? (
               <View style={{ gap: t.space(2) }}>
                 <Heading emoji={SIGN.offline} kind="body" tone="warning" role="none">
-                  Notifications are off for CampaignSites in this phone’s settings, so this phone gets none.
+                  {`Notifications are off for CampaignSites in this ${deviceWord()}’s settings, so it gets none.`}
                 </Heading>
                 <Button label="Open settings" track="settings.phone_settings" emoji={AREA.settings} kind="secondary" onPress={() => void Linking.openSettings()} />
               </View>
@@ -118,7 +120,7 @@ export default function NotificationPreferences() {
             </View>
           ))}
           <T kind="footnote" tone="caption">
-            A kind you turn off isn’t sent anywhere: not to your phones, Activity or the web.
+            A kind you turn off isn’t sent anywhere: not to your devices, Activity or the web.
           </T>
         </>
       )}

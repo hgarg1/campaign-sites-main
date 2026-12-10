@@ -3,7 +3,7 @@ import { RefreshControl, ScrollView, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import type { CastVote, ProposalDetail } from '@campaignsites/api-types';
 import { SIGN, STAGE } from '@campaignsites/design-tokens';
-import { Button, Card, Field, Heading, T } from '@/components/ui';
+import { Button, Card, Field, Heading, T, usePageStyle } from '@/components/ui';
 import { StatusChip } from '@/components/status';
 import { actionLabel, closesIn } from '@/lib/proposals';
 import { useSession } from '@/lib/session';
@@ -29,6 +29,7 @@ const STATUS: Record<string, { tone: 'success' | 'warning' | 'danger' | 'neutral
  */
 export default function Proposal() {
   const t = useTheme();
+  const page = usePageStyle();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { api } = useSession();
   const { current, overview, reload } = useWorkspace();
@@ -79,14 +80,14 @@ export default function Proposal() {
   if (!current) return null;
   if (load.status === 'loading') {
     return (
-      <View style={{ padding: t.screenMargin }}>
+      <View style={page}>
         <T tone="secondary">Loading…</T>
       </View>
     );
   }
   if (load.status === 'error') {
     return (
-      <View style={{ padding: t.screenMargin, gap: t.space(3) }}>
+      <View style={[page, { gap: t.space(3) }]}>
         <Heading emoji={SIGN.warning} kind="body" tone="danger" role="alert">
           {load.message}
         </Heading>
@@ -104,7 +105,7 @@ export default function Proposal() {
 
   return (
     <ScrollView
-      contentContainerStyle={{ padding: t.screenMargin, gap: t.space(4) }}
+      contentContainerStyle={page}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}

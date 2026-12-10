@@ -3,7 +3,7 @@ import { RefreshControl, ScrollView, Share, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import type { InviteResult, MemberRole, TeamInvite, TeamMember } from '@campaignsites/api-types';
 import { AREA, SIGN } from '@campaignsites/design-tokens';
-import { Button, Card, Field, Heading, T, Tap } from '@/components/ui';
+import { Button, Card, Field, Heading, T, Tap, usePageStyle } from '@/components/ui';
 import { StatusChip } from '@/components/status';
 import { useSession } from '@/lib/session';
 import { useWorkspace } from '@/lib/workspace';
@@ -31,6 +31,7 @@ const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month
  */
 export default function TeamScreen() {
   const t = useTheme();
+  const page = usePageStyle();
   const { api, state } = useSession();
   const { current, overview } = useWorkspace();
   const me = state.status === 'signedIn' ? state.session.user.id : null;
@@ -181,14 +182,14 @@ export default function TeamScreen() {
 
   if (load.status === 'loading') {
     return (
-      <View style={{ flex: 1, backgroundColor: t.colors.background, padding: t.screenMargin }}>
+      <View style={[page, { flex: 1 }]}>
         <T tone="secondary">Loading…</T>
       </View>
     );
   }
   if (load.status === 'error') {
     return (
-      <View style={{ flex: 1, backgroundColor: t.colors.background, padding: t.screenMargin, gap: t.space(3) }}>
+      <View style={[page, { flex: 1, gap: t.space(3) }]}>
         <Heading emoji={SIGN.warning} kind="body" tone="danger" role="alert">
           {load.message}
         </Heading>
@@ -203,7 +204,7 @@ export default function TeamScreen() {
   return (
     <ScrollView
       style={{ backgroundColor: t.colors.background }}
-      contentContainerStyle={{ padding: t.screenMargin, gap: t.space(4) }}
+      contentContainerStyle={page}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
       keyboardShouldPersistTaps="handled"
     >

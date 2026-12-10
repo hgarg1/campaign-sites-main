@@ -6,13 +6,14 @@ import { useState } from 'react';
 import { Modal, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AREA, SIGN, STAGE } from '@campaignsites/design-tokens';
-import { Button, Emoji, Heading, T, Tap } from './ui';
+import { Button, Emoji, Heading, T, Tap, usePageStyle } from './ui';
 import { useReduceMotion } from '@/lib/motion';
 import { useWorkspace } from '@/lib/workspace';
 import { useTheme } from '@/theme/ThemeProvider';
 
 export function WorkspaceHeader() {
   const t = useTheme();
+  const page = usePageStyle(2);
   const reduceMotion = useReduceMotion();
   const { organizations, current, choose } = useWorkspace();
   const [open, setOpen] = useState(false);
@@ -38,7 +39,7 @@ export function WorkspaceHeader() {
 
       <Modal visible={open} animationType={reduceMotion ? 'fade' : 'slide'} presentationStyle="pageSheet" onRequestClose={() => setOpen(false)}>
         <SafeAreaView style={{ flex: 1, backgroundColor: t.colors.background }}>
-          <ScrollView contentContainerStyle={{ padding: t.screenMargin, gap: t.space(2) }}>
+          <ScrollView contentContainerStyle={page}>
             <Heading emoji={AREA.organization} kind="title">
               Your campaigns
             </Heading>

@@ -124,7 +124,7 @@ What PostHog receives:
 | `$screen` | screen: its route pattern (`sites`, `proposal/[id]`) | which screens are opened |
 | `screen_time` | `screen`, `seconds` (in front, background time excluded, capped at 30 min) | where time is spent |
 | `tap` | `control` (a fixed name such as `vote.approve`), `screen` | which controls are used |
-| every event | `workspace_role`, `theme`, `text_size`, `window_class` (`compact` under 600 points, `medium` to 839, `expanded`; follows resizing and rotation), `form_factor` (`phone`, `tablet`), and PostHog's device and app-version properties | who, on what |
+| every event | `workspace_role`, `theme`, `text_size`, `window_class` (`compact` under 600 points, `medium` to 839, `expanded`; follows resizing and rotation), `form_factor` (`phone`, `tablet`, which counts an iPad running the iPhone app; `desktop` for the iPad app on a Mac; `unknown`), and PostHog's device and app-version properties | who, on what |
 
 Never names, emails, organization or site names, ids, or anything typed: no
 person profiles (`personProfiles: 'never'`), no location lookup, and a random

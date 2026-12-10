@@ -3,7 +3,7 @@ import { RefreshControl, ScrollView, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AREA, SIGN } from '@campaignsites/design-tokens';
-import { Card, Chevron, EmptyState, Heading, T, Tap } from '@/components/ui';
+import { Card, Chevron, EmptyState, Heading, T, Tap, usePageStyle } from '@/components/ui';
 import { SiteStatus, StatusChip } from '@/components/status';
 import { WorkspaceHeader } from '@/components/WorkspaceHeader';
 import { AsOf } from '@/components/AsOf';
@@ -18,6 +18,7 @@ import { useTheme } from '@/theme/ThemeProvider';
  */
 export default function Home() {
   const t = useTheme();
+  const page = usePageStyle();
   const router = useRouter();
   const { state, refreshMe } = useSession();
   const { current, overview, reload } = useWorkspace();
@@ -41,7 +42,7 @@ export default function Home() {
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: t.colors.background }}>
       <ScrollView
-        contentContainerStyle={{ padding: t.screenMargin, gap: t.space(4) }}
+        contentContainerStyle={page}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={t.colors.accent} />}
       >
         <View style={{ gap: t.space(1) }}>

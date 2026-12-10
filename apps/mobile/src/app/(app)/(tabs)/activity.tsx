@@ -4,7 +4,7 @@ import { useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { ActivityItem, ActivityPage } from '@campaignsites/api-types';
 import { AREA, SIGN, STAGE } from '@campaignsites/design-tokens';
-import { Button, Card, Chevron, Emoji, EmptyState, Heading, T, Tap } from '@/components/ui';
+import { Button, Card, Chevron, Emoji, EmptyState, Heading, T, Tap, usePageStyle } from '@/components/ui';
 import { AsOf } from '@/components/AsOf';
 import { ApiError } from '@/lib/api';
 import { notificationEmoji } from '@/lib/emoji';
@@ -13,6 +13,7 @@ import { ago, useOpenTarget } from '@/lib/open-target';
 import { currentPushState, enablePush, pushErrorMessage, type PushState } from '@/lib/push';
 import { useSession } from '@/lib/session';
 import { useTheme } from '@/theme/ThemeProvider';
+import { deviceWord } from '@/lib/window-class';
 
 const PAGE = 30;
 
@@ -27,6 +28,7 @@ type List =
  */
 export default function Activity() {
   const t = useTheme();
+  const page = usePageStyle();
   const { api } = useSession();
   const openTarget = useOpenTarget();
   const [list, setList] = useState<List>({ status: 'loading' });
@@ -109,7 +111,7 @@ export default function Activity() {
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: t.colors.background }}>
       <ScrollView
-        contentContainerStyle={{ padding: t.screenMargin, gap: t.space(4) }}
+        contentContainerStyle={page}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -140,7 +142,7 @@ export default function Activity() {
         ) : push === 'denied' ? (
           <Card>
             <Heading emoji={SIGN.offline} kind="body" tone="secondary" role="none">
-              Notifications are off for CampaignSites in this phone’s settings.
+              {`Notifications are off for CampaignSites in this ${deviceWord()}’s settings.`}
             </Heading>
             <Button label="Open settings" track="activity.push_settings" emoji={AREA.settings} kind="secondary" onPress={() => void Linking.openSettings()} />
           </Card>

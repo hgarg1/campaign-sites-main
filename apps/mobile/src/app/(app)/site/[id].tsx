@@ -3,7 +3,7 @@ import { Linking, RefreshControl, ScrollView, Share, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import type { PreviewLink, SiteRelease, SiteReleases } from '@campaignsites/api-types';
 import { AREA, SIGN, STAGE } from '@campaignsites/design-tokens';
-import { Button, Card, Field, Heading, T } from '@/components/ui';
+import { Button, Card, Field, Heading, T, usePageStyle } from '@/components/ui';
 import { SiteStatus, StatusChip } from '@/components/status';
 import { apiUrl } from '@/lib/config';
 import { ago } from '@/lib/open-target';
@@ -32,6 +32,7 @@ const at = (iso: string) => new Date(iso).toLocaleString(undefined, { month: 'sh
  */
 export default function Site() {
   const t = useTheme();
+  const page = usePageStyle();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { api } = useSession();
   const { current, overview, reload } = useWorkspace();
@@ -117,7 +118,7 @@ export default function Site() {
   return (
     <ScrollView
       style={{ backgroundColor: t.colors.background }}
-      contentContainerStyle={{ padding: t.screenMargin, gap: t.space(4) }}
+      contentContainerStyle={page}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={t.colors.accent} />}
     >
       <View style={{ gap: t.space(2) }}>

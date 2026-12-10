@@ -30,11 +30,34 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { track as trackTap } from '@/lib/telemetry';
+import { useWindowClass } from '@/lib/window-class';
 import { useTheme } from '@/theme/ThemeProvider';
+
+/** The widest a column of text and cards gets (MOB-20): about 75 characters of body text. */
+export const READABLE_WIDTH = 680;
+
+/**
+ * A page's content box (MOB-20): a readable column, centred, with margins that
+ * widen with the window (16 points compact, 24 medium, 32 expanded). Every
+ * screen lays out its content in it, so nothing stretches across a tablet.
+ */
+export function usePageStyle(gap = 4): ViewStyle {
+  const t = useTheme();
+  const { windowClass } = useWindowClass();
+  const margin = windowClass === 'compact' ? t.screenMargin : windowClass === 'medium' ? 24 : 32;
+  return {
+    paddingVertical: t.screenMargin,
+    paddingHorizontal: margin,
+    gap: t.space(gap),
+    width: '100%',
+    maxWidth: READABLE_WIDTH + 2 * margin,
+    alignSelf: 'center',
+  };
+}
 
 export function Screen({ children, scroll = true, style }: { children: ReactNode; scroll?: boolean; style?: ViewStyle }) {
   const t = useTheme();
-  const inner = { padding: t.screenMargin, gap: t.space(4) } as const;
+  const inner = usePageStyle();
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={[styles.fill, { backgroundColor: t.colors.background }]}>
       {scroll ? (

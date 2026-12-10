@@ -17,12 +17,33 @@ export function windowClass(width: number): WindowClass {
   return 'expanded';
 }
 
+/**
+ * Whether this is an iPad. Platform.isPad and expo-device's deviceType both
+ * follow the app's interface: an iPad running the iPhone app (supportsTablet
+ * false) reports a phone. The hardware model doesn't: "iPad13,4".
+ */
+export function onIPad(model: string | null = Device.modelId ?? Device.modelName ?? null): boolean {
+  if (Platform.OS !== 'ios') return false;
+  return Boolean((Platform as { isPad?: boolean }).isPad) || /^iPad/i.test(model ?? '');
+}
+
 /** What the device is. An iPad is a tablet even when the iPhone app runs on it. */
-export function formFactor(type: Device.DeviceType | null = Device.deviceType, isPad = Platform.OS === 'ios' && Boolean((Platform as { isPad?: boolean }).isPad)): FormFactor {
+export function formFactor(type: Device.DeviceType | null = Device.deviceType, isPad = onIPad()): FormFactor {
   if (isPad || type === Device.DeviceType.TABLET) return 'tablet';
   if (type === Device.DeviceType.PHONE) return 'phone';
   if (type === Device.DeviceType.DESKTOP) return 'desktop';
   return 'unknown';
+}
+
+/**
+ * What to call this device in a sentence ("Signs this iPad out"): iPad or
+ * tablet where the platform says so, else phone (the app is made for phones;
+ * a device that names itself nothing is most likely one). Fixed for the run.
+ */
+export function deviceWord(factor: FormFactor = formFactor(), os = Platform.OS): 'phone' | 'iPad' | 'tablet' | 'device' {
+  if (factor === 'tablet') return os === 'ios' ? 'iPad' : 'tablet';
+  if (factor === 'desktop') return 'device';
+  return 'phone';
 }
 
 /** The window's size class, updated as it is resized or rotated. */

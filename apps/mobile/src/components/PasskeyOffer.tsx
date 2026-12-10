@@ -4,6 +4,7 @@ import { SIGN } from '@campaignsites/design-tokens';
 import { Button, Card, Field, Heading, T } from './ui';
 import { usePasskeySetup } from '@/lib/passkey-setup';
 import { useTheme } from '@/theme/ThemeProvider';
+import { deviceWord } from '@/lib/window-class';
 
 /**
  * Add a passkey. `where` "home" is the one-time offer after a password sign-in
@@ -65,7 +66,7 @@ export function PasskeyOffer({ where }: { where: 'home' | 'more' }) {
     <Card>
       <Heading emoji={SIGN.passkey}>Sign in without your password</Heading>
       <T tone="secondary">
-        Add a passkey and sign in with Face ID, a fingerprint or this phone’s code. It works on campaign-sites.com too.
+        {`Add a passkey and sign in with Face ID, Touch ID, a fingerprint or this ${deviceWord()}’s code. It works on campaign-sites.com too.`}
       </T>
       {alert}
       <View style={{ gap: t.space(2) }}>
