@@ -62,7 +62,8 @@ on EAS, never in GitHub Actions.
   (`src/lib/push.ts`). A tapped push or notification opens its item, in its
   campaign (`src/lib/notification-link.ts`); its data is only used to
   navigate, and only ids that look like ids. Push needs a build with
-  `EAS_PROJECT_ID`; without one Activity says the build can't receive them.
+  an Expo project id (`app.config.ts`); without one Activity says the build
+  can't receive them.
   More → Notifications sets push on or off and each kind, the same
   preferences as the web (`/api/notifications/settings`).
 - **Theme:** `src/theme`, built from `packages/design-tokens`. A typed
@@ -91,8 +92,9 @@ On Expo (EAS), not GitHub Actions; GitHub only runs the checks above.
 - To release: bump `version` in `app.config.ts`, merge, tag that commit on
   main `mobile-vX.Y.Z`, push the tag, approve the run in Expo.
 
-None of this runs until the Expo project exists and is linked to the
-repository (with `EAS_PROJECT_ID`), and the Apple and Google accounts and
+The Expo project is "Campaign Sites App" (`campaign-sites-app`, under the
+team account harshit-garg-campaign-sitess-team; `app.config.ts`). None of this runs until it is
+connected to the GitHub repository (Project settings → GitHub), and the Apple and Google accounts and
 their credentials are in Expo. `ascAppId` for iOS submissions is added to
 `eas.json` once the App Store Connect app exists.
 

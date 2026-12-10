@@ -13,7 +13,7 @@ import { ApiError, type Api } from './api';
 
 /**
  * - unsupported: the web preview; there is no push there.
- * - unconfigured: a build without an Expo project (EAS_PROJECT_ID), which cannot get a token.
+ * - unconfigured: a build without an Expo project id (app.config.ts), which cannot get a token.
  * - off: not asked yet. denied: refused; only the phone's settings can change it now.
  * - on: allowed, and this phone's token is registered.
  */

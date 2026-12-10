@@ -11,7 +11,7 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
  *
  * Per environment, from EAS environment variables (never in the repo):
  *   EXPO_PUBLIC_API_URL  the web app the app talks to (default: production)
- *   EAS_PROJECT_ID       the Expo project, once it exists (EAS Update, push)
+ *   EAS_PROJECT_ID       overrides the Expo project below (EAS Update, push)
  *   EXPO_PUBLIC_POSTHOG_KEY, EXPO_PUBLIC_SENTRY_DSN
  *                        usage analytics and crash reports; off when unset
  *                        (src/lib/telemetry.ts)
@@ -23,8 +23,16 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
 
 const WEB_DOMAIN = 'campaign-sites.com';
 
+/**
+ * The Expo project "Campaign Sites App", under the founder's Expo team account
+ * (plan §11). Neither is a secret: the id ships in every build. Moving it to
+ * another account changes OWNER only.
+ */
+const OWNER = 'harshit-garg-campaign-sitess-team';
+const PROJECT_ID = '9bf38d31-bdac-499a-bd42-5a8fab929232';
+
 export default ({ config }: ConfigContext): ExpoConfig => {
-  const projectId = process.env.EAS_PROJECT_ID;
+  const projectId = process.env.EAS_PROJECT_ID || PROJECT_ID;
   const apiUrl = process.env.EXPO_PUBLIC_API_URL;
   const profile = process.env.EAS_BUILD_PROFILE;
   const sentryUpload = process.env.SENTRY_ORG && process.env.SENTRY_PROJECT && process.env.SENTRY_AUTH_TOKEN;
@@ -36,7 +44,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   return {
     ...config,
     name: 'CampaignSites',
-    slug: 'campaignsites',
+    owner: OWNER,
+    // Must match the Expo project's slug, or EAS refuses to build.
+    slug: 'campaign-sites-app',
     scheme: 'campaignsites',
     version: '0.1.0',
     orientation: 'portrait',
