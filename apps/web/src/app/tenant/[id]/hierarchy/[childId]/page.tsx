@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { TenantLayout } from '@/components/tenant/shared';
 import { PageLoading } from '@/components/ui/Skeleton';
+import { POLICY_ACTION_HINTS, policyActionLabel } from '@/lib/policy-action-labels';
 
 interface PolicyRule {
   resource: string;
@@ -18,7 +19,8 @@ const ACTIONS: Record<string, string[]> = {
   branding: ['update'],
   members: ['invite', 'update', 'remove'],
   integrations: ['create', 'update', 'delete'],
-  websites: ['create', 'publish', 'delete'],
+  // A parent can hold a child's releases for a person (auto_publish), and decide who may ask for additions.
+  websites: ['create', 'publish', 'auto_publish', 'request_addition', 'delete'],
   governance: ['create', 'vote'],
   hierarchy: ['add-child', 'remove-parent'],
 };
@@ -398,7 +400,11 @@ export default function ChildOrgPage() {
                   className="border border-gray-300 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-brand"
                   size={3}
                 >
-                  {(ACTIONS[rule.resource] ?? ['*']).map(a => <option key={a} value={a}>{a}</option>)}
+                  {(ACTIONS[rule.resource] ?? ['*']).map(a => (
+                    <option key={a} value={a} title={POLICY_ACTION_HINTS[a]}>
+                      {policyActionLabel(a)}
+                    </option>
+                  ))}
                   <option value="*">* (all)</option>
                 </select>
                 <select

@@ -118,6 +118,8 @@ model Organization {
   customRoles         OrgCustomRole[]
 
   notifications       Notification[]        @relation("OrgNotifications")
+  additionRequests      AdditionRequest[]
+  componentEntitlements ComponentEntitlement[]
 
   @@map("organizations")
 }
@@ -289,6 +291,7 @@ model Website {
   monitor      SiteMonitor?
   checks       SiteCheck[]
   contributions ContributionEvent[]
+  additionRequests AdditionRequest[]
 
   @@unique([liveReleaseId, id])
   @@index([mode])
@@ -323,6 +326,12 @@ model SiteRelease {
   verifiedAt   DateTime?
   /// The provisioning run that produced it; null for backfilled releases.
   runId        String?
+  /// ADD-4: what made it: a build run, the editor's draft, or a site addition.
+  origin       ReleaseOrigin @default(EDITOR)
+  /// ADD-4: every component the spec uses (`type.variant`, `layout.<format>`,
+  /// `card.<kind>`). Informational: releases made before it existed have [], so
+  /// checks (ADD-13, ADD-14) compute the list from `spec` instead of trusting it.
+  components   String[]      @default([])
   createdBy    String
   approvedBy   String?
   approvedAt   DateTime?
@@ -342,6 +351,12 @@ model SiteRelease {
   @@map("site_releases")
 }
 
+enum ReleaseOrigin {
+  RUN
+  EDITOR
+  ADDITION
+}
+
 /// PW-209: a request for someone to approve a release before it goes live,
 /// made when the org's policy denies `websites:auto_publish` and names
 /// approvers (members whose role grants `websites:approve`). The provisioning
@@ -352,10 +367,13 @@ model ReleaseApproval {
   releaseId      String         @unique
   websiteId      String
   organizationId String
-  /// The provisioning run waiting on the decision.
-  runId          String
-  /// The workflow hook token the decision resumes.
-  token          String         @unique
+  /// The provisioning run waiting on the decision; null for a site addition (ADD-10).
+  runId             String?
+  /// The workflow hook token the decision resumes; null for a site addition.
+  token             String?        @unique
+  /// ADD-4: a build run asked, or a site addition did.
+  source            ApprovalSource @default(RUN)
+  additionRequestId String?        @unique
   status         ApprovalStatus @default(PENDING)
   requestedBy    String
   requestedAt    DateTime       @default(now())
@@ -365,10 +383,16 @@ model ReleaseApproval {
   decidedAt      DateTime?
   note           String?
 
-  release SiteRelease @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  release          SiteRelease      @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  additionRequest  AdditionRequest? @relation(fields: [additionRequestId], references: [id], onDelete: Cascade)
 
   @@index([websiteId, status])
   @@map("release_approvals")
+}
+
+enum ApprovalSource {
+  RUN
+  ADDITION
 }
 
 enum ApprovalStatus {
@@ -1501,6 +1525,15 @@ enum NotificationEventType {
   SITE_IDENTITY_REVIEW
   // Contribution CRM sync (PW-405): events that could not be sent after every retry
   CONTRIBUTION_SYNC_FAILED
+  // Site additions (docs/SITE_ADDITIONS_PLAN.md). Tenant side:
+  ADDITION_PREVIEW_READY
+  ADDITION_APPROVAL_REQUESTED
+  ADDITION_UPDATED
+  ADDITION_LIVE
+  // Platform side, to holders of the additions:* claims:
+  ADDITION_NEEDS_COMPONENT
+  ADDITION_SIGNOFF_REQUESTED
+  ADDITION_ESCALATED
 }
 
 model Notification {
@@ -2243,4 +2276,133 @@ model BillingUsageCarry {
 
   @@id([organizationId, month, kind])
   @@map("billing_usage_carry")
+}
+
+// ─── Site additions (docs/SITE_ADDITIONS_PLAN.md) ─────────────────────────────
+
+/// ADD-4: a tenant's request to add something to their site: their photos,
+/// their own words and a prompt. The fit stage (ADD-8) turns it into a spec
+/// patch made from the catalogue, or into a component brief for platform
+/// staff. The patch becomes a release (origin ADDITION) that is previewed,
+/// approved by the org's approvers (ADD-10) and published.
+model AdditionRequest {
+  id               String         @id @default(cuid())
+  organizationId   String
+  websiteId        String
+  requestedById    String
+  /// A short name the requester gives it ("Ride-to-the-polls drive").
+  title            String
+  /// The page it goes on (spec page slug; "" is the home page).
+  pageSlug         String         @default("")
+  /// Where on the page: { "after": <section index> } or { "auto": true }.
+  placement        Json
+  prompt           String         @db.Text
+  /// The requester's own words, placed verbatim: [{ "label": "...", "text": "..." }].
+  providedText     Json           @default("[]")
+  /// The requester's uploads for it (SiteAsset ids of this website).
+  assetIds         String[]       @default([])
+  status           AdditionStatus @default(DRAFT)
+  /// The fit stage's result: { kind: "patch", ... } or { kind: "component", brief }.
+  fit              Json?
+  fitAttempts      Int            @default(0)
+  /// The EDITOR BuildJob of the latest fit, for its cost and logs.
+  buildJobId       String?
+  /// The live release the patch was applied to, and the release it made.
+  baseReleaseId    String?
+  previewReleaseId String?
+  /// ADD-12: the component built for it, and who may use it.
+  componentKey     String?
+  /// ADD-6 / A6: a platform admin's sign-off of a new component's first use.
+  signedOffById    String?
+  signedOffAt      DateTime?
+  /// Why platform staff declined it, or what they asked for.
+  staffNote        String?        @db.Text
+  staffById        String?
+  submittedAt      DateTime?
+  liveAt           DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  website      Website          @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  approval     ReleaseApproval?
+
+  @@index([websiteId, status])
+  @@index([organizationId, createdAt])
+  @@index([previewReleaseId])
+  @@index([status, updatedAt])
+  @@map("addition_requests")
+}
+
+enum AdditionStatus {
+  /// Being written by the requester.
+  DRAFT
+  /// Submitted; the fit stage is running.
+  FITTING
+  /// The fit could not be made; platform staff were told.
+  FIT_FAILED
+  /// No catalogue component fits; waiting for platform staff.
+  NEEDS_COMPONENT
+  /// Platform staff accepted the brief and are building the component.
+  COMPONENT_BUILDING
+  /// A preview release exists; the requester can look and ask for approval.
+  PREVIEW_READY
+  /// A6: the preview uses a newly built component; a platform admin signs off first.
+  AWAITING_SIGNOFF
+  AWAITING_APPROVAL
+  /// Approved; publishing is held by policy, for someone who may publish.
+  APPROVED
+  LIVE
+  /// Platform staff declined it (with a reason).
+  DECLINED
+  /// An approver turned it down.
+  REJECTED
+  /// Nobody approved it within 7 days.
+  EXPIRED
+  WITHDRAWN
+  /// The live site changed after the preview was built; it is fitted again.
+  STALE
+}
+
+/// ADD-13: a component that is not in everyone's catalogue. A key named in
+/// code as born scoped (site-spec SCOPED_COMPONENTS) is unavailable until it is
+/// granted here or promoted; `GLOBAL` puts it in every org's catalogue.
+model CatalogComponent {
+  key          String         @id
+  scope        ComponentScope @default(SCOPED)
+  /// The addition request it was built for, if any.
+  requestId    String?
+  note         String?
+  createdById  String
+  promotedById String?
+  promotedAt   DateTime?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  entitlements ComponentEntitlement[]
+
+  @@map("catalog_components")
+}
+
+enum ComponentScope {
+  SCOPED
+  GLOBAL
+}
+
+/// ADD-13: an org (and, by choice, its descendants) may use a scoped component.
+model ComponentEntitlement {
+  id                 String   @id @default(cuid())
+  componentKey       String
+  organizationId     String
+  includeDescendants Boolean  @default(true)
+  grantedById        String
+  reason             String
+  createdAt          DateTime @default(now())
+
+  component    CatalogComponent @relation(fields: [componentKey], references: [key], onDelete: Cascade)
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([componentKey, organizationId])
+  @@index([organizationId])
+  @@map("component_entitlements")
 }

@@ -116,6 +116,18 @@ describe('requestApproval (PW-209)', () => {
     expect(createNotification).not.toHaveBeenCalled();
   });
 
+  it('marks a build\'s request as the build\'s, even when it takes over an old addition request for the same release', async () => {
+    db.releaseApproval.findUnique.mockResolvedValue({ ...PENDING, status: 'REJECTED', source: 'ADDITION', additionRequestId: 'add_1', runId: null, token: null });
+    await requestApproval(input);
+    expect(db.releaseApproval.upsert.mock.calls[0][0].update).toMatchObject({ source: 'RUN', additionRequestId: null, runId: 'run_2', token: 'release-approval:rel_1:run_2' });
+  });
+
+  it('leaves an open site-addition request alone: the build only holds the release', async () => {
+    db.releaseApproval.findUnique.mockResolvedValue({ ...PENDING, source: 'ADDITION', additionRequestId: 'add_1', runId: null, token: null });
+    expect(await requestApproval(input)).toBeNull();
+    expect(db.releaseApproval.upsert).not.toHaveBeenCalled();
+  });
+
   it('opens nothing when nobody may approve', async () => {
     db.organizationMember.findMany.mockResolvedValue([member('writer', 'MEMBER')]);
     expect(await requestApproval(input)).toBeNull();

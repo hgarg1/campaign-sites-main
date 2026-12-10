@@ -33,7 +33,8 @@ import {
 
 export type WebsitePermission =
   /** PW-219: `moderate` approves or hides visitor content (the supporter wall) on a live site. */
-  | { resource: 'websites'; action: 'read' | 'create' | 'update' | 'publish' | 'delete' | 'moderate' | 'approve' }
+  /** ADD-5: `request_addition` asks for something new on the site (docs/SITE_ADDITIONS_PLAN.md, A1). */
+  | { resource: 'websites'; action: 'read' | 'create' | 'update' | 'publish' | 'delete' | 'moderate' | 'approve' | 'request_addition' }
   | { resource: 'integrations'; action: 'read' | 'update' }
   /** PW-116: form submissions hold personal data; MEMBERs need a custom role that grants this. */
   | { resource: 'submissions'; action: 'read' | 'export' };

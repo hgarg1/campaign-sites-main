@@ -67,7 +67,8 @@ interface PermEntry {
 }
 
 const PERM_RESOURCES = ['websites', 'members', 'settings', 'branding', 'integrations', 'billing'];
-const PERM_ACTIONS = ['read', 'create', 'update', 'delete', 'publish', 'moderate', 'approve'];
+const PERM_ACTIONS = ['read', 'create', 'update', 'delete', 'publish', 'moderate', 'approve', 'request_addition'];
+const PERM_ACTION_LABELS: Partial<Record<string, string>> = { request_addition: 'Request additions' };
 
 const PERM_STATUS_ICON: Record<string, string> = {
   allowed: '🟢',
@@ -884,7 +885,7 @@ export default function TeamPage() {
                         <th className="text-left px-3 py-2 font-medium text-gray-600">Resource</th>
                         {PERM_ACTIONS.map(a => (
                           <th key={a} className="px-2 py-2 font-medium text-gray-600 text-center capitalize text-xs">
-                            {a}
+                            {PERM_ACTION_LABELS[a] ?? a}
                           </th>
                         ))}
                       </tr>
@@ -897,7 +898,7 @@ export default function TeamPage() {
                           </td>
                           {PERM_ACTIONS.map(action => {
                             const isPublishNonWebsite =
-                              (action === 'publish' || action === 'moderate' || action === 'approve') && resource !== 'websites';
+                              (action === 'publish' || action === 'moderate' || action === 'approve' || action === 'request_addition') && resource !== 'websites';
                             if (isPublishNonWebsite) {
                               return (
                                 <td key={action} className="px-2 py-2 text-center text-gray-300 text-xs">

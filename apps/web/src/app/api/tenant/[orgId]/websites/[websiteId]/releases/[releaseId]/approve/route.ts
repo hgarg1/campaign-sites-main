@@ -57,6 +57,7 @@ export async function POST(req: NextRequest, { params }: Params) {
 
     const payload: ApprovalDecision = { decision: body.decision, userId: access.userId, note };
     try {
+      if (!result.token) throw new Error('No build is waiting on this request');
       await resumeHook(result.token, payload);
     } catch (error) {
       // The build stopped waiting (it was cancelled, or crashed). The decision stands on the record,

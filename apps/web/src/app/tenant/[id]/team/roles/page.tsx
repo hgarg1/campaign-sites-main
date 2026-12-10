@@ -20,7 +20,9 @@ interface OrgCustomRole {
 
 const RESOURCES = ['websites', 'members', 'settings', 'branding', 'integrations', 'billing'] as const;
 // `moderate` (PW-219): approve or hide supporter-wall messages. Websites only, like publish.
-const ACTIONS = ['read', 'create', 'update', 'delete', 'publish', 'moderate', 'approve'] as const;
+// ADD-5: `request_addition` asks for a site addition. Websites only, like publish.
+const ACTIONS = ['read', 'create', 'update', 'delete', 'publish', 'moderate', 'approve', 'request_addition'] as const;
+const ACTION_LABELS: Partial<Record<string, string>> = { request_addition: 'Request additions' };
 
 const PRESET_COLORS = [
   '#6366f1',
@@ -370,7 +372,7 @@ export default function RolesPage() {
                             key={action}
                             className="px-3 py-2 font-medium text-gray-600 text-center capitalize"
                           >
-                            {action}
+                            {ACTION_LABELS[action] ?? action}
                           </th>
                         ))}
                       </tr>
@@ -383,7 +385,7 @@ export default function RolesPage() {
                           </td>
                           {ACTIONS.map(action => {
                             const isPublishNonWebsite =
-                              (action === 'publish' || action === 'moderate' || action === 'approve') && resource !== 'websites';
+                              (action === 'publish' || action === 'moderate' || action === 'approve' || action === 'request_addition') && resource !== 'websites';
                             const blocked = isBlocked(resource, action);
                             const checked = (formPerms[resource] ?? []).includes(action);
 

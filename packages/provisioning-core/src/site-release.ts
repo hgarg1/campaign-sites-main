@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { Prisma, type SiteRelease } from '@campaignsites/database';
 import {
   assetRefs,
+  specComponents,
   checkCompliance,
   compliance as complianceSchema,
   CURRENT_SPEC_VERSION,
@@ -174,10 +175,13 @@ export async function draftSpecHash(websiteId: string): Promise<string | null> {
  * and the (websiteId, specHash) unique key returns the existing release instead
  * of inserting a duplicate, even when two requests race.
  */
+/** ADD-4: where a release came from. A run's release is RUN; the rest default to EDITOR. */
+export type ReleaseOptions = { runId?: string; origin?: 'RUN' | 'EDITOR' | 'ADDITION' };
+
 export async function createRelease(
   websiteId: string,
   createdBy: string,
-  opts: { runId?: string } = {},
+  opts: ReleaseOptions = {},
 ): Promise<CreateReleaseResult> {
   const loaded = await buildFromDraft(websiteId);
   if (!loaded.found) return { ok: false, reason: 'not_found' };
@@ -203,7 +207,7 @@ export async function createReleaseFromSpec(
   websiteId: string,
   spec: unknown,
   createdBy: string,
-  opts: { runId?: string } = {},
+  opts: ReleaseOptions = {},
 ): Promise<CreateReleaseResult> {
   const site = await prisma.website.findUnique({ where: { id: websiteId }, select: { id: true } });
   if (!site) return { ok: false, reason: 'not_found' };
@@ -245,7 +249,7 @@ function urlStrings(value: unknown, path = ''): { value: string; path: string }[
   return [];
 }
 
-async function storeBuilt(websiteId: string, built: BuildResult, createdBy: string, opts: { runId?: string }): Promise<CreateReleaseResult> {
+async function storeBuilt(websiteId: string, built: BuildResult, createdBy: string, opts: ReleaseOptions): Promise<CreateReleaseResult> {
   if (!built.ok) return { ok: false, reason: 'invalid', issues: built.issues };
   const foreign = await foreignAssetIssues(websiteId, built.spec);
   if (foreign.length) return { ok: false, reason: 'invalid', issues: foreign };
@@ -264,6 +268,8 @@ async function storeBuilt(websiteId: string, built: BuildResult, createdBy: stri
         specHash: built.hash,
         createdBy,
         runId: opts.runId ?? null,
+        origin: opts.origin ?? (opts.runId ? 'RUN' : 'EDITOR'),
+        components: specComponents(built.spec),
       },
     });
     return { ok: true, created: true, release, warnings: built.warnings };
@@ -282,6 +288,8 @@ export function releaseSummary(r: SiteRelease) {
     id: r.id,
     status: r.status,
     specHash: r.specHash,
+    /** ADD-4: a build run, the editor's draft, or a site addition. */
+    origin: r.origin,
     createdBy: r.createdBy,
     createdAt: r.createdAt,
     approvedAt: r.approvedAt,

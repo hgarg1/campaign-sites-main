@@ -8,6 +8,7 @@ import { prisma } from '@/lib/database';
 import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { getAuthUserId, verifyOrgMember, verifyOrgOwner, writeAuditLog } from '@/app/api/tenant/auth-utils';
 import { checkOrgPolicy } from '@/lib/org-policy';
+import { permissionEntriesError } from '@/lib/member-policy';
 import { checkSystemPolicy } from '@/lib/system-policy';
 
 export const dynamic = 'force-dynamic';
@@ -18,6 +19,9 @@ interface PermissionEntry {
 }
 
 async function validatePermissions(orgId: string, permissions: PermissionEntry[]): Promise<string | null> {
+  // Only entries the permission checks can read are stored (ADD-6 review): a malformed one gave a 500.
+  const shapeError = permissionEntriesError(permissions);
+  if (shapeError) return shapeError;
   for (const entry of permissions) {
     for (const action of entry.actions) {
       const sys = await checkSystemPolicy(orgId, entry.resource, action);

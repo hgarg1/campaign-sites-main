@@ -7,6 +7,7 @@ const db = {
   website: { updateMany: jest.fn(), findUnique: jest.fn(async () => ({ name: 'Avery for Senate', testSite: false })) },
   siteDomain: { findMany: jest.fn() },
   releaseApproval: { findUnique: jest.fn(async () => null) },
+  additionRequest: { findFirst: jest.fn(async () => null) },
   opsJob: { create: jest.fn(async () => ({})) },
   $transaction: jest.fn(),
 };
@@ -165,6 +166,19 @@ describe('publishWebsite (PW-108)', () => {
     expect(db.website.updateMany).not.toHaveBeenCalled();
 
     db.releaseApproval.findUnique.mockResolvedValueOnce({ status: 'APPROVED' });
+    await expect(publishWebsite(site, 'u1', { releaseId: 'rel_draft' })).resolves.toMatchObject({ ok: true });
+  });
+
+  it('puts a site addition\'s release live only once the addition is approved, and only after its checks (ADD-1, ADD-10)', async () => {
+    db.siteRelease.findFirst.mockResolvedValue({ ...draft, origin: 'ADDITION', verification: { ok: true, failures: [] } });
+    db.additionRequest.findFirst.mockResolvedValueOnce({ id: 'add_1' });
+    await expect(publishWebsite(site, 'u1', { releaseId: 'rel_draft' })).resolves.toMatchObject({ ok: false, status: 409, error: expect.stringMatching(/site addition that has not been approved/) });
+    expect(db.additionRequest.findFirst).toHaveBeenLastCalledWith(expect.objectContaining({ where: { previewReleaseId: 'rel_draft', websiteId: 'w1', status: { notIn: ['APPROVED', 'LIVE'] } } }));
+
+    db.siteRelease.findFirst.mockResolvedValue({ ...draft, origin: 'ADDITION', verification: null });
+    await expect(publishWebsite(site, 'u1', { releaseId: 'rel_draft' })).resolves.toMatchObject({ ok: false, error: expect.stringMatching(/still being checked/) });
+
+    db.siteRelease.findFirst.mockResolvedValue({ ...draft, origin: 'ADDITION', verification: { ok: true, failures: [] } });
     await expect(publishWebsite(site, 'u1', { releaseId: 'rel_draft' })).resolves.toMatchObject({ ok: true });
   });
 

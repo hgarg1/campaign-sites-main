@@ -98,9 +98,19 @@ export async function publishWebsite(
     return { ok: false, status: 409, error: APPROVAL_BLOCK[approval.status] ?? APPROVAL_BLOCK.CANCELLED };
   }
 
-  // ADD-1: a build's release goes live only after its checks (PW-208) have run.
+  // A site addition's release goes live only through its own approval (ADD-10):
+  // before the requester asks, there is no approval row for the check above.
+  const addition = await prisma.additionRequest.findFirst({
+    where: { previewReleaseId: target.id, websiteId: site.id, status: { notIn: ['APPROVED', 'LIVE'] } },
+    select: { id: true },
+  });
+  if (addition) {
+    return { ok: false, status: 409, error: 'This release is a site addition that has not been approved. It goes live when it is approved.' };
+  }
+
+  // ADD-1: a build's or an addition's release goes live only after its checks (PW-208) have run.
   // Until then its verification is empty, which would otherwise read as a pass.
-  if (target.runId && target.verification == null && !target.publishedAt) {
+  if ((target.runId || target.origin === 'ADDITION') && target.verification == null && !target.publishedAt) {
     return { ok: false, status: 409, error: 'This release is still being checked. It can go live once its checks pass. If its build stopped, build again.' };
   }
 

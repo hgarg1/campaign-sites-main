@@ -78,12 +78,20 @@ export async function requestApproval(input: {
   if (approvers.length === 0) return null;
   const token = approvalToken(input.releaseId, input.runId);
   const existing = await prisma.releaseApproval.findUnique({ where: { releaseId: input.releaseId } });
+  // The same version can be a site addition's preview (releases are shared by spec). An open addition
+  // request keeps its approval; the run only holds the release.
+  if (existing && existing.source === 'ADDITION' && existing.status === 'PENDING') {
+    logger.warn('A build reached a release that waits for approval as a site addition', 'provisioning', { releaseId: input.releaseId });
+    return null;
+  }
   if (existing && existing.runId === input.runId) {
-    return { token: existing.token, expiresAt: existing.expiresAt.toISOString(), approvers: approvers.length };
+    return { token: existing.token ?? token, expiresAt: existing.expiresAt.toISOString(), approvers: approvers.length };
   }
   const now = input.now ?? new Date();
   const expiresAt = new Date(now.getTime() + APPROVAL_EXPIRES_AFTER_MS);
   const fields = {
+    source: 'RUN' as const,
+    additionRequestId: null,
     websiteId: input.websiteId,
     organizationId: input.organizationId,
     runId: input.runId,
@@ -162,7 +170,8 @@ async function notifyApprovers(
 }
 
 export type DecideResult =
-  | { ok: true; status: 'APPROVED' | 'REJECTED'; token: string; runId: string }
+  /** A build run's request carries the hook to resume; a site addition's (ADD-10) has neither. */
+  | { ok: true; status: 'APPROVED' | 'REJECTED'; token: string | null; runId: string | null; source: 'RUN' | 'ADDITION'; additionRequestId: string | null }
   | { ok: false; status: 403 | 404 | 409 | 410; error: string };
 
 /**
@@ -195,7 +204,7 @@ export async function recordDecision(input: {
     data: { status, decidedBy: input.userId, decidedAt: now, note: input.note?.trim().slice(0, 500) || null },
   });
   if (closed.count !== 1) return { ok: false, status: 409, error: 'Someone else decided first' };
-  return { ok: true, status, token: request.token, runId: request.runId };
+  return { ok: true, status, token: request.token, runId: request.runId, source: request.source, additionRequestId: request.additionRequestId };
 }
 
 /** Closes a request the run stopped waiting for (it expired), unless someone decided in the meantime. */

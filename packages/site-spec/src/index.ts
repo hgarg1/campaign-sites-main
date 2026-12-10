@@ -21,3 +21,4 @@ export * from './video';
 export * from './ai-edit';
 export * from './looks';
 export * from './photo-guide';
+export * from './catalogue';

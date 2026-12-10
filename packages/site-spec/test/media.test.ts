@@ -45,3 +45,18 @@ describe('assetRefs (ADD-2)', () => {
     expect(assetRefs({ a: 'placeholder:portrait', b: 3, c: null })).toEqual([]);
   });
 });
+
+describe('specComponents (ADD-4)', () => {
+  it('lists each section variant, layout format and card kind a spec uses, once', async () => {
+    const { specComponents } = await import('../src');
+    const spec = {
+      pages: [
+        { sections: [{ type: 'hero', variant: 'statement', content: {} }, { type: 'layout', variant: 'bento', content: { cards: [{ kind: 'stat' }, { kind: 'cta' }, { kind: 'stat' }] } }] },
+        { sections: [{ type: 'hero', variant: 'statement', content: {} }, { type: 'donate', variant: 'band', content: {} }] },
+      ],
+    };
+    expect(specComponents(spec)).toEqual(['card.cta', 'card.stat', 'donate.band', 'hero.statement', 'layout.bento']);
+    expect(specComponents(null)).toEqual([]);
+    expect(specComponents({ pages: [{ sections: [{ type: 3 }] }] })).toEqual([]);
+  });
+});

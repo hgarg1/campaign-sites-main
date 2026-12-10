@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { AdminLayout } from '@/components/admin/shared';
 import { useDialogs } from '@/components/ui/Dialogs';
+import { POLICY_ACTION_HINTS, policyActionLabel } from '@/lib/policy-action-labels';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -27,7 +28,9 @@ const ACTIONS_BY_RESOURCE: Record<string, string[]> = {
   members:      ['invite', 'remove', 'update'],
   branding:     ['update'],
   integrations: ['create', 'update', 'delete'],
-  websites:     ['create', 'publish', 'auto_publish', 'preview', 'delete'],
+  // request_addition: site additions (A1). Not `approve`: denying it leaves nobody to approve, so a held
+  // release waits for anyone who may publish, which is laxer than requiring approval.
+  websites:     ['create', 'publish', 'auto_publish', 'request_addition', 'preview', 'delete'],
   settings:     ['update'],
   governance:   ['create', 'vote'],
   hierarchy:    ['add-parent', 'remove-parent', 'add-child'],
@@ -98,13 +101,15 @@ function RuleRow({
                 key={action}
                 type="button"
                 onClick={() => toggleAction(action)}
+                aria-pressed={rule.actions.includes(action)}
+                title={POLICY_ACTION_HINTS[action] ? `${action}: ${POLICY_ACTION_HINTS[action]}` : action}
                 className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors ${
                   rule.actions.includes(action)
                     ? 'bg-blue-600 text-white border-blue-600'
                     : 'bg-white text-gray-600 border-gray-300 hover:border-blue-400 hover:text-blue-600'
                 }`}
               >
-                {action}
+                {policyActionLabel(action)}
               </button>
             ))}
           </div>

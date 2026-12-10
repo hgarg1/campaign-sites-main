@@ -133,6 +133,25 @@ describe('authorizeWebsiteRequest', () => {
     ).toBe(403);
   });
 
+  it('lets owners, admins and a granting custom role ask for a site addition, not a plain member (ADD-5, A1)', async () => {
+    const ask = async () =>
+      status(await authorizeWebsiteRequest({ orgId: ORG_A, permission: { resource: 'websites', action: 'request_addition' } }));
+    for (const role of ['OWNER', 'ADMIN']) {
+      mockMemberFindFirst.mockResolvedValue({ role, customRole: null });
+      expect(await ask()).toBe(200);
+    }
+    mockMemberFindFirst.mockResolvedValue({ role: 'MEMBER', customRole: null });
+    expect(await ask()).toBe(403);
+    mockMemberFindFirst.mockResolvedValue({ role: 'MEMBER', customRole: { permissions: [{ resource: 'websites', actions: ['read', 'request_addition'] }] } });
+    expect(await ask()).toBe(200);
+    expect(mockEnforceSystemPolicy).toHaveBeenLastCalledWith(ORG_A, 'websites', 'request_addition');
+
+    // A system or parent policy that denies it wins over the role.
+    mockMemberFindFirst.mockResolvedValue({ role: 'OWNER', customRole: null });
+    mockEnforceSystemPolicy.mockResolvedValue({ status: 403 });
+    expect(await ask()).toBe(403);
+  });
+
   it('blocks writes, but not reads, while the org or an ancestor is suspended', async () => {
     mockIsOrgAccessible.mockResolvedValue(false);
     expect(

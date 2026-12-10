@@ -882,6 +882,32 @@
             }
           ]
         },
+        "additions": {
+          "description": "Site additions (docs/SITE_ADDITIONS_PLAN.md): tenant requests for something new on their site, the component lane, and scoped components",
+          "wildcard": "system_admin_portal:additions:*",
+          "claims": [
+            {
+              "claim": "system_admin_portal:additions:read",
+              "type": "READ",
+              "description": "See the site-additions queue and each request: prompt, photos, fit result and org"
+            },
+            {
+              "claim": "system_admin_portal:additions:triage",
+              "type": "WRITE",
+              "description": "Reply to, send back, decline (with a reason) or re-run the fit of a site-addition request"
+            },
+            {
+              "claim": "system_admin_portal:additions:build",
+              "type": "WRITE",
+              "description": "Accept a component brief, link the component that was built, scope it to the tenant, and sign off its first use"
+            },
+            {
+              "claim": "system_admin_portal:additions:catalog",
+              "type": "WRITE",
+              "description": "Add a component to every organization's catalogue, or promote a scoped one"
+            }
+          ]
+        },
         "rbac": {
           "description": "RBAC management (system admin portal permissions)",
           "wildcard": "system_admin_portal:rbac:*",
@@ -1038,12 +1064,12 @@
     }
   },
   "statistics": {
-    "total_categories": 16,
-    "total_claims": 112,
-    "read_claims": 54,
-    "write_claims": 48,
-    "delete_claims": 10,
-    "wildcard_claims": 16
+    "total_categories": 22,
+    "total_claims": 180,
+    "read_claims": 73,
+    "write_claims": 95,
+    "delete_claims": 12,
+    "wildcard_claims": 22
   },
   "default_roles": [
     {

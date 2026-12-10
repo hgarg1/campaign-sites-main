@@ -29,6 +29,24 @@ const MEMBER_DEFAULT_PERMISSIONS: PermissionEntry[] = [
   { resource: 'websites', actions: ['read', 'create', 'update', 'publish', 'moderate'] },
 ];
 
+const PERMISSION_NAME = /^(?:\*|[a-z][a-z0-9_-]{0,63})$/;
+
+/** Why a custom role's permission list cannot be stored, or null when it is well formed. */
+export function permissionEntriesError(input: unknown): string | null {
+  if (!Array.isArray(input)) return 'permissions must be a list';
+  if (input.length > 50) return 'A role can have at most 50 permission entries';
+  for (const [i, e] of input.entries()) {
+    const entry = e as Partial<PermissionEntry> | null;
+    if (!entry || typeof entry !== 'object' || typeof entry.resource !== 'string' || !PERMISSION_NAME.test(entry.resource)) {
+      return `Permission ${i + 1} needs a resource name`;
+    }
+    if (!Array.isArray(entry.actions) || entry.actions.length > 30 || !entry.actions.every((a) => typeof a === 'string' && PERMISSION_NAME.test(a))) {
+      return `Permission ${i + 1} needs a list of action names`;
+    }
+  }
+  return null;
+}
+
 function matchesDefault(permissions: PermissionEntry[], resource: string, action: string): boolean {
   return permissions.some(
     p => p.resource === resource && (p.actions.includes('*') || p.actions.includes(action))
@@ -118,6 +136,8 @@ export async function getMemberEffectivePermissions(
     { resource: 'websites', action: 'moderate' },
     // PW-209: who may approve a release before it goes live. Not in MEMBER's defaults: owners, admins, or a custom role.
     { resource: 'websites', action: 'approve' },
+    // ADD-5 (A1): ask for a site addition. Owners and admins, or a custom role; not MEMBER's defaults.
+    { resource: 'websites', action: 'request_addition' },
     { resource: 'members', action: 'read' },
     { resource: 'members', action: 'invite' },
     { resource: 'members', action: 'update' },

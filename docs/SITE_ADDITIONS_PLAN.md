@@ -176,7 +176,23 @@ As decision D1 intends, anyone with `websites:publish` may still publish a *diff
 - **ADD-2 · Assets belong to the site — M.** `buildFromDraft` refuses `asset:` refs that are not the website's. `/api/render/media` checks the asset against the host's site. New `SiteAsset.scanStatus`, scanned by the existing scanner on upload. An unscanned or infected asset cannot be released.
 - **ADD-3 · Parent policy fails closed — S.** `checkOrgPolicy` errors deny. Align its system-rule evaluation with `checkSystemPolicy`.
 
-### Phase 1 — model, permissions, claims
+### Phase 1 — model, permissions, claims (done 2026-12-10)
+
+Built, then a UI pass and a security pass:
+
+- **The `approve` policy key.** It is not offered to parents or system admins. Denying it leaves nobody to approve, so a held release would wait for anyone who may publish, which is laxer than requiring approval.
+- **Approval rows by source.** A database CHECK ties each row's source to its fields: a run's row has a run id and a token, and an addition's row has its request.
+- **Builds and additions.** A build never takes over an addition's open approval.
+- **Unapproved addition releases.** Publishing refuses the release of an addition that is not approved, and refuses an addition release whose checks have not run.
+- **Migrations.** Requests and entitlements have foreign keys to their org. The migration sets a lock timeout, and the origin backfill runs in its own migration.
+- **Custom roles.** Permission lists are checked for shape.
+- **`self_approve`.** It is not offered in the policy builders until ADD-10 enforces it.
+
+Notes the later stories must keep:
+
+- ADD-9 never reuses an existing release for an addition (releases are shared by spec).
+- ADD-10 evaluates `self_approve` through the policy layers only, and never calls the run's expire, remind or cancel helpers for an addition: they filter on `runId`, which an addition does not have.
+- ADD-13 and ADD-14 compute a release's components from its spec. The `components` column is informational, and older releases have `[]`.
 
 - **ADD-4 · AdditionRequest and the release/approval changes — M.** The migration above. `ReleaseApproval.source`. `SiteRelease.origin` and `components`.
 - **ADD-5 · `websites:request_addition` everywhere — S.** The `WebsitePermission` union, the policy builder and simulator lists, the team-role pickers. Guard and unit tests in the `website-access.test.ts` pattern.
