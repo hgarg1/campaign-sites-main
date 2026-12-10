@@ -451,7 +451,7 @@ export const LAYOUT_PHOTOS: Record<string, [number, number]> = {
   manifesto: [0, 0],
 };
 
-function photoSlots(type: string, variant: string): { count: number; kinds: string[] } {
+export function photoSlots(type: string, variant: string): { count: number; kinds: string[] } {
   if (type === 'layout' && LAYOUT_PHOTOS[variant]) {
     return { count: LAYOUT_PHOTOS[variant][1], kinds: variant === 'overlap' ? ['landscape'] : ['landscape', 'square', 'portrait', 'cutout'] };
   }

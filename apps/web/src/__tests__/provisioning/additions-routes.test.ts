@@ -8,7 +8,7 @@
  * expects (so two clicks at once cannot both win).
  */
 
-const tx = { $executeRaw: jest.fn(), additionRequest: {} as Record<string, jest.Mock>, releaseApproval: {} as Record<string, jest.Mock> };
+const tx = { $executeRaw: jest.fn(), additionRequest: {} as Record<string, jest.Mock>, releaseApproval: {} as Record<string, jest.Mock>, buildJob: {} as Record<string, jest.Mock> };
 const db = {
   website: { findUnique: jest.fn() },
   page: { findMany: jest.fn() },
@@ -17,19 +17,23 @@ const db = {
   user: { findMany: jest.fn(async () => []) },
   additionRequest: { findMany: jest.fn(), findFirst: jest.fn(), count: jest.fn(), create: jest.fn(), updateMany: jest.fn(), deleteMany: jest.fn() },
   releaseApproval: { updateMany: jest.fn() },
+  buildJob: { updateMany: jest.fn() },
   $transaction: jest.fn(async (arg: unknown) => (typeof arg === 'function' ? (arg as (t: typeof tx) => unknown)(tx) : Promise.all(arg as unknown[]))),
 };
 tx.additionRequest = db.additionRequest;
 tx.releaseApproval = db.releaseApproval;
+tx.buildJob = db.buildJob;
 jest.mock('@/lib/database', () => ({ prisma: db }));
 jest.mock('@/lib/logger', () => ({ logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn() } }));
 jest.mock('@/lib/website-access', () => ({ authorizeWebsiteRequest: jest.fn() }));
 jest.mock('@/app/api/tenant/auth-utils', () => ({ writeAuditLog: jest.fn(), isOrgAccessible: jest.fn(async () => true) }));
 jest.mock('@/lib/release-approvals', () => ({ canApprove: jest.fn(async () => false) }));
 jest.mock('@/lib/addition-fit-runner', () => ({ startAdditionFit: jest.fn() }));
+jest.mock('@/lib/addition-stale', () => ({ reconcileStale: jest.fn() }));
 jest.mock('@campaignsites/provisioning-core', () => ({ ...jest.requireActual('@campaignsites/provisioning-core'), upgradeStoredSpec: (s: unknown) => s }));
 
 import { NextRequest, NextResponse } from 'next/server';
+import { reconcileStale } from '@/lib/addition-stale';
 import { GET as LIST, POST as CREATE } from '@/app/api/tenant/[orgId]/websites/[websiteId]/additions/route';
 import { DELETE as DISCARD, GET as ONE, PATCH as EDIT } from '@/app/api/tenant/[orgId]/websites/[websiteId]/additions/[additionId]/route';
 import { POST as SUBMIT } from '@/app/api/tenant/[orgId]/websites/[websiteId]/additions/[additionId]/submit/route';
@@ -181,12 +185,13 @@ describe('POST …/additions', () => {
     expect(db.additionRequest.create).not.toHaveBeenCalled();
   });
 
-  it('targets the draft\'s pages while the site has never been published', async () => {
+  it('refuses a site that was never published: an addition is made to the live site', async () => {
     grant('request_addition');
     db.website.findUnique.mockResolvedValue({ liveRelease: null });
-    db.page.findMany.mockResolvedValue([{ path: '/about/', title: 'About', content: { sections: [] } }]);
-    expect((await CREATE(json({ ...GOOD, pageSlug: 'about', placement: { auto: true } }), params)).status).toBe(201);
-    expect(db.page.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { websiteId: 'w1' } }));
+    const res = await CREATE(json({ ...GOOD, pageSlug: 'about', placement: { auto: true } }), params);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ field: 'pageSlug', error: expect.stringMatching(/Publish the site first/) });
+    expect(db.page.findMany).not.toHaveBeenCalled();
   });
 });
 
@@ -200,6 +205,9 @@ describe('GET …/additions', () => {
     expect(body).toMatchObject({ canRequest: false, canApprove: false, open: 1, live: true });
     expect(body.pages.map((p: { slug: string }) => p.slug)).toEqual(['', 'about']);
     expect(body.data[0]).not.toHaveProperty('fit');
+    // An out-of-date preview is caught before the list is read (ADD-9).
+    expect(reconcileStale).toHaveBeenCalledWith('w1');
+    expect((reconcileStale as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan(db.additionRequest.findMany.mock.invocationCallOrder[0]);
   });
 
   it('finds one request only within this website', async () => {
@@ -207,6 +215,7 @@ describe('GET …/additions', () => {
     db.additionRequest.findFirst.mockResolvedValueOnce(null);
     expect((await ONE(new NextRequest('http://x'), one)).status).toBe(404);
     expect(db.additionRequest.findFirst).toHaveBeenCalledWith({ where: { id: 'add_1', websiteId: 'w1' } });
+    expect(reconcileStale).toHaveBeenCalledWith('w1');
   });
 });
 
@@ -276,6 +285,17 @@ describe('POST …/additions/:id/withdraw', () => {
     expect((await WITHDRAW(new NextRequest('http://x'), one)).status).toBe(200);
     expect(db.additionRequest.updateMany.mock.calls[0][0]).toMatchObject({ where: { id: 'add_1', websiteId: 'w1' }, data: { status: 'WITHDRAWN' } });
     expect(db.releaseApproval.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { additionRequestId: 'add_1', websiteId: 'w1', status: 'PENDING' }, data: expect.objectContaining({ status: 'CANCELLED' }) }));
+  });
+
+  it('stops a fit still running, so a withdrawn request spends nothing more (ADD-8)', async () => {
+    grant('read');
+    (canApprove as jest.Mock).mockResolvedValue(true);
+    db.additionRequest.findFirst.mockResolvedValue({ ...ROW, status: 'FITTING', buildJobId: 'job_1' });
+    expect((await WITHDRAW(new NextRequest('http://x'), one)).status).toBe(200);
+    expect(db.buildJob.updateMany).toHaveBeenCalledWith({
+      where: { id: 'job_1', websiteId: 'w1', status: { in: ['PENDING', 'IN_PROGRESS'] } },
+      data: expect.objectContaining({ status: 'CANCELLED' }),
+    });
   });
 
   it('lets an approver act only while the organization is active, and a lost race cancels nothing', async () => {

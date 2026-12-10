@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { writeAuditLog } from '@/app/api/tenant/auth-utils';
+import { reconcileStale } from '@/lib/addition-stale';
 import { AdditionInputError, EDITABLE_STATUSES, additionView, checkAgainstSite, parseAdditionInput, requesters } from '@/lib/additions';
 
 export const dynamic = 'force-dynamic';
@@ -13,6 +14,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
   const access = await authorizeWebsiteRequest({ orgId: params.orgId, websiteId: params.websiteId, permission: { resource: 'websites', action: 'read' } });
   if (!access.ok) return access.response;
   try {
+    await reconcileStale(access.website!.id);
     const row = await prisma.additionRequest.findFirst({ where: { id: params.additionId, websiteId: access.website!.id } });
     if (!row) return NextResponse.json({ error: 'Not found' }, { status: 404 });
     const people = await requesters([row.requestedById], access.website!.organizationId);

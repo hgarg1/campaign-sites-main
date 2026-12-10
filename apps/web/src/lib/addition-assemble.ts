@@ -1,0 +1,193 @@
+/**
+ * ADD-9: a fitted site addition becomes a preview.
+ *
+ * The written section is put on its page of the LIVE release's spec by code:
+ * nothing else in the spec may change, which is checked, not assumed. The
+ * result must parse as a SiteSpec, keep every staff-only value, and keep the
+ * site's own photos (createReleaseFromSpec checks asset ownership). It is
+ * stored as its own release (origin ADDITION) and verified like a build's
+ * (PW-208) before anyone is shown it. Publishing it waits for the addition's
+ * approval (ADD-10; site-publish refuses it until then).
+ *
+ * Additions apply to the live site only: approving one on a site that was
+ * never published would publish its whole unreviewed draft.
+ */
+import type { Prisma } from '@prisma/client';
+import { additionBackground, type AdditionFitResult } from '@campaignsites/ai-pipeline';
+import { canonicalJson, createReleaseFromSpec, upgradeStoredSpec, verifyRelease } from '@campaignsites/provisioning-core';
+import { checkComposition, generatedStaffOnlyChanges, parseSiteSpec, specComposition, type Background, type SiteSpec } from '@campaignsites/site-spec';
+import { prisma } from '@/lib/database';
+import { logger } from '@/lib/logger';
+import { createNotification } from '@/lib/notifications';
+import { checkMemberPermission } from '@/lib/member-policy';
+import { ADDITION_LIMITS, type Placement } from '@/lib/additions';
+
+type Section = Record<string, unknown> & { type: string; variant: string; id?: string; style?: { background?: Background } };
+type Page = Record<string, unknown> & { slug: string; sections: Section[] };
+export type Spec = Record<string, unknown> & { pages: Page[] };
+
+/** The id the addition's section carries in the spec, so it can be found again (a re-fit, a check). */
+export const additionSectionId = (requestId: string) => `add-${requestId}`.slice(0, 40);
+
+export type Placed = { ok: true; spec: Spec; index: number } | { ok: false; reason: string };
+
+const warningKeys = (spec: Spec) => checkComposition(specComposition(spec as never)).map((i) => `${i.rule}@${i.path}`);
+
+/**
+ * Puts the section on the page. "After n" is taken literally; "wherever it
+ * fits best" is the last place on the page that adds no composition warning
+ * (never above the first section), else the end of the page.
+ */
+export function placeAddition(base: Spec, pageSlug: string, placement: Placement, section: Section, requestId: string): Placed {
+  const pi = base.pages.findIndex((p) => p.slug === pageSlug);
+  if (pi < 0) return { ok: false, reason: 'The page this was asked for is no longer on the live site.' };
+  const count = base.pages[pi].sections.length;
+  if (count >= ADDITION_LIMITS.sectionsPerPage) return { ok: false, reason: `The page already holds ${ADDITION_LIMITS.sectionsPerPage} sections, the most a page can.` };
+
+  const at = (index: number): Spec => {
+    const spec = structuredClone(base);
+    const sections = spec.pages[pi].sections;
+    const before = (sections[index - 1]?.style?.background ?? null) as Background | null;
+    sections.splice(index, 0, { ...structuredClone(section), id: additionSectionId(requestId), style: { ...(section.style ?? {}), background: additionBackground(section.type, before) } });
+    return spec;
+  };
+
+  if ('after' in placement) {
+    if (placement.after >= count) return { ok: false, reason: 'The place on the page this was asked for is no longer there.' };
+    return { ok: true, spec: at(placement.after + 1), index: placement.after + 1 };
+  }
+  const baseline = new Set(warningKeys(base));
+  for (let index = count; index >= 1; index--) {
+    const spec = at(index);
+    // Paths shift when a section is inserted; a new rule broken anywhere counts.
+    const added = warningKeys(spec).filter((k) => !baseline.has(k));
+    if (added.length === 0) return { ok: true, spec, index };
+  }
+  return { ok: true, spec: at(Math.max(count, 0)), index: count };
+}
+
+/**
+ * Why the placed spec may not become a release: it must parse, keep every
+ * staff-only value, and differ from the live spec by exactly the one section.
+ */
+export function additionProblems(base: Spec, placed: Spec, pageSlug: string, index: number): string[] {
+  const problems: string[] = [];
+  const parsed = parseSiteSpec(placed);
+  if (!parsed.ok) {
+    problems.push(...parsed.issues.filter((i) => i.severity === 'error').slice(0, 5).map((i) => `${i.path}: ${i.message}`));
+    return problems;
+  }
+  const { pages: basePages, ...baseRest } = base;
+  const { pages: placedPages, ...placedRest } = placed;
+  if (canonicalJson(baseRest) !== canonicalJson(placedRest)) problems.push('Something other than the page changed.');
+  if (basePages.length !== placedPages.length) problems.push('The site’s pages changed.');
+  basePages.forEach((page, i) => {
+    const other = placedPages[i];
+    if (!other) return;
+    if (page.slug !== pageSlug) {
+      if (canonicalJson(page) !== canonicalJson(other)) problems.push(`The page "${page.slug || 'home'}" changed.`);
+      return;
+    }
+    const { sections: a, ...pageRest } = page;
+    const { sections: b, ...otherRest } = other;
+    const without = b.filter((_, j) => j !== index);
+    if (canonicalJson(pageRest) !== canonicalJson(otherRest) || canonicalJson(a) !== canonicalJson(without)) problems.push('Other sections on the page changed.');
+  });
+  const staff = generatedStaffOnlyChanges(upgradeStoredSpec(base) as unknown as SiteSpec, parsed.spec);
+  if (staff.length) problems.push(`Staff-only content changed: ${staff.slice(0, 3).join(', ')}`);
+  return problems;
+}
+
+type SectionFit = Extract<AdditionFitResult, { kind: 'section' }>;
+
+/** What a request's `fit` keeps of a result. Tenants are shown only `summary` (additionView). */
+export function storedFit(result: AdditionFitResult, extra: Record<string, unknown> = {}): Prisma.InputJsonValue {
+  const common = { kind: result.kind, summary: result.summary, logIds: result.logIds, ...extra };
+  if (result.kind === 'section') {
+    return { ...common, key: result.key, section: result.section, unused: result.unused, flagged: result.flagged, warnings: result.warnings.map(({ rule, path, message }) => ({ rule, path, message })) } as Prisma.InputJsonValue;
+  }
+  if (result.kind === 'component') return { ...common, brief: result.brief, flagged: result.flagged } as unknown as Prisma.InputJsonValue;
+  return { ...common, error: result.error } as Prisma.InputJsonValue;
+}
+
+export type AssembleOutcome = { status: 'PREVIEW_READY'; releaseId: string } | { status: 'FIT_FAILED'; reason: string } | { status: 'gone' };
+
+export interface AssembleDeps {
+  verify: (releaseId: string) => Promise<{ ok: boolean; failures?: string[] }>;
+}
+const defaultDeps: AssembleDeps = { verify: (id) => verifyRelease(id) };
+
+/**
+ * Builds and verifies the preview release for a fitted request, and moves the
+ * request on. Every move is conditional on the request still being in the
+ * state this job left it in, with this job's id: a withdraw or a newer fit
+ * that landed meanwhile wins, and this one changes nothing.
+ */
+export async function assembleAddition(
+  requestId: string,
+  jobId: string,
+  fit: SectionFit,
+  opts: { from?: 'FITTING' | 'STALE' } & Partial<AssembleDeps> = {},
+): Promise<AssembleOutcome> {
+  const deps = { ...defaultDeps, ...opts };
+  const from = opts.from ?? 'FITTING';
+  const request = await prisma.additionRequest.findFirst({ where: { id: requestId, status: from, buildJobId: jobId } });
+  if (!request) return { status: 'gone' };
+  const site = await prisma.website.findUnique({ where: { id: request.websiteId }, select: { id: true, name: true, liveRelease: { select: { id: true, spec: true } } } });
+
+  const fail = async (reason: string, summary = 'The preview could not be prepared automatically. Platform staff have been told and will follow up.'): Promise<AssembleOutcome> => {
+    logger.warn('Site addition could not be assembled', 'provisioning', { requestId, reason });
+    await prisma.additionRequest.updateMany({
+      where: { id: requestId, status: from, buildJobId: jobId },
+      data: { status: 'FIT_FAILED', fit: { ...(storedFit(fit) as object), kind: 'failed', error: reason, summary } as Prisma.InputJsonValue },
+    });
+    return { status: 'FIT_FAILED', reason };
+  };
+
+  if (!site?.liveRelease) return fail('The site has no live release.', 'Additions are made to the live site, and this site is not live. Publish it first.');
+  const base = upgradeStoredSpec(site.liveRelease.spec) as Spec;
+  const placement = request.placement as Placement;
+  const placed = placeAddition(base, request.pageSlug, placement, fit.section as unknown as Section, requestId);
+  if (!placed.ok) return fail(placed.reason, `${placed.reason} Withdraw this request and ask again.`);
+  const problems = additionProblems(base, placed.spec, request.pageSlug, placed.index);
+  if (problems.length) return fail(problems.join('; '));
+
+  const built = await createReleaseFromSpec(site.id, placed.spec, request.requestedById, { origin: 'ADDITION' });
+  if (!built.ok) return fail(built.reason === 'invalid' ? built.issues.slice(0, 3).map((i) => `${i.path}: ${i.message}`).join('; ') : 'The site is gone.');
+  // A release is shared by every spec that matches. An addition needs one of its own, so its
+  // approval decides only it. The spec holds this request's own section id, so a match that is
+  // an unpublished ADDITION release is this request's, made by a step that crashed before it
+  // could record it; anything else is refused.
+  if (!built.created && built.release.id !== request.previewReleaseId) {
+    const existing = await prisma.siteRelease.findFirst({ where: { id: built.release.id, websiteId: site.id }, select: { origin: true, publishedAt: true } });
+    if (existing?.origin !== 'ADDITION' || existing.publishedAt) {
+      return fail(`The result matches an existing release (${built.release.id}).`, 'The result is the same as a version the site already has, so there is nothing new to preview.');
+    }
+  }
+  const verified = await deps.verify(built.release.id);
+  if (!verified.ok) return fail(`The preview failed its checks: ${(verified.failures ?? []).slice(0, 3).join('; ')}`);
+
+  const moved = await prisma.additionRequest.updateMany({
+    where: { id: requestId, status: from, buildJobId: jobId },
+    data: {
+      status: 'PREVIEW_READY',
+      previewReleaseId: built.release.id,
+      baseReleaseId: site.liveRelease.id,
+      fit: storedFit(fit, { index: placed.index, sectionId: additionSectionId(requestId) }),
+    },
+  });
+  if (moved.count !== 1) return { status: 'gone' };
+
+  // Only to a requester who may still ask for additions (role and policy, now).
+  const mayStill = await checkMemberPermission(request.organizationId, request.requestedById, 'websites', 'request_addition').catch(() => false);
+  if (!mayStill) return { status: 'PREVIEW_READY', releaseId: built.release.id };
+  await createNotification({
+    type: 'ADDITION_PREVIEW_READY',
+    title: `Preview ready: ${request.title}`,
+    body: `Your request for ${site.name} has a preview. Check it, then ask for approval to put it live.`,
+    data: { additionId: requestId, websiteId: site.id, actionPath: `/tenant/${request.organizationId}/websites/${site.id}/additions/${requestId}` },
+    recipientIds: [request.requestedById],
+    orgId: request.organizationId,
+  }).catch((error) => logger.warn('Preview-ready notice failed', 'provisioning', { requestId, error: String(error) }));
+  return { status: 'PREVIEW_READY', releaseId: built.release.id };
+}

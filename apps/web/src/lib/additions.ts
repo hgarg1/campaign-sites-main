@@ -10,7 +10,7 @@
  */
 import type { AdditionRequest, AdditionStatus, Prisma } from '@prisma/client';
 import { prisma } from '@/lib/database';
-import { pathToSlug, upgradeStoredSpec } from '@campaignsites/provisioning-core';
+import { upgradeStoredSpec } from '@campaignsites/provisioning-core';
 
 export const ADDITION_LIMITS = {
   title: 120,
@@ -171,35 +171,27 @@ function headingOf(content: unknown): string | null {
 
 /**
  * The pages a request can target, with their sections: those of the live
- * release (what the addition is applied to), or the draft's while the site has
- * never been published.
+ * release, which is what an addition is applied to. A site that was never
+ * published has none: approving an addition would publish its whole draft.
  */
 export async function sitePages(websiteId: string): Promise<{ pages: SitePage[]; live: boolean }> {
   const site = await prisma.website.findUnique({ where: { id: websiteId }, select: { liveRelease: { select: { spec: true } } } });
-  if (site?.liveRelease) {
-    const spec = upgradeStoredSpec(site.liveRelease.spec) as { pages?: Array<{ slug: string; title: string; sections?: Array<{ type: string; variant: string; content?: unknown }> }> };
-    return {
-      live: true,
-      pages: (spec.pages ?? []).map((p) => ({
-        slug: p.slug,
-        title: p.title,
-        sections: (p.sections ?? []).map((s) => ({ type: s.type, variant: s.variant, heading: headingOf(s.content) })),
-      })),
-    };
-  }
-  const rows = await prisma.page.findMany({ where: { websiteId }, orderBy: { createdAt: 'asc' }, select: { path: true, title: true, content: true } });
+  if (!site?.liveRelease) return { live: false, pages: [] };
+  const spec = upgradeStoredSpec(site.liveRelease.spec) as { pages?: Array<{ slug: string; title: string; sections?: Array<{ type: string; variant: string; content?: unknown }> }> };
   return {
-    live: false,
-    pages: rows.map((r) => {
-      const sections = ((r.content ?? {}) as { sections?: Array<{ type: string; variant: string; content?: unknown }> }).sections ?? [];
-      return { slug: pathToSlug(r.path), title: r.title, sections: sections.map((s) => ({ type: s.type, variant: s.variant, heading: headingOf(s.content) })) };
-    }),
+    live: true,
+    pages: (spec.pages ?? []).map((p) => ({
+      slug: p.slug,
+      title: p.title,
+      sections: (p.sections ?? []).map((s) => ({ type: s.type, variant: s.variant, heading: headingOf(s.content) })),
+    })),
   };
 }
 
 /** The page must exist, the placement must fit it, and every photo must be one of this site's uploads. */
 export async function checkAgainstSite(websiteId: string, input: AdditionInput): Promise<void> {
-  const { pages } = await sitePages(websiteId);
+  const { pages, live } = await sitePages(websiteId);
+  if (!live) throw new AdditionInputError('Publish the site first: additions are made to the live site.', 'pageSlug');
   const page = pages.find((p) => p.slug === input.pageSlug);
   if (!page) throw new AdditionInputError('Choose a page of this site', 'pageSlug');
   if ('after' in input.placement && input.placement.after >= page.sections.length) {
@@ -254,7 +246,7 @@ export async function createDraft(data: Prisma.AdditionRequestUncheckedCreateInp
 /** What the tenant routes return: never the fit's internals. */
 export function additionView(r: AdditionRequest, requester?: { id: string; name: string | null; email: string } | null) {
   // Only the fit's curated, tenant-safe summary: never the model's own words or catalogue internals.
-  const fit = (r.fit ?? null) as { kind?: string; summary?: string } | null;
+  const fit = (r.fit ?? null) as { kind?: string; summary?: string; index?: number; refresh?: string } | null;
   return {
     id: r.id,
     title: r.title,
@@ -269,6 +261,10 @@ export function additionView(r: AdditionRequest, requester?: { id: string; name:
     /** A plain-words summary of what the fit made, or why it needs a new component. */
     outcome: fit ? { kind: fit.kind ?? null, summary: fit.summary ?? null } : null,
     previewReleaseId: r.previewReleaseId,
+    /** Out of date, and the preview cannot be refreshed on its own: the requester has to ask again. */
+    stuck: r.status === 'STALE' && fit?.refresh === 'page_changed',
+    /** Where on its page the preview put the new section (its index among the page's sections). */
+    placedAt: r.previewReleaseId && typeof fit?.index === 'number' ? fit.index : null,
     staffNote: r.staffNote,
     submittedAt: r.submittedAt,
     liveAt: r.liveAt,

@@ -230,7 +230,47 @@ Notes ADD-8 must keep:
   - Routes go under `api/tenant/[orgId]/websites/[websiteId]/additions/**` and follow the guard-test rules: `authorizeWebsiteRequest` in every handler, queries by `access.website!.id`.
   - Limit: 3 open requests per site, set in config.
 
-### Phase 3 — fit and preview
+### Phase 3 — fit and preview (done 2026-12-10)
+
+Built, then a UI pass and a security pass:
+
+- **The fit** (`ai-pipeline/src/edit/addition-fit.ts`).
+  - A decision call picks one offered catalogue section, or writes a component brief. Its key, photos and role are checked against what was offered.
+  - `writeSection` then writes it, with the request as quoted, untrusted data. The requester's own words must appear verbatim.
+  - Code checks the copy rules, and a reviewer from another model family reads it.
+  - Every summary a tenant sees is written by code.
+  - No model output can set a URL, a form, a donate amount or an asset: those come from code, the site's facts and the request's own photos.
+- **Assembly** (`lib/addition-assemble.ts`).
+  - Code places exactly one section on the live spec, with the id `add-<request>`, then checks that nothing else changed: other sections, the theme, the site's details, and staff-only values.
+  - The release is the addition's own, with origin ADDITION. It is verified before the request moves to PREVIEW_READY. A retried step takes up its own unpublished release.
+- **Runs** (`workflows/addition-fit.ts`, `lib/addition-fit-run.ts`).
+  - Each fit is an EDITOR BuildJob in three steps: prepare, run, settle.
+  - Budget: the worst case of about 10 section actions is checked under a per-org lock, and fits still running count as spent.
+  - A retried step whose model calls had begun stops instead of paying twice.
+  - Withdrawing cancels the job, and the run checks the request is still its own before calling anything.
+  - Every status move is conditional on status plus `buildJobId`.
+- **Live-only.** Additions are made to the live release. A site never published gets "Publish the site first".
+- **Stale** (`lib/addition-stale.ts`).
+  - When an additions route is read, previews made on an older live release become STALE and their pending approval is cancelled.
+  - A refresh with no model calls rebuilds the preview, but only when the request's page and `spec.site` are unchanged. Otherwise the request says to ask again and stops polling.
+  - A refresh that never started is retried after 10 minutes.
+- **Publishing fails closed** (`site-publish.ts`). An ADDITION release that was never live needs an APPROVED request pointing at it. This covers a preview replaced by a refresh, and a release made as its request was withdrawn.
+- **UI.**
+  - The request page has a Preview card: Open preview mints a fresh 2-hour link, with a before/after outline of the page.
+  - Pages follow along while the platform works: polling backs off from 4 s to 15 s and pauses in hidden tabs, and status changes are announced.
+  - Each state has one next-step line; a failure's own explanation replaces the generic one.
+- **Notices.** `ADDITION_PREVIEW_READY` goes to the requester only while they still hold `request_addition`, with `data.actionPath`. The tenant bell does not link notifications yet (ADD-15).
+
+Notes later phases must keep:
+
+- **ADD-10, approval.**
+  - In one conditional swap, check that the request is AWAITING_APPROVAL, `baseReleaseId === website.liveReleaseId`, `previewReleaseId` is the approved release, and verification passed. Move `liveReleaseId` only `where liveReleaseId = baseReleaseId`.
+  - Don't rely on `reconcileStale` having run.
+  - Approvers see the requester's full words and `fit.flagged`. Those words skip the copy rules by design: they are the requester's. Consider showing the deterministic copy rules on them as warnings.
+- **Draft publishes.** The site's draft does not contain the addition, so publishing the draft after an addition went live would drop it. ADD-10 must also write the section into the draft, or warn.
+- **ADD-13.** Pass `available` to `additionCatalogue` in `runFit`, and check entitlements in `additionProblems`.
+- **Reads that write.** `reconcileStale` runs on reads for anyone with `websites:read`, even in a suspended org. It only marks previews the live site has outdated, and starts at most one refresh each.
+
 
 - **ADD-8 · The fit stage — L.** `packages/ai-pipeline/src/edit/addition-fit.ts`.
   - Input: the page's current sections, the catalogue *this org may use* (entitlement-filtered, plannable types only), the media inventory, and the prompt and text as **untrusted data** (`untrusted.ts`).

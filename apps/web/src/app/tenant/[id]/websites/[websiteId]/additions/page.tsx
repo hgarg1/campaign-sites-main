@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { TenantLayout } from '@/components/tenant/shared';
 import { AdditionForm } from '@/components/tenant/additions/AdditionForm';
-import { CLOSED, STATUS, Skeleton, StatusBadge, readJson, type AdditionsIndex } from '@/components/tenant/additions/shared';
+import { CLOSED, STATUS, Skeleton, StatusBadge, isWorking, nextStep, readJson, usePolling, type AdditionsIndex } from '@/components/tenant/additions/shared';
 
 /**
  * ADD-7: site additions. Ask for something new on the site (photos, your own
@@ -34,6 +34,9 @@ export default function AdditionsPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // A request being prepared turns into a preview on its own; the list follows along.
+  usePolling(!!index && !creating && index.data.some(isWorking), load);
 
   const atLimit = index ? index.open >= index.limits.openPerSite : false;
   const detail = (id: string) => `/tenant/${orgId}/websites/${websiteId}/additions/${id}`;
@@ -96,7 +99,7 @@ export default function AdditionsPage() {
                   {index.limits.openPerSite} requests are open. Finish or withdraw one to ask again.
                 </p>
               )}
-              {index.pages.length === 0 && <p className="text-xs text-gray-600">Add a page to the site first.</p>}
+              {!index.live && <p className="max-w-xs text-xs text-gray-600">Publish the site first: additions are made to the live site.</p>}
             </div>
           ) : (
             <p className="max-w-xs text-sm text-gray-600">Your role can see requests but not make them. An owner can give you “Request additions”.</p>
@@ -143,7 +146,7 @@ export default function AdditionsPage() {
                     <Link href={detail(a.id)} className="flex flex-col gap-1 px-5 py-4 hover:bg-gray-50 focus:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-ring sm:flex-row sm:items-center sm:gap-4">
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-medium text-gray-900">{a.title}</p>
-                        <p className="truncate text-sm text-gray-600">{STATUS[a.status].next}</p>
+                        <p className="truncate text-sm text-gray-600">{nextStep(a).lead}</p>
                       </div>
                       <div className="flex shrink-0 items-center gap-3 text-xs text-gray-500">
                         <span>

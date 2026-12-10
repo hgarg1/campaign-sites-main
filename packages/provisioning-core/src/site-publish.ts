@@ -100,12 +100,25 @@ export async function publishWebsite(
 
   // A site addition's release goes live only through its own approval (ADD-10):
   // before the requester asks, there is no approval row for the check above.
-  const addition = await prisma.additionRequest.findFirst({
-    where: { previewReleaseId: target.id, websiteId: site.id, status: { notIn: ['APPROVED', 'LIVE'] } },
-    select: { id: true },
-  });
-  if (addition) {
-    return { ok: false, status: 409, error: 'This release is a site addition that has not been approved. It goes live when it is approved.' };
+  // Fail closed: an addition release that was never live needs a request that
+  // points at it and is APPROVED. One no request points at any more (replaced
+  // by a refreshed preview, or made while its request was withdrawn) never goes live.
+  if (target.origin === 'ADDITION' && !target.publishedAt) {
+    const approved = await prisma.additionRequest.findFirst({
+      where: { previewReleaseId: target.id, websiteId: site.id, status: 'APPROVED' },
+      select: { id: true },
+    });
+    if (!approved) {
+      return { ok: false, status: 409, error: 'This release is a site addition that has not been approved. It goes live when it is approved.' };
+    }
+  } else {
+    const addition = await prisma.additionRequest.findFirst({
+      where: { previewReleaseId: target.id, websiteId: site.id, status: { notIn: ['APPROVED', 'LIVE'] } },
+      select: { id: true },
+    });
+    if (addition) {
+      return { ok: false, status: 409, error: 'This release is a site addition that has not been approved. It goes live when it is approved.' };
+    }
   }
 
   // ADD-1: a build's or an addition's release goes live only after its checks (PW-208) have run.

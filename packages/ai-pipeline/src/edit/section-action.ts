@@ -90,7 +90,7 @@ const digits = (s: string) => s.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
  * ones did not. PW-225/PW-226: nor a number, or voting logistics, that neither the old words nor
  * the campaign's facts and description give.
  */
-function copyRuleProblems(slots: AiTextSlot[], texts: string[], campaign: Array<string | null> = []): string[] {
+export function copyRuleProblems(slots: AiTextSlot[], texts: string[], campaign: Array<string | null> = []): string[] {
   const before = slots.map((s) => s.text).join('\n');
   const sources = [before, ...campaign];
   const known = knownNumbers(sources);

@@ -8,7 +8,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { AdditionForm } from '@/components/tenant/additions/AdditionForm';
 import { PageOutline } from '@/components/tenant/additions/PageOutline';
-import { Progress, STATUS, StatusBadge, placementText, type Limits, type SitePage } from '@/components/tenant/additions/shared';
+import { PreviewCard } from '@/components/tenant/additions/PreviewCard';
+import { Progress, STATUS, StatusBadge, WorkingBar, isWorking, nextStep, placementText, type Limits, type SitePage } from '@/components/tenant/additions/shared';
 
 const PAGE: SitePage = {
   slug: '',
@@ -62,6 +63,8 @@ describe('AdditionForm', () => {
           requester: null,
           outcome: null,
           previewReleaseId: null,
+          placedAt: null,
+          stuck: false,
           staffNote: null,
           submittedAt: null,
           liveAt: null,
@@ -99,5 +102,54 @@ describe('request status', () => {
     expect(placementText({ auto: true }, PAGE)).toBe('Wherever it fits best');
     expect(placementText({ after: -1 }, PAGE)).toBe('At the top of the page');
     expect(placementText({ after: 0 }, PAGE)).toBe('After “Jordan for Council”');
+  });
+});
+
+describe('PreviewCard (ADD-9)', () => {
+  const addition = {
+    id: 'a1', title: 'Schools plan', pageSlug: '', placement: { auto: true }, prompt: 'x', providedText: [], assetIds: [], status: 'PREVIEW_READY',
+    requestedById: 'u1', requester: null, outcome: null, previewReleaseId: 'rel_p', placedAt: 1, stuck: false, staffNote: null, submittedAt: null, liveAt: null,
+    createdAt: '2026-12-10T00:00:00Z', updatedAt: '2026-12-10T00:00:00Z',
+  } as const;
+
+  it('shows the page now and with the addition, the new section where the preview put it', () => {
+    const out = renderToStaticMarkup(<PreviewCard apiBase="/api/x" addition={addition as never} page={PAGE} />);
+    expect(out).toContain('Open preview');
+    expect(out).toContain('(opens in a new tab)');
+    const after = out.slice(out.indexOf('With this addition'));
+    expect(after.indexOf('Jordan for Council')).toBeLessThan(after.indexOf('New: Schools plan'));
+    expect(after.indexOf('New: Schools plan')).toBeLessThan(after.indexOf('issues (section 2)'));
+    expect(out.slice(0, out.indexOf('With this addition'))).not.toContain('New: Schools plan');
+  });
+
+  it('puts a section placed at the top first', () => {
+    const out = renderToStaticMarkup(<PreviewCard apiBase="/api/x" addition={{ ...addition, placedAt: 0 } as never} page={PAGE} />);
+    const after = out.slice(out.indexOf('With this addition'));
+    expect(after.indexOf('New: Schools plan')).toBeLessThan(after.indexOf('Jordan for Council'));
+  });
+});
+
+describe('WorkingBar', () => {
+  it('is a polite status with words, and calm for people who reduce motion', () => {
+    const out = renderToStaticMarkup(<WorkingBar label="Being prepared" />);
+    expect(out).toContain('role="status"');
+    expect(out).toContain('Being prepared');
+    expect(out).toContain('motion-reduce:animate-pulse');
+  });
+});
+
+describe('nextStep and isWorking', () => {
+  it('lets a failure or a stuck preview explain itself instead of contradicting it', () => {
+    const budget = { status: 'FIT_FAILED', stuck: false, outcome: { kind: 'failed', summary: 'Your organization has used its model budget for the month.' } } as const;
+    expect(nextStep(budget as never)).toEqual({ lead: budget.outcome.summary, detail: null });
+    const stuck = { status: 'STALE', stuck: true, outcome: { kind: 'section', summary: 'The page changed. Withdraw this request and ask again.' } } as const;
+    expect(nextStep(stuck as never).lead).toMatch(/Withdraw this request/);
+    expect(isWorking(stuck as never)).toBe(false);
+    expect(isWorking({ status: 'STALE', stuck: false } as never)).toBe(true);
+  });
+
+  it('keeps the generic line first while the request is moving, with what was made beneath', () => {
+    const ready = { status: 'PREVIEW_READY', stuck: false, outcome: { kind: 'section', summary: 'Prepared as a biography.' } } as const;
+    expect(nextStep(ready as never)).toEqual({ lead: STATUS.PREVIEW_READY.next, detail: 'Prepared as a biography.' });
   });
 });

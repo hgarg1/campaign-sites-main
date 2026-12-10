@@ -50,7 +50,7 @@ export type SectionAiResponse =
   | { ok: false; status: number; reason: string; error: string; jobId?: string };
 
 /** This month's model spend of an org, or (BILL-5) a pool of orgs, as the plan's budget counts it (lib/billing/budget). */
-const monthSpend = (organizationIds: string | string[]) => monthlySpendUsd(organizationIds, new Date(), Array.isArray(organizationIds) ? 'pool' : 'own');
+export const monthSpend = (organizationIds: string | string[]) => monthlySpendUsd(organizationIds, new Date(), Array.isArray(organizationIds) ? 'pool' : 'own');
 
 /** The campaign facts the build read from the brief, else what the site settings hold. */
 async function campaignFacts(websiteId: string, siteDraft: unknown): Promise<string> {

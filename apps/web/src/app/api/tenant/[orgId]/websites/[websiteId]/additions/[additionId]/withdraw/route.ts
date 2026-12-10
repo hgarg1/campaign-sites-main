@@ -41,6 +41,10 @@ export async function POST(_req: NextRequest, { params }: Params) {
       const r = await tx.additionRequest.updateMany({ where: { id: row.id, websiteId, status: { in: [...WITHDRAWABLE_STATUSES] } }, data: { status: 'WITHDRAWN' } });
       if (r.count !== 1) return false;
       await tx.releaseApproval.updateMany({ where: { additionRequestId: row.id, websiteId, status: 'PENDING' }, data: { status: 'CANCELLED', decidedAt: now, decidedBy: access.userId } });
+      // A fit still running stops at its next step and spends nothing more (ADD-8).
+      if (row.buildJobId) {
+        await tx.buildJob.updateMany({ where: { id: row.buildJobId, websiteId, status: { in: ['PENDING', 'IN_PROGRESS'] } }, data: { status: 'CANCELLED', completedAt: now, error: 'The request was withdrawn' } });
+      }
       return true;
     });
     if (!moved) return NextResponse.json({ error: 'This request changed meanwhile. Reload it.' }, { status: 409 });

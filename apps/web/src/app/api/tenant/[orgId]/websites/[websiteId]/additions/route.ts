@@ -15,6 +15,7 @@ import {
   sitePages,
 } from '@/lib/additions';
 import { canApprove } from '@/lib/release-approvals';
+import { reconcileStale } from '@/lib/addition-stale';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,6 +31,8 @@ export async function GET(_req: NextRequest, { params }: Params) {
   if (!access.ok) return access.response;
   try {
     const websiteId = access.website!.id;
+    // A preview made on an older live release is never shown as ready (ADD-9).
+    await reconcileStale(websiteId);
     const [rows, requester, approver, context] = await Promise.all([
       prisma.additionRequest.findMany({ where: { websiteId }, orderBy: { createdAt: 'desc' }, take: 100 }),
       authorizeWebsiteRequest({ orgId: params.orgId, websiteId: params.websiteId, permission: { resource: 'websites', action: 'request_addition' } }),

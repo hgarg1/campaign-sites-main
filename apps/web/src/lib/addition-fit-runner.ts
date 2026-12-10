@@ -1,13 +1,28 @@
 /**
- * Starts the fit of a submitted site addition (ADD-8): the request is read
- * against the catalogue and becomes a preview, or a brief for platform staff.
- *
- * Phase 2 (ADD-7) only records that the request waits for its fit. ADD-8
- * replaces the body with the fit job; callers already treat it as
- * fire-and-forget, and it must never throw into the route that submitted.
+ * Starts the fit of a submitted site addition (ADD-8) as a workflow
+ * (workflows/addition-fit.ts). Never throws into the route that submitted:
+ * when the workflow cannot be started, the request is marked as failed with
+ * a reason staff can see, rather than left waiting for a fit that never runs.
  */
+import { start } from 'workflow/api';
+import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
+import { fitAdditionWorkflow } from '@/workflows/addition-fit';
 
-export async function startAdditionFit(additionId: string): Promise<void> {
-  logger.info('Site addition waits for its fit', 'provisioning', { additionId });
+export async function startAdditionFit(requestId: string): Promise<void> {
+  try {
+    await start(fitAdditionWorkflow, [{ requestId }]);
+  } catch (error) {
+    logger.error('Could not start a site addition fit', 'provisioning', error, { requestId });
+    await prisma.additionRequest
+      .updateMany({
+        where: { id: requestId, status: 'FITTING' },
+        data: {
+          status: 'FIT_FAILED',
+          fitAttempts: { increment: 1 },
+          fit: { kind: 'failed', error: `The fit could not start: ${error instanceof Error ? error.message : String(error)}`.slice(0, 2000), summary: 'The preview could not be prepared automatically. Platform staff have been told and will follow up.' },
+        },
+      })
+      .catch(() => undefined);
+  }
 }

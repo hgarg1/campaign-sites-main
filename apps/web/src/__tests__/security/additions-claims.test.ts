@@ -35,7 +35,6 @@ describe('additions claims (ADD-6)', () => {
 
 describe('custom role permissions are checked for shape (ADD-6 review)', () => {
   it('accepts well-formed entries and names the first bad one', () => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
     const { permissionEntriesError } = require('@/lib/member-policy');
     expect(permissionEntriesError([{ resource: 'websites', actions: ['read', 'request_addition'] }, { resource: 'members', actions: ['*'] }])).toBeNull();
     expect(permissionEntriesError('x')).toMatch(/list/);

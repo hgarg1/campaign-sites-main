@@ -1,5 +1,7 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
+
 /** ADD-7: what the additions pages share: the request's shape, its status in words, and its progress. */
 
 export type AdditionStatus =
@@ -38,6 +40,10 @@ export interface Addition {
   requester: { id: string; name: string } | null;
   outcome: { kind: string | null; summary: string | null } | null;
   previewReleaseId: string | null;
+  /** Where on its page the preview put the new section. */
+  placedAt: number | null;
+  /** Out of date, and it cannot be refreshed on its own. */
+  stuck: boolean;
   staffNote: string | null;
   submittedAt: string | null;
   liveAt: string | null;
@@ -175,6 +181,62 @@ export function Skeleton({ rows = 3, label = 'Loading' }: { rows?: number; label
           <div className="mt-3 h-3 w-2/3 rounded bg-gray-100" />
         </div>
       ))}
+    </div>
+  );
+}
+
+/** Statuses in which the platform is working and the page should follow along. */
+export const WORKING = new Set<AdditionStatus>(['FITTING', 'STALE', 'APPROVED']);
+
+/** Is the platform still working on it (and so worth following)? */
+export const isWorking = (a: Pick<Addition, 'status' | 'stuck'>) => WORKING.has(a.status) && !a.stuck;
+
+/**
+ * What to tell the requester now. Where the run left its own explanation (a
+ * failure, or a preview that cannot be refreshed), that replaces the generic
+ * line rather than contradicting it.
+ */
+export function nextStep(a: Pick<Addition, 'status' | 'stuck' | 'outcome'>): { lead: string; detail: string | null } {
+  const summary = a.outcome?.summary ?? null;
+  if (summary && (a.status === 'FIT_FAILED' || a.stuck)) return { lead: summary, detail: null };
+  return { lead: STATUS[a.status].next, detail: summary };
+}
+
+/**
+ * Calls `refresh` while `active`: every 4 seconds at first, easing to every
+ * 15, and not at all while the tab is hidden (it refreshes on coming back).
+ */
+export function usePolling(active: boolean, refresh: () => unknown) {
+  const latest = useRef(refresh);
+  latest.current = refresh;
+  useEffect(() => {
+    if (!active) return;
+    let delay = 4000;
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      if (document.visibilityState === 'visible') latest.current();
+      delay = Math.min(15000, Math.round(delay * 1.3));
+      timer = setTimeout(tick, delay);
+    };
+    timer = setTimeout(tick, delay);
+    const onShow = () => document.visibilityState === 'visible' && latest.current();
+    document.addEventListener('visibilitychange', onShow);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onShow);
+    };
+  }, [active]);
+}
+
+/** A thin bar that moves while the platform works; announced once by its label. */
+export function WorkingBar({ label }: { label: string }) {
+  return (
+    <div className="mt-4" role="status" aria-live="polite">
+      <span className="sr-only">{label}</span>
+      <div className="h-1.5 w-full overflow-hidden rounded-full bg-gray-100" aria-hidden="true">
+        <div className="h-full w-1/3 animate-[addition-progress_1.6s_ease-in-out_infinite] rounded-full bg-brand motion-reduce:w-full motion-reduce:animate-pulse" />
+      </div>
+      <style>{`@keyframes addition-progress{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}`}</style>
     </div>
   );
 }

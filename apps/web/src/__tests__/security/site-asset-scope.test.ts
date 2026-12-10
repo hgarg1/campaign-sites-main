@@ -72,7 +72,6 @@ describe('GET /api/render/media (ADD-2)', () => {
 describe('GET /api/render/media: photos held for a site addition (ADD-7)', () => {
   let png: Buffer;
   beforeAll(async () => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
     const sharp = require('sharp');
     png = await sharp({ create: { width: 4, height: 4, channels: 3, background: '#336699' } }).png().toBuffer();
   });

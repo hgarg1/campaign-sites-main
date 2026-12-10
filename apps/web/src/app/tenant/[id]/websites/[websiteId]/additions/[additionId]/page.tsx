@@ -1,12 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { TenantLayout } from '@/components/tenant/shared';
 import { AdditionForm } from '@/components/tenant/additions/AdditionForm';
 import { thumbUrl } from '@/components/editor/MediaPicker';
-import { Progress, STATUS, Skeleton, StatusBadge, placementText, readJson, type Addition, type AdditionsIndex } from '@/components/tenant/additions/shared';
+import { PreviewCard } from '@/components/tenant/additions/PreviewCard';
+import { Progress, STATUS, Skeleton, StatusBadge, WorkingBar, isWorking, nextStep, usePolling, placementText, readJson, type Addition, type AdditionsIndex } from '@/components/tenant/additions/shared';
 
 const WITHDRAWABLE = new Set(['DRAFT', 'FITTING', 'FIT_FAILED', 'NEEDS_COMPONENT', 'COMPONENT_BUILDING', 'PREVIEW_READY', 'AWAITING_SIGNOFF', 'AWAITING_APPROVAL', 'STALE']);
 
@@ -47,6 +48,19 @@ export default function AdditionPage() {
 
   /** Routes that change a request answer without the requester's name; keep the one shown. */
   const keep = (next: Addition) => setAddition((cur) => ({ ...next, requester: next.requester ?? cur?.requester ?? null }));
+
+  const shownStatus = useRef<string | null>(null);
+  shownStatus.current = addition?.status ?? null;
+
+  // While the platform works on it, the page follows along; a change of status is announced.
+  const working = !!addition && isWorking(addition) && !editing;
+  usePolling(working, async () => {
+    const r = await fetch(`${apiBase}/additions/${additionId}`).catch(() => null);
+    if (!r?.ok) return;
+    const d = (await r.json()) as { addition: Addition };
+    if (shownStatus.current && shownStatus.current !== d.addition.status) setNotice(`Now: ${STATUS[d.addition.status].label}.`);
+    keep(d.addition);
+  });
 
   const act = async (path: string, method: 'POST' | 'DELETE', done: string) => {
     setBusy(true);
@@ -122,8 +136,9 @@ export default function AdditionPage() {
               <div className="mt-4 overflow-x-auto">
                 <Progress status={addition.status} />
               </div>
-              <p className="mt-4 text-sm text-gray-700">{STATUS[addition.status].next}</p>
-              {addition.outcome?.summary && <p className="mt-2 text-sm text-gray-700">{addition.outcome.summary}</p>}
+              <p className="mt-4 text-sm text-gray-700">{nextStep(addition).lead}</p>
+              {working && <WorkingBar label={`${STATUS[addition.status].label}. This page updates by itself.`} />}
+              {nextStep(addition).detail && <p className="mt-2 text-sm text-gray-600">{nextStep(addition).detail}</p>}
               {addition.staffNote && (
                 <div className="mt-4 rounded-lg bg-gray-50 p-3">
                   <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">From platform staff</p>
@@ -131,6 +146,10 @@ export default function AdditionPage() {
                 </div>
               )}
             </section>
+
+            {addition.previewReleaseId && ['PREVIEW_READY', 'AWAITING_APPROVAL', 'APPROVED'].includes(addition.status) && (
+              <PreviewCard apiBase={apiBase} addition={addition} page={page ?? undefined} />
+            )}
 
             <section className="rounded-xl border border-gray-200 bg-white p-6" aria-labelledby="ask-title">
               <h2 id="ask-title" className="text-sm font-semibold text-gray-900">

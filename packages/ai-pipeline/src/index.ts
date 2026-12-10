@@ -15,3 +15,4 @@ export * from './audit/rules';
 export * from './audit/review';
 export * from './audit/grounding';
 export * from './edit/section-action';
+export * from './edit/addition-fit';

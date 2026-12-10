@@ -1,0 +1,198 @@
+/**
+ * ADD-8 / ADD-9: running the fit of a submitted site addition. The workflow
+ * (workflows/addition-fit.ts) calls these as steps; they hold the logic, so
+ * they can be tested without the workflow runtime.
+ *
+ *   prepare - the request is still FITTING; the org's model budget covers a
+ *             fit; one EDITOR BuildJob row is made (or found, on a retry) and
+ *             the request points at it. Every model call is charged to it, so
+ *             the spend counts toward the org's month like any build (PW-203).
+ *   run     - the fit itself (ai-pipeline fitAddition). On a retry after the
+ *             job finished, its saved result is returned without new calls.
+ *   settle  - the request moves on: a preview (ADD-9), a brief for staff, or
+ *             a failure. Every move is conditional on the request still being
+ *             this job's and in the state the job expects.
+ */
+import type { Prisma } from '@prisma/client';
+import { additionCatalogue, factsText, fitAddition, type AdditionFitResult, type CampaignFacts, type PlanAsset, type SiteFacts } from '@campaignsites/ai-pipeline';
+import { upgradeStoredSpec } from '@campaignsites/provisioning-core';
+import { prisma } from '@/lib/database';
+import { logger } from '@/lib/logger';
+import { getProvisioningLimits } from '@/lib/provisioning-limits';
+import { monthSpend } from '@/lib/section-ai';
+import { assembleAddition, storedFit, type AssembleDeps } from '@/lib/addition-assemble';
+import type { TextBlock } from '@/lib/additions';
+
+/**
+ * A fit costs at most about this many editor section actions: two decisions,
+ * two writing rounds of up to three attempts, and two reviews. The budget is
+ * checked against the worst case, so a month never ends overspent.
+ */
+export const FIT_COST_FACTOR = 10;
+
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : {});
+const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
+
+export type Prepared = { ok: true; jobId: string } | { ok: false; reason: string };
+
+const FAILED_SUMMARY = 'The preview could not be prepared automatically. Platform staff have been told and will follow up.';
+
+async function failRequest(requestId: string, where: Prisma.AdditionRequestWhereInput, error: string, summary = FAILED_SUMMARY): Promise<void> {
+  await prisma.additionRequest.updateMany({
+    where: { id: requestId, ...where },
+    data: { status: 'FIT_FAILED', fitAttempts: { increment: 1 }, fit: { kind: 'failed', error: error.slice(0, 2000), summary } },
+  });
+}
+
+export async function prepareFit(requestId: string): Promise<Prepared> {
+  const request = await prisma.additionRequest.findUnique({ where: { id: requestId } });
+  if (!request || request.status !== 'FITTING') return { ok: false, reason: 'not fitting' };
+  // A retried step finds the job it made.
+  if (request.buildJobId) {
+    const job = await prisma.buildJob.findUnique({ where: { id: request.buildJobId }, select: { id: true, input: true } });
+    if (job && obj(job.input).additionId === requestId && obj(job.input).submittedAt === request.submittedAt?.toISOString()) return { ok: true, jobId: job.id };
+  }
+  const limits = await getProvisioningLimits();
+  const perFit = limits.estimatedSectionActionUsd * FIT_COST_FACTOR;
+  // One org's fits are admitted one at a time, each counting the fits still
+  // running as already spent: three requests submitted together cannot all
+  // pass a check that none of them has charged yet.
+  const admitted = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'addition-fit:' + request.organizationId}))`;
+    const [spent, running] = await Promise.all([
+      monthSpend(request.organizationId),
+      tx.buildJob.count({ where: { stage: 'EDITOR', status: 'IN_PROGRESS', website: { organizationId: request.organizationId }, input: { path: ['kind'], equals: 'addition' } } }),
+    ]);
+    if (spent + (running + 1) * perFit > limits.llmBudgetUsdPerMonth) return null;
+    const job = await tx.buildJob.create({
+      data: {
+        websiteId: request.websiteId,
+        stage: 'EDITOR',
+        status: 'IN_PROGRESS',
+        startedAt: new Date(),
+        input: { kind: 'addition', additionId: requestId, submittedAt: request.submittedAt?.toISOString() ?? null, actorUserId: request.requestedById },
+      },
+      select: { id: true },
+    });
+    const claimed = await tx.additionRequest.updateMany({ where: { id: requestId, status: 'FITTING', buildJobId: request.buildJobId }, data: { buildJobId: job.id } });
+    if (claimed.count !== 1) {
+      await tx.buildJob.update({ where: { id: job.id }, data: { status: 'FAILED', completedAt: new Date(), error: 'The request moved on before its fit started' } });
+      return { moved: true as const };
+    }
+    return { jobId: job.id };
+  });
+  if (!admitted) {
+    await failRequest(requestId, { status: 'FITTING' }, 'llm_budget_exceeded', `Your organization has used its model budget for the month, so the preview was not prepared. It can be tried again next month.`);
+    return { ok: false, reason: 'budget' };
+  }
+  if ('moved' in admitted) return { ok: false, reason: 'moved on' };
+  return { ok: true, jobId: admitted.jobId };
+}
+
+/** The campaign facts the build read from the brief, else what the live site states. */
+async function campaignFacts(websiteId: string, site: Obj): Promise<CampaignFacts> {
+  const builder = await prisma.buildJob.findFirst({ where: { websiteId, stage: 'BUILDER', status: 'COMPLETED' }, orderBy: { completedAt: 'desc' }, select: { output: true } });
+  const facts = obj(obj(builder?.output).ingest).facts as CampaignFacts | undefined;
+  if (facts && typeof facts === 'object' && Array.isArray(facts.issues)) return facts;
+  const fact = (v: unknown) => (str(v) ? { value: str(v)!, source: 'form', quote: '' } : null);
+  return { candidateName: fact(site.candidateName), office: fact(site.office), district: fact(site.jurisdiction), electionDate: fact(site.electionDate), issues: [] } as unknown as CampaignFacts;
+}
+
+export async function runFit(requestId: string, jobId: string): Promise<AdditionFitResult> {
+  const job = await prisma.buildJob.findUnique({ where: { id: jobId }, select: { status: true, output: true } });
+  const saved = obj(job?.output).fit as AdditionFitResult | undefined;
+  if ((job?.status === 'COMPLETED' || job?.status === 'FAILED') && saved?.kind) return saved;
+  // Withdrawn (or otherwise stopped) before the model was called: call nothing.
+  if (!job || job.status !== 'IN_PROGRESS') return { kind: 'failed', error: 'The fit job was stopped', summary: FAILED_SUMMARY, logIds: [] };
+
+  const request = await prisma.additionRequest.findFirst({ where: { id: requestId, status: 'FITTING', buildJobId: jobId } });
+  if (!request) {
+    await prisma.buildJob.updateMany({ where: { id: jobId, status: 'IN_PROGRESS' }, data: { status: 'CANCELLED', completedAt: new Date(), error: 'The request moved on' } });
+    return { kind: 'failed', error: 'The request moved on', summary: FAILED_SUMMARY, logIds: [] };
+  }
+  // A retried step whose model calls already began (the last attempt crashed or
+  // timed out mid-fit) stops here rather than paying for them twice.
+  if (obj(job.output).fitStarted) {
+    const result: AdditionFitResult = { kind: 'failed', error: 'The fit was interrupted and is not retried automatically', summary: FAILED_SUMMARY, logIds: [] };
+    await prisma.buildJob.updateMany({ where: { id: jobId, status: 'IN_PROGRESS' }, data: { status: 'FAILED', completedAt: new Date(), output: { fit: result } as Prisma.InputJsonValue, error: result.error } });
+    return result;
+  }
+  await prisma.buildJob.updateMany({ where: { id: jobId, status: 'IN_PROGRESS' }, data: { output: { fitStarted: new Date().toISOString() } } });
+  const website = await prisma.website.findUnique({
+    where: { id: request.websiteId },
+    select: { campaignInfo: true, liveRelease: { select: { spec: true } } },
+  });
+  const finish = async (status: 'COMPLETED' | 'FAILED', output: Obj, error?: string) =>
+    // Only a job still running: a withdraw that cancelled it keeps its CANCELLED.
+    prisma.buildJob.updateMany({ where: { id: jobId, status: 'IN_PROGRESS' }, data: { status, completedAt: new Date(), output: output as Prisma.InputJsonValue, ...(error ? { error: error.slice(0, 2000) } : {}) } });
+
+  if (!website?.liveRelease) {
+    const result: AdditionFitResult = { kind: 'failed', error: 'The site has no live release', summary: 'Additions are made to the live site, and this site is not live. Publish it first.', logIds: [] };
+    await finish('FAILED', { fit: result }, result.error);
+    return result;
+  }
+  const spec = upgradeStoredSpec(website.liveRelease.spec) as Obj & { pages: Array<{ slug: string; title: string; sections: Array<{ type: string; variant: string }> }> };
+  const site = obj(spec.site);
+  const page = spec.pages.find((p) => p.slug === request.pageSlug);
+  const assets = await prisma.siteAsset.findMany({
+    where: { id: { in: request.assetIds }, websiteId: request.websiteId },
+    select: { id: true, kind: true, alt: true, width: true, height: true },
+  });
+  // In the requester's order; a photo deleted since is simply not there.
+  const photos: PlanAsset[] = request.assetIds.flatMap((id) => assets.filter((a) => a.id === id).map((a) => ({ ...a, alt: a.alt ?? '' }) as PlanAsset));
+  const facts = await campaignFacts(request.websiteId, site);
+  const siteFacts: SiteFacts = {
+    name: str(site.name) ?? 'The campaign',
+    candidateName: facts.candidateName?.value ?? str(site.candidateName),
+    office: facts.office?.value ?? str(site.office),
+    district: facts.district?.value ?? str(site.jurisdiction),
+    electionDate: facts.electionDate?.value ?? str(site.electionDate),
+    contactEmail: str(site.contactEmail),
+    volunteerHref: null,
+  };
+
+  try {
+    const result = page
+      ? await fitAddition(
+          { buildJobId: jobId, organizationId: request.organizationId },
+          {
+            request: { title: request.title, prompt: request.prompt, texts: (request.providedText as unknown as TextBlock[]) ?? [] },
+            photos,
+            page: { slug: page.slug, title: page.title, sections: page.sections.map((s) => ({ type: s.type, variant: s.variant })) },
+            catalogue: additionCatalogue({ photos, electionDate: !!siteFacts.electionDate }),
+            facts,
+            site: siteFacts,
+            factsText: factsText(facts),
+            description: str(obj(website.campaignInfo).description),
+          },
+        )
+      : ({ kind: 'failed', error: 'The page is no longer on the live site', summary: 'The page this was asked for is no longer on the live site. Withdraw this request and ask again.', logIds: [] } as AdditionFitResult);
+    await finish(result.kind === 'failed' ? 'FAILED' : 'COMPLETED', { fit: result, version: 1 }, result.kind === 'failed' ? result.error : undefined);
+    return result;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    logger.error('Site addition fit failed', 'provisioning', error, { requestId, jobId });
+    const result: AdditionFitResult = { kind: 'failed', error: message, summary: FAILED_SUMMARY, logIds: [] };
+    await finish('FAILED', { fit: result }, message).catch(() => undefined);
+    return result;
+  }
+}
+
+export type SettleOutcome = 'PREVIEW_READY' | 'NEEDS_COMPONENT' | 'FIT_FAILED' | 'gone';
+
+export async function settleFit(requestId: string, jobId: string, fit: AdditionFitResult, deps: Partial<AssembleDeps> = {}): Promise<SettleOutcome> {
+  const mine = { status: 'FITTING' as const, buildJobId: jobId };
+  if (fit.kind === 'section') {
+    const out = await assembleAddition(requestId, jobId, fit, deps);
+    if (out.status === 'FIT_FAILED') await prisma.additionRequest.updateMany({ where: { id: requestId, status: 'FIT_FAILED', buildJobId: jobId }, data: { fitAttempts: { increment: 1 } } });
+    return out.status;
+  }
+  if (fit.kind === 'component') {
+    const moved = await prisma.additionRequest.updateMany({ where: { id: requestId, ...mine }, data: { status: 'NEEDS_COMPONENT', fit: storedFit(fit) } });
+    // ADD-15 tells the platform staff who may build components.
+    return moved.count === 1 ? 'NEEDS_COMPONENT' : 'gone';
+  }
+  const moved = await prisma.additionRequest.updateMany({ where: { id: requestId, ...mine }, data: { status: 'FIT_FAILED', fitAttempts: { increment: 1 }, fit: storedFit(fit) } });
+  return moved.count === 1 ? 'FIT_FAILED' : 'gone';
+}
