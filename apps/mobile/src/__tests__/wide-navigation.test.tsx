@@ -11,6 +11,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { WorkspaceHeader } from '@/components/WorkspaceHeader';
 import { ThemeProvider } from '@/theme/ThemeProvider';
 
+jest.mock('expo-router', () => ({ router: { push: jest.fn(), back: jest.fn(), canGoBack: () => true, replace: jest.fn() } }));
 jest.mock('@/lib/workspace', () => ({
   useWorkspace: () => ({
     organizations: [
@@ -67,18 +68,24 @@ describe('the campaign switcher', () => {
 });
 
 describe('the tabs', () => {
-  const layout = readFileSync(join(__dirname, '..', 'app', '(app)', '(tabs)', '_layout.tsx'), 'utf8');
+  const read = (...path: string[]) => readFileSync(join(__dirname, '..', ...path), 'utf8');
+  const layout = read('app', '(app)', '(tabs)', '_layout.tsx');
+  const admin = read('app', '(app)', 'admin', '_layout.tsx');
+  // Both workspaces' bars come from one place (MOB-29).
+  const bar = read('components', 'TabBar.tsx');
 
   it('become a rail on the left at expanded width, the bottom bar below that', () => {
-    expect(layout).toMatch(/const rail = useWindowClass\(\)\.windowClass === 'expanded'/);
-    expect(layout).toMatch(/tabBarPosition: rail \? 'left' : 'bottom'/);
-    expect(layout).toMatch(/tabBarVariant: rail \? 'material' : 'uikit'/);
+    expect(bar).toMatch(/const rail = useWindowClass\(\)\.windowClass === 'expanded'/);
+    expect(bar).toMatch(/tabBarPosition: rail \? 'left' : 'bottom'/);
+    expect(bar).toMatch(/tabBarVariant: rail \? 'material' : 'uikit'/);
+    expect(layout).toContain("useTabBar('tab')");
+    expect(admin).toContain("useTabBar('admin_tab')");
   });
 
   it('are the same five, with one badge and one analytics name, whichever way they are drawn', () => {
     expect([...layout.matchAll(/<Tabs\.Screen\s+name="(\w+)"/g)].map((m) => m[1])).toEqual(['index', 'sites', 'votes', 'activity', 'more']);
     expect(layout.match(/tabBarBadge:/g)).toHaveLength(1);
-    expect(layout).toContain('track(`tab.${route.name}`)');
-    expect(layout).not.toMatch(/rail \?[^\n]*(track|tabBarBadge|title:)/);
+    expect(bar).toContain('track(`${prefix}.${route.name}`)');
+    for (const file of [layout, admin, bar]) expect(file).not.toMatch(/rail \?[^\n]*(track|tabBarBadge|title:)/);
   });
 });

@@ -5,7 +5,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AREA, SIGN } from '@campaignsites/design-tokens';
 import { Card, Chevron, EmptyState, Heading, KeyboardSafe, T, Tap, usePageStyle, useScreenEdges } from '@/components/ui';
 import { SiteStatus, StatusChip } from '@/components/status';
-import { WorkspaceHeader } from '@/components/WorkspaceHeader';
+import { PlatformAdminRow, WorkspaceHeader } from '@/components/WorkspaceHeader';
+import { openAdmin } from '@/lib/admin-access';
 import { AsOf } from '@/components/AsOf';
 import { PasskeyOffer } from '@/components/PasskeyOffer';
 import { useSession } from '@/lib/session';
@@ -63,9 +64,12 @@ export default function Home() {
           {state.me === null ? (
             <T tone="secondary">Loading your campaigns…</T>
           ) : !current ? (
-            <EmptyState emoji={AREA.organization} title="No campaign yet">
-              Your account isn’t part of a campaign. Someone on a campaign’s team can invite you.
-            </EmptyState>
+            <>
+              <EmptyState emoji={AREA.organization} title="No campaign yet">
+                Your account isn’t part of a campaign. Someone on a campaign’s team can invite you.
+              </EmptyState>
+              <PlatformAdminRow onOpen={openAdmin} />
+            </>
           ) : overview.status === 'error' ? (
             <Card>
               <Heading emoji={SIGN.warning} tone="danger" role="alert">

@@ -4,7 +4,7 @@
  * areas use the web navigation's emoji, so a person moving between the two
  * sees the same marks for the same places.
  */
-import { AREA, SIGN, STAGE } from '@campaignsites/design-tokens';
+import { ADMIN, AREA, SIGN, STAGE } from '@campaignsites/design-tokens';
 
 /** The tab bar: Home is the web's Dashboard, Sites its Websites, Votes its Governance. */
 export const TAB_EMOJI = {
@@ -12,6 +12,12 @@ export const TAB_EMOJI = {
   sites: AREA.websites,
   votes: AREA.governance,
   activity: AREA.notifications,
+  more: '☰',
+} as const;
+
+/** The platform-admin workspace's tabs (MOB-29): the web Admin Portal's emoji for the same areas. */
+export const ADMIN_TAB_EMOJI = {
+  index: ADMIN.dashboard,
   more: '☰',
 } as const;
 

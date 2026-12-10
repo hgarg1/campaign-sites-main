@@ -49,7 +49,7 @@ describe('accessibility rules', () => {
       for (const m of text.matchAll(/<Text\b/g)) {
         const tag = openingTag(text, m.index!);
         const cap = /maxFontSizeMultiplier=\{([\d.]+)\}/.exec(tag)?.[1];
-        const allowed = path.endsWith('(tabs)/_layout.tsx') ? 1.5 : 2;
+        const allowed = path.endsWith('(tabs)/_layout.tsx') || path === 'components/TabBar.tsx' ? 1.5 : 2;
         if (cap !== String(allowed) && !(cap && Number(cap) >= allowed)) uncapped.push(`${path} ${cap ?? 'none'}`);
         if (/allowFontScaling=\{false\}/.test(tag)) uncapped.push(`${path} allowFontScaling=false`);
       }

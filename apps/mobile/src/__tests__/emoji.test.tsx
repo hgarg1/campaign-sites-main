@@ -7,9 +7,9 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { render, screen } from '@testing-library/react-native';
-import { AREA, SIGN, STAGE } from '@campaignsites/design-tokens';
+import { ADMIN, AREA, SIGN, STAGE } from '@campaignsites/design-tokens';
 import { Button, Heading } from '@/components/ui';
-import { GROUP_EMOJI, notificationEmoji, SCREEN_EMOJI, TAB_EMOJI } from '@/lib/emoji';
+import { ADMIN_TAB_EMOJI, GROUP_EMOJI, notificationEmoji, SCREEN_EMOJI, TAB_EMOJI } from '@/lib/emoji';
 import { NOTIFICATION_GROUPS } from '@/lib/notification-kinds';
 import { ThemeProvider } from '@/theme/ThemeProvider';
 
@@ -51,13 +51,31 @@ describe('brand emoji', () => {
     expect(icons.filter((i) => !i.startsWith('AREA.'))).toEqual([]);
   });
 
+  it('the platform-admin workspace carries the web Admin Portal’s mark and emoji (MOB-29)', () => {
+    const nav = readFileSync(join(APP, '..', 'web', 'src', 'components', 'admin', 'shared', 'AdminNavigation.tsx'), 'utf8');
+    const web = (label: string) => new RegExp(`label: '${label}'[^}]*icon: '([^']+)'`).exec(nav)?.[1];
+    expect(nav).toContain(`<span className="text-2xl flex-shrink-0">${ADMIN.portal}</span>`);
+    const LABELS = { dashboard: 'Dashboard', users: 'Users', organizations: 'Organizations', websites: 'Websites', builds: 'Build & LLM', monitoring: 'Monitoring', security: 'Security', mobile: 'Mobile App Operations' };
+    for (const [key, label] of Object.entries(LABELS)) expect([key, web(label)]).toEqual([key, ADMIN[key as keyof typeof ADMIN]]);
+
+    const layout = readFileSync(join(SRC, 'app', '(app)', 'admin', '_layout.tsx'), 'utf8');
+    const tabs = [...layout.matchAll(/<Tabs\.Screen\s+name="(\w+)"/g)].map((m) => m[1]);
+    expect([...tabs].sort()).toEqual(Object.keys(ADMIN_TAB_EMOJI).sort());
+    for (const name of tabs) {
+      expect(layout).toMatch(new RegExp(`<TabEmoji\\s+emoji=\\{ADMIN_TAB_EMOJI\\.${name}\\}`));
+      const s = SOURCES.find((f) => f.path === `app/(app)/admin/${name}.tsx`)!;
+      expect([name, /<Heading emoji=\{[^}]+\} kind="largeTitle"|<Heading emoji="☰" kind="largeTitle"/.test(s.text)]).toEqual([name, true]);
+    }
+  });
+
   it('every tab screen opens with an emoji title, and every pushed screen has one in its header', () => {
     for (const name of TABS) {
       const s = SOURCES.find((f) => f.path === `app/(app)/(tabs)/${name}.tsx`)!;
       expect([name, /<Heading emoji=\{[^}]+\} kind="largeTitle"|<Heading emoji="☰" kind="largeTitle"/.test(s.text)]).toEqual([name, true]);
     }
     const stack = readFileSync(join(SRC, 'app', '(app)', '_layout.tsx'), 'utf8');
-    const pushed = [...stack.matchAll(/<Stack\.Screen name="([^"]+)"/g)].map((m) => m[1]).filter((n) => n !== '(tabs)');
+    // The two workspaces (the campaign's tabs, the platform admin's, MOB-29) title their own tabs.
+    const pushed = [...stack.matchAll(/<Stack\.Screen name="([^"]+)"/g)].map((m) => m[1]).filter((n) => n !== '(tabs)' && n !== 'admin');
     expect(pushed.sort()).toEqual(Object.keys(SCREEN_EMOJI).sort());
     for (const name of pushed) expect(stack).toContain(`...titled('${name}',`);
     // A screen that shows a component (site/[id] shows SiteDetail, MOB-22) has its headings there.

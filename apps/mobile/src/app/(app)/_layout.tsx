@@ -1,6 +1,7 @@
 import { Redirect, Stack } from 'expo-router';
 import { ActivityIndicator, Platform, Text, View } from 'react-native';
 import { PushRouter } from '@/components/PushRouter';
+import { AdminAccessProvider } from '@/lib/admin-access';
 import { SCREEN_EMOJI } from '@/lib/emoji';
 import { useReduceMotion } from '@/lib/motion';
 import { useSession } from '@/lib/session';
@@ -47,25 +48,29 @@ export default function SignedInLayout() {
   if (state.status === 'signedOut') return <Redirect href="/sign-in" />;
 
   return (
-    <WorkspaceProvider>
-      {Platform.OS === 'web' ? null : <PushRouter />}
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          contentStyle: { backgroundColor: t.colors.background },
-          headerStyle: { backgroundColor: t.colors.surface },
-          headerTintColor: t.colors.accent,
-          headerTitleStyle: { color: t.colors.text },
-          animation: reduceMotion ? 'fade' : 'default',
-        }}
-      >
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="proposal/[id]" options={{ headerShown: true, ...titled('proposal/[id]', 'Proposal'), headerBackTitle: 'Votes' }} />
-        <Stack.Screen name="site/[id]" options={{ headerShown: true, ...titled('site/[id]', 'Site'), headerBackTitle: 'Back' }} />
-        <Stack.Screen name="contributions" options={{ headerShown: true, ...titled('contributions', 'Contributions'), headerBackTitle: 'More' }} />
-        <Stack.Screen name="team" options={{ headerShown: true, ...titled('team', 'Team'), headerBackTitle: 'More' }} />
-        <Stack.Screen name="settings/notifications" options={{ headerShown: true, ...titled('settings/notifications', 'Notifications'), headerBackTitle: 'More' }} />
-      </Stack>
-    </WorkspaceProvider>
+    <AdminAccessProvider>
+      <WorkspaceProvider>
+        {Platform.OS === 'web' ? null : <PushRouter />}
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: t.colors.background },
+            headerStyle: { backgroundColor: t.colors.surface },
+            headerTintColor: t.colors.accent,
+            headerTitleStyle: { color: t.colors.text },
+            animation: reduceMotion ? 'fade' : 'default',
+          }}
+        >
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="proposal/[id]" options={{ headerShown: true, ...titled('proposal/[id]', 'Proposal'), headerBackTitle: 'Votes' }} />
+          <Stack.Screen name="site/[id]" options={{ headerShown: true, ...titled('site/[id]', 'Site'), headerBackTitle: 'Back' }} />
+          <Stack.Screen name="contributions" options={{ headerShown: true, ...titled('contributions', 'Contributions'), headerBackTitle: 'More' }} />
+          <Stack.Screen name="team" options={{ headerShown: true, ...titled('team', 'Team'), headerBackTitle: 'More' }} />
+          <Stack.Screen name="settings/notifications" options={{ headerShown: true, ...titled('settings/notifications', 'Notifications'), headerBackTitle: 'More' }} />
+          {/* The platform-admin workspace (MOB-29): its own tabs, each with its emoji title. */}
+          <Stack.Screen name="admin" />
+        </Stack>
+      </WorkspaceProvider>
+    </AdminAccessProvider>
   );
 }

@@ -29,6 +29,22 @@ export const AREA = {
 } as const;
 
 /**
+ * The platform-admin workspace: the web Admin Portal's mark and its
+ * navigation's emoji for the same areas (AdminNavigation).
+ */
+export const ADMIN = {
+  portal: '🛡️',
+  dashboard: '📊',
+  users: '👥',
+  organizations: '🏢',
+  websites: '🌐',
+  builds: '⚙️',
+  monitoring: '📈',
+  security: '🔐',
+  mobile: '📱',
+} as const;
+
+/**
  * Where something stands, as the build panel marks it. Text marks, not
  * pictures, so they take the status colour.
  */
