@@ -39,6 +39,7 @@ export async function registerMobileDevice(input: {
   name?: unknown;
   appVersion?: unknown;
   signInMethod?: 'password' | 'passkey';
+  passkeyCredentialId?: string;
 }) {
   if (!isMobilePlatform(input.platform)) throw new Error('Unknown mobile platform');
   return prisma.mobileDevice.create({
@@ -48,6 +49,7 @@ export async function registerMobileDevice(input: {
       name: label(input.name),
       appVersion: label(input.appVersion),
       signInMethod: input.signInMethod ?? null,
+      passkeyCredentialId: input.passkeyCredentialId ?? null,
       lastSeenAt: new Date(),
     },
     select: { id: true, platform: true, name: true, createdAt: true },

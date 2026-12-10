@@ -1812,6 +1812,7 @@ model MobileDevice {
   lastSeenAt      DateTime?
   revokedAt       DateTime?
   revokedByUserId String?                      // who signed it out (the user, or an admin)
+  passkeyCredentialId String?                  // MOB-27: the passkey a passkey session signed in with (its revocation ends admin access)
 
   user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   pushTickets     PushTicket[]

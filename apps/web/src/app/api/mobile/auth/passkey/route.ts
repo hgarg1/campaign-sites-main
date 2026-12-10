@@ -51,7 +51,9 @@ export async function POST(request: NextRequest) {
     if (!outcome.ok) return NextResponse.json({ error: outcome.error }, { status: outcome.status });
 
     const { requirePasskey: _requirePasskey, ...user } = outcome.user;
-    return NextResponse.json(await issueMobileSession({ user, method: 'passkey', device }));
+    return NextResponse.json(
+      await issueMobileSession({ user, method: 'passkey', device, passkeyCredentialId: outcome.credentialId })
+    );
   } catch (error) {
     logger.error('Mobile passkey sign-in failed with exception', 'auth', error);
     return NextResponse.json({ error: 'Sign-in failed. Please try again.' }, { status: 500 });

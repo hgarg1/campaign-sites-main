@@ -47,6 +47,8 @@ export async function issueMobileSession(input: {
   user: SignedInUser;
   method: SessionMethod;
   device: DeviceInput;
+  /** The passkey a passkey sign-in used (MOB-27: the admin workspace checks it is still live). */
+  passkeyCredentialId?: string;
   requiresPasswordChange?: boolean;
   passwordExpired?: boolean;
 }): Promise<MobileSession> {
@@ -64,6 +66,7 @@ export async function issueMobileSession(input: {
     name: input.device.name,
     appVersion: input.device.appVersion,
     signInMethod: input.method,
+    passkeyCredentialId: input.method === 'passkey' ? input.passkeyCredentialId : undefined,
   });
   return {
     token: createSessionToken(input.user.id, input.method, { deviceId: device.id }),

@@ -71,7 +71,8 @@ export async function createPasskeyChallenge(rpID: string) {
 }
 
 export type PasskeySignIn =
-  | { ok: true; user: SignedInUser & { requirePasskey: boolean } }
+  /** credentialId: the PasskeyCredential row that answered (MOB-27 records it on the app's device). */
+  | { ok: true; user: SignedInUser & { requirePasskey: boolean }; credentialId: string }
   | { ok: false; status: 400 | 401; error: string };
 
 const UNKNOWN = { ok: false, status: 401, error: 'Credential not found or revoked' } as const;
@@ -133,5 +134,5 @@ export async function verifyPasskeySignIn(input: {
   await recordLastLogin(stored.user.id);
 
   const { id, name, email, role, requirePasskey } = stored.user;
-  return { ok: true, user: { id, name, email, role, requirePasskey } };
+  return { ok: true, user: { id, name, email, role, requirePasskey }, credentialId: stored.id };
 }

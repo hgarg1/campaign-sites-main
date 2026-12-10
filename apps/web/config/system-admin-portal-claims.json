@@ -861,6 +861,17 @@
             }
           ]
         },
+        "mobile_admin": {
+          "description": "The platform-admin workspace in the mobile app (passkey sessions only; each action still needs its own claim)",
+          "wildcard": "system_admin_portal:mobile_admin:*",
+          "claims": [
+            {
+              "claim": "system_admin_portal:mobile_admin:access",
+              "type": "READ",
+              "description": "Use the platform-admin workspace in the mobile app (passkey sessions only; each action still needs its own claim)"
+            }
+          ]
+        },
         "mobile": {
           "description": "Mobile app operations: Expo (EAS) builds, store releases and over-the-air updates",
           "wildcard": "system_admin_portal:mobile:*",

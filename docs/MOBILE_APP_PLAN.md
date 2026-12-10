@@ -82,7 +82,7 @@ business is incorporated; §11 covers what that changes.
 - **Passkey sessions only.** The admin workspace opens only on a passkey
   session. Sessions record their sign-in method in the signed token, so this
   is enforceable, not just a screen rule.
-- **Its own claim.** `system_admin_portal:mobile:admin_access` decides which
+- **Its own claim.** `system_admin_portal:mobile_admin:access` decides which
   admins may use the admin workspace at all. It is opt-in per role, and
   Global_Admin holds it by definition.
 - **Step-up for destructive actions.** Suspend, delete, archive and release
@@ -427,7 +427,7 @@ Server secrets (Vercel, production only): `EXPO_PROJECT_ID`, `EXPO_WEBHOOK_SECRE
 | 2. App skeleton + pipeline | `apps/mobile`, design tokens, the five main flows (rough), `eas.json`, the release script, internal builds reaching testers; webhook ingestion + history on the ops page | personal Apple Developer ($99/year) and Google Play ($25 once) accounts and an Expo account; bundle ID / package name, app name and icon; Expo project ID and webhook secret in Vercel |
 | 3. Campaign workspace | §3.1, light and dark themes, accessibility pass, crash reporting; beta on TestFlight and a Google Play **closed** test; usability test of the five flows in the beta's first week | 15 or more testers with Android and iPhone (Google needs 12 opted in for 14 days, §11), three to five of them for the usability test |
 | 4. Store release | privacy labels / data safety, review notes, App Store review; Google production-access application once the closed test has run 14 days, then Play review | store listing copy, privacy policy URL, approver(s) |
-| 5. Admin workspace | §3.2, `mobile:admin_access` claim, passkey-only admin sessions, step-up confirmation, device sign-out | which roles get mobile admin access |
+| 5. Admin workspace | §3.2 and §15, `mobile_admin:access` claim, passkey-only admin sessions, step-up confirmation, device sign-out | which roles get mobile admin access (decided: Global_Admin first) |
 
 ## 9. Testing
 
@@ -606,6 +606,54 @@ Android Developers, app orientation, aspect ratio, and resizability
 (developer.android.com/develop/adaptive-apps/guides/app-orientation-aspect-ratio-resizability);
 Apple, TN3192: migrating your app from the deprecated UIRequiresFullScreen key
 (developer.apple.com/documentation/technotes/tn3192-migrating-your-app-from-the-deprecated-uirequiresfullscreen-key).
+
+## 15. Platform-admin workspace (phase 5, epic MOB-ADM)
+
+Decided 2026-12-10: built next, while the beta waits on the store accounts;
+mobile admin access starts with **Global_Admin only**. Other admin roles get
+it later by granting `system_admin_portal:mobile_admin:access` to the role on
+the web. It has its own category, so a role given `mobile:*` (Mobile App
+Operations) doesn't get it by accident.
+
+### 15.1 How it is built
+
+- **Its own API.** The web admin API stays closed to app sessions
+  (`lib/request-session`). The app's admin screens call new routes under
+  `/api/mobile/admin/`, each behind `requireMobileAdmin` (`lib/mobile-admin.ts`):
+  an app session (bearer, on a live device), signed in with a passkey that is
+  still live (revoking the passkey ends its admin access at once), holding
+  `mobile_admin:access` and the action's own claim (the same claim the web
+  route checks). The routes reuse the web's library functions, so a rule
+  lives in one place.
+- **Errors the app can act on.** A missing claim is 403 with a code
+  (`no_mobile_admin_access`, `passkey_required`, `missing_claim`,
+  `step_up_required`), never 401, which signs the app out.
+- **Step-up.** Suspend, archive and device sign-out each need a passkey
+  assertion (with user verification: Face ID, Touch ID or the device's lock)
+  from the same person on the same device, for that action on that target,
+  used within 2 minutes and once; plus the web's justification. The challenge
+  is stored and consumed server-side, so an answer can't be replayed.
+- **Audit.** Every action is logged as on the web, with
+  `changes.channel = 'mobile'` and the device id.
+- **Idle lock.** The admin workspace locks behind the device's biometrics
+  after 2 minutes in the background (campaign workspaces: 5, contributions).
+
+### 15.2 Stories
+
+| Story | What | Web | App |
+| --- | --- | --- | --- |
+| MOB-27 Admin access | the `mobile_admin:access` claim (Global_Admin), `requireMobileAdmin`, `GET /api/mobile/admin/me` (access and what this admin may do), route-guard test over `/api/mobile/admin` | ✓ | |
+| MOB-28 Step-up | challenge and verify routes, `MobileDevice.stepUpAt`, `requireStepUp`; the app's confirm sheet (passkey with user verification) | ✓ | ✓ |
+| MOB-29 Admin workspace | "Platform admin" in the switcher (or why it is unavailable: needs a passkey session), its own tabs, the 2-minute lock | | ✓ |
+| MOB-30 Alerts | sites down, failing donate links, contribution syncs, failed builds, service health | ✓ | ✓ |
+| MOB-31 Users | search, detail (status, last sign-in, organizations, devices), suspend and reinstate, sign a device out | ✓ | ✓ |
+| MOB-32 Organizations | search, detail, suspend and reactivate (the cascade as on the web) | ✓ | ✓ |
+| MOB-33 Websites | search, detail, rebuild, archive | ✓ | ✓ |
+| MOB-34 App releases | build and submission history (§7) | ✓ | ✓ |
+| MOB-35 Admin QA | Maestro flows, accessibility pass, store review notes (an admin area exists; reviewers get a campaign account) | | ✓ |
+
+Each story is audited (UI/UX, security, and a what-if pass on the admin
+actions) before it ships, one commit each.
 
 Sources: Google Play Console Help, app testing requirements for new personal
 developer accounts (support.google.com/googleplay/android-developer/answer/14151465);

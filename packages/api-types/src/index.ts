@@ -330,3 +330,32 @@ export type ActivityPage = { data: ActivityItem[]; total: number; unreadCount: n
 
 /** PUT /api/mobile/push-token: this phone's Expo push token, or null to stop. */
 export type PushTokenRequest = { token: string | null };
+
+/**
+ * MOB-27: the platform-admin workspace (docs/MOBILE_APP_PLAN.md §15). Whether
+ * this account may open it on this session: `passkey_required` when it may,
+ * but signed in with a password.
+ */
+export type MobileAdminAccess = 'granted' | 'passkey_required' | 'none';
+
+/** What an admin may do in the app, each from the same claim the web checks. */
+export type MobileAdminCapability =
+  | 'alerts'
+  | 'builds'
+  | 'users'
+  | 'suspendUsers'
+  | 'reinstateUsers'
+  | 'signOutDevices'
+  | 'organizations'
+  | 'suspendOrganizations'
+  | 'reactivateOrganizations'
+  | 'websites'
+  | 'rebuildWebsites'
+  | 'archiveWebsites'
+  | 'releases';
+
+/** GET /api/mobile/admin/me. `can` is empty unless access is granted. */
+export type MobileAdminMe = { access: MobileAdminAccess; can: MobileAdminCapability[] };
+
+/** The codes a /api/mobile/admin route refuses with (403, never 401, which signs the app out). */
+export type MobileAdminErrorCode = 'app_only' | 'no_mobile_admin_access' | 'passkey_required' | 'missing_claim' | 'step_up_required';

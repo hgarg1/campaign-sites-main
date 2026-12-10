@@ -92,10 +92,12 @@ export const resolveSystemAdminPermissions = cache(async function resolveSystemA
     },
   });
 
-  if (!admin) {
+  if (!admin || !admin.isActive) {
     // SystemAdmin must be set up ahead of time — no auto-creation.
     // A missing record is a denial, not a server error: returning an empty
     // permission set lets callers answer 403 instead of surfacing a 500.
+    // A deactivated admin holds nothing, as the last-Global_Admin check
+    // (admin-user-lifecycle) already assumes.
     return { allowedClaims: [], deniedClaims: [], allClaims };
   }
 

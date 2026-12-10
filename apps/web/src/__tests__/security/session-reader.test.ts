@@ -57,8 +57,9 @@ describe('one session reader', () => {
 
   /**
    * App sessions reach only the routes that opt in (lib/request-session). The
-   * admin API is not on this list: it opens to the app with the admin workspace
-   * (docs/MOBILE_APP_PLAN.md, phase 5), with its own claim and passkey rules.
+   * admin API is not on this list: the app's admin workspace has its own routes
+   * under /api/mobile/admin, behind lib/mobile-admin (MOB-27: its own claim, a
+   * passkey session, the web's claim for each action).
    */
   it('lets app sessions into the tenant API, notifications and the app routes only', () => {
     const OPEN_TO_APP = [
@@ -68,6 +69,7 @@ describe('one session reader', () => {
       /^app\/api\/auth\/devices\//,
       /^app\/api\/mobile\//,
       /^lib\/request-session\.ts$/,
+      /^lib\/mobile-admin\.ts$/,
     ];
     const opted = files.filter((f) => /allowMobile:\s*true/.test(f.source)).map((f) => f.rel);
     expect(opted.length).toBeGreaterThan(0);
