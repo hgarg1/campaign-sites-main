@@ -70,6 +70,20 @@ on EAS, started by hand from the command line, never in GitHub Actions.
   `StyleSheet` theme, not NativeWind (plan §5.3): NativeWind's stable 4.x
   predates React Native 0.88. The campaign colour is the accent, made readable
   by the same contrast rule as the web; status colours never change.
+- **Windows and rotation (MOB-19 to MOB-23):** layouts follow the window's
+  size class (`src/lib/window-class.ts`: compact under 600 points, medium
+  to 839, expanded), not the device. Expanded gets the side rail and list
+  beside detail (`src/lib/split.ts`). An iPhone stays portrait and an iPad
+  turns every way (Info.plist in `app.config.ts`). Android is portrait from
+  the first frame; Android 16 lifts that on screens 600 dp and wider, and
+  `src/lib/orientation.ts` does on older Android (tablets, unfolded
+  foldables). The keyboard keeps fields in view: scroll view insets on iOS,
+  `KeyboardSafe` on Android (edge to edge, so the window doesn't shrink). `plugins/resizable-windows.js` keeps the
+  Android screen through rotation, split screen and folding instead of
+  restarting it. On a device, check: iPad in all four orientations, Split
+  View, Slide Over and Stage Manager; Android split screen, a free-form
+  window down to 320 points, and a foldable folded and unfolded with an item
+  open; the keyboard over a field in landscape.
 - **Emoji:** the brand's marks, as on the web (plan §5.4). Areas, page and
   section titles, empty states, main buttons and notification kinds take
   theirs from `packages/design-tokens/src/emoji.ts` (the web navigation reads

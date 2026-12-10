@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, View, type TextInputInstance } from 'react-native';
+import { View, type TextInputInstance } from 'react-native';
 import { Redirect } from 'expo-router';
 import { SIGN } from '@campaignsites/design-tokens';
 import { Button, Field, Heading, Screen, T } from '@/components/ui';
@@ -49,71 +49,70 @@ export default function SignIn() {
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Screen style={{ paddingTop: t.space(12), maxWidth: 480, width: '100%', alignSelf: 'center' }}>
-        <View style={{ gap: t.space(2) }}>
-          <Heading emoji={SIGN.wave} kind="largeTitle">
-            CampaignSites
-          </Heading>
-          <T tone="secondary">Sign in with the account you use at campaign-sites.com.</T>
-        </View>
+    // Screen keeps the fields above the keyboard (KeyboardSafe, and its insets on iOS).
+    <Screen style={{ paddingTop: t.space(12), maxWidth: 480, width: '100%', alignSelf: 'center' }}>
+      <View style={{ gap: t.space(2) }}>
+        <Heading emoji={SIGN.wave} kind="largeTitle">
+          CampaignSites
+        </Heading>
+        <T tone="secondary">Sign in with the account you use at campaign-sites.com.</T>
+      </View>
 
-        {notice ? (
-          <Heading emoji={SIGN.warning} kind="body" tone="warning" role="none">
-            {notice}
-          </Heading>
-        ) : null}
+      {notice ? (
+        <Heading emoji={SIGN.warning} kind="body" tone="warning" role="none">
+          {notice}
+        </Heading>
+      ) : null}
 
-        {canPasskey ? (
-          <>
-            <Button label="Sign in with a passkey" track="sign_in.passkey" emoji={SIGN.passkey} onPress={() => run('passkey')} busy={busy === 'passkey'} disabled={busy !== null} />
-            <T kind="footnote" tone="caption" style={{ textAlign: 'center' }}>
-              or use your password
-            </T>
-          </>
-        ) : null}
+      {canPasskey ? (
+        <>
+          <Button label="Sign in with a passkey" track="sign_in.passkey" emoji={SIGN.passkey} onPress={() => run('passkey')} busy={busy === 'passkey'} disabled={busy !== null} />
+          <T kind="footnote" tone="caption" style={{ textAlign: 'center' }}>
+            or use your password
+          </T>
+        </>
+      ) : null}
 
-        <Field
-          label="Email"
-          value={email}
-          onChangeText={setEmail}
-          autoCapitalize="none"
-          autoComplete="email"
-          keyboardType="email-address"
-          textContentType="username"
-          returnKeyType="next"
-          onSubmitEditing={() => passwordRef.current?.focus()}
-        />
-        <Field
-          ref={passwordRef}
-          label="Password"
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-          autoComplete="current-password"
-          textContentType="password"
-          returnKeyType="go"
-          onSubmitEditing={() => run('password')}
-        />
+      <Field
+        label="Email"
+        value={email}
+        onChangeText={setEmail}
+        autoCapitalize="none"
+        autoComplete="email"
+        keyboardType="email-address"
+        textContentType="username"
+        returnKeyType="next"
+        onSubmitEditing={() => passwordRef.current?.focus()}
+      />
+      <Field
+        ref={passwordRef}
+        label="Password"
+        value={password}
+        onChangeText={setPassword}
+        secureTextEntry
+        autoComplete="current-password"
+        textContentType="password"
+        returnKeyType="go"
+        onSubmitEditing={() => run('password')}
+      />
 
-        {error ? (
-          <Heading emoji={SIGN.warning} kind="body" tone="danger" role="alert">
-            {error}
-          </Heading>
-        ) : null}
+      {error ? (
+        <Heading emoji={SIGN.warning} kind="body" tone="danger" role="alert">
+          {error}
+        </Heading>
+      ) : null}
 
-        <Button
-          label="Sign in"
-          track="sign_in.password"
-          kind={canPasskey ? 'secondary' : 'primary'}
-          onPress={() => run('password')}
-          busy={busy === 'password'}
-          disabled={busy !== null}
-        />
-        <T kind="footnote" tone="caption">
-          Forgot your password? Reset it at campaign-sites.com.
-        </T>
-      </Screen>
-    </KeyboardAvoidingView>
+      <Button
+        label="Sign in"
+        track="sign_in.password"
+        kind={canPasskey ? 'secondary' : 'primary'}
+        onPress={() => run('password')}
+        busy={busy === 'password'}
+        disabled={busy !== null}
+      />
+      <T kind="footnote" tone="caption">
+        Forgot your password? Reset it at campaign-sites.com.
+      </T>
+    </Screen>
   );
 }

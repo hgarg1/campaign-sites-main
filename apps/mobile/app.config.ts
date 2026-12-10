@@ -21,7 +21,19 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
  *                        skips the upload
  */
 
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const withResizableWindows = require('./plugins/resizable-windows') as (config: ExpoConfig) => ExpoConfig;
+
 const WEB_DOMAIN = 'campaign-sites.com';
+
+/** MOB-23: an iPhone stays portrait; an iPad turns every way (and must, for its multitasking). */
+const IPHONE_ORIENTATIONS = ['UIInterfaceOrientationPortrait'];
+const IPAD_ORIENTATIONS = [
+  'UIInterfaceOrientationPortrait',
+  'UIInterfaceOrientationPortraitUpsideDown',
+  'UIInterfaceOrientationLandscapeLeft',
+  'UIInterfaceOrientationLandscapeRight',
+];
 
 /**
  * The Expo project "Campaign Sites App", under the founder's Expo team account
@@ -41,7 +53,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   if (apiUrl && profile && profile !== 'development' && !apiUrl.startsWith('https://')) {
     throw new Error(`EXPO_PUBLIC_API_URL must be https:// for the ${profile} build (got ${apiUrl}).`);
   }
-  return {
+  // MOB-23: a window change (rotation, split screen, folding) keeps the screen's state.
+  return withResizableWindows({
     ...config,
     name: 'CampaignSites',
     owner: OWNER,
@@ -49,6 +62,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     slug: 'campaign-sites-app',
     scheme: 'campaignsites',
     version: '0.1.0',
+    // Portrait from the first frame (the splash too). Android 16 ignores this on
+    // screens 600 dp and wider, and src/lib/orientation.ts unlocks those on
+    // older Android. iOS says it per device in the Info.plist below.
     orientation: 'portrait',
     userInterfaceStyle: 'automatic',
     // An OTA update only reaches builds whose native code matches (§6.1).
@@ -61,6 +77,14 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // Universal links (applinks) come with the screens they open.
       associatedDomains: [`webcredentials:${WEB_DOMAIN}`],
       config: { usesNonExemptEncryption: false },
+      // Kept until the iPad app (MOB-25): from iOS 27 a resizable window treats
+      // the supported orientations as a preference only, on iPhone too, so an
+      // iPhone could turn to landscape.
+      requireFullScreen: true,
+      infoPlist: {
+        UISupportedInterfaceOrientations: IPHONE_ORIENTATIONS,
+        'UISupportedInterfaceOrientations~ipad': IPAD_ORIENTATIONS,
+      },
     },
     android: {
       // MOB-5's assetlinks.json vouches for the app's signing certificate, which
@@ -84,5 +108,5 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       environment: profile ?? 'development',
       ...(projectId ? { eas: { projectId } } : {}),
     },
-  };
+  });
 };

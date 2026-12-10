@@ -16,6 +16,8 @@
 import type { ReactNode, Ref } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -66,19 +68,35 @@ export function useScreenEdges(): ('top' | 'left' | 'right' | 'bottom')[] {
   return useWindowClass().windowClass === 'expanded' ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right'];
 }
 
+/**
+ * Keeps what is focused above the keyboard on Android (MOB-23). The app is
+ * edge to edge there, so the window doesn't shrink for the keyboard; iOS
+ * scroll views move their content themselves (automaticallyAdjustKeyboardInsets).
+ */
+export function KeyboardSafe({ children }: { children: ReactNode }) {
+  if (Platform.OS !== 'android') return <>{children}</>;
+  return (
+    <KeyboardAvoidingView behavior="padding" style={styles.fill}>
+      {children}
+    </KeyboardAvoidingView>
+  );
+}
+
 export function Screen({ children, scroll = true, style }: { children: ReactNode; scroll?: boolean; style?: ViewStyle }) {
   const t = useTheme();
   const inner = usePageStyle();
   const edges = useScreenEdges();
   return (
     <SafeAreaView edges={edges} style={[styles.fill, { backgroundColor: t.colors.background }]}>
-      {scroll ? (
-        <ScrollView contentContainerStyle={[inner, style]} keyboardShouldPersistTaps="handled">
-          {children}
-        </ScrollView>
-      ) : (
-        <View style={[styles.fill, inner, style]}>{children}</View>
-      )}
+      <KeyboardSafe>
+        {scroll ? (
+          <ScrollView contentContainerStyle={[inner, style]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+            {children}
+          </ScrollView>
+        ) : (
+          <View style={[styles.fill, inner, style]}>{children}</View>
+        )}
+      </KeyboardSafe>
     </SafeAreaView>
   );
 }

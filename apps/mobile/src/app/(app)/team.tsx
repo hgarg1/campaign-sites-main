@@ -3,7 +3,7 @@ import { RefreshControl, ScrollView, Share, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import type { InviteResult, MemberRole, TeamInvite, TeamMember } from '@campaignsites/api-types';
 import { AREA, SIGN } from '@campaignsites/design-tokens';
-import { Button, Card, Field, Heading, T, Tap, usePageStyle } from '@/components/ui';
+import { Button, Card, Field, Heading, KeyboardSafe, T, Tap, usePageStyle } from '@/components/ui';
 import { StatusChip } from '@/components/status';
 import { useSession } from '@/lib/session';
 import { useWorkspace } from '@/lib/workspace';
@@ -202,133 +202,137 @@ export default function TeamScreen() {
   const waiting = invites.filter((i) => i.status === 'PENDING' || i.status === 'EXPIRED');
 
   return (
-    <ScrollView
-      style={{ backgroundColor: t.colors.background }}
-      contentContainerStyle={page}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
-      keyboardShouldPersistTaps="handled"
-    >
-      {message ? (
-        <Card>
-          <Heading emoji={message.tone === 'success' ? SIGN.recovered : SIGN.warning} kind="body" tone={message.tone} role="alert">
-            {message.text}
-          </Heading>
-          {message.link ? <Button label="Share the link" track="team.share_link" emoji={SIGN.link} kind="secondary" onPress={() => void Share.share({ message: message.link! })} /> : null}
-        </Card>
-      ) : null}
-
-      {manages ? (
-        <Card>
-          <Heading emoji={SIGN.invite}>Invite someone</Heading>
-          <Field
-            label="Email"
-            value={email}
-            onChangeText={setEmail}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoComplete="email"
-            autoCorrect={false}
-            returnKeyType="send"
-            onSubmitEditing={invite}
-          />
-          <RoleChoice value={inviteRole} onChange={setInviteRole} allowOwner={myRole === 'OWNER'} label="Role for the invite" />
-          <Button label="Send invite" track="team.invite" emoji={SIGN.invite} busy={inviting} disabled={!email.trim()} onPress={invite} />
-        </Card>
-      ) : null}
-
-      <View style={{ gap: t.space(2) }}>
-        <Heading emoji={AREA.team}>{`${members.length} ${members.length === 1 ? 'person' : 'people'}`}</Heading>
-        {members.map((m) => {
-          const editable = canEdit(m);
-          const expanded = open === m.id;
-          const confirming = confirm && confirm.kind !== 'revoke' && confirm.member.id === m.id ? confirm : null;
-          const row = (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.space(3) }}>
-              <View style={{ flex: 1, gap: t.space(0.5) }}>
-                <T>{m.userId === me ? `${name(m)} (you)` : name(m)}</T>
-                {m.user.name ? (
-                  <T kind="footnote" tone="caption">
-                    {m.user.email}
-                  </T>
-                ) : null}
-              </View>
-              <RoleTag role={m.role} />
-            </View>
-          );
-          return (
-            <Card key={m.id}>
-              {editable ? (
-                <Tap
-                  track="team.member"
-                  accessibilityLabel={`${name(m)}, ${ROLE_LABEL[m.role]}`}
-                  accessibilityHint={expanded ? 'Hides the choices' : 'Change their role or remove them'}
-                  accessibilityState={{ expanded }}
-                  onPress={() => {
-                    setOpen(expanded ? null : m.id);
-                    setConfirm(null);
-                  }}
-                  style={{ minHeight: 44, justifyContent: 'center' }}
-                >
-                  {row}
-                </Tap>
-              ) : (
-                row
-              )}
-              {expanded && confirming ? confirmCard(confirming) : null}
-              {expanded && !confirming ? (
-                <View style={{ gap: t.space(2) }}>
-                  <RoleChoice
-                    value={m.role}
-                    allowOwner={myRole === 'OWNER'}
-                    label={`Role for ${name(m)}`}
-                    onChange={(role) => role !== m.role && setConfirm({ kind: 'role', member: m, role })}
-                  />
-                  <Button label="Remove from the team" track="team.remove" emoji={SIGN.remove} kind="danger" onPress={() => setConfirm({ kind: 'remove', member: m })} />
-                </View>
-              ) : null}
-            </Card>
-          );
-        })}
-        {manages ? null : (
-          <Heading emoji={SIGN.locked} kind="footnote" tone="caption" role="none">
-            {`Owners and admins of ${current?.name ?? 'this campaign'} manage the team.`}
-          </Heading>
-        )}
-      </View>
-
-      {manages && waiting.length ? (
+    <KeyboardSafe>
+      <ScrollView
+        // The keyboard pushes the fields up, in landscape too (MOB-23).
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+        style={{ backgroundColor: t.colors.background }}
+        contentContainerStyle={page}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
+      >
+        {message ? (
+          <Card>
+            <Heading emoji={message.tone === 'success' ? SIGN.recovered : SIGN.warning} kind="body" tone={message.tone} role="alert">
+              {message.text}
+            </Heading>
+            {message.link ? <Button label="Share the link" track="team.share_link" emoji={SIGN.link} kind="secondary" onPress={() => void Share.share({ message: message.link! })} /> : null}
+          </Card>
+        ) : null}
+  
+        {manages ? (
+          <Card>
+            <Heading emoji={SIGN.invite}>Invite someone</Heading>
+            <Field
+              label="Email"
+              value={email}
+              onChangeText={setEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoComplete="email"
+              autoCorrect={false}
+              returnKeyType="send"
+              onSubmitEditing={invite}
+            />
+            <RoleChoice value={inviteRole} onChange={setInviteRole} allowOwner={myRole === 'OWNER'} label="Role for the invite" />
+            <Button label="Send invite" track="team.invite" emoji={SIGN.invite} busy={inviting} disabled={!email.trim()} onPress={invite} />
+          </Card>
+        ) : null}
+  
         <View style={{ gap: t.space(2) }}>
-          <Heading emoji={SIGN.incoming}>Waiting to join</Heading>
-          {waiting.map((inv) => {
-            const expired = inv.status === 'EXPIRED' || new Date(inv.expiresAt).getTime() < now;
-            const confirming = confirm?.kind === 'revoke' && confirm.invite.id === inv.id ? confirm : null;
-            return (
-              <Card key={inv.id}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.space(3) }}>
-                  <View style={{ flex: 1, gap: t.space(0.5) }}>
-                    <T>{inv.email}</T>
+          <Heading emoji={AREA.team}>{`${members.length} ${members.length === 1 ? 'person' : 'people'}`}</Heading>
+          {members.map((m) => {
+            const editable = canEdit(m);
+            const expanded = open === m.id;
+            const confirming = confirm && confirm.kind !== 'revoke' && confirm.member.id === m.id ? confirm : null;
+            const row = (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.space(3) }}>
+                <View style={{ flex: 1, gap: t.space(0.5) }}>
+                  <T>{m.userId === me ? `${name(m)} (you)` : name(m)}</T>
+                  {m.user.name ? (
                     <T kind="footnote" tone="caption">
-                      {`${ROLE_LABEL[inv.role] ?? inv.role} · ${expired ? 'link expired' : `link works until ${day(inv.expiresAt)}`}`}
+                      {m.user.email}
                     </T>
-                  </View>
-                  <StatusChip tone={expired ? 'danger' : 'warning'} label={expired ? 'Expired' : 'Invited'} />
+                  ) : null}
                 </View>
-                {confirming ? (
-                  confirmCard(confirming)
+                <RoleTag role={m.role} />
+              </View>
+            );
+            return (
+              <Card key={m.id}>
+                {editable ? (
+                  <Tap
+                    track="team.member"
+                    accessibilityLabel={`${name(m)}, ${ROLE_LABEL[m.role]}`}
+                    accessibilityHint={expanded ? 'Hides the choices' : 'Change their role or remove them'}
+                    accessibilityState={{ expanded }}
+                    onPress={() => {
+                      setOpen(expanded ? null : m.id);
+                      setConfirm(null);
+                    }}
+                    style={{ minHeight: 44, justifyContent: 'center' }}
+                  >
+                    {row}
+                  </Tap>
                 ) : (
-                  <View style={{ gap: t.space(2) }}>
-                    <Button label={expired ? 'Send a new link' : 'Send again'} track="team.resend" emoji={SIGN.retry} kind="secondary" disabled={busy} onPress={() => resend(inv)} />
-                    {expired ? null : (
-                      <Button label="Cancel the invite" track="team.revoke" emoji={SIGN.close} kind="secondary" disabled={busy} onPress={() => setConfirm({ kind: 'revoke', invite: inv })} />
-                    )}
-                  </View>
+                  row
                 )}
+                {expanded && confirming ? confirmCard(confirming) : null}
+                {expanded && !confirming ? (
+                  <View style={{ gap: t.space(2) }}>
+                    <RoleChoice
+                      value={m.role}
+                      allowOwner={myRole === 'OWNER'}
+                      label={`Role for ${name(m)}`}
+                      onChange={(role) => role !== m.role && setConfirm({ kind: 'role', member: m, role })}
+                    />
+                    <Button label="Remove from the team" track="team.remove" emoji={SIGN.remove} kind="danger" onPress={() => setConfirm({ kind: 'remove', member: m })} />
+                  </View>
+                ) : null}
               </Card>
             );
           })}
+          {manages ? null : (
+            <Heading emoji={SIGN.locked} kind="footnote" tone="caption" role="none">
+              {`Owners and admins of ${current?.name ?? 'this campaign'} manage the team.`}
+            </Heading>
+          )}
         </View>
-      ) : null}
-    </ScrollView>
+  
+        {manages && waiting.length ? (
+          <View style={{ gap: t.space(2) }}>
+            <Heading emoji={SIGN.incoming}>Waiting to join</Heading>
+            {waiting.map((inv) => {
+              const expired = inv.status === 'EXPIRED' || new Date(inv.expiresAt).getTime() < now;
+              const confirming = confirm?.kind === 'revoke' && confirm.invite.id === inv.id ? confirm : null;
+              return (
+                <Card key={inv.id}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.space(3) }}>
+                    <View style={{ flex: 1, gap: t.space(0.5) }}>
+                      <T>{inv.email}</T>
+                      <T kind="footnote" tone="caption">
+                        {`${ROLE_LABEL[inv.role] ?? inv.role} · ${expired ? 'link expired' : `link works until ${day(inv.expiresAt)}`}`}
+                      </T>
+                    </View>
+                    <StatusChip tone={expired ? 'danger' : 'warning'} label={expired ? 'Expired' : 'Invited'} />
+                  </View>
+                  {confirming ? (
+                    confirmCard(confirming)
+                  ) : (
+                    <View style={{ gap: t.space(2) }}>
+                      <Button label={expired ? 'Send a new link' : 'Send again'} track="team.resend" emoji={SIGN.retry} kind="secondary" disabled={busy} onPress={() => resend(inv)} />
+                      {expired ? null : (
+                        <Button label="Cancel the invite" track="team.revoke" emoji={SIGN.close} kind="secondary" disabled={busy} onPress={() => setConfirm({ kind: 'revoke', invite: inv })} />
+                      )}
+                    </View>
+                  )}
+                </Card>
+              );
+            })}
+          </View>
+        ) : null}
+      </ScrollView>
+    </KeyboardSafe>
   );
 }
 

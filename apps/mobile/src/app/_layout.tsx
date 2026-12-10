@@ -8,6 +8,7 @@ import { Button, Heading, Screen, T } from '@/components/ui';
 import { SessionProvider } from '@/lib/session';
 import { describeUse, initCrashReports, reportError, screenName, screenView, startTelemetry, textSize } from '@/lib/telemetry';
 import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
+import { useOrientationPolicy } from '@/lib/orientation';
 import { formFactor, useWindowClass } from '@/lib/window-class';
 
 // As the code loads, so a crash while the app starts is reported (lib/telemetry).
@@ -31,6 +32,7 @@ function UsageTracker() {
 
 function Root() {
   const t = useTheme();
+  useOrientationPolicy();
   return (
     <>
       <StatusBar style={t.mode === 'dark' ? 'light' : 'dark'} />

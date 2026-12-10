@@ -3,7 +3,7 @@ import { RefreshControl, ScrollView, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import type { CastVote, ProposalDetail as ProposalData } from '@campaignsites/api-types';
 import { SIGN, STAGE } from '@campaignsites/design-tokens';
-import { Button, Card, Field, Heading, T, usePageStyle } from '@/components/ui';
+import { Button, Card, Field, Heading, KeyboardSafe, T, usePageStyle } from '@/components/ui';
 import { StatusChip } from '@/components/status';
 import { actionLabel, closesIn } from '@/lib/proposals';
 import { useSession } from '@/lib/session';
@@ -134,131 +134,136 @@ export function ProposalDetail({
   const verb = (d: Decision) => (d === 'APPROVE' ? 'Approve' : 'Reject');
 
   return (
-    <ScrollView
-      contentContainerStyle={page}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={async () => {
-            setRefreshing(true);
-            await fetchProposal();
-            setRefreshing(false);
-          }}
-          tintColor={t.colors.accent}
-        />
-      }
-    >
-      <View style={{ gap: t.space(2) }}>
-        <StatusChip tone={status.tone} label={status.label} mark={status.mark} />
-        <Heading emoji={SIGN.vote} kind="title">
-          {action}
-        </Heading>
-        <T tone="secondary">
-          {p.childOrg.name}, proposed by {p.initiatorOrg.name}
-        </T>
-        {open ? (
-          <T kind="footnote" tone="caption">
-            {closesIn(p.expiresAt)}
-          </T>
-        ) : null}
-      </View>
-
-      <Card>
-        <Heading emoji={SIGN.rules}>How it is decided</Heading>
-        <T>{p.progress.ruleSummary}</T>
-        {p.progress.totalCount > 0 ? (
-          <T tone="secondary">
-            {p.progress.votedCount} of {p.progress.totalCount} owners have voted.{' '}
-            {p.progress.approvalPercent}% approve; it needs {p.progress.thresholdPercent}%.
-          </T>
-        ) : null}
-        {open && !p.progress.stillReachable ? (
-          <Heading emoji={SIGN.warning} kind="body" tone="warning" role="none">
-            Approval can no longer reach the threshold.
-          </Heading>
-        ) : null}
-        {p.progress.outstandingOrgNames.length > 0 ? (
-          <T kind="footnote" tone="caption">
-            Still to vote: {p.progress.outstandingOrgNames.join(', ')}
-          </T>
-        ) : null}
-      </Card>
-
-      {ours ? (
-        <Card>
-          <StatusChip
-            tone={ours.decision === 'APPROVE' ? 'success' : 'danger'}
-            label={ours.decision === 'APPROVE' ? 'You approved' : 'You rejected'}
+    <KeyboardSafe>
+      <ScrollView
+        // The keyboard pushes the fields up, in landscape too (MOB-23).
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={page}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={async () => {
+              setRefreshing(true);
+              await fetchProposal();
+              setRefreshing(false);
+            }}
+            tintColor={t.colors.accent}
           />
+        }
+      >
+        <View style={{ gap: t.space(2) }}>
+          <StatusChip tone={status.tone} label={status.label} mark={status.mark} />
+          <Heading emoji={SIGN.vote} kind="title">
+            {action}
+          </Heading>
           <T tone="secondary">
-            {justVoted ? 'Your vote is in. ' : ''}
-            {current.name} voted to {ours.decision === 'APPROVE' ? 'approve' : 'reject'}
-            {ours.comment ? `: “${ours.comment}”` : '.'}
+            {p.childOrg.name}, proposed by {p.initiatorOrg.name}
           </T>
-        </Card>
-      ) : !open ? null : !canVote ? (
-        <Card>
-          <Heading emoji={SIGN.locked} kind="body" tone="secondary" role="none">
-            {`Only ${current.name}’s admins and owners cast its vote.`}
-          </Heading>
-        </Card>
-      ) : pending ? (
-        <Card>
-          <Heading emoji={pending === 'APPROVE' ? SIGN.approve : SIGN.reject} role="alert">
-            {`${verb(pending)} “${action}” for ${p.childOrg.name}?`}
-          </Heading>
-          <T tone="secondary">This casts {current.name}’s vote. It can’t be changed afterwards.</T>
-          <Field
-            label="Comment (optional)"
-            value={comment}
-            onChangeText={setComment}
-            maxLength={1000}
-            multiline
-            editable={!busy}
-          />
-          {voteError ? (
-            <T tone="danger" role="alert">
-              {voteError}
+          {open ? (
+            <T kind="footnote" tone="caption">
+              {closesIn(p.expiresAt)}
             </T>
           ) : null}
-          <Button
-            label={`Yes, ${verb(pending).toLowerCase()}`}
-            track={pending === 'REJECT' ? 'proposal.confirm_reject' : 'proposal.confirm_approve'}
-            emoji={pending === 'REJECT' ? SIGN.reject : SIGN.approve}
-            kind={pending === 'REJECT' ? 'danger' : 'primary'}
-            busy={busy}
-            onPress={() => void cast(pending)}
-          />
-          <Button
-            label="Cancel"
-            track="proposal.cancel"
-            emoji={SIGN.close}
-            kind="secondary"
-            disabled={busy}
-            onPress={() => {
-              setPending(null);
-              setVoteError(null);
-            }}
-          />
-        </Card>
-      ) : (
-        <View style={{ gap: t.space(2) }}>
-          <Heading emoji={SIGN.vote}>{`${current.name}’s vote`}</Heading>
-          <Button
-            label="Approve"
-            track="proposal.approve"
-            emoji={SIGN.approve}
-            onPress={() => setPending('APPROVE')}
-          />
-          <Button
-            label="Reject"
-            track="proposal.reject"
-            emoji={SIGN.reject}
-            kind="danger"
-            onPress={() => setPending('REJECT')}
-          />
         </View>
-      )}
-    </ScrollView>
+  
+        <Card>
+          <Heading emoji={SIGN.rules}>How it is decided</Heading>
+          <T>{p.progress.ruleSummary}</T>
+          {p.progress.totalCount > 0 ? (
+            <T tone="secondary">
+              {p.progress.votedCount} of {p.progress.totalCount} owners have voted.{' '}
+              {p.progress.approvalPercent}% approve; it needs {p.progress.thresholdPercent}%.
+            </T>
+          ) : null}
+          {open && !p.progress.stillReachable ? (
+            <Heading emoji={SIGN.warning} kind="body" tone="warning" role="none">
+              Approval can no longer reach the threshold.
+            </Heading>
+          ) : null}
+          {p.progress.outstandingOrgNames.length > 0 ? (
+            <T kind="footnote" tone="caption">
+              Still to vote: {p.progress.outstandingOrgNames.join(', ')}
+            </T>
+          ) : null}
+        </Card>
+  
+        {ours ? (
+          <Card>
+            <StatusChip
+              tone={ours.decision === 'APPROVE' ? 'success' : 'danger'}
+              label={ours.decision === 'APPROVE' ? 'You approved' : 'You rejected'}
+            />
+            <T tone="secondary">
+              {justVoted ? 'Your vote is in. ' : ''}
+              {current.name} voted to {ours.decision === 'APPROVE' ? 'approve' : 'reject'}
+              {ours.comment ? `: “${ours.comment}”` : '.'}
+            </T>
+          </Card>
+        ) : !open ? null : !canVote ? (
+          <Card>
+            <Heading emoji={SIGN.locked} kind="body" tone="secondary" role="none">
+              {`Only ${current.name}’s admins and owners cast its vote.`}
+            </Heading>
+          </Card>
+        ) : pending ? (
+          <Card>
+            <Heading emoji={pending === 'APPROVE' ? SIGN.approve : SIGN.reject} role="alert">
+              {`${verb(pending)} “${action}” for ${p.childOrg.name}?`}
+            </Heading>
+            <T tone="secondary">This casts {current.name}’s vote. It can’t be changed afterwards.</T>
+            <Field
+              label="Comment (optional)"
+              value={comment}
+              onChangeText={setComment}
+              maxLength={1000}
+              multiline
+              editable={!busy}
+            />
+            {voteError ? (
+              <T tone="danger" role="alert">
+                {voteError}
+              </T>
+            ) : null}
+            <Button
+              label={`Yes, ${verb(pending).toLowerCase()}`}
+              track={pending === 'REJECT' ? 'proposal.confirm_reject' : 'proposal.confirm_approve'}
+              emoji={pending === 'REJECT' ? SIGN.reject : SIGN.approve}
+              kind={pending === 'REJECT' ? 'danger' : 'primary'}
+              busy={busy}
+              onPress={() => void cast(pending)}
+            />
+            <Button
+              label="Cancel"
+              track="proposal.cancel"
+              emoji={SIGN.close}
+              kind="secondary"
+              disabled={busy}
+              onPress={() => {
+                setPending(null);
+                setVoteError(null);
+              }}
+            />
+          </Card>
+        ) : (
+          <View style={{ gap: t.space(2) }}>
+            <Heading emoji={SIGN.vote}>{`${current.name}’s vote`}</Heading>
+            <Button
+              label="Approve"
+              track="proposal.approve"
+              emoji={SIGN.approve}
+              onPress={() => setPending('APPROVE')}
+            />
+            <Button
+              label="Reject"
+              track="proposal.reject"
+              emoji={SIGN.reject}
+              kind="danger"
+              onPress={() => setPending('REJECT')}
+            />
+          </View>
+        )}
+      </ScrollView>
+    </KeyboardSafe>
   );
 }
