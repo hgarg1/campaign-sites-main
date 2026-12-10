@@ -6,8 +6,8 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
  * com.campaignsites.app, links on campaign-sites.com.
  *
  * In eas.json (public by design: the key ships inside the app), for preview
- * and production builds only: EXPO_PUBLIC_POSTHOG_KEY, SENTRY_ORG,
- * SENTRY_PROJECT.
+ * and production builds only: EXPO_PUBLIC_POSTHOG_KEY, EXPO_PUBLIC_SENTRY_DSN,
+ * SENTRY_ORG, SENTRY_PROJECT.
  *
  * Per environment, from EAS environment variables (never in the repo):
  *   EXPO_PUBLIC_API_URL  the web app the app talks to (default: production)

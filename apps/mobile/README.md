@@ -132,13 +132,14 @@ and request data. A build uploads source maps when `SENTRY_ORG`,
 `SENTRY_PROJECT` and `SENTRY_AUTH_TOKEN` are set.
 
 Where the keys live: the PostHog project key (`EXPO_PUBLIC_POSTHOG_KEY`, US
-region, so no `EXPO_PUBLIC_POSTHOG_HOST`) and Sentry's organisation and
-project (`SENTRY_ORG` campaign-sites, `SENTRY_PROJECT` react-native) are in
+region, so no `EXPO_PUBLIC_POSTHOG_HOST`), the Sentry DSN
+(`EXPO_PUBLIC_SENTRY_DSN`) and Sentry's organisation and project
+(`SENTRY_ORG` campaign-sites, `SENTRY_PROJECT` react-native) are in
 `eas.json`, for preview and production builds only, so development builds
-send nothing. The PostHog key can only send events, and it ships inside the
-app anyway. The Sentry DSN (`EXPO_PUBLIC_SENTRY_DSN`) and `SENTRY_AUTH_TOKEN`
-are EAS environment variables; the token is a secret and never goes in the
-repo.
+send nothing. The key and the DSN can only send events, and both ship inside
+the app anyway. `SENTRY_AUTH_TOKEN` is a secret: it is an EAS environment
+variable and never goes in the repo; without it a build still reports
+crashes, only without source maps.
 
 When the accounts are made: in PostHog turn on "Discard client IP data" and set
 a billing limit; in Sentry turn on "Prevent storing of IP addresses". Free

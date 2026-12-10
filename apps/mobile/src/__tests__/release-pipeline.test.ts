@@ -122,6 +122,7 @@ describe('workflows', () => {
     expect(eas.build.production.extends).toBe('telemetry');
     expect(eas.build.development.extends).toBe('base');
     expect(eas.build.telemetry.env.EXPO_PUBLIC_POSTHOG_KEY).toMatch(/^phc_\w+$/);
+    expect(eas.build.telemetry.env.EXPO_PUBLIC_SENTRY_DSN).toMatch(/^https:\/\/[0-9a-f]+@o\d+\.ingest\.us\.sentry\.io\/\d+$/);
     expect(raw).not.toMatch(/SENTRY_AUTH_TOKEN|sntrys_|phx_/);
   });
 });

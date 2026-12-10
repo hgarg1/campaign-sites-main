@@ -11,6 +11,7 @@
       "extends": "base",
       "env": {
         "EXPO_PUBLIC_POSTHOG_KEY": "phc_udJ7zJ4LCytTEYE7m4RJTyYw3z6i7Nz2yzQV8YzG8VQ3",
+        "EXPO_PUBLIC_SENTRY_DSN": "https://45c3a3a4780806ddabac6d624d59d600@o4512577831305216.ingest.us.sentry.io/4512577841135616",
         "SENTRY_ORG": "campaign-sites",
         "SENTRY_PROJECT": "react-native"
       }
