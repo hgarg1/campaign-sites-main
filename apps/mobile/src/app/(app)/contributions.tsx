@@ -1,9 +1,9 @@
 import { useCallback, useState } from 'react';
 import { Linking, RefreshControl, ScrollView, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { LockKeyhole } from 'lucide-react-native';
 import type { MobileContribution, MobileContributions } from '@campaignsites/api-types';
-import { Button, Card, T, Tap } from '@/components/ui';
+import { SIGN } from '@campaignsites/design-tokens';
+import { Button, Card, Emoji, Heading, T, Tap } from '@/components/ui';
 import { apiUrl } from '@/lib/config';
 import { ago } from '@/lib/open-target';
 import { useSensitiveLock } from '@/lib/sensitive-lock';
@@ -60,7 +60,7 @@ export default function Contributions() {
   if (!open || lock.hidden) {
     return (
       <View style={{ flex: 1, backgroundColor: t.colors.background, padding: t.screenMargin, gap: t.space(3), justifyContent: 'center', alignItems: 'center' }}>
-        <LockKeyhole color={t.colors.textSecondary} size={36} />
+        <Emoji size={36}>{SIGN.locked}</Emoji>
         <T kind="headline" style={{ textAlign: 'center' }}>
           Contributions are locked
         </T>
@@ -72,7 +72,7 @@ export default function Contributions() {
             {lock.error}
           </T>
         ) : null}
-        {lock.hidden ? null : <Button label="Unlock" track="contributions.unlock" busy={lock.state === 'checking'} onPress={() => void lock.unlock()} />}
+        {lock.hidden ? null : <Button label="Unlock" track="contributions.unlock" emoji={SIGN.unlocked} busy={lock.state === 'checking'} onPress={() => void lock.unlock()} />}
       </View>
     );
   }
@@ -91,18 +91,18 @@ export default function Contributions() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
     >
       {lock.state === 'unprotected' ? (
-        <T kind="footnote" tone="warning">
+        <Heading emoji={SIGN.warning} kind="footnote" tone="warning" role="none">
           This phone has no screen lock, so contributions can’t be locked here. Set one in the phone’s settings.
-        </T>
+        </Heading>
       ) : null}
       {load.status === 'loading' ? (
         <T tone="secondary">Loading…</T>
       ) : load.status === 'error' ? (
         <View style={{ gap: t.space(2) }}>
-          <T tone="danger" role="alert">
+          <Heading emoji={SIGN.warning} kind="body" tone="danger" role="alert">
             {load.message}
-          </T>
-          <Button label="Try again" track="contributions.retry" kind="secondary" onPress={() => void fetchData()} />
+          </Heading>
+          <Button label="Try again" track="contributions.retry" emoji={SIGN.retry} kind="secondary" onPress={() => void fetchData()} />
         </View>
       ) : (
         <Body data={load.data} at={load.at} range={range} setRange={setRange} web={web} />
@@ -147,9 +147,9 @@ function Body({ data, at, range, setRange, web }: { data: MobileContributions; a
       </View>
 
       <Card>
-        <T kind="subhead" tone="secondary">
-          Raised in the last {WINDOWS.find(([k]) => k === range)![1]}
-        </T>
+        <Heading emoji={SIGN.money} kind="subhead" tone="secondary" role="none">
+          {`Raised in the last ${WINDOWS.find(([k]) => k === range)![1]}`}
+        </Heading>
         <T kind="title">
           {money(total.raisedCents)}
         </T>
@@ -165,20 +165,18 @@ function Body({ data, at, range, setRange, web }: { data: MobileContributions; a
 
       {data.notSynced ? (
         <Card>
-          <T tone="warning" role="alert">
+          <Heading emoji={SIGN.warning} kind="body" tone="warning" role="alert">
             {`${plural(data.notSynced, 'contribution', 'contributions')} didn’t reach your CRM.`}
-          </T>
+          </Heading>
           <T kind="footnote" tone="secondary">
             Fix the connection and send them again on the web.
           </T>
-          <Button label="Open on the web" track="contributions.fix_web" kind="secondary" onPress={web} />
+          <Button label="Open on the web" track="contributions.fix_web" emoji={SIGN.web} kind="secondary" onPress={web} />
         </Card>
       ) : null}
 
       <View style={{ gap: t.space(2) }}>
-        <T kind="headline" role="header">
-          Latest
-        </T>
+        <Heading emoji={SIGN.receipt}>Latest</Heading>
         {data.recent.length === 0 ? (
           <T tone="secondary">Nothing has come in yet. Contributions show here once a donation page is connected.</T>
         ) : (

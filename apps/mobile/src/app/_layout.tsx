@@ -3,7 +3,8 @@ import { useWindowDimensions } from 'react-native';
 import { Stack, useSegments, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { Button, Screen, T } from '@/components/ui';
+import { SIGN } from '@campaignsites/design-tokens';
+import { Button, Heading, Screen, T } from '@/components/ui';
 import { SessionProvider } from '@/lib/session';
 import { describeUse, initCrashReports, reportError, screenName, screenView, startTelemetry, textSize } from '@/lib/telemetry';
 import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
@@ -57,11 +58,11 @@ export function ErrorBoundary({ retry, error }: ErrorBoundaryProps) {
     <SafeAreaProvider>
       <ThemeProvider>
         <Screen>
-          <T kind="title" role="header">
+          <Heading emoji={SIGN.warning} kind="title">
             Something went wrong
-          </T>
+          </Heading>
           <T tone="secondary">This screen hit a problem and couldn’t be shown. Nothing you did was lost.</T>
-          <Button label="Try again" track="error.retry" onPress={() => void retry()} />
+          <Button label="Try again" track="error.retry" emoji={SIGN.retry} onPress={() => void retry()} />
         </Screen>
       </ThemeProvider>
     </SafeAreaProvider>

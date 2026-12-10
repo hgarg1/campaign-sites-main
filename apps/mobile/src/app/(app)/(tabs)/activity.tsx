@@ -2,11 +2,12 @@ import { useCallback, useRef, useState } from 'react';
 import { Linking, RefreshControl, ScrollView, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ChevronRight } from 'lucide-react-native';
 import type { ActivityItem, ActivityPage } from '@campaignsites/api-types';
-import { Button, Card, T, Tap } from '@/components/ui';
+import { AREA, SIGN, STAGE } from '@campaignsites/design-tokens';
+import { Button, Card, Chevron, Emoji, EmptyState, Heading, T, Tap } from '@/components/ui';
 import { AsOf } from '@/components/AsOf';
 import { ApiError } from '@/lib/api';
+import { notificationEmoji } from '@/lib/emoji';
 import { targetFor } from '@/lib/notification-link';
 import { ago, useOpenTarget } from '@/lib/open-target';
 import { currentPushState, enablePush, pushErrorMessage, type PushState } from '@/lib/push';
@@ -121,25 +122,27 @@ export default function Activity() {
           />
         }
       >
-        <T kind="largeTitle" role="header">
+        <Heading emoji={AREA.notifications} kind="largeTitle">
           Activity
-        </T>
+        </Heading>
 
         {push === 'off' ? (
           <Card>
-            <T kind="headline">Know when it matters</T>
+            <Heading emoji={AREA.mobileApp}>Know when it matters</Heading>
             <T tone="secondary">Get a notification when a build fails, a site goes live or a vote needs you.</T>
             {pushError ? (
               <T tone="danger" role="alert">
                 {pushError}
               </T>
             ) : null}
-            <Button label="Turn on notifications" track="activity.push_on" busy={pushBusy} onPress={() => void turnOn()} />
+            <Button label="Turn on notifications" track="activity.push_on" emoji={AREA.notifications} busy={pushBusy} onPress={() => void turnOn()} />
           </Card>
         ) : push === 'denied' ? (
           <Card>
-            <T tone="secondary">Notifications are off for CampaignSites in this phone’s settings.</T>
-            <Button label="Open settings" track="activity.push_settings" kind="secondary" onPress={() => void Linking.openSettings()} />
+            <Heading emoji={SIGN.offline} kind="body" tone="secondary" role="none">
+              Notifications are off for CampaignSites in this phone’s settings.
+            </Heading>
+            <Button label="Open settings" track="activity.push_settings" emoji={AREA.settings} kind="secondary" onPress={() => void Linking.openSettings()} />
           </Card>
         ) : push === 'unconfigured' ? (
           <T kind="footnote" tone="caption">
@@ -150,20 +153,25 @@ export default function Activity() {
         {list.status === 'loading' ? (
           <T tone="secondary">Loading…</T>
         ) : list.status === 'error' ? (
-          <T tone="danger" role="alert">
+          <Heading emoji={SIGN.warning} tone="danger" role="alert">
             {list.message}
-          </T>
+          </Heading>
         ) : list.items.length === 0 ? (
-          <Card>
-            <T kind="headline">Nothing yet</T>
-            <T tone="secondary">Builds, sites going live and votes will show up here.</T>
-          </Card>
+          <EmptyState emoji={AREA.notifications} title="Nothing yet">
+            Builds, sites going live and votes will show up here.
+          </EmptyState>
         ) : (
           <>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: t.space(2) }}>
               <AsOf loadedAt={list.loadedAt} offline={list.offline} />
               {list.unread > 0 && !list.offline ? (
-                <Tap track="activity.mark_all_read" accessibilityLabel="Mark all read" onPress={() => markRead('all')} style={{ minHeight: 44, justifyContent: 'center' }}>
+                <Tap
+                  track="activity.mark_all_read"
+                  accessibilityLabel="Mark all read"
+                  onPress={() => markRead('all')}
+                  style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: t.space(1) }}
+                >
+                  <Emoji color={t.colors.accent}>{STAGE.done}</Emoji>
                   <T tone="accent" style={{ fontWeight: '600' }}>
                     Mark all read
                   </T>
@@ -174,7 +182,8 @@ export default function Activity() {
               const target = targetFor(n.type, n.data, n.orgId);
               const unread = !n.readAt;
               const content = (
-                <Card style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Card style={{ flexDirection: 'row', alignItems: 'center', gap: t.space(3) }}>
+                  <Emoji size={24}>{notificationEmoji(n.type)}</Emoji>
                   <View style={{ flex: 1, gap: t.space(1) }}>
                     {unread ? (
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -192,7 +201,7 @@ export default function Activity() {
                       {ago(n.createdAt)}
                     </T>
                   </View>
-                  {target ? <ChevronRight color={t.colors.caption} size={20} /> : null}
+                  {target ? <Chevron /> : null}
                 </Card>
               );
               return target || unread ? (

@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ChevronRight } from 'lucide-react-native';
-import { Card, T, Tap } from '@/components/ui';
+import { AREA, SIGN } from '@campaignsites/design-tokens';
+import { Card, Chevron, EmptyState, Heading, T, Tap } from '@/components/ui';
 import { SiteStatus, StatusChip } from '@/components/status';
 import { WorkspaceHeader } from '@/components/WorkspaceHeader';
 import { AsOf } from '@/components/AsOf';
@@ -46,23 +46,22 @@ export default function Home() {
       >
         <View style={{ gap: t.space(1) }}>
           <WorkspaceHeader />
-          <T kind="largeTitle" role="header">
+          <Heading emoji={firstName ? SIGN.wave : AREA.dashboard} kind="largeTitle">
             {firstName ? `Hi, ${firstName}` : 'Home'}
-          </T>
+          </Heading>
         </View>
 
         {state.me === null ? (
           <T tone="secondary">Loading your campaigns…</T>
         ) : !current ? (
-          <Card>
-            <T kind="headline">No campaign yet</T>
-            <T tone="secondary">Your account isn’t part of a campaign. Someone on a campaign’s team can invite you.</T>
-          </Card>
+          <EmptyState emoji={AREA.organization} title="No campaign yet">
+            Your account isn’t part of a campaign. Someone on a campaign’s team can invite you.
+          </EmptyState>
         ) : overview.status === 'error' ? (
           <Card>
-            <T tone="danger" role="alert">
+            <Heading emoji={SIGN.warning} tone="danger" role="alert">
               {overview.message}
-            </T>
+            </Heading>
             <T kind="footnote" tone="caption">
               Pull down to try again.
             </T>
@@ -73,17 +72,18 @@ export default function Home() {
           <>
             {overview.status === 'ready' ? <AsOf loadedAt={overview.loadedAt} offline={overview.offline} /> : null}
             <PasskeyOffer where="home" />
-            <T kind="headline">Needs you now</T>
+            <Heading emoji={SIGN.attention}>Needs you now</Heading>
             {nothing ? (
-              <Card>
-                <StatusChip tone="success" label="All clear" />
-                <T tone="secondary">No failed builds, approvals or votes waiting.</T>
-              </Card>
+              <EmptyState emoji={SIGN.celebrate} title="All clear">
+                No failed builds, approvals or votes waiting.
+              </EmptyState>
             ) : null}
             {failed.map((s) => (
               <Row key={s.id} track="home.failed_site" onPress={() => router.push(`/site/${encodeURIComponent(s.id)}`)} label={`${s.name}: build failed. ${s.lastFailure?.message ?? ''}`}>
                 <SiteStatus status={s.status} />
-                <T kind="headline">{s.name}</T>
+                <Heading emoji={SIGN.build} role="none">
+                  {s.name}
+                </Heading>
                 {s.lastFailure ? (
                   <T tone="secondary" style={{ flexShrink: 1 }}>
                     {s.lastFailure.message}
@@ -94,31 +94,35 @@ export default function Home() {
             {approvals.map((s) => (
               <Row key={s.id} track="home.approval" onPress={() => router.push(`/site/${encodeURIComponent(s.id)}`)} label={`${s.name}: a version is waiting for your approval`}>
                 <StatusChip tone="warning" label="Approval needed" />
-                <T kind="headline">{s.name}</T>
+                <Heading emoji={SIGN.attention} role="none">
+                  {s.name}
+                </Heading>
                 <T tone="secondary">A new version is waiting for your approval.</T>
               </Row>
             ))}
             {publishable.map((s) => (
               <Row key={s.id} track="home.ready" onPress={() => router.push(`/site/${encodeURIComponent(s.id)}`)} label={`${s.name}: a new version is ready to publish`}>
                 <StatusChip tone="warning" label="Ready to publish" />
-                <T kind="headline">{s.name}</T>
+                <Heading emoji={SIGN.publish} role="none">
+                  {s.name}
+                </Heading>
                 <T tone="secondary">A new version is built and isn’t live yet.</T>
               </Row>
             ))}
             {votes > 0 ? (
               <Row track="home.votes" onPress={() => router.push('/votes')} label={`${votes} ${votes === 1 ? 'vote' : 'votes'} waiting for ${current.name}`}>
                 <StatusChip tone="warning" label="Vote needed" />
-                <T kind="headline">
-                  {votes} {votes === 1 ? 'proposal is' : 'proposals are'} waiting for your vote
-                </T>
+                <Heading emoji={SIGN.vote} role="none">
+                  {`${votes} ${votes === 1 ? 'proposal is' : 'proposals are'} waiting for your vote`}
+                </Heading>
               </Row>
             ) : null}
 
             {data.sites && data.sites.length > 0 ? (
               <>
-                <T kind="headline" style={{ marginTop: t.space(2) }}>
+                <Heading emoji={AREA.websites} style={{ marginTop: t.space(2) }}>
                   Sites
-                </T>
+                </Heading>
                 <Card>
                   {data.sites.slice(0, 3).map((s) => (
                     <View key={s.id} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: t.space(2), minHeight: 44 }}>
@@ -126,10 +130,16 @@ export default function Home() {
                       <View>{s.live ? <StatusChip tone="success" label="Live" /> : <SiteStatus status={s.status} />}</View>
                     </View>
                   ))}
-                  <Tap track="home.all_sites" accessibilityLabel="All sites" onPress={() => router.push('/sites')} style={{ minHeight: 44, justifyContent: 'center' }}>
+                  <Tap
+                    track="home.all_sites"
+                    accessibilityLabel="All sites"
+                    onPress={() => router.push('/sites')}
+                    style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: t.space(1) }}
+                  >
                     <T tone="accent" style={{ fontWeight: '600' }}>
                       All sites
                     </T>
+                    <Chevron />
                   </Tap>
                 </Card>
               </>
@@ -147,7 +157,7 @@ function Row({ children, onPress, label, track }: { children: React.ReactNode; o
     <Tap track={track} accessibilityLabel={label} onPress={onPress}>
       <Card style={{ flexDirection: 'row', alignItems: 'center' }}>
         <View style={{ flex: 1, gap: t.space(2) }}>{children}</View>
-        <ChevronRight color={t.colors.caption} size={20} />
+        <Chevron />
       </Card>
     </Tap>
   );

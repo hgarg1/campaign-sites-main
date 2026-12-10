@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
+import { AREA } from '@campaignsites/design-tokens';
 
 interface NavItem {
   label: string;
@@ -38,18 +39,18 @@ export function TenantNavigation({ orgId, onNavigate }: TenantNavigationProps) {
   }, [orgId]);
 
   const navItems: NavItem[] = [
-    { label: 'Dashboard', href: `/tenant/${orgId}`, icon: '📊' },
-    { label: 'Websites', href: `/tenant/${orgId}/websites`, icon: '🌐' },
-    { label: 'Hierarchy', href: `/tenant/${orgId}/hierarchy`, icon: '🌳' },
-    { label: 'Ownership', href: `/tenant/${orgId}/ownership`, icon: '🤝' },
-    { label: 'Governance', href: `/tenant/${orgId}/governance`, icon: '⚖️' },
-    { label: 'Team', href: `/tenant/${orgId}/team`, icon: '👥' },
-    { label: 'Integrations', href: `/tenant/${orgId}/integrations`, icon: '🔌' },
-    { label: 'Contributions', href: `/tenant/${orgId}/contributions`, icon: '💵' },
-    { label: 'Analytics', href: `/tenant/${orgId}/analytics`, icon: '📈' },
-    { label: 'Usage', href: `/tenant/${orgId}/usage`, icon: '💾' },
-    { label: 'Settings', href: `/tenant/${orgId}/settings`, icon: '⚙️' },
-    { label: 'Mobile App', href: `/tenant/${orgId}/mobile`, icon: '📱' },
+    { label: 'Dashboard', href: `/tenant/${orgId}`, icon: AREA.dashboard },
+    { label: 'Websites', href: `/tenant/${orgId}/websites`, icon: AREA.websites },
+    { label: 'Hierarchy', href: `/tenant/${orgId}/hierarchy`, icon: AREA.hierarchy },
+    { label: 'Ownership', href: `/tenant/${orgId}/ownership`, icon: AREA.ownership },
+    { label: 'Governance', href: `/tenant/${orgId}/governance`, icon: AREA.governance },
+    { label: 'Team', href: `/tenant/${orgId}/team`, icon: AREA.team },
+    { label: 'Integrations', href: `/tenant/${orgId}/integrations`, icon: AREA.integrations },
+    { label: 'Contributions', href: `/tenant/${orgId}/contributions`, icon: AREA.contributions },
+    { label: 'Analytics', href: `/tenant/${orgId}/analytics`, icon: AREA.analytics },
+    { label: 'Usage', href: `/tenant/${orgId}/usage`, icon: AREA.usage },
+    { label: 'Settings', href: `/tenant/${orgId}/settings`, icon: AREA.settings },
+    { label: 'Mobile App', href: `/tenant/${orgId}/mobile`, icon: AREA.mobileApp },
   ];
 
   return (
@@ -67,7 +68,7 @@ export function TenantNavigation({ orgId, onNavigate }: TenantNavigationProps) {
         className="flex-shrink-0 p-6 border-b border-slate-700"
       >
         <Link href={`/tenant/${orgId}`} className="flex items-center gap-2">
-          <span className="text-2xl">🏢</span>
+          <span className="text-2xl">{AREA.organization}</span>
           <div>
             <h2 className="font-bold text-lg">CampaignSites</h2>
             <p className="text-xs text-slate-400">Tenant Portal</p>

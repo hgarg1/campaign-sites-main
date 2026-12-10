@@ -268,9 +268,9 @@ dark background, so dark mode uses a lighter step:
 An organization's own colours go through the same rule automatically.
 
 **Status colours are fixed:** success green, warning amber, danger red, the
-same in every campaign, always with an icon and a word, never colour alone.
+same in every campaign, always with a mark and a word, never colour alone.
 Otherwise a Republican campaign's red buttons would read as errors. For the
-same reason destructive actions are an outlined danger style with an icon and
+same reason destructive actions are an outlined danger style with a mark and
 a label, not a filled accent button.
 
 **Platform admin:** fixed dark navy chrome (`#0F172A` → `#1E293B`, the portal
@@ -287,9 +287,31 @@ pill chips; a 4-point spacing grid with 16 pt screen margins; 150 ms for small
 feedback, 250 ms for screen changes, springs for sheets; all motion off under
 Reduce Motion.
 
-**Icons and identity:** Lucide on both platforms (matching the web); one
-CampaignSites app icon and splash on platform blue; a campaign's logo appears
-inside the app, never on the home screen.
+**Emoji, the brand's marks (corrected 2026-12-10):** the web marks its areas,
+sections and actions with emoji, not an icon set, and the app does the same,
+with the same emoji, from one shared set
+(`packages/design-tokens/src/emoji.ts`; the web's tenant navigation reads it
+too):
+
+- the tabs are the web navigation's areas: 📊 Home (Dashboard), 🌐 Sites,
+  ⚖️ Votes (Governance), 🔔 Activity, ☰ More; the selected tab is marked by
+  a bar under its emoji and a bold accent label, since an emoji can't take
+  the accent colour;
+- every page title, pushed screen's header and section heading has one
+  (👥 Team, 💵 Contributions, 📋 Versions, 📜 How it is decided), and so do
+  empty states (🎉 all clear), notes (🔒 not your role, ⚠️ a problem,
+  📴 offline), main buttons (✓ Approve, ✗ Reject, 🚀 Publish, 🔗 Share
+  link, 🔄 Try again) and each kind of notification in Activity;
+- status chips use the web build panel's text marks (○ waiting, ◐ running,
+  ✓ done, ✗ failed, ⊘ cancelled), which take the status colour.
+
+They sit beside a word, never instead of one, and screen readers skip them.
+Emoji look a little different on iOS and Android, as they do across browsers
+on the web. `src/__tests__/emoji.test.tsx` fails on a heading without one, a
+screen without an emoji title, or an icon library.
+
+**Identity:** one CampaignSites app icon and splash on platform blue; a
+campaign's logo appears inside the app, never on the home screen.
 
 ### 5.5 Interaction patterns
 

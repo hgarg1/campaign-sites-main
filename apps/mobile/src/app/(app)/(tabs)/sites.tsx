@@ -3,7 +3,8 @@ import { Linking, RefreshControl, ScrollView, Share, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { MobileSite } from '@campaignsites/api-types';
-import { Button, Card, T } from '@/components/ui';
+import { AREA, SIGN } from '@campaignsites/design-tokens';
+import { Button, Card, EmptyState, Heading, T } from '@/components/ui';
 import { SiteStatus, StatusChip } from '@/components/status';
 import { AsOf } from '@/components/AsOf';
 import { apiUrl } from '@/lib/config';
@@ -37,24 +38,27 @@ export default function Sites() {
         contentContainerStyle={{ padding: t.screenMargin, gap: t.space(4) }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={t.colors.accent} />}
       >
-        <T kind="largeTitle" role="header">
+        <Heading emoji={AREA.websites} kind="largeTitle">
           Sites
-        </T>
+        </Heading>
         {!current ? (
-          <T tone="secondary">Your account isn’t part of a campaign yet.</T>
+          <EmptyState emoji={AREA.organization} title="No campaign yet">
+            Your account isn’t part of a campaign yet.
+          </EmptyState>
         ) : overview.status === 'error' ? (
-          <T tone="danger" role="alert">
+          <Heading emoji={SIGN.warning} tone="danger" role="alert">
             {overview.message}
-          </T>
+          </Heading>
         ) : !data ? (
           <T tone="secondary">Loading…</T>
         ) : ordered === null ? (
-          <T tone="secondary">Your role in {current.name} doesn’t include its websites.</T>
+          <EmptyState emoji={SIGN.locked} title="Not part of your role">
+            {`Your role in ${current.name} doesn’t include its websites.`}
+          </EmptyState>
         ) : ordered.length === 0 ? (
-          <Card>
-            <T kind="headline">No sites yet</T>
-            <T tone="secondary">Create {current.name}’s first site at campaign-sites.com.</T>
-          </Card>
+          <EmptyState emoji={AREA.websites} title="No sites yet">
+            {`Create ${current.name}’s first site at campaign-sites.com.`}
+          </EmptyState>
         ) : (
           <>
             {overview.status === 'ready' ? <AsOf loadedAt={overview.loadedAt} offline={overview.offline} /> : null}
@@ -79,13 +83,15 @@ function SiteCard({ site, orgId }: { site: MobileSite; orgId: string }) {
         {site.waiting === 'approval' ? <StatusChip tone="warning" label="Approval needed" /> : null}
         {site.waiting === 'publish' ? <StatusChip tone="warning" label="Ready to publish" /> : null}
       </View>
-      <T kind="headline">{site.name}</T>
+      <Heading emoji={AREA.websites}>{site.name}</Heading>
       <T kind="subhead" tone="secondary">
         {host}
       </T>
       {site.lastFailure ? (
         <View style={{ gap: t.space(1) }}>
-          <T tone="danger">{site.lastFailure.message}</T>
+          <Heading emoji={SIGN.build} kind="body" tone="danger" role="none">
+            {site.lastFailure.message}
+          </Heading>
           <T kind="footnote" tone="caption">
             {site.live ? 'The live site is unchanged. ' : ''}Fix and rebuild it at campaign-sites.com.
           </T>
@@ -95,19 +101,21 @@ function SiteCard({ site, orgId }: { site: MobileSite; orgId: string }) {
         <Button
           label={site.waiting === 'approval' ? 'Review and approve' : site.waiting === 'publish' ? 'Preview and publish' : 'Details and preview'}
           track="sites.details"
+          emoji={site.waiting === 'approval' ? SIGN.attention : site.waiting === 'publish' ? SIGN.publish : SIGN.view}
           kind={site.waiting ? 'primary' : 'secondary'}
           onPress={() => router.push(`/site/${encodeURIComponent(site.id)}`)}
         />
         {site.live ? (
           <>
-            <Button label="Open site" track="sites.open" kind="secondary" onPress={() => void Linking.openURL(site.url)} hint={`Opens ${host}`} />
-            <Button label="Share link" track="sites.share" kind="secondary" onPress={() => void Share.share({ message: site.url, url: site.url })} />
+            <Button label="Open site" track="sites.open" emoji={AREA.websites} kind="secondary" onPress={() => void Linking.openURL(site.url)} hint={`Opens ${host}`} />
+            <Button label="Share link" track="sites.share" emoji={SIGN.link} kind="secondary" onPress={() => void Share.share({ message: site.url, url: site.url })} />
           </>
         ) : null}
         {site.lastFailure ? (
           <Button
             label="Open on the web"
             track="sites.open_web"
+            emoji={SIGN.web}
             kind="secondary"
             onPress={() => void Linking.openURL(`${apiUrl()}/tenant/${encodeURIComponent(orgId)}/websites/${encodeURIComponent(site.id)}`)}
           />

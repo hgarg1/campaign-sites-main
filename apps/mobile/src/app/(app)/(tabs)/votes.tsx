@@ -2,10 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ChevronRight } from 'lucide-react-native';
 import type { ProposalSummary } from '@campaignsites/api-types';
-import { Card, T, Tap } from '@/components/ui';
-import { StatusChip } from '@/components/status';
+import { AREA, SIGN } from '@campaignsites/design-tokens';
+import { Card, Chevron, EmptyState, Heading, T, Tap } from '@/components/ui';
 import { AsOf } from '@/components/AsOf';
 import { ApiError } from '@/lib/api';
 import { actionLabel, closesIn } from '@/lib/proposals';
@@ -70,30 +69,33 @@ export default function Votes() {
         contentContainerStyle={{ padding: t.screenMargin, gap: t.space(4) }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={t.colors.accent} />}
       >
-        <T kind="largeTitle" role="header">
+        <Heading emoji={AREA.governance} kind="largeTitle">
           Votes
-        </T>
+        </Heading>
         {!current ? (
-          <T tone="secondary">Your account isn’t part of a campaign yet.</T>
+          <EmptyState emoji={AREA.organization} title="No campaign yet">
+            Your account isn’t part of a campaign yet.
+          </EmptyState>
         ) : list.status === 'loading' ? (
           <T tone="secondary">Loading…</T>
         ) : list.status === 'error' ? (
-          <T tone="danger" role="alert">
+          <Heading emoji={SIGN.warning} tone="danger" role="alert">
             {list.message}
-          </T>
+          </Heading>
         ) : (
           <>
             <AsOf loadedAt={list.loadedAt} offline={list.offline} />
             {!canVote && list.items.length > 0 ? (
               <Card>
-                <T tone="secondary">Only {current.name}’s admins and owners cast its vote. You can read these proposals.</T>
+                <Heading emoji={SIGN.locked} kind="body" tone="secondary" role="none">
+                  {`Only ${current.name}’s admins and owners cast its vote. You can read these proposals.`}
+                </Heading>
               </Card>
             ) : null}
             {list.items.length === 0 ? (
-              <Card>
-                <StatusChip tone="success" label="Nothing waiting" />
-                <T tone="secondary">No proposals are waiting for {current.name}’s vote.</T>
-              </Card>
+              <EmptyState emoji={SIGN.celebrate} title="Nothing waiting">
+                {`No proposals are waiting for ${current.name}’s vote. You’re all caught up.`}
+              </EmptyState>
             ) : (
               list.items.map((p) => (
                 <Tap
@@ -104,13 +106,15 @@ export default function Votes() {
                 >
                   <Card style={{ flexDirection: 'row', alignItems: 'center' }}>
                     <View style={{ flex: 1, gap: t.space(1) }}>
-                      <T kind="headline">{actionLabel(p.actionType)}</T>
+                      <Heading emoji={SIGN.vote} role="none">
+                        {actionLabel(p.actionType)}
+                      </Heading>
                       <T tone="secondary">{p.childOrg.name}</T>
                       <T kind="footnote" tone="caption">
                         Proposed by {p.initiatorOrg.name} · {closesIn(p.expiresAt)}
                       </T>
                     </View>
-                    <ChevronRight color={t.colors.caption} size={20} />
+                    <Chevron />
                   </Card>
                 </Tap>
               ))

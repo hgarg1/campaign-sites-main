@@ -3,6 +3,11 @@
  * at least 44 × 44 pt, every control has an accessibility label, and text
  * follows the system font size (§5.6).
  *
+ * The brand's emoji mark every page, section and main action, as on the web
+ * (@campaignsites/design-tokens emoji.ts): Heading, EmptyState and Button's
+ * `emoji`. They sit next to a word, never instead of one, and screen readers
+ * skip them.
+ *
  * Every control names itself for usage analytics (`track`, lib/telemetry): a
  * fixed name such as "sites.share", never its label, which can hold names.
  * Screens use Button and Tap, never a bare Pressable, so no control goes
@@ -44,6 +49,103 @@ export function Screen({ children, scroll = true, style }: { children: ReactNode
 }
 
 type TextKind = 'largeTitle' | 'title' | 'headline' | 'body' | 'subhead' | 'footnote' | 'caption';
+
+/** An emoji beside a word: decoration, so screen readers skip it. */
+export function Emoji({ children, size, color }: { children: string; size?: number; /** For a text mark (✓ ☰): its colour. */ color?: string }) {
+  const t = useTheme();
+  return (
+    <Text
+      accessible={false}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      maxFontSizeMultiplier={2}
+      style={{ fontSize: size ?? t.type.body, lineHeight: Math.round((size ?? t.type.body) * 1.3), color: color ?? t.colors.text }}
+    >
+      {children}
+    </Text>
+  );
+}
+
+/**
+ * A page title or section heading with its emoji, as the web marks its
+ * sections ("🌳 Your Network"). Announced as a header, by its words only.
+ */
+export function Heading({
+  emoji,
+  kind = 'headline',
+  tone,
+  children,
+  style,
+  role = 'header',
+}: {
+  emoji: string;
+  /** A heading's size; a body or footnote line (role "none") for a note with its emoji. */
+  kind?: TextKind;
+  tone?: 'primary' | 'secondary' | 'caption' | 'danger' | 'warning' | 'success';
+  children: string;
+  style?: ViewStyle;
+  /**
+   * "alert" for a heading that appears as the answer to a tap; "none" inside
+   * something that already names itself (a tappable row with its own label).
+   */
+  role?: 'header' | 'alert' | 'none';
+}) {
+  const t = useTheme();
+  return (
+    <View
+      accessible={role !== 'none'}
+      accessibilityRole={role === 'none' ? undefined : role}
+      accessibilityLiveRegion={role === 'alert' ? 'polite' : undefined}
+      accessibilityLabel={children}
+      style={[{ flexDirection: 'row', alignItems: 'flex-start', gap: t.space(kind === 'largeTitle' || kind === 'title' ? 2 : 1.5) }, style]}
+    >
+      <Emoji size={Math.round(t.type[kind] * 0.9)}>{emoji}</Emoji>
+      <View style={{ flex: 1 }}>
+        <T kind={kind} tone={tone}>
+          {children}
+        </T>
+      </View>
+    </View>
+  );
+}
+
+/** Nothing to show, said plainly, with the web's large emoji above it. */
+export function EmptyState({ emoji, title, children }: { emoji: string; title: string; children?: ReactNode }) {
+  const t = useTheme();
+  return (
+    <Card style={{ alignItems: 'center', paddingVertical: t.space(6) }}>
+      <Emoji size={36}>{emoji}</Emoji>
+      <View accessible accessibilityRole="header">
+        <T kind="headline" style={{ textAlign: 'center' }}>
+          {title}
+        </T>
+      </View>
+      {typeof children === 'string' ? (
+        <T tone="secondary" style={{ textAlign: 'center' }}>
+          {children}
+        </T>
+      ) : (
+        children
+      )}
+    </Card>
+  );
+}
+
+/** The "there's more" mark at the end of a tappable row. */
+export function Chevron() {
+  const t = useTheme();
+  return (
+    <Text
+      accessible={false}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      maxFontSizeMultiplier={2}
+      style={{ color: t.colors.caption, fontSize: 26, lineHeight: 28 }}
+    >
+      ›
+    </Text>
+  );
+}
 
 export function T({
   kind = 'body',
@@ -127,8 +229,11 @@ export function Button({
   busy = false,
   disabled = false,
   hint,
+  emoji,
 }: {
   label: string;
+  /** The action's emoji, from the shared set (SIGN, AREA), shown before the label. */
+  emoji?: string;
   onPress: () => void;
   /** Fixed name for usage analytics, e.g. "vote.approve". */
   track: string;
@@ -163,7 +268,11 @@ export function Button({
         },
       ]}
     >
-      {busy ? <ActivityIndicator color={fg} /> : null}
+      {busy ? <ActivityIndicator color={fg} /> : emoji ? (
+        <Emoji size={t.type.headline} color={fg}>
+          {emoji}
+        </Emoji>
+      ) : null}
       <Text maxFontSizeMultiplier={2} style={{ color: fg, fontSize: t.type.headline, fontWeight: '600' }}>
         {label}
       </Text>

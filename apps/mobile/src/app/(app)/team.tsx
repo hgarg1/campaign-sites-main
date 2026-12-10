@@ -2,7 +2,8 @@ import { useCallback, useState } from 'react';
 import { RefreshControl, ScrollView, Share, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import type { InviteResult, MemberRole, TeamInvite, TeamMember } from '@campaignsites/api-types';
-import { Button, Card, Field, T, Tap } from '@/components/ui';
+import { AREA, SIGN } from '@campaignsites/design-tokens';
+import { Button, Card, Field, Heading, T, Tap } from '@/components/ui';
 import { StatusChip } from '@/components/status';
 import { useSession } from '@/lib/session';
 import { useWorkspace } from '@/lib/workspace';
@@ -148,13 +149,13 @@ export default function TeamScreen() {
 
   const confirmCard = (c: NonNullable<Confirm>) => (
     <View style={{ gap: t.space(2) }}>
-      <T kind="headline">
+      <Heading emoji={c.kind === 'remove' ? SIGN.remove : c.kind === 'role' ? SIGN.roles : SIGN.close} role="alert">
         {c.kind === 'remove'
           ? `Remove ${name(c.member)} from ${current?.name ?? 'the team'}?`
           : c.kind === 'role'
             ? `Make ${name(c.member)} ${ROLE_LABEL[c.role].toLowerCase()}?`
             : `Cancel the invite to ${c.invite.email}?`}
-      </T>
+      </Heading>
       <T tone="secondary">
         {c.kind === 'remove'
           ? 'They lose access to this campaign straight away. You can invite them again later.'
@@ -169,6 +170,7 @@ export default function TeamScreen() {
       <Button
         label={c.kind === 'remove' ? 'Yes, remove' : c.kind === 'role' ? `Yes, make ${ROLE_LABEL[c.role].toLowerCase()}` : 'Yes, cancel the invite'}
         track={c.kind === 'remove' ? 'team.confirm_remove' : c.kind === 'role' ? 'team.confirm_role' : 'team.confirm_revoke'}
+        emoji={c.kind === 'remove' ? SIGN.remove : c.kind === 'role' ? SIGN.roles : SIGN.close}
         kind={c.kind === 'role' ? 'primary' : 'danger'}
         busy={busy}
         onPress={doConfirm}
@@ -187,10 +189,10 @@ export default function TeamScreen() {
   if (load.status === 'error') {
     return (
       <View style={{ flex: 1, backgroundColor: t.colors.background, padding: t.screenMargin, gap: t.space(3) }}>
-        <T tone="danger" role="alert">
+        <Heading emoji={SIGN.warning} kind="body" tone="danger" role="alert">
           {load.message}
-        </T>
-        <Button label="Try again" track="team.retry" kind="secondary" onPress={() => void fetchTeam()} />
+        </Heading>
+        <Button label="Try again" track="team.retry" emoji={SIGN.retry} kind="secondary" onPress={() => void fetchTeam()} />
       </View>
     );
   }
@@ -207,18 +209,16 @@ export default function TeamScreen() {
     >
       {message ? (
         <Card>
-          <T tone={message.tone} role="alert">
+          <Heading emoji={message.tone === 'success' ? SIGN.recovered : SIGN.warning} kind="body" tone={message.tone} role="alert">
             {message.text}
-          </T>
-          {message.link ? <Button label="Share the link" track="team.share_link" kind="secondary" onPress={() => void Share.share({ message: message.link! })} /> : null}
+          </Heading>
+          {message.link ? <Button label="Share the link" track="team.share_link" emoji={SIGN.link} kind="secondary" onPress={() => void Share.share({ message: message.link! })} /> : null}
         </Card>
       ) : null}
 
       {manages ? (
         <Card>
-          <T kind="headline" role="header">
-            Invite someone
-          </T>
+          <Heading emoji={SIGN.invite}>Invite someone</Heading>
           <Field
             label="Email"
             value={email}
@@ -231,14 +231,12 @@ export default function TeamScreen() {
             onSubmitEditing={invite}
           />
           <RoleChoice value={inviteRole} onChange={setInviteRole} allowOwner={myRole === 'OWNER'} label="Role for the invite" />
-          <Button label="Send invite" track="team.invite" busy={inviting} disabled={!email.trim()} onPress={invite} />
+          <Button label="Send invite" track="team.invite" emoji={SIGN.invite} busy={inviting} disabled={!email.trim()} onPress={invite} />
         </Card>
       ) : null}
 
       <View style={{ gap: t.space(2) }}>
-        <T kind="headline" role="header">
-          {`${members.length} ${members.length === 1 ? 'person' : 'people'}`}
-        </T>
+        <Heading emoji={AREA.team}>{`${members.length} ${members.length === 1 ? 'person' : 'people'}`}</Heading>
         {members.map((m) => {
           const editable = canEdit(m);
           const expanded = open === m.id;
@@ -284,24 +282,22 @@ export default function TeamScreen() {
                     label={`Role for ${name(m)}`}
                     onChange={(role) => role !== m.role && setConfirm({ kind: 'role', member: m, role })}
                   />
-                  <Button label="Remove from the team" track="team.remove" kind="danger" onPress={() => setConfirm({ kind: 'remove', member: m })} />
+                  <Button label="Remove from the team" track="team.remove" emoji={SIGN.remove} kind="danger" onPress={() => setConfirm({ kind: 'remove', member: m })} />
                 </View>
               ) : null}
             </Card>
           );
         })}
         {manages ? null : (
-          <T kind="footnote" tone="caption">
-            Owners and admins of {current?.name ?? 'this campaign'} manage the team.
-          </T>
+          <Heading emoji={SIGN.locked} kind="footnote" tone="caption" role="none">
+            {`Owners and admins of ${current?.name ?? 'this campaign'} manage the team.`}
+          </Heading>
         )}
       </View>
 
       {manages && waiting.length ? (
         <View style={{ gap: t.space(2) }}>
-          <T kind="headline" role="header">
-            Waiting to join
-          </T>
+          <Heading emoji={SIGN.incoming}>Waiting to join</Heading>
           {waiting.map((inv) => {
             const expired = inv.status === 'EXPIRED' || new Date(inv.expiresAt).getTime() < now;
             const confirming = confirm?.kind === 'revoke' && confirm.invite.id === inv.id ? confirm : null;
@@ -320,9 +316,9 @@ export default function TeamScreen() {
                   confirmCard(confirming)
                 ) : (
                   <View style={{ gap: t.space(2) }}>
-                    <Button label={expired ? 'Send a new link' : 'Send again'} track="team.resend" kind="secondary" disabled={busy} onPress={() => resend(inv)} />
+                    <Button label={expired ? 'Send a new link' : 'Send again'} track="team.resend" emoji={SIGN.retry} kind="secondary" disabled={busy} onPress={() => resend(inv)} />
                     {expired ? null : (
-                      <Button label="Cancel the invite" track="team.revoke" kind="secondary" disabled={busy} onPress={() => setConfirm({ kind: 'revoke', invite: inv })} />
+                      <Button label="Cancel the invite" track="team.revoke" emoji={SIGN.close} kind="secondary" disabled={busy} onPress={() => setConfirm({ kind: 'revoke', invite: inv })} />
                     )}
                   </View>
                 )}

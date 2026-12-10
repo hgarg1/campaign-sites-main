@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, View, type TextInputInstance } from 'react-native';
 import { Redirect } from 'expo-router';
-import { Button, Field, Screen, T } from '@/components/ui';
+import { SIGN } from '@campaignsites/design-tokens';
+import { Button, Field, Heading, Screen, T } from '@/components/ui';
 import { ApiError } from '@/lib/api';
 import { PasskeyCancelled, passkeysAvailable } from '@/lib/passkey';
 import { useSession } from '@/lib/session';
@@ -51,17 +52,21 @@ export default function SignIn() {
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Screen style={{ paddingTop: t.space(12), maxWidth: 480, width: '100%', alignSelf: 'center' }}>
         <View style={{ gap: t.space(2) }}>
-          <T kind="largeTitle" role="header">
+          <Heading emoji={SIGN.wave} kind="largeTitle">
             CampaignSites
-          </T>
+          </Heading>
           <T tone="secondary">Sign in with the account you use at campaign-sites.com.</T>
         </View>
 
-        {notice ? <T tone="warning">{notice}</T> : null}
+        {notice ? (
+          <Heading emoji={SIGN.warning} kind="body" tone="warning" role="none">
+            {notice}
+          </Heading>
+        ) : null}
 
         {canPasskey ? (
           <>
-            <Button label="Sign in with a passkey" track="sign_in.passkey" onPress={() => run('passkey')} busy={busy === 'passkey'} disabled={busy !== null} />
+            <Button label="Sign in with a passkey" track="sign_in.passkey" emoji={SIGN.passkey} onPress={() => run('passkey')} busy={busy === 'passkey'} disabled={busy !== null} />
             <T kind="footnote" tone="caption" style={{ textAlign: 'center' }}>
               or use your password
             </T>
@@ -92,9 +97,9 @@ export default function SignIn() {
         />
 
         {error ? (
-          <T tone="danger" role="alert">
+          <Heading emoji={SIGN.warning} kind="body" tone="danger" role="alert">
             {error}
-          </T>
+          </Heading>
         ) : null}
 
         <Button

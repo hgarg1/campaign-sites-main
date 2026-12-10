@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Switch, View } from 'react-native';
 import { router } from 'expo-router';
-import { ChevronRight } from 'lucide-react-native';
-import { Button, Card, Screen, T, Tap } from '@/components/ui';
+import { AREA, SIGN } from '@campaignsites/design-tokens';
+import { Button, Card, Chevron, Emoji, Heading, Screen, T, Tap } from '@/components/ui';
 import { PasskeyOffer } from '@/components/PasskeyOffer';
 import { useWorkspace } from '@/lib/workspace';
 import { useSession } from '@/lib/session';
@@ -22,11 +22,11 @@ export default function More() {
 
   return (
     <Screen>
-      <T kind="largeTitle" role="header">
+      <Heading emoji="☰" kind="largeTitle">
         More
-      </T>
+      </Heading>
       <Card>
-        <T kind="headline">Account</T>
+        <Heading emoji={AREA.profile}>Account</Heading>
         <View style={{ gap: t.space(1) }}>
           {session.user.name ? <T>{session.user.name}</T> : null}
           <T tone="secondary">{session.user.email}</T>
@@ -43,10 +43,11 @@ export default function More() {
           onPress={() => router.push('/team')}
           style={{ flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: t.space(3) }}
         >
+          <Emoji>{AREA.team}</Emoji>
           <View style={{ flex: 1 }}>
             <T>Team</T>
           </View>
-          <ChevronRight color={t.colors.caption} size={20} />
+          <Chevron />
         </Tap>
         {role === 'OWNER' || role === 'ADMIN' ? (
           <>
@@ -58,10 +59,11 @@ export default function More() {
               onPress={() => router.push('/contributions')}
               style={{ flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: t.space(3) }}
             >
+              <Emoji>{AREA.contributions}</Emoji>
               <View style={{ flex: 1 }}>
                 <T>Contributions</T>
               </View>
-              <ChevronRight color={t.colors.caption} size={20} />
+              <Chevron />
             </Tap>
           </>
         ) : null}
@@ -73,10 +75,11 @@ export default function More() {
           onPress={() => router.push('/settings/notifications')}
           style={{ flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: t.space(3) }}
         >
+          <Emoji>{AREA.notifications}</Emoji>
           <View style={{ flex: 1 }}>
             <T>Notifications</T>
           </View>
-          <ChevronRight color={t.colors.caption} size={20} />
+          <Chevron />
         </Tap>
       </Card>
       <PasskeyOffer where="more" />
@@ -84,7 +87,9 @@ export default function More() {
         <Card>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.space(3) }}>
             <View style={{ flex: 1 }}>
-              <T kind="headline">Share usage and crash reports</T>
+              <Heading emoji={AREA.analytics} role="none">
+                Share usage and crash reports
+              </Heading>
             </View>
             <Switch
               accessibilityLabel="Share usage and crash reports"
@@ -105,6 +110,7 @@ export default function More() {
       <Button
         label="Sign out"
         track="more.sign_out"
+        emoji={SIGN.signOut}
         kind="secondary"
         busy={busy}
         hint="Signs this phone out. Your other devices stay signed in."

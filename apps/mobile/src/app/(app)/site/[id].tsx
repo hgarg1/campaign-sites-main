@@ -2,7 +2,8 @@ import { useCallback, useState } from 'react';
 import { Linking, RefreshControl, ScrollView, Share, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import type { PreviewLink, SiteRelease, SiteReleases } from '@campaignsites/api-types';
-import { Button, Card, Field, T } from '@/components/ui';
+import { AREA, SIGN, STAGE } from '@campaignsites/design-tokens';
+import { Button, Card, Field, Heading, T } from '@/components/ui';
 import { SiteStatus, StatusChip } from '@/components/status';
 import { apiUrl } from '@/lib/config';
 import { ago } from '@/lib/open-target';
@@ -14,10 +15,10 @@ import { useTheme } from '@/theme/ThemeProvider';
 type Load = { status: 'loading' } | { status: 'ready'; data: SiteReleases } | { status: 'error'; message: string };
 type Confirm = { kind: 'publish' | 'approve' | 'reject'; release: SiteRelease } | null;
 
-const RELEASE: Record<SiteRelease['status'], { tone: 'success' | 'warning' | 'danger' | 'neutral'; label: string }> = {
+const RELEASE: Record<SiteRelease['status'], { tone: 'success' | 'warning' | 'danger' | 'neutral'; label: string; mark?: typeof STAGE.cancelled }> = {
   LIVE: { tone: 'success', label: 'Live' },
   READY: { tone: 'warning', label: 'Ready' },
-  SUPERSEDED: { tone: 'neutral', label: 'Replaced' },
+  SUPERSEDED: { tone: 'neutral', label: 'Replaced', mark: STAGE.cancelled },
   REJECTED: { tone: 'danger', label: 'Rejected' },
 };
 
@@ -120,9 +121,9 @@ export default function Site() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={t.colors.accent} />}
     >
       <View style={{ gap: t.space(2) }}>
-        <T kind="title" role="header">
+        <Heading emoji={AREA.websites} kind="title">
           {site?.name ?? 'Site'}
-        </T>
+        </Heading>
         {site ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.space(2) }}>
             {site.live ? <StatusChip tone="success" label="Live" /> : <StatusChip tone="neutral" label="Not live" />}
@@ -137,14 +138,14 @@ export default function Site() {
       </View>
 
       {message ? (
-        <T tone={message.tone} role="alert">
+        <Heading emoji={message.tone === 'success' ? SIGN.recovered : SIGN.warning} kind="body" tone={message.tone} role="alert">
           {message.text}
-        </T>
+        </Heading>
       ) : null}
 
       {site?.lastFailure ? (
         <Card>
-          <T kind="headline">The last build failed</T>
+          <Heading emoji={SIGN.build}>The last build failed</Heading>
           <T tone="danger">{site.lastFailure.message}</T>
           <T kind="footnote" tone="caption">
             {site.live ? 'The live site is unchanged. ' : ''}Fix and rebuild it at campaign-sites.com.
@@ -154,11 +155,11 @@ export default function Site() {
 
       {confirm ? (
         <Card>
-          <T kind="headline">
+          <Heading emoji={confirm.kind === 'publish' ? SIGN.publish : confirm.kind === 'approve' ? SIGN.approve : SIGN.reject} role="alert">
             {confirm.kind === 'publish'
               ? `Publish the version from ${at(confirm.release.createdAt)}?`
               : `${confirm.kind === 'approve' ? 'Approve' : 'Reject'} the version from ${at(confirm.release.createdAt)}?`}
-          </T>
+          </Heading>
           <T tone="secondary">
             {confirm.kind === 'publish'
               ? `Visitors${host ? ` to ${host}` : ''} see it right away. The version live now can be put back from the web.`
@@ -170,6 +171,7 @@ export default function Site() {
           <Button
             label={confirm.kind === 'publish' ? 'Yes, publish' : confirm.kind === 'approve' ? 'Yes, approve' : 'Yes, reject'}
             track={confirm.kind === 'publish' ? 'site.confirm_publish' : confirm.kind === 'approve' ? 'site.confirm_approve' : 'site.confirm_reject'}
+            emoji={confirm.kind === 'publish' ? SIGN.publish : confirm.kind === 'approve' ? SIGN.approve : SIGN.reject}
             kind={confirm.kind === 'reject' ? 'danger' : 'primary'}
             busy={busy === confirm.kind}
             onPress={() => void decide()}
@@ -177,6 +179,7 @@ export default function Site() {
           <Button
             label="Cancel"
             track="site.cancel"
+            emoji={SIGN.close}
             kind="secondary"
             disabled={busy !== null}
             onPress={() => {
@@ -189,10 +192,10 @@ export default function Site() {
 
       {load.status === 'error' ? (
         <View style={{ gap: t.space(2) }}>
-          <T tone="danger" role="alert">
+          <Heading emoji={SIGN.warning} kind="body" tone="danger" role="alert">
             {load.message}
-          </T>
-          <Button label="Try again" track="site.retry" kind="secondary" onPress={() => void fetchReleases()} />
+          </Heading>
+          <Button label="Try again" track="site.retry" emoji={SIGN.retry} kind="secondary" onPress={() => void fetchReleases()} />
         </View>
       ) : !data ? (
         <T tone="secondary">Loading…</T>
@@ -200,55 +203,53 @@ export default function Site() {
         <>
           {waiting && !confirm ? (
             <Card>
-              <T kind="headline">Waiting for approval</T>
+              <Heading emoji={SIGN.attention}>Waiting for approval</Heading>
               <T tone="secondary">
                 A version built {ago(waiting.createdAt)} needs an approver before it goes live.
                 {waiting.approval ? ` The request expires ${at(waiting.approval.expiresAt)}.` : ''}
               </T>
               {data.canApprove ? (
                 <>
-                  <Button label="Share a preview" track="site.preview" kind="secondary" busy={busy === 'preview'} onPress={() => void sharePreview(waiting)} />
-                  <Button label="Approve" track="site.approve" onPress={() => setConfirm({ kind: 'approve', release: waiting })} />
-                  <Button label="Reject" track="site.reject" kind="danger" onPress={() => setConfirm({ kind: 'reject', release: waiting })} />
+                  <Button label="Share a preview" track="site.preview" emoji={SIGN.view} kind="secondary" busy={busy === 'preview'} onPress={() => void sharePreview(waiting)} />
+                  <Button label="Approve" track="site.approve" emoji={SIGN.approve} onPress={() => setConfirm({ kind: 'approve', release: waiting })} />
+                  <Button label="Reject" track="site.reject" emoji={SIGN.reject} kind="danger" onPress={() => setConfirm({ kind: 'reject', release: waiting })} />
                 </>
               ) : (
-                <T kind="footnote" tone="caption">
-                  An owner or admin of {current.name} decides.
-                </T>
+                <Heading emoji={SIGN.locked} kind="footnote" tone="caption" role="none">
+                  {`An owner or admin of ${current.name} decides.`}
+                </Heading>
               )}
             </Card>
           ) : null}
 
           {ready && !confirm ? (
             <Card>
-              <T kind="headline">Ready to publish</T>
+              <Heading emoji={SIGN.publish}>Ready to publish</Heading>
               <T tone="secondary">A version built {ago(ready.createdAt)} isn’t live yet.</T>
-              <Button label="Share a preview" track="site.preview" kind="secondary" busy={busy === 'preview'} onPress={() => void sharePreview(ready)} />
+              <Button label="Share a preview" track="site.preview" emoji={SIGN.view} kind="secondary" busy={busy === 'preview'} onPress={() => void sharePreview(ready)} />
               {data.canPublish ? (
-                <Button label="Publish" track="site.publish" onPress={() => setConfirm({ kind: 'publish', release: ready })} />
+                <Button label="Publish" track="site.publish" emoji={SIGN.publish} onPress={() => setConfirm({ kind: 'publish', release: ready })} />
               ) : (
-                <T kind="footnote" tone="caption">
+                <Heading emoji={SIGN.locked} kind="footnote" tone="caption" role="none">
                   Your role or your campaign’s rules don’t let you publish. Someone who can will put it live.
-                </T>
+                </Heading>
               )}
             </Card>
           ) : null}
 
           {!ready && !waiting && latest ? (
-            <Button label="Share a preview" track="site.preview" kind="secondary" busy={busy === 'preview'} onPress={() => void sharePreview(latest)} />
+            <Button label="Share a preview" track="site.preview" emoji={SIGN.view} kind="secondary" busy={busy === 'preview'} onPress={() => void sharePreview(latest)} />
           ) : null}
 
           {site?.live ? (
             <>
-              <Button label="Open site" track="site.open" kind="secondary" onPress={() => void Linking.openURL(site.url)} hint={`Opens ${host}`} />
-              <Button label="Share link" track="site.share" kind="secondary" onPress={() => void Share.share({ message: site.url, url: site.url })} />
+              <Button label="Open site" track="site.open" emoji={AREA.websites} kind="secondary" onPress={() => void Linking.openURL(site.url)} hint={`Opens ${host}`} />
+              <Button label="Share link" track="site.share" emoji={SIGN.link} kind="secondary" onPress={() => void Share.share({ message: site.url, url: site.url })} />
             </>
           ) : null}
 
           <View style={{ gap: t.space(2) }}>
-            <T kind="headline" role="header">
-              Versions
-            </T>
+            <Heading emoji={SIGN.history}>Versions</Heading>
             {data.releases.length === 0 ? (
               <T tone="secondary">No versions built yet.</T>
             ) : (
@@ -265,7 +266,7 @@ export default function Site() {
                       ) : null}
                     </View>
                     <View style={{ gap: t.space(1), alignItems: 'flex-end' }}>
-                      <StatusChip tone={s.tone} label={s.label} />
+                      <StatusChip tone={s.tone} label={s.label} mark={s.mark} />
                       {r.approval?.status === 'PENDING' ? <StatusChip tone="warning" label="Needs approval" /> : null}
                     </View>
                   </Card>
@@ -279,6 +280,7 @@ export default function Site() {
       <Button
         label="Open on the web"
         track="site.open_web"
+        emoji={SIGN.web}
         kind="secondary"
         hint="Edit, rebuild or roll back at campaign-sites.com"
         onPress={() => void Linking.openURL(`${apiUrl()}/tenant/${encodeURIComponent(current.id)}/websites/${encodeURIComponent(id ?? '')}`)}

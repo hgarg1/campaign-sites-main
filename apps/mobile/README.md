@@ -70,6 +70,12 @@ on EAS, started by hand from the command line, never in GitHub Actions.
   `StyleSheet` theme, not NativeWind (plan §5.3): NativeWind's stable 4.x
   predates React Native 0.88. The campaign colour is the accent, made readable
   by the same contrast rule as the web; status colours never change.
+- **Emoji:** the brand's marks, as on the web (plan §5.4). Areas, page and
+  section titles, empty states, main buttons and notification kinds take
+  theirs from `packages/design-tokens/src/emoji.ts` (the web navigation reads
+  the same set) and `src/lib/emoji.ts`, through `Heading`, `EmptyState` and
+  `Button`'s `emoji` in `src/components/ui.tsx`, which hide them from screen
+  readers. No icon library: `src/__tests__/emoji.test.tsx` checks.
 - **Web build:** only a preview of the screens for development. It calls the
   API on its own origin and stores the session in `sessionStorage`.
 

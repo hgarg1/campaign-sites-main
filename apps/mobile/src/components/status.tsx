@@ -1,20 +1,24 @@
 /**
- * Status always shows an icon and a word, never colour alone, in the fixed
+ * Status always shows a mark and a word, never colour alone, in the fixed
  * status colours, so a campaign whose own colour is red never reads as an
- * error (§5.4).
+ * error (§5.4). The marks are the web build panel's (○ waiting, ◐ running,
+ * ✓ done, ✗ failed, ⊘ cancelled): text, so they take the status colour.
  */
-import { View } from 'react-native';
-import { CircleAlert, CircleCheck, CircleDashed, Clock } from 'lucide-react-native';
+import { Text, View } from 'react-native';
+import { STAGE } from '@campaignsites/design-tokens';
 import type { WebsiteStatus } from '@campaignsites/api-types';
 import { T } from './ui';
 import { useTheme } from '@/theme/ThemeProvider';
 
 type Tone = 'success' | 'warning' | 'danger' | 'neutral';
+type Mark = (typeof STAGE)[keyof typeof STAGE];
 
-export function StatusChip({ tone, label }: { tone: Tone; label: string }) {
+/** The mark for a tone, unless the chip says otherwise: something waiting is ○, under way is ◐. */
+const MARK: Record<Tone, Mark> = { success: STAGE.done, danger: STAGE.failed, warning: STAGE.waiting, neutral: STAGE.waiting };
+
+export function StatusChip({ tone, label, mark }: { tone: Tone; label: string; mark?: Mark }) {
   const t = useTheme();
   const color = tone === 'neutral' ? t.colors.textSecondary : t.colors[tone];
-  const Icon = tone === 'success' ? CircleCheck : tone === 'danger' ? CircleAlert : tone === 'warning' ? Clock : CircleDashed;
   return (
     <View
       accessible
@@ -31,7 +35,9 @@ export function StatusChip({ tone, label }: { tone: Tone; label: string }) {
         paddingVertical: 2,
       }}
     >
-      <Icon color={color} size={14} />
+      <Text accessible={false} importantForAccessibility="no" maxFontSizeMultiplier={2} style={{ color, fontSize: t.type.footnote, fontWeight: '700' }}>
+        {mark ?? MARK[tone]}
+      </Text>
       <T kind="footnote" style={{ color, fontWeight: '600' }}>
         {label}
       </T>
@@ -39,16 +45,16 @@ export function StatusChip({ tone, label }: { tone: Tone; label: string }) {
   );
 }
 
-const SITE_STATUS: Record<WebsiteStatus, { tone: Tone; label: string }> = {
+const SITE_STATUS: Record<WebsiteStatus, { tone: Tone; label: string; mark?: Mark }> = {
   DRAFT: { tone: 'neutral', label: 'Draft' },
-  BUILDING: { tone: 'warning', label: 'Building' },
-  AUDITING: { tone: 'warning', label: 'Checking' },
-  DEPLOYING: { tone: 'warning', label: 'Publishing' },
+  BUILDING: { tone: 'warning', label: 'Building', mark: STAGE.running },
+  AUDITING: { tone: 'warning', label: 'Checking', mark: STAGE.running },
+  DEPLOYING: { tone: 'warning', label: 'Publishing', mark: STAGE.running },
   PUBLISHED: { tone: 'success', label: 'Published' },
   FAILED: { tone: 'danger', label: 'Build failed' },
 };
 
 export function SiteStatus({ status }: { status: WebsiteStatus }) {
   const s = SITE_STATUS[status] ?? { tone: 'neutral' as const, label: status };
-  return <StatusChip tone={s.tone} label={s.label} />;
+  return <StatusChip tone={s.tone} label={s.label} mark={s.mark} />;
 }

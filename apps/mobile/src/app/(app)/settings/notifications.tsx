@@ -2,7 +2,9 @@ import { useCallback, useState } from 'react';
 import { Linking, ScrollView, Switch, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import type { NotificationSettings } from '@campaignsites/api-types';
-import { Button, Card, T } from '@/components/ui';
+import { AREA, SIGN } from '@campaignsites/design-tokens';
+import { Button, Card, Heading, T } from '@/components/ui';
+import { GROUP_EMOJI } from '@/lib/emoji';
 import { NOTIFICATION_GROUPS as GROUPS } from '@/lib/notification-kinds';
 import { currentPushState, type PushState } from '@/lib/push';
 import { useSession } from '@/lib/session';
@@ -68,22 +70,23 @@ export default function NotificationPreferences() {
   return (
     <ScrollView style={{ backgroundColor: t.colors.background }} contentContainerStyle={{ padding: t.screenMargin, gap: t.space(4) }}>
       {error ? (
-        <T tone="danger" role="alert">
+        <Heading emoji={SIGN.warning} kind="body" tone="danger" role="alert">
           {error}
-        </T>
+        </Heading>
       ) : null}
       {load.status === 'loading' ? (
         <T tone="secondary">Loading…</T>
       ) : load.status === 'error' ? (
         <View style={{ gap: t.space(2) }}>
-          <T tone="danger" role="alert">
+          <Heading emoji={SIGN.warning} kind="body" tone="danger" role="alert">
             {load.message}
-          </T>
-          <Button label="Try again" track="settings.notifications_retry" kind="secondary" onPress={() => void fetchSettings()} />
+          </Heading>
+          <Button label="Try again" track="settings.notifications_retry" emoji={SIGN.retry} kind="secondary" onPress={() => void fetchSettings()} />
         </View>
       ) : (
         <>
           <Card>
+            <Heading emoji={AREA.mobileApp}>Your phones</Heading>
             <Toggle
               label="Push notifications"
               value={load.settings.push}
@@ -97,16 +100,16 @@ export default function NotificationPreferences() {
             </T>
             {phone === 'denied' && load.settings.push ? (
               <View style={{ gap: t.space(2) }}>
-                <T tone="warning">Notifications are off for CampaignSites in this phone’s settings, so this phone gets none.</T>
-                <Button label="Open settings" track="settings.phone_settings" kind="secondary" onPress={() => void Linking.openSettings()} />
+                <Heading emoji={SIGN.offline} kind="body" tone="warning" role="none">
+                  Notifications are off for CampaignSites in this phone’s settings, so this phone gets none.
+                </Heading>
+                <Button label="Open settings" track="settings.phone_settings" emoji={AREA.settings} kind="secondary" onPress={() => void Linking.openSettings()} />
               </View>
             ) : null}
           </Card>
           {GROUPS.map((g) => (
             <View key={g.title} style={{ gap: t.space(2) }}>
-              <T kind="headline" role="header">
-                {g.title}
-              </T>
+              <Heading emoji={GROUP_EMOJI[g.title] ?? AREA.notifications}>{g.title}</Heading>
               <Card style={{ gap: 0, paddingVertical: t.space(1) }}>
                 {g.types.map(([type, label]) => (
                   <Toggle key={type} label={label} value={!load.settings.disabledTypes.includes(type)} onChange={(on) => setType(type, on)} />

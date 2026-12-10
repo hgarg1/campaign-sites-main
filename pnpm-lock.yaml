@@ -194,9 +194,6 @@ importers:
       expo-system-ui:
         specifier: ~58.0.7
         version: 58.0.7(expo@58.1.1)(react-native-web@0.21.4)(react-native@0.88.1)
-      lucide-react-native:
-        specifier: ^1.89.0
-        version: 1.89.0(@types/react@19.3.3)(react-native-svg@15.16.0)(react-native@0.88.1)(react@19.3.0)
       posthog-react-native:
         specifier: 5.1.0
         version: 5.1.0(expo-application@58.1.2)(expo-device@58.0.5)(expo-file-system@58.0.16)(expo-localization@58.0.5)(react-native-safe-area-context@5.11.1)(react-native-svg@15.16.0)
@@ -14559,23 +14556,6 @@ packages:
     resolution: {integrity: sha512-jumlc0BIUrS3qJGgIkWZsyfAM7NCWiBcCDhnd+3NNM5KbBmLTgHVfWBcg6W+rLUsIpzpERPsvwUP7CckAQSOoA==}
     engines: {node: '>=12'}
     dev: true
-
-  /lucide-react-native@1.89.0(@types/react@19.3.3)(react-native-svg@15.16.0)(react-native@0.88.1)(react@19.3.0):
-    resolution: {integrity: sha512-qCUCly03oiDNCLTw1hWh/XKz/XacPnBZAWJadkK1RwqeZ+JNyjYTzAV9b6c8qJHkVEhMnABxrD/9Cx6S5ISiSA==}
-    peerDependencies:
-      '@types/react': '*'
-      react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
-      react-native: '*'
-      react-native-svg: ^12.0.0 || ^13.0.0 || ^14.0.0 || ^15.0.0
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-    dependencies:
-      '@types/react': 19.3.3
-      react: 19.3.0
-      react-native: 0.88.1(@babel/core@7.29.0)(@react-native/metro-config@0.88.2)(@types/react@19.3.3)(react@19.3.0)
-      react-native-svg: 15.16.0(react-native@0.88.1)(react@19.3.0)
-    dev: false
 
   /magic-string@0.30.21:
     resolution: {integrity: sha512-vd2F4YUyEXKGcLHoq+TEyCjxueSeHnFxyyjNp80yg0XV4vUhnDer/lvvlqM/arB5bXQN5K2/3oinyCRyx8T2CQ==}

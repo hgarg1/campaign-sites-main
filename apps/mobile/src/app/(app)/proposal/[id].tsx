@@ -2,7 +2,8 @@ import { useCallback, useState } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import type { CastVote, ProposalDetail } from '@campaignsites/api-types';
-import { Button, Card, Field, T } from '@/components/ui';
+import { SIGN, STAGE } from '@campaignsites/design-tokens';
+import { Button, Card, Field, Heading, T } from '@/components/ui';
 import { StatusChip } from '@/components/status';
 import { actionLabel, closesIn } from '@/lib/proposals';
 import { useSession } from '@/lib/session';
@@ -12,13 +13,13 @@ import { useTheme } from '@/theme/ThemeProvider';
 type Load = { status: 'loading' } | { status: 'ready'; proposal: ProposalDetail } | { status: 'error'; message: string };
 type Decision = CastVote['decision'];
 
-const STATUS: Record<string, { tone: 'success' | 'warning' | 'danger' | 'neutral'; label: string }> = {
+const STATUS: Record<string, { tone: 'success' | 'warning' | 'danger' | 'neutral'; label: string; mark?: typeof STAGE.cancelled }> = {
   PENDING_VOTES: { tone: 'warning', label: 'Voting open' },
   PENDING_TIEBREAK: { tone: 'warning', label: 'Waiting for a tie-break' },
   APPROVED: { tone: 'success', label: 'Approved' },
   REJECTED: { tone: 'danger', label: 'Rejected' },
-  EXPIRED: { tone: 'neutral', label: 'Expired' },
-  CANCELLED: { tone: 'neutral', label: 'Withdrawn' },
+  EXPIRED: { tone: 'neutral', label: 'Expired', mark: STAGE.cancelled },
+  CANCELLED: { tone: 'neutral', label: 'Withdrawn', mark: STAGE.cancelled },
 };
 
 /**
@@ -86,10 +87,10 @@ export default function Proposal() {
   if (load.status === 'error') {
     return (
       <View style={{ padding: t.screenMargin, gap: t.space(3) }}>
-        <T tone="danger" role="alert">
+        <Heading emoji={SIGN.warning} kind="body" tone="danger" role="alert">
           {load.message}
-        </T>
-        <Button label="Try again" track="proposal.retry" kind="secondary" onPress={() => void fetchProposal()} />
+        </Heading>
+        <Button label="Try again" track="proposal.retry" emoji={SIGN.retry} kind="secondary" onPress={() => void fetchProposal()} />
       </View>
     );
   }
@@ -117,10 +118,10 @@ export default function Proposal() {
       }
     >
       <View style={{ gap: t.space(2) }}>
-        <StatusChip tone={status.tone} label={status.label} />
-        <T kind="title" role="header">
+        <StatusChip tone={status.tone} label={status.label} mark={status.mark} />
+        <Heading emoji={SIGN.vote} kind="title">
           {action}
-        </T>
+        </Heading>
         <T tone="secondary">
           {p.childOrg.name}, proposed by {p.initiatorOrg.name}
         </T>
@@ -132,7 +133,7 @@ export default function Proposal() {
       </View>
 
       <Card>
-        <T kind="headline">How it is decided</T>
+        <Heading emoji={SIGN.rules}>How it is decided</Heading>
         <T>{p.progress.ruleSummary}</T>
         {p.progress.totalCount > 0 ? (
           <T tone="secondary">
@@ -140,7 +141,11 @@ export default function Proposal() {
             {p.progress.thresholdPercent}%.
           </T>
         ) : null}
-        {open && !p.progress.stillReachable ? <T tone="warning">Approval can no longer reach the threshold.</T> : null}
+        {open && !p.progress.stillReachable ? (
+          <Heading emoji={SIGN.warning} kind="body" tone="warning" role="none">
+            Approval can no longer reach the threshold.
+          </Heading>
+        ) : null}
         {p.progress.outstandingOrgNames.length > 0 ? (
           <T kind="footnote" tone="caption">
             Still to vote: {p.progress.outstandingOrgNames.join(', ')}
@@ -159,13 +164,15 @@ export default function Proposal() {
         </Card>
       ) : !open ? null : !canVote ? (
         <Card>
-          <T tone="secondary">Only {current.name}’s admins and owners cast its vote.</T>
+          <Heading emoji={SIGN.locked} kind="body" tone="secondary" role="none">
+            {`Only ${current.name}’s admins and owners cast its vote.`}
+          </Heading>
         </Card>
       ) : pending ? (
         <Card>
-          <T kind="headline" role="alert">
-            {verb(pending)} “{action}” for {p.childOrg.name}?
-          </T>
+          <Heading emoji={pending === 'APPROVE' ? SIGN.approve : SIGN.reject} role="alert">
+            {`${verb(pending)} “${action}” for ${p.childOrg.name}?`}
+          </Heading>
           <T tone="secondary">This casts {current.name}’s vote. It can’t be changed afterwards.</T>
           <Field label="Comment (optional)" value={comment} onChangeText={setComment} maxLength={1000} multiline editable={!busy} />
           {voteError ? (
@@ -173,10 +180,11 @@ export default function Proposal() {
               {voteError}
             </T>
           ) : null}
-          <Button label={`Yes, ${verb(pending).toLowerCase()}`} track={pending === 'REJECT' ? 'proposal.confirm_reject' : 'proposal.confirm_approve'} kind={pending === 'REJECT' ? 'danger' : 'primary'} busy={busy} onPress={() => void cast(pending)} />
+          <Button label={`Yes, ${verb(pending).toLowerCase()}`} track={pending === 'REJECT' ? 'proposal.confirm_reject' : 'proposal.confirm_approve'} emoji={pending === 'REJECT' ? SIGN.reject : SIGN.approve} kind={pending === 'REJECT' ? 'danger' : 'primary'} busy={busy} onPress={() => void cast(pending)} />
           <Button
             label="Cancel"
             track="proposal.cancel"
+            emoji={SIGN.close}
             kind="secondary"
             disabled={busy}
             onPress={() => {
@@ -187,9 +195,9 @@ export default function Proposal() {
         </Card>
       ) : (
         <View style={{ gap: t.space(2) }}>
-          <T kind="headline">{current.name}’s vote</T>
-          <Button label="Approve" track="proposal.approve" onPress={() => setPending('APPROVE')} />
-          <Button label="Reject" track="proposal.reject" kind="danger" onPress={() => setPending('REJECT')} />
+          <Heading emoji={SIGN.vote}>{`${current.name}’s vote`}</Heading>
+          <Button label="Approve" track="proposal.approve" emoji={SIGN.approve} onPress={() => setPending('APPROVE')} />
+          <Button label="Reject" track="proposal.reject" emoji={SIGN.reject} kind="danger" onPress={() => setPending('REJECT')} />
         </View>
       )}
     </ScrollView>
