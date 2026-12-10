@@ -41,6 +41,7 @@ const db = {
     findUnique: jest.fn(async ({ where }: Row) => state.websites.get(where.id) ?? null),
     updateMany: jest.fn(async ({ where, data }: Row) => updateAll(state.websites, where, data)),
   },
+  billingUsageCarry: { aggregate: jest.fn(async () => ({ _sum: { runs: null, costUsd: null } })) },
   buildJob: {
     count: jest.fn(async () => 0),
     aggregate: jest.fn(async () => ({ _sum: { costUsd: null } })),
@@ -79,6 +80,9 @@ jest.mock('@/lib/logger', () => ({ logger: { warn: jest.fn(), error: jest.fn(), 
 jest.mock('@/app/api/tenant/auth-utils', () => ({ isOrgAccessible: jest.fn() }));
 jest.mock('@/lib/member-policy', () => ({ checkMemberPermission: jest.fn() }));
 jest.mock('@/lib/go-live-policy', () => ({ goLiveAfterJob: jest.fn() }));
+// BILL-5: the quota and budget are the plan's; a legacy org unless a test says otherwise.
+const mockEntitlements = jest.fn(async () => fakeEntitlements());
+jest.mock('@/lib/billing/entitlements', () => ({ entitlements: () => mockEntitlements() }));
 const workflowRuns = new Map<string, { status: string; cancel: jest.Mock }>();
 jest.mock('workflow/api', () => ({
   start: jest.fn(),
@@ -149,6 +153,7 @@ import { goLiveAfterJob } from '@/lib/go-live-policy';
 import { applyGeneratedDraft, checkGeneratedDraft, createRelease, loadAuditSource, loadGenerationSource, loadIngestSource, verifyRelease } from '@campaignsites/provisioning-core';
 import { artDirect, assembleGenerated, auditRules, ingestBrief, ingestInputHash, reviewProse, writeSection } from '@campaignsites/ai-pipeline';
 import { admitRun, monthStart, STALE_RESERVATION_MS } from '@/lib/build-admission';
+import { fakeEntitlements } from '../billing/helpers';
 import { createHook, sleep } from 'workflow';
 import { expireApproval, publishWhenApproved, remindApprovers, requestApproval } from '@/lib/release-approvals';
 import { publishWebsite } from '@campaignsites/provisioning-core';
@@ -226,12 +231,33 @@ describe('PW-203 admission', () => {
     expect(state.websites.get('w1')!.activeRunId).toBeNull();
   });
 
-  it('refuses when the monthly build quota is used up', async () => {
-    db.systemConfig.findUnique.mockResolvedValueOnce({ key: 'provisioning.limits', value: { buildsPerMonth: 3 } } as never);
+  it('refuses when the plan’s monthly build quota is used up (BILL-5)', async () => {
+    mockEntitlements.mockResolvedValueOnce(fakeEntitlements({ limits: { ...fakeEntitlements().limits, buildsPerMonth: 3 } }));
     db.buildJob.count.mockResolvedValueOnce(3);
-    expect(await admit()).toMatchObject({ ok: false, status: 429, reason: 'build_quota_exceeded' });
+    expect(await admit()).toMatchObject({ ok: false, status: 429, reason: 'build_quota_exceeded', error: expect.stringContaining('its 3 builds') });
     expect(db.buildJob.count).toHaveBeenCalledWith({
       where: expect.objectContaining({ stage: 'BUILDER', createdAt: { gte: monthStart() } }),
+    });
+    expect(startMock).not.toHaveBeenCalled();
+  });
+
+  it('admits without a quota on a plan with unlimited builds and budget (BILL-5)', async () => {
+    mockEntitlements.mockResolvedValueOnce(
+      fakeEntitlements({ limits: { ...fakeEntitlements().limits, buildsPerMonth: null, llmBudgetUsdPerMonth: null } }),
+    );
+    db.buildJob.count.mockResolvedValueOnce(10_000);
+    db.buildJob.aggregate.mockResolvedValueOnce({ _sum: { costUsd: 99_999 } } as never);
+    expect((await admit()).ok).toBe(true);
+  });
+
+  it('refuses when the payer’s pooled builds are used, though the org’s own share is not (BILL-5)', async () => {
+    mockEntitlements.mockResolvedValueOnce(
+      fakeEntitlements({ payerOrgId: 'party', pool: { orgIds: ['party', 'o1', 'o3'], members: 3, buildsPerMonth: 10, llmBudgetUsdPerMonth: 500 } }),
+    );
+    db.buildJob.count.mockResolvedValueOnce(2).mockResolvedValueOnce(10);
+    expect(await admit()).toMatchObject({ ok: false, status: 429, reason: 'build_quota_exceeded', error: expect.stringContaining('shared') });
+    expect(db.buildJob.count).toHaveBeenLastCalledWith({
+      where: expect.objectContaining({ website: { organizationId: { in: ['party', 'o1', 'o3'] } } }),
     });
     expect(startMock).not.toHaveBeenCalled();
   });

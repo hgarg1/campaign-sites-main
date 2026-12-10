@@ -20,7 +20,7 @@ import { getAuthUserId, verifyOrgMember } from '@/app/api/tenant/auth-utils';
 
 export const INTEGRATION_TYPES = new Set<string>(Object.values(IntegrationType));
 
-export type OrgAccess = { ok: true; userId: string } | { ok: false; response: NextResponse };
+export type OrgAccess = { ok: true; userId: string; role: string } | { ok: false; response: NextResponse };
 
 /** Signed in and a member of the org, with one of `roles` if given. */
 export async function orgAccess(orgId: string, roles?: string[]): Promise<OrgAccess> {
@@ -28,7 +28,7 @@ export async function orgAccess(orgId: string, roles?: string[]): Promise<OrgAcc
   if (!userId) return { ok: false, response: NextResponse.json({ error: 'Not authenticated' }, { status: 401 }) };
   const member = await verifyOrgMember(userId, orgId, roles);
   if (!member) return { ok: false, response: NextResponse.json({ error: 'Forbidden' }, { status: 403 }) };
-  return { ok: true, userId };
+  return { ok: true, userId, role: member.role };
 }
 
 /** The org's integration with this id; another org's id is simply not found. */

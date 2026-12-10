@@ -221,16 +221,18 @@ export function useTenantWebsite(orgId: string, websiteId: string) {
   );
 
   const deleteWebsite = useCallback(async () => {
+    let response: Response;
     try {
-      const response = await globalThis.fetch(`/api/tenant/${orgId}/websites/${websiteId}`, {
+      response = await globalThis.fetch(`/api/tenant/${orgId}/websites/${websiteId}`, {
         method: 'DELETE',
       });
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-    } catch (err) {
-      throw err instanceof Error ? err : new Error('Unknown error');
+    } catch {
+      throw new Error('Check your connection and try again.');
+    }
+    if (!response.ok) {
+      // The server says why (a build running, a domain still attached): pass that on.
+      const body = (await response.json().catch(() => ({}))) as { error?: string };
+      throw new Error(body.error ?? 'Something went wrong. Try again.');
     }
   }, [orgId, websiteId]);
 

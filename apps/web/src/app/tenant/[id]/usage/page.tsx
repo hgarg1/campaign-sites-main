@@ -2,14 +2,15 @@
 
 /**
  * PW-408: what the organization used this month, counted live, and in past
- * months, from the monthly rollups. No limits are shown: plans and their
- * limits come with billing.
+ * months, from the monthly rollups. BILL-5: the plan and how much of each
+ * limit is used, above them.
  */
 import { useParams } from 'next/navigation';
 import { TenantLayout } from '@/components/tenant/shared';
 import { useTenantUsage } from '@/hooks/useTenant';
 import { PageLoading } from '@/components/ui/Skeleton';
 import { formatBytes, formatUsd, monthLabel } from '@/lib/usage-format';
+import { PlanMeters } from '@/components/tenant/billing/PlanMeters';
 
 function Stat({ label, value, detail }: { label: string; value: string; detail?: string }) {
   return (
@@ -33,6 +34,7 @@ export default function UsagePage() {
         <div className="rounded-xl border border-gray-200 bg-white p-12 text-center text-gray-500">Usage could not be loaded. Try again in a minute.</div>
       ) : (
         <div className="space-y-6">
+          {data.limits && <PlanMeters usage={data.limits} billingHref={`/tenant/${orgId}/settings/billing`} />}
           <section aria-labelledby="usage-current">
             <h2 id="usage-current" className="mb-3 text-lg font-semibold text-gray-900">
               {monthLabel(data.current.month)} so far

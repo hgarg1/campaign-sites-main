@@ -14,6 +14,17 @@ import { executeAction } from '@/lib/governance';
 import { emitDomainEvent } from '@/lib/domain-events';
 import { requireAdminForSlug } from '@/lib/require-admin';
 import { logSystemAdminAction } from '@/lib/audit-log';
+
+/** The settings the governance page reads and writes (seed: 20260810140000_seed_governance_config). */
+const GOVERNANCE_CONFIG_KEYS = [
+  'maxCoParentsPerOrg',
+  'proposalDefaultTtlDays',
+  'tieBreakTtlDays',
+  'maxProxyDays',
+  'maxVotesPerUserPerProposal',
+  'concentrationWarnBps',
+  'tieUnresolvedOutcome',
+] as const;
 import {
   invalidatePolicyCache,
   invalidateAllPolicyCaches,
@@ -120,7 +131,8 @@ export async function GET(request: NextRequest, { params }: { params: { slug: st
     }
 
     if (second === 'config') {
-      const rows = await prisma.systemConfig.findMany();
+      // Only governance settings: system_config also holds billing and provisioning limits.
+      const rows = await prisma.systemConfig.findMany({ where: { key: { in: [...GOVERNANCE_CONFIG_KEYS] } } });
       const config: Record<string, string> = {};
       for (const row of rows) config[row.key] = String(row.value ?? '');
       return NextResponse.json({ data: config });
@@ -351,7 +363,11 @@ export async function GET(request: NextRequest, { params }: { params: { slug: st
     if (!isDatabaseEnabled()) return NextResponse.json({ error: 'Database unavailable' }, { status: 503 });
     const org = await prisma.organization.findUnique({ where: { id: second }, select: { id: true } });
     if (!org) return NextResponse.json({ error: 'Organization not found' }, { status: 404 });
-    return NextResponse.json(await usageReport(second));
+    // The account's billing details only for an admin who may read billing (BILL-3 claims).
+    // Loaded here: rbac uses React's request cache, which this route's other paths do not need.
+    const { hasSystemAdminPermission } = await import('@/lib/rbac');
+    const billing = await hasSystemAdminPermission(auth.userId, 'system_admin_portal:billing:read');
+    return NextResponse.json(await usageReport(second, new Date(), billing ? 'admin' : 'member'));
   }
 
   // PW-211: jobs, queue status, job detail and cancel, LLM providers and costs, a website's
@@ -950,6 +966,13 @@ export async function PATCH(request: NextRequest, { params }: { params: { slug: 
   if (first === 'governance') {
     if (second === 'config') {
       const body = (await request.json().catch(() => ({}))) as Record<string, string | number>;
+      // BILL security audit: this once wrote any key, so governance:write could set
+      // billing.defaultPlan or provisioning.limits. Only governance settings now, audited.
+      const unknown = Object.keys(body).filter((k) => !(GOVERNANCE_CONFIG_KEYS as readonly string[]).includes(k));
+      if (unknown.length) return NextResponse.json({ error: `Not a governance setting: ${unknown.slice(0, 5).join(', ').slice(0, 200)}` }, { status: 400 });
+      if (Object.values(body).some((v) => (typeof v !== 'string' && typeof v !== 'number') || String(v).length > 100)) {
+        return NextResponse.json({ error: 'Each setting must be a short string or number' }, { status: 400 });
+      }
       await Promise.all(
         Object.entries(body).map(([key, value]) =>
           prisma.systemConfig.upsert({
@@ -959,6 +982,14 @@ export async function PATCH(request: NextRequest, { params }: { params: { slug: 
           })
         )
       );
+      await logSystemAdminAction({
+        action: 'GOVERNANCE_CONFIG_UPDATED',
+        resourceType: 'SystemConfig',
+        resourceId: 'governance',
+        changes: body,
+        performedBy: auth.userId,
+        status: 'success',
+      });
       return NextResponse.json({ success: true });
     }
 

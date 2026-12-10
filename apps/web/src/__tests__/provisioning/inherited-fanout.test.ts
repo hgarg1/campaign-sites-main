@@ -18,6 +18,8 @@ jest.mock('@/lib/database', () => ({ prisma: db }));
 jest.mock('@/lib/logger', () => ({ logger: { warn: jest.fn(), error: jest.fn(), info: jest.fn() } }));
 jest.mock('@/lib/org-notices', () => ({ notifyOrgAdmins: jest.fn(async () => ({ sent: true, emailed: 1 })) }));
 jest.mock('@/lib/go-live-policy', () => ({ goLiveAfterJob: jest.fn() }));
+const settleEndedLinks = jest.fn(async (_orgId: string) => ({ ended: ['o9'] }));
+jest.mock('@/lib/billing/links', () => ({ settleEndedLinks: (orgId: string) => settleEndedLinks(orgId) }));
 jest.mock('@/lib/org-cascade', () => ({ cascadeOrgIds: jest.fn(async () => []), applyOrgStatus: jest.fn() }));
 jest.mock('@campaignsites/provisioning-core', () => {
   const actual = jest.requireActual('@campaignsites/provisioning-core/src/site-design-lock');
@@ -110,12 +112,16 @@ describe('the workflow', () => {
     expect((refreshInheritedBatch as jest.Mock).mock.calls[0][1]).toBe('u1');
   });
 
-  it('a re-parent runs the status cascade and then the fan-out; a suspension only the cascade', async () => {
+  it('a re-parent runs the status cascade, the fan-out, then settles payer links it ended; a suspension only the cascade', async () => {
     (inheritingSiteIds as jest.Mock).mockResolvedValue([]);
     job('org.cascade', 'org.reparented');
-    expect(await handleDomainEvent({ jobId: 'j1' })).toMatchObject({ orgs: 0, inherited: { sites: 0 } });
+    expect(await handleDomainEvent({ jobId: 'j1' })).toMatchObject({ orgs: 0, inherited: { sites: 0 }, billing: { ended: ['o9'] } });
+    expect(settleEndedLinks).toHaveBeenCalledTimes(1);
     job('org.cascade', 'org.suspended');
-    expect(await handleDomainEvent({ jobId: 'j2' })).not.toHaveProperty('inherited');
+    const suspended = await handleDomainEvent({ jobId: 'j2' });
+    expect(suspended).not.toHaveProperty('inherited');
+    expect(suspended).not.toHaveProperty('billing');
+    expect(settleEndedLinks).toHaveBeenCalledTimes(1);
   });
 });
 

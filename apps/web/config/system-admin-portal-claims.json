@@ -311,6 +311,27 @@
             }
           ]
         },
+        "billing": {
+          "description": "Plans, subscriptions, comps and overrides (docs/BILLING_PLAN.md)",
+          "wildcard": "system_admin_portal:billing:*",
+          "claims": [
+            {
+              "claim": "system_admin_portal:billing:read",
+              "type": "READ",
+              "description": "See plans, each organization's plan, standing, overrides and Stripe ids, and billing totals"
+            },
+            {
+              "claim": "system_admin_portal:billing:write",
+              "type": "WRITE",
+              "description": "Comp an organization, add or revoke an override, extend grace, bill an organization through an ancestor, set up an invoiced subscription"
+            },
+            {
+              "claim": "system_admin_portal:billing:plans",
+              "type": "WRITE",
+              "description": "Edit the plan catalogue: every plan's limits and features"
+            }
+          ]
+        },
         "analytics": {
           "description": "Analytics and reporting",
           "wildcard": "system_admin_portal:analytics:*",

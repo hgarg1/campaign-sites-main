@@ -79,6 +79,11 @@ model Organization {
   contributions     ContributionEvent[]
   usageRollups      UsageRollup[]
   intakes           GetStartedIntake[]
+  // BILL (docs/BILLING_PLAN.md)
+  billingAccount    BillingAccount?
+  billedOrgs        BillingAccount[]    @relation("BillingPayer")
+  billingOverrides  BillingOverride[]
+  billingCarry      BillingUsageCarry[]
 
   parent            Organization?       @relation("OrgHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
   children          Organization[]      @relation("OrgHierarchy")
@@ -2114,4 +2119,128 @@ model CapabilityEntry {
   @@index([websiteId, feature, status, startsAt])
   @@index([websiteId, ipHash, createdAt])
   @@map("capability_entries")
+}
+
+// ─── Billing (docs/BILLING_PLAN.md) ──────────────────────────────────────────
+
+// BILL-3: a plan's limits and features, as data. limits: { sites, customDomains,
+// buildsPerMonth, llmBudgetUsdPerMonth, storageBytes }, each a number or null
+// (unlimited). features: { crmSync, photoCutouts, whiteLabel, childOrgs }.
+model BillingPlan {
+  key             String   @id
+  name            String
+  priceUsdMonthly Int? // whole dollars; null = priced per program
+  limits          Json
+  features        Json
+  selfServe       Boolean  @default(false)
+  active          Boolean  @default(true)
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  accounts BillingAccount[]
+
+  @@map("billing_plans")
+}
+
+enum BillingStatus {
+  COMPED
+  NONE
+  INCOMPLETE
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  UNPAID
+  CANCELED
+}
+
+enum CompReason {
+  SALES_CONTRACT
+  SERVICE_CREDIT
+  INTERNAL_TEST
+  LEGACY
+}
+
+// BILL-3: one per org. Stripe is the source of truth for money; this row is the
+// source of truth for access. An org without a row reads billing.defaultPlan.
+model BillingAccount {
+  id                   String        @id @default(cuid())
+  organizationId       String        @unique
+  planKey              String
+  status               BillingStatus @default(NONE)
+  compReason           CompReason?
+  compedUntil          DateTime?
+  compApprovedBy       String? // B9: counsel's sign-off, required to comp an org with an FEC id
+  compApprovedAt       DateTime?
+  fecCommitteeId       String?
+  stripeCustomerId     String?       @unique
+  stripeSubscriptionId String?       @unique
+  checkoutSessionId    String?
+  currentPeriodEnd     DateTime?
+  cancelAtPeriodEnd    Boolean       @default(false)
+  pendingPlanKey       String?
+  graceEndsAt          DateTime?
+  billedByOrgId        String?
+  stripeSyncedAt       DateTime?
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  plan         BillingPlan   @relation(fields: [planKey], references: [key])
+  billedBy     Organization? @relation("BillingPayer", fields: [billedByOrgId], references: [id], onDelete: SetNull)
+
+  @@index([billedByOrgId])
+  @@index([status])
+  @@map("billing_accounts")
+}
+
+// BILL-4: an admin's raise of a limit or grant of a feature for one org, with a
+// reason; ignored once expired or revoked. Newest wins where two overlap.
+model BillingOverride {
+  id             String    @id @default(cuid())
+  organizationId String
+  limits         Json?
+  features       Json?
+  reason         String
+  expiresAt      DateTime?
+  grantedById    String
+  revokedAt      DateTime?
+  revokedById    String?
+  createdAt      DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@map("billing_overrides")
+}
+
+// BILL-12: a Stripe event we applied, written in the same transaction as its change.
+model BillingEvent {
+  eventId        String   @id
+  type           String
+  organizationId String?
+  processedAt    DateTime @default(now())
+
+  @@index([organizationId])
+  @@map("billing_events")
+}
+
+// BILL-5: a deleted site's builds and model spend for the month it was deleted in.
+// Its build jobs go with it (cascade), and the plan's monthly caps must not reset.
+// B6: also the month of a member that stopped being paid for, kept in its payer's pool.
+model BillingUsageCarry {
+  organizationId String
+  /// "2026-12", UTC.
+  month          String
+  /// "site": a deleted site of this org (its own month). "member": an org that left this
+  /// org's pool (counts in the pool only, not as this org's own use).
+  kind           String   @default("site")
+  runs           Int      @default(0)
+  costUsd        Decimal  @default(0) @db.Decimal(12, 4)
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@id([organizationId, month, kind])
+  @@map("billing_usage_carry")
 }

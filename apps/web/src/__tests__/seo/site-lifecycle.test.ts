@@ -5,8 +5,11 @@
  * and hand no address to anyone else; a failed purge is retried; a site the
  * monitor finds serving the wrong release is purged.
  */
-const db = {
-  website: { findUnique: jest.fn(), findMany: jest.fn(), delete: jest.fn() },
+const db: Record<string, any> = {
+  $transaction: jest.fn(async (fn: (tx: unknown) => unknown) => fn(db)),
+  website: { findUnique: jest.fn(), findMany: jest.fn(), deleteMany: jest.fn() },
+  buildJob: { findFirst: jest.fn(async () => null), count: jest.fn(async () => 0), aggregate: jest.fn(async () => ({ _sum: { costUsd: null } })) },
+  billingUsageCarry: { upsert: jest.fn() },
   siteRelease: { count: jest.fn() },
   siteDomain: { findMany: jest.fn() },
   siteTombstone: { findUnique: jest.fn(), upsert: jest.fn(), updateMany: jest.fn(), deleteMany: jest.fn() },
@@ -35,7 +38,7 @@ beforeEach(() => {
   db.siteRelease.count.mockResolvedValue(0);
   db.siteDomain.findMany.mockResolvedValue([]);
   db.siteTombstone.findUnique.mockResolvedValue(null);
-  db.website.delete.mockResolvedValue({});
+  db.website.deleteMany.mockResolvedValue({ count: 1 });
 });
 
 describe('slug holds', () => {
@@ -90,6 +93,48 @@ describe('deleteWebsite', () => {
     domains: [{ id: 'd1', hostname: 'jordanforcouncil.com', status: 'ACTIVE' }],
   };
 
+  it("keeps the month's builds and model spend on the org before it deletes (BILL-5)", async () => {
+    const { Prisma } = jest.requireActual('@prisma/client');
+    db.buildJob.count.mockResolvedValueOnce(7);
+    db.buildJob.aggregate.mockResolvedValueOnce({ _sum: { costUsd: new Prisma.Decimal('41.5') } });
+    db.website.findUnique.mockResolvedValue(site);
+    remove.mockResolvedValue({ ok: true, status: 200, value: { removed: ['jordanforcouncil.com'], pending: [], recordsToDelete: [] } });
+    expect(await deleteWebsite('w1', { now: NOW, remove })).toEqual({ ok: true });
+    expect(db.buildJob.count.mock.calls[0][0].where).toMatchObject({ websiteId: 'w1', stage: 'BUILDER', createdAt: { gte: new Date('2026-12-01T00:00:00Z') } });
+    const carry = db.billingUsageCarry.upsert.mock.calls[0][0];
+    expect(carry.where).toEqual({ organizationId_month_kind: { organizationId: 'o1', month: '2026-12', kind: 'site' } });
+    expect(carry.update.runs).toEqual({ increment: 7 });
+    expect(Number(carry.update.costUsd.increment)).toBe(41.5);
+    expect(db.billingUsageCarry.upsert.mock.invocationCallOrder[0]).toBeLessThan(db.website.deleteMany.mock.invocationCallOrder[0]);
+  });
+
+  it('refuses while a build is running, which would keep spending on a deleted site (BILL-5)', async () => {
+    db.website.findUnique.mockResolvedValue({ ...site, activeRunId: 'wrun_1' });
+    expect(await deleteWebsite('w1', { now: NOW, remove })).toMatchObject({ ok: false, status: 409 });
+    expect(db.website.deleteMany).not.toHaveBeenCalled();
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('refuses while an editor AI action is running on the site, but not for one that died', async () => {
+    db.website.findUnique.mockResolvedValue(site);
+    db.buildJob.findFirst.mockResolvedValueOnce({ id: 'j1' });
+    expect(await deleteWebsite('w1', { now: NOW, remove })).toMatchObject({ ok: false, status: 409, error: expect.stringMatching(/AI edit/) });
+    expect(db.website.deleteMany).not.toHaveBeenCalled();
+    // Only actions inside the editor's own cutoff count (section-ai STALE_ACTION_MS).
+    const cutoff = new Date(NOW.getTime() - 3 * 60 * 1000);
+    expect(db.buildJob.findFirst.mock.calls[0][0].where.OR).toEqual([
+      { status: 'IN_PROGRESS', startedAt: { gte: cutoff } },
+      { status: 'PENDING', createdAt: { gte: cutoff } },
+    ]);
+  });
+
+  it('rolls back when a build was admitted between the check and the delete', async () => {
+    db.website.findUnique.mockResolvedValue(site);
+    remove.mockResolvedValue({ ok: true, status: 200, value: { removed: ['jordanforcouncil.com'], pending: [], recordsToDelete: [] } });
+    db.website.deleteMany.mockResolvedValueOnce({ count: 0 });
+    expect(await deleteWebsite('w1', { now: NOW, remove })).toMatchObject({ ok: false, status: 409 });
+  });
+
   it('unpublishes, tombstones, purges and detaches before it deletes', async () => {
     db.website.findUnique.mockResolvedValue(site);
     remove.mockResolvedValue({ ok: true, status: 200, value: { removed: ['jordanforcouncil.com'], pending: [], recordsToDelete: [] } });
@@ -99,8 +144,8 @@ describe('deleteWebsite', () => {
     expect(db.siteTombstone.upsert.mock.calls[0][0].create).toMatchObject({ reason: 'deleted', holdUntil: later(HOLD_MS) });
     expect(core.purgeSite).toHaveBeenCalledWith({ id: 'w1', slug: 'jordan', hostnames: ['jordanforcouncil.com'] });
     expect(remove).toHaveBeenCalledWith({ id: 'w1' }, 'd1');
-    expect(db.website.delete).toHaveBeenCalledWith({ where: { id: 'w1' } });
-    const order = [core.unpublishWebsite, db.siteTombstone.upsert, core.purgeSite, remove, db.website.delete].map((f) => (f as jest.Mock).mock.invocationCallOrder[0]);
+    expect(db.website.deleteMany).toHaveBeenCalledWith({ where: { id: 'w1', activeRunId: null } });
+    const order = [core.unpublishWebsite, db.siteTombstone.upsert, core.purgeSite, remove, db.website.deleteMany].map((f) => (f as jest.Mock).mock.invocationCallOrder[0]);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
@@ -108,7 +153,7 @@ describe('deleteWebsite', () => {
     db.website.findUnique.mockResolvedValue(site);
     remove.mockResolvedValue({ ok: true, status: 202, value: { removed: [], pending: ['jordanforcouncil.com'], recordsToDelete: [] } });
     expect(await deleteWebsite('w1', { now: NOW, remove })).toMatchObject({ ok: false, status: 502, pendingDomains: ['jordanforcouncil.com'] });
-    expect(db.website.delete).not.toHaveBeenCalled();
+    expect(db.website.deleteMany).not.toHaveBeenCalled();
   });
 
   it('a site that was never live leaves no tombstone', async () => {

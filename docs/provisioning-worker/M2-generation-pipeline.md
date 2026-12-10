@@ -58,9 +58,11 @@ quota and budget estimates, allow one active run per site (`activeRunId`, key
 **Status 2026-12-05: built.**
 - `lib/build-admission.ts` (`admitRun`) is the one way to start a run. The tenant rebuild route
   and create with `build: true` use it now; the admin rebuild (PW-212) will too.
-- **Limits** come from `SystemConfig` key `provisioning.limits`:
-  `{ buildsPerMonth, estimatedBuildUsd, llmBudgetUsdPerMonth }`. Defaults until plans exist
-  (D5): 50 builds, $5 per build, $500 a month.
+- **Limits:** the monthly builds and model budget come from the org's billing plan since BILL-5
+  (docs/BILLING_PLAN.md; pooled when an org is billed through a payer). `SystemConfig`
+  `provisioning.limits` still gives `estimatedBuildUsd` (the per-run estimate) and the per-run
+  caps; its `buildsPerMonth` and `llmBudgetUsdPerMonth` only seeded the legacy plan and are no
+  longer read: edit the plan under Admin → Billing & Plans.
   - Builds are counted per org per UTC month: one `BUILDER` row per run, not counting
     cancelled ones.
   - Spend is the sum of `BuildJob.costUsd` (PW-204 fills it).

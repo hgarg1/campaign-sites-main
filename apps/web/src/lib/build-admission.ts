@@ -33,6 +33,8 @@ import { provisionSite } from '@/workflows/provision-site';
 import { STAGES, type ProvisionInput } from '@/workflows/provision-site-steps';
 import { runHasEnded } from '@/lib/build-runs';
 import { getProvisioningLimits } from '@/lib/provisioning-limits';
+import { entitlements } from '@/lib/billing/entitlements';
+import { budgetRefusal, monthlyUsage } from '@/lib/billing/budget';
 
 export { DEFAULT_LIMITS, getProvisioningLimits, LIMITS_CONFIG_KEY, type ProvisioningLimits } from '@/lib/provisioning-limits';
 
@@ -64,20 +66,8 @@ export interface AdmitRunInput {
   justification?: string;
 }
 
-export function monthStart(now = new Date()): Date {
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-}
-
-/** Runs started this month (one BUILDER row per run) and the model spend recorded on their stages. */
-export async function monthlyUsage(organizationId: string, now = new Date()) {
-  const since = monthStart(now);
-  const scope = { website: { organizationId }, createdAt: { gte: since } };
-  const [runs, spend] = await Promise.all([
-    prisma.buildJob.count({ where: { ...scope, stage: 'BUILDER', status: { not: 'CANCELLED' } } }),
-    prisma.buildJob.aggregate({ where: scope, _sum: { costUsd: true } }),
-  ]);
-  return { runs, spentUsd: Number(spend._sum.costUsd ?? 0) };
-}
+// BILL-5: in lib/billing/budget, so pages can count usage without loading the workflow.
+export { monthStart, monthlyUsage } from '@/lib/billing/budget';
 
 function refuse(status: number, reason: AdmissionRefusal, error: string, runId?: string | null): AdmissionResult {
   return { ok: false, status, reason, error, ...(runId !== undefined ? { runId } : {}) };
@@ -137,17 +127,11 @@ export async function admitRun(input: AdmitRunInput): Promise<AdmissionResult> {
   });
   if (!site) return refuse(404, 'not_found', 'Not found');
 
-  const [limits, usage] = await Promise.all([getProvisioningLimits(), monthlyUsage(organizationId)]);
-  if (usage.runs >= limits.buildsPerMonth) {
-    return refuse(429, 'build_quota_exceeded', `This organization has used its ${limits.buildsPerMonth} builds for the month`);
-  }
-  if (usage.spentUsd + limits.estimatedBuildUsd > limits.llmBudgetUsdPerMonth) {
-    return refuse(
-      429,
-      'llm_budget_exceeded',
-      `Another build (about $${limits.estimatedBuildUsd}) would pass this month's $${limits.llmBudgetUsdPerMonth} model budget`,
-    );
-  }
+  // BILL-5: the quota and budget are the org's plan's, pooled when a payer bills it.
+  const [limits, ent, usage] = await Promise.all([getProvisioningLimits(), entitlements(organizationId), monthlyUsage(organizationId)]);
+  const poolUsage = ent.pool ? await monthlyUsage(ent.pool.orgIds, new Date(), 'pool') : null;
+  const over = budgetRefusal(ent, usage, poolUsage, { runs: 1, usd: limits.estimatedBuildUsd, kind: 'build' });
+  if (over) return refuse(429, over.reason, over.error);
 
   const hash = await draftSpecHash(websiteId);
   const key = `${websiteId}:${hash ?? 'unbuilt'}`;

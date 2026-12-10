@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
+import type { PlanUsage } from '@/lib/billing/plan-usage';
 
 export interface WebhookLogEntry {
   id: string;
@@ -61,7 +62,8 @@ export interface TenantUsage {
   month: string;
   current: MonthUsage;
   history: MonthUsage[];
-  limits: null;
+  /** BILL-5: the plan beside what the org has used (lib/billing/plan-usage). */
+  limits: PlanUsage | null;
 }
 
 export interface TenantIntegration {

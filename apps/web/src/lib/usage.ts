@@ -20,6 +20,8 @@
  */
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/database';
+import { logger } from '@/lib/logger';
+import { planUsage, type PlanUsage, type PlanUsageView } from '@/lib/billing/plan-usage';
 
 export interface MonthUsage {
   month: string;
@@ -39,8 +41,8 @@ export interface UsageReport {
   current: MonthUsage;
   /** Past months, newest first, back to the org's first month (at most HISTORY_MONTHS). */
   history: MonthUsage[];
-  /** Plan limits arrive with billing (PW-409); until then there are none. */
-  limits: null;
+  /** BILL-5: the org's plan beside what it has used; null only if billing could not be read. */
+  limits: PlanUsage | null;
 }
 
 export const HISTORY_MONTHS = 6;
@@ -168,8 +170,11 @@ export async function rollupMonth(month: string, opts: { orgIds?: string[]; now?
   return { month, orgs: measured.size };
 }
 
-/** The org's usage this month (live) and in past months (rollups, computed if missing). */
-export async function usageReport(orgId: string, now = new Date()): Promise<UsageReport> {
+/**
+ * The org's usage this month (live) and in past months (rollups, computed if missing).
+ * `view` says how much of the org's billing the caller sees (lib/billing/plan-usage).
+ */
+export async function usageReport(orgId: string, now = new Date(), view: PlanUsageView = 'member'): Promise<UsageReport> {
   const month = monthOf(now);
   const current = (await measure(month, { orgIds: [orgId], now })).get(orgId) ?? empty(month, now);
 
@@ -189,7 +194,12 @@ export async function usageReport(orgId: string, now = new Date()): Promise<Usag
     const r = await prisma.usageRollup.findUnique({ where: { organizationId_month: { organizationId: orgId, month: m } } });
     byMonth.set(m, r ? fromRow(r) : empty(m, now));
   }
-  return { month, current, history: months.map((m) => byMonth.get(m)!), limits: null };
+  // BILL-5: a billing read that fails leaves the usage page working, without limits.
+  const limits = await planUsage(orgId, view).catch((err) => {
+    logger.error('Plan usage could not be read', 'billing', err, { orgId });
+    return null;
+  });
+  return { month, current, history: months.map((m) => byMonth.get(m)!), limits };
 }
 
 /** All orgs' rollups for a month, biggest LLM spend first (admin). */

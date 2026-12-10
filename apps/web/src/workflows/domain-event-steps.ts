@@ -57,6 +57,13 @@ export async function applyCascadeBatch(orgIds: string[]): Promise<CascadeBatchR
   return applyOrgStatus(orgIds);
 }
 
+/** B6: payer links the hierarchy change ended (lib/billing/links). */
+export async function settleBillingLinks(orgId: string): Promise<{ ended: string[] }> {
+  'use step';
+  const { settleEndedLinks } = await import('@/lib/billing/links');
+  return settleEndedLinks(orgId);
+}
+
 /** PW-305: the sites below an org that inherit its design. */
 export async function listInheritingSites(orgId: string): Promise<string[]> {
   'use step';

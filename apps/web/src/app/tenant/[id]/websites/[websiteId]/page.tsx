@@ -73,7 +73,13 @@ export default function WebsiteDetailPage() {
 
   const handleDelete = async () => {
     if (!(await dialogs.confirm({ title: 'Delete this website?', body: 'Its pages, releases and form entries are deleted, and its address stops working. This cannot be undone.', emoji: '🗑️', tone: 'danger', confirmLabel: 'Delete website', requireText: 'DELETE' }))) return;
-    await deleteWebsite();
+    try {
+      await deleteWebsite();
+    } catch (err) {
+      const why = err instanceof Error ? err.message : 'Something went wrong. Try again.';
+      void dialogs.alert({ title: "The website wasn't deleted", body: why, emoji: '🗑️', tone: 'danger', okLabel: 'OK' });
+      return;
+    }
     router.push(`/tenant/${orgId}/websites`);
   };
 

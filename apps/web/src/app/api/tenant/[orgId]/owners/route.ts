@@ -175,6 +175,9 @@ export async function DELETE(req: NextRequest, { params }: { params: { orgId: st
     return NextResponse.json({ error: 'Active ownership not found' }, { status: 404 });
   }
 
+  // Removing a parent that pays (B6) is never refused: it is how an org ends an ancestor's
+  // access. The org.reparented event below settles the payer link (lib/billing/links).
+
   // Mark as removed
   const updated = await prisma.organizationOwnership.update({
     where: {

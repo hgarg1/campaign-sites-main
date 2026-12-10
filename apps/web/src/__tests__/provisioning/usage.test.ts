@@ -21,7 +21,11 @@ jest.mock('@/lib/audit-log', () => ({ logSystemAdminAction: jest.fn() }));
 jest.mock('@/lib/org-integrations', () => ({ orgAccess: jest.fn() }));
 jest.mock('@/lib/runtime-config', () => ({ isDatabaseEnabled: () => true }));
 jest.mock('@/lib/logger', () => ({ logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn() } }));
+const PLAN_USAGE = { plan: { key: 'starter', name: 'Starter' }, standing: 'good' };
+const mockPlanUsage = jest.fn(async (_orgId: string, _view: string) => PLAN_USAGE);
+jest.mock('@/lib/billing/plan-usage', () => ({ planUsage: (orgId: string, view: string) => mockPlanUsage(orgId, view) }));
 
+import { logger } from '@/lib/logger';
 import { requireAdmin } from '@/lib/require-admin';
 import { logSystemAdminAction } from '@/lib/audit-log';
 import { orgAccess } from '@/lib/org-integrations';
@@ -113,7 +117,8 @@ describe('rollups', () => {
     db.usageRollup.findUnique.mockResolvedValue({ month: '2026-10', runs: 0, buildStages: 0, editorActions: 0, llmCalls: 0, llmCostUsd: new Prisma.Decimal(0), storageBytes: 0n, bandwidthBytes: null, computedAt: NOW });
     const r = await usageReport('o1', NOW);
     expect(r.month).toBe('2026-12');
-    expect(r.limits).toBeNull();
+    expect(r.limits).toEqual(PLAN_USAGE);
+    expect(mockPlanUsage).toHaveBeenCalledWith('o1', 'member');
     expect(r.history.map((m) => [m.month, m.runs, m.llmCostUsd])).toEqual([['2026-11', 3, 2.5], ['2026-10', 0, 0]]);
     // October was missing, so it was computed and stored for this org; November was not recomputed.
     expect(db.usageRollup.upsert).toHaveBeenCalledTimes(1);
@@ -131,14 +136,32 @@ describe('routes', () => {
     expect(db.$queryRaw).not.toHaveBeenCalled();
   });
 
-  it('a member gets the report, with no invented limits', async () => {
-    access.mockResolvedValue({ ok: true, userId: 'u1' });
+  it('a member gets the report, with the plan beside it (BILL-5)', async () => {
+    access.mockResolvedValue({ ok: true, userId: 'u1', role: 'MEMBER' });
     db.organization.findUnique.mockResolvedValue({ createdAt: new Date() });
     const res = await tenantUsage(new Request('http://x'), params);
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body).toMatchObject({ limits: null, history: [], current: { runs: 0, bandwidthBytes: null } });
+    expect(body).toMatchObject({ limits: PLAN_USAGE, history: [], current: { runs: 0, bandwidthBytes: null } });
     expect(body).not.toHaveProperty('apiCallsLimit');
+    expect(mockPlanUsage).toHaveBeenLastCalledWith('o1', 'member');
+  });
+
+  it.each([['OWNER'], ['ADMIN']])('an %s sees the account details (B7)', async (role) => {
+    access.mockResolvedValue({ ok: true, userId: 'u1', role });
+    db.organization.findUnique.mockResolvedValue({ createdAt: new Date() });
+    expect((await tenantUsage(new Request('http://x'), params)).status).toBe(200);
+    expect(mockPlanUsage).toHaveBeenLastCalledWith('o1', 'manager');
+  });
+
+  it('a billing read that fails leaves the usage report working, without limits, and is logged', async () => {
+    access.mockResolvedValue({ ok: true, userId: 'u1', role: 'MEMBER' });
+    db.organization.findUnique.mockResolvedValue({ createdAt: new Date() });
+    mockPlanUsage.mockRejectedValueOnce(new Error('billing_accounts missing'));
+    const res = await tenantUsage(new Request('http://x'), params);
+    expect(res.status).toBe(200);
+    expect((await res.json()).limits).toBeNull();
+    expect(logger.error).toHaveBeenCalledWith('Plan usage could not be read', 'billing', expect.any(Error), { orgId: 'o1' });
   });
 
   it('admins read a month with analytics:read and recompute with jobs:write, audited', async () => {

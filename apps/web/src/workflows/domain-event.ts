@@ -12,6 +12,7 @@ import {
   listCascadeOrgs,
   listInheritingSites,
   refreshInheritedSites,
+  settleBillingLinks,
   type ClaimedEvent,
 } from './domain-event-steps';
 
@@ -52,9 +53,12 @@ async function runHandler(event: ClaimedEvent): Promise<Record<string, unknown>>
   const actor = event.input.actorUserId ?? null;
   switch (event.kind) {
     case 'org.cascade': {
+      // A new parent can end who pays for the org or those below it (BILL-6): settled first, as
+      // it is quick and the site work after it can take minutes or fail.
+      const billing = event.input.type === 'org.reparented' ? await settleBillingLinks(event.input.orgId) : null;
       const cascade = await orgCascade(event.input.orgId);
       // A new parent can bring a different design lock as well as a different status.
-      if (event.input.type === 'org.reparented') return { ...cascade, inherited: await inheritedFanOut(event.input.orgId, actor) };
+      if (billing) return { ...cascade, inherited: await inheritedFanOut(event.input.orgId, actor), billing };
       return cascade;
     }
     case 'org.inherited':

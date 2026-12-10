@@ -25,9 +25,11 @@ import { contentHash } from '@campaignsites/provisioning-core';
 import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
 import { getProvisioningLimits } from '@/lib/provisioning-limits';
+import { entitlements } from '@/lib/billing/entitlements';
+import { budgetRefusal, monthlySpendUsd } from '@/lib/billing/budget';
 
-/** An action still IN_PROGRESS after this long died without finishing; it no longer blocks the next. */
-export const STALE_ACTION_MS = 3 * 60 * 1000;
+import { STALE_ACTION_MS } from '@/lib/editor-actions';
+export { STALE_ACTION_MS };
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : {});
@@ -47,12 +49,8 @@ export type SectionAiResponse =
   | { ok: true; section: PageSection; changed: string[]; warnings: Array<Pick<AuditFinding, 'rule' | 'path' | 'message' | 'quote'>>; jobId: string; costUsd: number | null }
   | { ok: false; status: number; reason: string; error: string; jobId?: string };
 
-/** The month's model spend of an org's sites (BuildJob.costUsd, every stage). */
-async function monthSpend(organizationId: string, now = new Date()): Promise<number> {
-  const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  const spend = await prisma.buildJob.aggregate({ where: { website: { organizationId }, createdAt: { gte: since } }, _sum: { costUsd: true } });
-  return Number(spend._sum.costUsd ?? 0);
-}
+/** This month's model spend of an org, or (BILL-5) a pool of orgs, as the plan's budget counts it (lib/billing/budget). */
+const monthSpend = (organizationIds: string | string[]) => monthlySpendUsd(organizationIds, new Date(), Array.isArray(organizationIds) ? 'pool' : 'own');
 
 /** The campaign facts the build read from the brief, else what the site settings hold. */
 async function campaignFacts(websiteId: string, siteDraft: unknown): Promise<string> {
@@ -101,10 +99,16 @@ export async function runEditorAiAction(req: SectionAiRequest): Promise<SectionA
   ]);
   if (!page || !website) return refuse(404, 'not_found', 'Not found');
 
-  const [limits, spent] = await Promise.all([getProvisioningLimits(), monthSpend(req.organizationId)]);
-  if (spent + limits.estimatedSectionActionUsd > limits.llmBudgetUsdPerMonth) {
-    return refuse(429, 'llm_budget_exceeded', `This organization has used its $${limits.llmBudgetUsdPerMonth} model budget for the month`);
-  }
+  // BILL-5: the plan's model budget, pooled when a payer bills the org.
+  const [limits, ent, spent] = await Promise.all([getProvisioningLimits(), entitlements(req.organizationId), monthSpend(req.organizationId)]);
+  const poolSpent = ent.pool ? await monthSpend(ent.pool.orgIds) : null;
+  const over = budgetRefusal(
+    ent,
+    { runs: 0, spentUsd: spent },
+    poolSpent === null ? null : { runs: 0, spentUsd: poolSpent },
+    { runs: 0, usd: limits.estimatedSectionActionUsd, kind: 'action' },
+  );
+  if (over) return refuse(429, over.reason, over.error);
   // One action at a time per site: each is several model calls.
   const running = await prisma.buildJob.findFirst({
     where: { websiteId: req.websiteId, stage: 'EDITOR', status: 'IN_PROGRESS', startedAt: { gte: new Date(Date.now() - STALE_ACTION_MS) } },

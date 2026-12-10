@@ -8,11 +8,15 @@ import { prisma } from '@/lib/database';
 export const LIMITS_CONFIG_KEY = 'provisioning.limits';
 
 export interface ProvisioningLimits {
-  /** Runs one org may start per calendar month (UTC). */
+  /**
+   * BILL-5: no longer read by admission; each org's monthly builds and model budget
+   * are its plan's (lib/billing/entitlements). The billing migration copied these two
+   * into the `legacy` plan, which existing orgs are on.
+   */
   buildsPerMonth: number;
   /** What one run is assumed to spend on models, before it has spent anything. */
   estimatedBuildUsd: number;
-  /** Model spend one org may reach per calendar month (UTC). */
+  /** BILL-5: as buildsPerMonth, now the plan's. */
   llmBudgetUsdPerMonth: number;
   /** PW-206: the most one run may spend on models; generation stops there. */
   buildBudgetUsd: number;

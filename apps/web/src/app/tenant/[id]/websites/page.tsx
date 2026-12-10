@@ -53,12 +53,19 @@ export default function TenantWebsitesPage() {
     if (!(await dialogs.confirm({ title: 'Delete this website?', body: 'Its pages, releases and form entries are deleted, and its address stops working. This cannot be undone.', emoji: '🗑️', tone: 'danger', confirmLabel: 'Delete website', requireText: 'DELETE' }))) return;
     setDeletingId(websiteId);
     try {
-      await fetch(`/api/tenant/${orgId}/websites/${websiteId}`, { method: 'DELETE' });
+      const res = await fetch(`/api/tenant/${orgId}/websites/${websiteId}`, { method: 'DELETE' });
+      if (!res.ok) {
+        // The server says why (a build running, a domain still attached).
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        void dialogs.alert({ title: "The website wasn't deleted", body: body.error ?? 'Something went wrong. Try again.', emoji: '🗑️', tone: 'danger', okLabel: 'OK' });
+      }
       refetch();
+    } catch {
+      void dialogs.alert({ title: "The website wasn't deleted", body: 'Check your connection and try again.', emoji: '🗑️', tone: 'danger', okLabel: 'OK' });
     } finally {
       setDeletingId(null);
     }
-  }, [orgId, refetch]);
+  }, [orgId, refetch, dialogs]);
 
   const columns = [
     { key: 'name' as keyof TenantWebsite, label: 'Name', sortable: true },

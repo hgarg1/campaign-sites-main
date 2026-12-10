@@ -10,17 +10,23 @@ const db = {
   page: { findFirst: jest.fn() },
   website: { findFirst: jest.fn() },
   buildJob: { aggregate: jest.fn(), findFirst: jest.fn(), create: jest.fn(), update: jest.fn() },
+  // BILL-5: spend on sites deleted this month (none unless a test says so).
+  billingUsageCarry: { aggregate: jest.fn(async () => ({ _sum: { runs: null, costUsd: null } })) },
 };
 jest.mock('@/lib/database', () => ({ prisma: db }));
 jest.mock('@/lib/logger', () => ({ logger: { warn: jest.fn(), error: jest.fn(), info: jest.fn() } }));
 jest.mock('@/lib/provisioning-limits', () => ({
-  getProvisioningLimits: jest.fn(async () => ({ llmBudgetUsdPerMonth: 500, estimatedSectionActionUsd: 0.25 })),
+  getProvisioningLimits: jest.fn(async () => ({ estimatedSectionActionUsd: 0.25 })),
 }));
+// BILL-5: the budget is the plan's ($500 on legacy unless a test says otherwise).
+const mockEntitlements = jest.fn(async () => fakeEntitlements());
+jest.mock('@/lib/billing/entitlements', () => ({ entitlements: () => mockEntitlements() }));
 jest.mock('@campaignsites/provisioning-core', () => ({ contentHash: jest.fn(() => 'hash_1') }));
 jest.mock('@campaignsites/ai-pipeline', () => ({ runSectionAction: jest.fn(), factsText: jest.fn(() => 'Candidate: Jordan Rivera') }));
 
 import { runSectionAction } from '@campaignsites/ai-pipeline';
 import { runEditorAiAction } from '@/lib/section-ai';
+import { fakeEntitlements } from '../billing/helpers';
 
 const hero = {
   type: 'hero',
@@ -77,6 +83,18 @@ describe('editor AI actions (PW-215)', () => {
     db.buildJob.aggregate.mockResolvedValue({ _sum: { costUsd: 499.9 } });
     expect(await runEditorAiAction(request())).toMatchObject({ ok: false, status: 429, reason: 'llm_budget_exceeded' });
     expect(db.buildJob.create).not.toHaveBeenCalled();
+    expect(runSectionAction).not.toHaveBeenCalled();
+  });
+
+  it('refuses when the payer’s pooled model budget is spent (BILL-5)', async () => {
+    mockEntitlements.mockResolvedValueOnce(
+      fakeEntitlements({ payerOrgId: 'party', pool: { orgIds: ['party', 'o1'], members: 2, buildsPerMonth: 200, llmBudgetUsdPerMonth: 100 } }),
+    );
+    db.buildJob.aggregate.mockResolvedValueOnce({ _sum: { costUsd: 1 } }).mockResolvedValueOnce({ _sum: { costUsd: 99.9 } });
+    expect(await runEditorAiAction(request())).toMatchObject({ ok: false, status: 429, reason: 'llm_budget_exceeded', error: expect.stringContaining('shared') });
+    expect(db.buildJob.aggregate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ website: { organizationId: { in: ['party', 'o1'] } } }) }),
+    );
     expect(runSectionAction).not.toHaveBeenCalled();
   });
 

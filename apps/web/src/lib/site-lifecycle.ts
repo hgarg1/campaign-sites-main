@@ -4,6 +4,8 @@ import { removeDomain } from '@/lib/domains/site-domains';
 import { platformSiteHost } from '@/lib/site-address';
 import { servingWhere } from '@/lib/domains/serving';
 import { tombstoneKey } from '@/lib/site-state';
+import { carryWebsiteUsage } from '@/lib/billing/budget';
+import { STALE_ACTION_MS } from '@/lib/editor-actions';
 
 /**
  * SEO-43: deleting a site and renaming its slug without leaving its old
@@ -80,6 +82,9 @@ export type DeleteResult =
   | { ok: true }
   | { ok: false; status: 502; error: string; pendingDomains: string[] };
 
+/** A build was admitted between the check and the delete: the delete is rolled back. */
+class BuildStarted extends Error {}
+
 /**
  * Deletes a site in the order that leaves nothing serving: unpublish and
  * purge, detach domains, tombstone, delete. When a domain cannot be detached
@@ -93,9 +98,29 @@ export async function deleteWebsite(
   const now = deps.now ?? new Date();
   const site = await prisma.website.findUnique({
     where: { id: websiteId },
-    select: { id: true, slug: true, organizationId: true, liveReleaseId: true, domains: { select: { id: true, hostname: true, status: true } } },
+    select: { id: true, slug: true, organizationId: true, liveReleaseId: true, activeRunId: true, domains: { select: { id: true, hostname: true, status: true } } },
   });
   if (!site) return { ok: false, status: 404, error: 'Not found' };
+  // A running build or editor AI action would keep spending on a site that is gone, past what
+  // the month can carry (BILL-5). An AI edit older than the editor's own cutoff died: it does not block.
+  if (site.activeRunId) {
+    return { ok: false, status: 409, error: 'A build is running for this site. Cancel it, or wait for it to finish, then delete the site.' };
+  }
+  const recent = new Date(now.getTime() - STALE_ACTION_MS);
+  const editing = await prisma.buildJob.findFirst({
+    where: {
+      websiteId: site.id,
+      stage: 'EDITOR',
+      OR: [
+        { status: 'IN_PROGRESS', startedAt: { gte: recent } },
+        { status: 'PENDING', createdAt: { gte: recent } },
+      ],
+    },
+    select: { id: true },
+  });
+  if (editing) {
+    return { ok: false, status: 409, error: 'An AI edit is running for this site. Wait a few minutes for it to finish, then delete the site.' };
+  }
   const wasLive = await everLive(site);
 
   // 1. Unpublish, so the site stops serving even if the rest has to wait.
@@ -136,7 +161,18 @@ export async function deleteWebsite(
     };
   }
 
-  // 4. Delete.
-  await prisma.website.delete({ where: { id: site.id } });
+  // 4. Delete, keeping this month's builds and model spend on the org (BILL-5):
+  // the site's build jobs go with it, and the plan's monthly caps must not reset.
+  // Only while no build has started since the check above.
+  const deleted = await prisma.$transaction(async (tx) => {
+    await carryWebsiteUsage(tx, { id: site.id, organizationId: site.organizationId }, now);
+    const { count } = await tx.website.deleteMany({ where: { id: site.id, activeRunId: null } });
+    if (count !== 1) throw new BuildStarted();
+    return true;
+  }).catch((e: unknown) => {
+    if (e instanceof BuildStarted) return false;
+    throw e;
+  });
+  if (!deleted) return { ok: false, status: 409, error: 'A build started for this site. Cancel it, or wait for it to finish, then delete the site.' };
   return { ok: true };
 }

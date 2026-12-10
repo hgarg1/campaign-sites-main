@@ -116,13 +116,52 @@ entitlements(orgId) → {
   grace while `graceEndsAt` is in the future, else lapsed. (`graceEndsAt` is set by a failed
   payment, by an expired comp's notice period, and by a broken billed-through link.)
 - **Payer:** `billedByOrgId` counts only while the payer is still an ancestor (the closure table)
-  and not deleted. Otherwise the resolver uses the org's own account, and the hygiene sweep clears
-  the link, gives the org 14 days' grace and tells its owners. When a payer lapses, the owners of
-  every org billed through it are told too.
-- **Pooled budgets have shares.** An override on a billed-through org may cap its share of the
-  payer's pool (`limits.buildsPerMonth`, `limits.llmBudgetUsdPerMonth` on that org), so one
+  and not deleted. Otherwise the resolver uses the org's own account. Every hierarchy change emits
+  `org.reparented`, and its workflow settles at once any link the change ended
+  (`lib/billing/links.ts` `settleEndedLinks`): the month is carried to the payer, the link is
+  cleared, and the org gets 14 days' grace if its own plan has ended. The hygiene sweep (BILL-19)
+  catches anything left and tells owners. When a payer lapses, the owners of every org billed
+  through it are told too. Billing never stops a tenant removing a co-parent, even one that pays:
+  that is how an org ends an ancestor's access; the event settles the link (and a re-link needs
+  an admin). The settle runs first in the workflow and re-checks the link under the lock. One
+  payer pays for at most 2,000 live orgs.
+- **Leaving a pool keeps its month.** Whenever a link moves or ends (admin, or a hierarchy change),
+  what the org ran and spent this month is added to the payer's `billing_usage_carry` (kind
+  `member`) under the links lock, so leaving cannot hand the pool back its budget. Member carries
+  count in the pool only, not as the payer's own use (its own meter shows what it did); a payer
+  whose last member left this month keeps its pool for the month, so the carry still counts. A
+  member deleted this month shares nothing more, but its month still counts. Moving to another payer, or
+  rejoining, in the same month counts that month for both (the safe side; the form says so).
+- **Pooled budgets have shares.** The pool is the payer and every org validly billed through it
+  (live, still below the payer); a stale link counts for nobody. Every member's work, the
+  payer's own included, is checked twice: its own share, then the pool. A billed-through org's
+  share defaults to the payer's *plan* figures (not the pool, and not the payer's overrides,
+  which size the pool and reach only the payer). An override on a billed-through org may cap or
+  raise its share (`limits.buildsPerMonth`, `limits.llmBudgetUsdPerMonth` on that org), so one
   campaign cannot spend a whole party's month in election week. The payer's owners are told when
-  the pool reaches 80%.
+  the pool reaches 80%. Ending a link (admin or sweep) gives the org 14 days' grace if its own
+  plan has ended.
+- **Deleting a site does not reset the month.** A site's build jobs are deleted with it, so the
+  delete first adds that site's month to `billing_usage_carry`, which the monthly counts include.
+  A site with a build or an editor AI action running cannot be deleted (cancel it first), and the
+  delete itself only goes ahead while no build has started, so no spend lands after the carry.
+- **B9: a sign-off covers one arrangement.** Counsel signs off (`approvedBy`) on every change
+  that gives a federal committee an arranged plan: comping it, comping an org that pays for one,
+  billing one through an org on an arranged plan, or giving a new FEC id to an org whose own or
+  payer's plan is arranged. An earlier sign-off is never reused. It is in the audit row of that
+  change; the account's `compApprovedBy` holds only the sign-off of the org's own comp. The admin
+  tab asks for it where the server will.
+- **A dead AI edit does not block a delete.** Only editor actions inside the editor's own cutoff
+  (`STALE_ACTION_MS`, 3 minutes) count as running.
+- **Overrides that spend must end.** An AI budget override above every active plan's (or
+  unlimited) needs an end date.
+- **Who sees what.** The tenant usage report gives a MEMBER the plan name, standing and usage; an
+  OWNER or ADMIN also the account (status, dates, price), except for an org billed through a
+  payer: that account is the payer's, and only its standing is shown. The plan catalogue is
+  cached 30 seconds per server instance.
+- **Config is guarded.** `billing.defaultPlan` must name an active plan (else legacy, logged);
+  `billing.enforce` is on only for a JSON `true`. The governance settings endpoint writes only
+  governance keys (it once wrote any `system_config` key).
 - **Grace can be extended.** An admin (billing:write, audited) can move `graceEndsAt`. For an
   invoiced subscription (net terms) grace starts at the invoice's due date and lasts 30 days.
 - **Guards** used by every gate, all returning one refusal shape:
@@ -143,7 +182,7 @@ which the UI turns into an upgrade prompt. The existing `build_quota_exceeded` a
 |---|---|---|
 | Start a build | `lib/build-admission.ts` `admitRun` | standing, then the plan's builds and LLM budget (pooled for billed-through orgs) |
 | Editor AI | `lib/section-ai.ts` | standing, plan LLM budget |
-| Site addition fit | the additions fit admission (ADD) | standing, plan LLM budget (after the ADD work lands on main) |
+| Site addition fit | the additions fit admission (ADD) | standing, plan LLM budget (after the ADD work lands on main: whichever of BILL and ADD lands second switches `prepareFit` from `provisioning.limits.llmBudgetUsdPerMonth` to `entitlements()` + `budgetRefusal`, own share then pool, keeping its advisory lock) |
 | Photo cut-out | `POST …/media/:assetId/cutout` | standing, `photoCutouts` |
 | Create a website | `POST /api/tenant/:org/websites` | `sites` |
 | Add a custom domain | `POST …/websites/:id/domains` | `customDomains` |
@@ -193,7 +232,9 @@ live serving, domain serving, contribution webhooks, and CRM sync (except B11).
 - **Every billing API checks direct membership and role.** The tenant page shell is open to any
   signed-in user (the tenant layout checks the session and that the org exists, not membership),
   so plan, standing, invoices, checkout and portal come only from routes that check direct
-  membership: OWNER or ADMIN to view, OWNER to change. Access inherited from an ancestor org
+  membership: OWNER or ADMIN to view the account (status, dates, price, invoices), OWNER to
+  change; any member sees the plan's name, standing and the usage meters (Usage page). System
+  admins see billing only with billing:read. Access inherited from an ancestor org
   (view-as) never counts as OWNER of the child's billing.
 - **The client never picks a price.** Checkout takes a plan *key*, accepts it only if the plan is
   `selfServe && active`, and looks up the Stripe price on the server. The webhook sets `planKey`

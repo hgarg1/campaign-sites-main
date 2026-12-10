@@ -22,6 +22,7 @@ import { changeOrgStatus, ORG_STATUS_DONE, type OrgStatusAction } from '@/lib/or
 import { useToast } from '@/components/admin/shared/ToastContext';
 import { useSystemAdminPermissions } from '@/hooks/use-system-admin-permissions';
 import { PermissionGatedButton } from '@/components/admin/rbac/PermissionGate';
+import { OrgBillingTab } from '@/components/admin/billing/OrgBillingTab';
 import { PageLoading } from '@/components/ui/Skeleton';
 
 // ─── Hierarchy tab types ────────────────────────────────────────────────────
@@ -654,13 +655,15 @@ function PoliciesTab({ orgId }: { orgId: string }) {
 
 // ─── Main Page ───────────────────────────────────────────────────────────────
 
-type Tab = 'overview' | 'hierarchy' | 'policies';
+type Tab = 'overview' | 'hierarchy' | 'policies' | 'billing';
 
 export default function OrganizationDetailPage() {
   const params = useParams();
   const router = useRouter();
   const organizationId = params.id as string;
   const [activeTab, setActiveTab] = useState<Tab>('overview');
+  const { hasPermission } = useSystemAdminPermissions();
+  const canSeeBilling = hasPermission('system_admin_portal:billing:read');
 
   const { data: organization, loading, updateOrganization, refetch: refetchOrganization } = useOrganization(organizationId);
   const {
@@ -697,10 +700,11 @@ export default function OrganizationDetailPage() {
     );
   }
 
-  const TABS: Array<{ id: Tab; label: string }> = [
-    { id: 'overview', label: 'Overview' },
-    { id: 'hierarchy', label: 'Hierarchy' },
-    { id: 'policies', label: 'Policies' },
+  const TABS: Array<{ id: Tab; label: string; emoji: string }> = [
+    { id: 'overview', label: 'Overview', emoji: '🏢' },
+    { id: 'hierarchy', label: 'Hierarchy', emoji: '🌳' },
+    { id: 'policies', label: 'Policies', emoji: '📋' },
+    ...(canSeeBilling ? [{ id: 'billing' as const, label: 'Billing', emoji: '💳' }] : []),
   ];
 
   return (
@@ -715,24 +719,44 @@ export default function OrganizationDetailPage() {
       </button>
 
       {/* Tab bar */}
-      <div className="flex gap-1 mb-6 border-b border-gray-200">
+      <div role="tablist" aria-label="Organization sections" className="flex gap-1 mb-6 overflow-x-auto border-b border-gray-200">
         {TABS.map((tab) => (
           <button
             type="button"
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
-            className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
+            onKeyDown={(e) => {
+              // ARIA tabs: arrows (and Home/End) move between tabs; Tab moves on to the panel.
+              const i = TABS.findIndex((t) => t.id === tab.id);
+              const next =
+                e.key === 'ArrowRight' ? (i + 1) % TABS.length
+                : e.key === 'ArrowLeft' ? (i - 1 + TABS.length) % TABS.length
+                : e.key === 'Home' ? 0
+                : e.key === 'End' ? TABS.length - 1
+                : -1;
+              if (next < 0) return;
+              e.preventDefault();
+              setActiveTab(TABS[next].id);
+              document.getElementById(`org-tab-${TABS[next].id}`)?.focus();
+            }}
+            role="tab"
+            id={`org-tab-${tab.id}`}
+            tabIndex={activeTab === tab.id ? 0 : -1}
+            aria-selected={activeTab === tab.id}
+            aria-controls="org-tab-panel"
+            className={`whitespace-nowrap px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
               activeTab === tab.id
                 ? 'border-blue-600 text-blue-600'
                 : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
           >
-            {tab.label}
+            <span aria-hidden="true">{tab.emoji}</span> {tab.label}
           </button>
         ))}
       </div>
 
       {/* Tab content */}
+      <div role="tabpanel" id="org-tab-panel" aria-labelledby={`org-tab-${activeTab}`}>
       {activeTab === 'overview' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Main Content */}
@@ -766,6 +790,9 @@ export default function OrganizationDetailPage() {
       {activeTab === 'hierarchy' && <HierarchyTab orgId={organizationId} />}
 
       {activeTab === 'policies' && <PoliciesTab orgId={organizationId} />}
+
+      {activeTab === 'billing' && canSeeBilling && <OrgBillingTab orgId={organizationId} />}
+      </div>
     </AdminLayout>
   );
 }

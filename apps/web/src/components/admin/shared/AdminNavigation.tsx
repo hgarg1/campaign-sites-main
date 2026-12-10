@@ -56,6 +56,7 @@ export function AdminNavigation({ isMobileOpen = false, onClose }: AdminNavigati
         { label: 'Monitoring', href: '/admin/portal/monitoring', icon: '📈', requiredClaim: 'system_admin_portal:monitoring:read' },
         { label: 'Logs & Audit', href: '/admin/portal/logs', icon: '📝', requiredClaim: 'system_admin_portal:logs:read' },
         { label: 'Analytics', href: '/admin/portal/analytics', icon: '📉', requiredClaim: 'system_admin_portal:analytics:read' },
+        { label: 'Billing & Plans', href: '/admin/portal/billing', icon: '💳', requiredClaim: 'system_admin_portal:billing:read' },
       ]
     },
     {
