@@ -85,6 +85,8 @@ export const SIGN = {
   blocked: '🚫',
   /** Suspend an account, as the web's user page marks it (MOB-31). */
   suspend: '⛔',
+  /** Archive a website: its campaign has ended (MOB-33). */
+  archive: '🗄️',
   tip: '💡',
   attention: '✋',
   offline: '📴',

@@ -494,3 +494,44 @@ export type MobileAdminOrgDetail = {
     untouchedCount: number;
   } | null;
 };
+
+/** MOB-33: a website's renderer mode: normal, maintenance, suspended (taken down) or archived (the campaign has ended). */
+export type MobileAdminSiteMode = 'normal' | 'maintenance' | 'suspended' | 'archived';
+
+export type MobileAdminWebsiteRow = {
+  id: string;
+  name: string;
+  slug: string;
+  /** The primary domain serving it, else the first active one; null when it has none of its own. */
+  address: string | null;
+  organization: { id: string; name: string };
+  mode: MobileAdminSiteMode;
+  /** It has a live release (whether shown depends on the mode). */
+  live: boolean;
+  /** A build is running. */
+  building: boolean;
+};
+
+/** GET /api/mobile/admin/websites?q=&page= */
+export type MobileAdminWebsiteList = { websites: MobileAdminWebsiteRow[]; total: number; page: number; pageSize: number };
+
+/** GET /api/mobile/admin/websites/[id] */
+export type MobileAdminWebsiteDetail = MobileAdminWebsiteRow & {
+  /** Whether its organization's effective status is active (a rebuild is refused otherwise). */
+  organization: { id: string; name: string; active: boolean };
+  modeSince: string | null;
+  /** Suspended because its organization is: it comes back when the organization is reactivated. */
+  suspendedWithOrganization: boolean;
+  publishedAt: string | null;
+  archivedAt: string | null;
+  createdAt: string;
+  testSite: boolean;
+  identityConfirmed: boolean;
+  lastBuild: {
+    outcome: 'running' | 'failed' | 'built' | 'cancelled';
+    startedAt: string;
+    finishedAt: string | null;
+    /** What the run was doing when it failed, in words ("building the release"). */
+    failedStage: string | null;
+  } | null;
+};

@@ -18,6 +18,11 @@ const db = {
   emailSendLog: { count: jest.fn() },
 };
 jest.mock('@/lib/database', () => ({ prisma: db }));
+// The archive checks its organization afterwards (MOB-33): active here, so the cascade isn't run.
+jest.mock('@/lib/org-cascade', () => ({
+  effectiveStatuses: async (ids: string[]) => new Map(ids.map((id) => [id, 'ACTIVE'])),
+  applyOrgStatus: async () => ({ suspended: 0, restored: 0, purgeFailed: 0 }),
+}));
 jest.mock('@/lib/session-auth', () => ({ parseAndVerifySessionToken: jest.fn() }));
 jest.mock('@/lib/rbac', () => ({ hasSystemAdminPermission: jest.fn() }));
 jest.mock('@/lib/audit-log', () => ({ logSystemAdminAction: jest.fn() }));
@@ -163,7 +168,7 @@ describe('passkeys', () => {
 });
 
 describe('website archive (the delete route)', () => {
-  const site = { id: 'w1', name: 'Jordan for Senate', slug: 'jordan', mode: 'NORMAL', domains: [{ hostname: 'jordan.test' }] };
+  const site = { id: 'w1', name: 'Jordan for Senate', slug: 'jordan', mode: 'NORMAL', activeRunId: null, organizationId: 'o1', domains: [{ hostname: 'jordan.test' }] };
 
   it('archives instead of deleting: mode ARCHIVED, archivedAt, audited, renderer purged', async () => {
     db.website.findUnique.mockResolvedValue(site);
@@ -177,7 +182,7 @@ describe('website archive (the delete route)', () => {
     expect(body).toMatchObject({ archived: true, rendererPurged: true });
     expect(can).toHaveBeenCalledWith('actor', 'system_admin_portal:websites:delete');
     expect(db.website.updateMany).toHaveBeenCalledWith({
-      where: { id: 'w1', mode: 'NORMAL' },
+      where: { id: 'w1', mode: 'NORMAL', activeRunId: null },
       data: { mode: 'ARCHIVED', archivedAt: expect.any(Date), modeChangedAt: expect.any(Date) },
     });
     expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: 'WEBSITE_ARCHIVED', justification: 'Campaign over', status: 'success' }));
@@ -195,10 +200,12 @@ describe('website archive (the delete route)', () => {
     const archived = await archiveRoute(req('/api/admin/websites/w1', 'DELETE', { justification: 'x' }), { params: { id: 'w1' } });
     db.website.findUnique.mockResolvedValueOnce({ ...site, mode: 'SUSPENDED' });
     const suspended = await archiveRoute(req('/api/admin/websites/w1', 'DELETE', { justification: 'x' }), { params: { id: 'w1' } });
+    db.website.findUnique.mockResolvedValueOnce({ ...site, activeRunId: 'run_1' });
+    const building = await archiveRoute(req('/api/admin/websites/w1', 'DELETE', { justification: 'x' }), { params: { id: 'w1' } });
     db.website.findUnique.mockResolvedValueOnce(site);
     db.website.updateMany.mockResolvedValueOnce({ count: 0 });
     const raced = await archiveRoute(req('/api/admin/websites/w1', 'DELETE', { justification: 'x' }), { params: { id: 'w1' } });
-    expect([archived.status, suspended.status, raced.status]).toEqual([409, 409, 409]);
+    expect([archived.status, suspended.status, building.status, raced.status]).toEqual([409, 409, 409, 409]);
     expect(purge).not.toHaveBeenCalled();
   });
 

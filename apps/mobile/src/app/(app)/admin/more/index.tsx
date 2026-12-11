@@ -1,16 +1,23 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { AREA, SIGN } from '@campaignsites/design-tokens';
-import { Button, Card, Heading, Screen, T } from '@/components/ui';
-import { leaveAdmin } from '@/lib/admin-access';
+import { router } from 'expo-router';
+import { ADMIN, AREA, SIGN } from '@campaignsites/design-tokens';
+import { Button, Card, Chevron, Emoji, Heading, Screen, T, Tap } from '@/components/ui';
+import { leaveAdmin, useAdminAccess } from '@/lib/admin-access';
 import { useSession } from '@/lib/session';
 import { deviceWord } from '@/lib/window-class';
 import { useWorkspace } from '@/lib/workspace';
 import { useTheme } from '@/theme/ThemeProvider';
 
-/** More, in the platform-admin workspace (MOB-29): the account, back to the campaigns, and signing this device out. */
+/**
+ * More, in the platform-admin workspace (MOB-29): the areas without a tab of
+ * their own (the bar holds five), the account, back to the campaigns, and
+ * signing this device out.
+ */
 export default function AdminMore() {
   const t = useTheme();
+  const { me } = useAdminAccess();
+  const can = new Set(me?.can ?? []);
   const { state, signOut } = useSession();
   const { organizations } = useWorkspace();
   const [busy, setBusy] = useState(false);
@@ -22,6 +29,25 @@ export default function AdminMore() {
       <Heading emoji="☰" kind="largeTitle">
         More
       </Heading>
+      {can.has('websites') ? (
+        <Card style={{ gap: 0, paddingVertical: t.space(1) }}>
+          <Tap
+            track="admin_more.websites"
+            accessibilityRole="button"
+            accessibilityLabel="Websites"
+            accessibilityHint="Opens every website, to search them"
+            onPress={() => router.push('/admin/more/websites')}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: t.space(3), minHeight: 56, paddingVertical: t.space(2) }}
+          >
+            {/* The row is the button: its words, not a heading inside it. */}
+            <Emoji>{ADMIN.websites}</Emoji>
+            <View style={{ flex: 1 }}>
+              <T kind="headline">Websites</T>
+            </View>
+            <Chevron />
+          </Tap>
+        </Card>
+      ) : null}
       <Card>
         <Heading emoji={AREA.profile}>Account</Heading>
         <View style={{ gap: t.space(1) }}>

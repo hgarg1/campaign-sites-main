@@ -1,0 +1,319 @@
+import { useRef, useState } from 'react';
+import { AccessibilityInfo, RefreshControl, ScrollView, View, type ScrollViewInstance } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import type { MobileAdminWebsiteDetail } from '@campaignsites/api-types';
+import { ADMIN, SIGN, STAGE } from '@campaignsites/design-tokens';
+import { AsOf } from '@/components/AsOf';
+import { WebsiteStanding } from '@/components/AdminStatus';
+import { ReasonSheet } from '@/components/ReasonSheet';
+import { StatusChip } from '@/components/status';
+import { Button, Card, Chevron, Heading, KeyboardSafe, T, Tap, usePageStyle, useScreenEdges } from '@/components/ui';
+import { ApiError } from '@/lib/api';
+import { useAdminAccess } from '@/lib/admin-access';
+import { adminLoadError, useAdminLoad } from '@/lib/admin-load';
+import { ago } from '@/lib/open-target';
+import { useSession } from '@/lib/session';
+import { withStepUp } from '@/lib/step-up';
+import { useTheme } from '@/theme/ThemeProvider';
+
+type Change = 'rebuild' | 'archive';
+type Note = { tone: 'success' | 'warning'; text: string };
+
+const sentence = (s: string) => (/[.!?…]$/.test(s) ? s : `${s}.`);
+const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+
+/** Its last build, in a sentence. */
+export function lastBuildSentence(site: MobileAdminWebsiteDetail): string {
+  const b = site.lastBuild;
+  if (!b) return 'It hasn’t been built yet.';
+  if (b.outcome === 'running') return `A build is running: it started ${lower(ago(b.startedAt))}.`;
+  const when = lower(ago(b.finishedAt ?? b.startedAt));
+  if (b.outcome === 'failed') return `The last build failed${b.failedStage ? ` while ${b.failedStage}` : ''}, ${when}. The error is on the web, at campaign-sites.com.`;
+  if (b.outcome === 'cancelled') return `The last build was stopped before it finished, ${when}.`;
+  return `Last built ${when}.`;
+}
+
+const HELD = 'Builds it from its current content. It has never been live, so the result is held for the campaign to publish: an admin doesn’t take a campaign live.';
+
+/** What a rebuild does, said before it is asked for. */
+function rebuildExplain(site: MobileAdminWebsiteDetail): string {
+  if (!site.live) return HELD;
+  const publishes = 'Builds it again from its current content and publishes the result, as its campaign’s go-live rules allow.';
+  if (site.mode === 'maintenance') return `${publishes} Visitors keep seeing the maintenance page until that’s lifted.`;
+  return `${publishes} The site stays up while it builds.`;
+}
+
+/** Said once the build has started, from what the server says it will do. */
+function rebuildDone(site: MobileAdminWebsiteDetail, publishes: boolean): string {
+  if (!publishes) return 'Build started. The result is held for the campaign to publish.';
+  if (site.mode === 'maintenance') return 'Build started. The new release is published when it passes, behind the maintenance page.';
+  return 'Build started. The site stays up, and updates when the build is published.';
+}
+
+/** Said once archived: the renderer told at once, or its cached copy left to expire. */
+function archiveDone(site: MobileAdminWebsiteDetail, purged: boolean): string {
+  if (!purged) return 'Website archived, but the live site couldn’t be refreshed: its old pages may show for up to an hour.';
+  return site.live ? 'Website archived. Its pages now say the campaign has ended, without donations or forms.' : 'Website archived. Its address now says the campaign has ended.';
+}
+
+/**
+ * One website (MOB-33), as the web's admin shows it: its standing, its
+ * organization, its last build. Rebuild asks for a reason (the web's
+ * admission applies: one build at a time, the organization's quota and
+ * budget); archive asks for a reason and the person's passkey. The server
+ * applies the web's rules (lib/admin-website-rebuild, admin-website-archive).
+ */
+export default function AdminWebsite() {
+  const t = useTheme();
+  const page = usePageStyle();
+  const edges = useScreenEdges();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { api } = useSession();
+  const { me, reload: recheck } = useAdminAccess();
+  const can = new Set(me?.can ?? []);
+  const path = `/api/mobile/admin/websites/${encodeURIComponent(id ?? '')}`;
+  const { load, refreshing, refresh } = useAdminLoad<MobileAdminWebsiteDetail>(path);
+  const scroll = useRef<ScrollViewInstance>(null);
+  // The sheet keeps its last action while it closes; each opening is a fresh sheet.
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [shown, setShown] = useState<{ change: Change; n: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<Note | null>(null);
+
+  function openSheet(change: Change) {
+    setNote(null);
+    setError(null);
+    setShown((prev) => ({ change, n: (prev?.n ?? 0) + 1 }));
+    setSheetOpen(true);
+    void refresh();
+  }
+
+  function tell(next: Note) {
+    setNote(next);
+    scroll.current?.scrollTo({ y: 0, animated: false });
+    AccessibilityInfo.announceForAccessibility(next.text);
+  }
+
+  async function confirm(reason: string) {
+    if (!shown || !id || load.status !== 'ready') return;
+    const { change } = shown;
+    const before = load.data;
+    setBusy(true);
+    setError(null);
+    try {
+      const body = { justification: reason };
+      if (change === 'archive') {
+        const done = await withStepUp(api, 'archive_website', id, () => api.post<{ rendererPurged?: boolean }>(`${path}/archive`, body));
+        // Backed out of the passkey: nothing was done, the sheet stays.
+        if (done === null) return;
+        setSheetOpen(false);
+        tell({ tone: 'success', text: archiveDone(before, done?.rendererPurged !== false) });
+      } else {
+        const done = await api.post<{ publishes?: boolean }>(`${path}/rebuild`, body);
+        setSheetOpen(false);
+        tell({ tone: 'success', text: rebuildDone(before, done?.publishes ?? before.live) });
+      }
+      await refresh();
+    } catch (e) {
+      const { message, recheck: again } = adminLoadError(e);
+      if (again) {
+        setSheetOpen(false);
+        tell({ tone: 'warning', text: message });
+        void recheck();
+      } else if (e instanceof ApiError && (e.status === 404 || e.status === 409)) {
+        // Someone else got there first, or a build is already running: show how things are now.
+        setSheetOpen(false);
+        tell({ tone: 'warning', text: `${sentence(message)} Here’s how it stands now.` });
+        await refresh();
+      } else {
+        setError(sentence(message));
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const site = load.status === 'ready' ? load.data : null;
+  const name = site?.name ?? 'this website';
+
+  return (
+    <SafeAreaView edges={edges.filter((e) => e !== 'top')} style={{ flex: 1, backgroundColor: t.colors.background }}>
+      <KeyboardSafe>
+        <ScrollView
+          ref={scroll}
+          contentContainerStyle={page}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => {
+                setNote(null);
+                void refresh();
+              }}
+              tintColor={t.colors.accent}
+            />
+          }
+        >
+          {load.status === 'loading' ? (
+            <T tone="secondary">Loading…</T>
+          ) : load.status === 'error' ? (
+            <Card>
+              <Heading emoji={SIGN.warning} tone="danger" role="alert">
+                {load.message}
+              </Heading>
+              {load.retry ? (
+                <T kind="footnote" tone="caption">
+                  Pull down to try again.
+                </T>
+              ) : null}
+            </Card>
+          ) : (
+            <>
+              <View style={{ gap: t.space(1) }}>
+                <Heading emoji={ADMIN.websites} kind="title">
+                  {load.data.name}
+                </Heading>
+                <T tone="secondary">{load.data.address ?? load.data.slug}</T>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: t.space(2) }}>
+                  <WebsiteStanding site={load.data} />
+                  {load.data.building ? <StatusChip tone="warning" label="Building" mark={STAGE.running} /> : null}
+                  {load.data.mode !== 'normal' && load.data.modeSince ? (
+                    <T kind="footnote" tone="caption">
+                      {`since ${day(load.data.modeSince)}`}
+                    </T>
+                  ) : null}
+                </View>
+                {load.data.suspendedWithOrganization ? (
+                  <T kind="footnote" tone="secondary">{`Suspended with ${load.data.organization.name}: it comes back when the organization is reactivated.`}</T>
+                ) : null}
+                <AsOf loadedAt={load.loadedAt} offline={load.offline} />
+              </View>
+              {note ? (
+                <Heading emoji={note.tone === 'success' ? SIGN.recovered : SIGN.warning} kind="footnote" tone={note.tone} role="alert">
+                  {note.text}
+                </Heading>
+              ) : null}
+              {load.problem ? (
+                <Heading emoji={SIGN.warning} kind="footnote" tone="warning" role="alert">
+                  {`${load.problem} Showing what was loaded before.`}
+                </Heading>
+              ) : null}
+
+              <Card>
+                <Heading emoji={SIGN.history}>About</Heading>
+                {can.has('organizations') ? (
+                  <Tap
+                    track="admin_website.organization"
+                    accessibilityRole="button"
+                    accessibilityLabel={`Organization: ${load.data.organization.name}`}
+                    accessibilityHint={`Opens ${load.data.organization.name}`}
+                    onPress={() => router.push(`/admin/more/websites/organization/${encodeURIComponent(load.data.organization.id)}`)}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: t.space(2), minHeight: 44 }}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <T tone="accent">{`Organization: ${load.data.organization.name}`}</T>
+                    </View>
+                    <Chevron />
+                  </Tap>
+                ) : (
+                  <Fact label="Organization" value={load.data.organization.name} />
+                )}
+                <Fact label="Created" value={day(load.data.createdAt)} />
+                <Fact label="First published" value={load.data.publishedAt ? day(load.data.publishedAt) : 'Not yet'} />
+                {load.data.archivedAt ? <Fact label="Archived" value={day(load.data.archivedAt)} /> : null}
+                <Fact label="Candidate confirmed" value={load.data.identityConfirmed ? 'Yes' : 'Not yet, so search engines don’t list it'} />
+                {load.data.testSite ? <Fact label="Test site" value="Yes, its forms and donations do nothing" /> : null}
+              </Card>
+
+              <Card>
+                <Heading emoji={SIGN.build}>Builds</Heading>
+                <T tone="secondary">{lastBuildSentence(load.data)}</T>
+              </Card>
+
+              {load.data.mode === 'archived' ? (
+                <T kind="footnote" tone="caption">
+                  Archived: its address says the campaign has ended, without donations or forms. An archived website isn’t rebuilt, and only platform engineers can undo it.
+                </T>
+              ) : null}
+              {load.data.mode === 'suspended' && (can.has('rebuildWebsites') || can.has('archiveWebsites')) ? (
+                <T kind="footnote" tone="caption">
+                  {load.data.suspendedWithOrganization
+                    ? `It can’t be rebuilt or archived while it’s suspended with ${load.data.organization.name}. Reactivate ${load.data.organization.name} first.`
+                    : 'A suspended website can’t be rebuilt or archived. Platform engineers lift a suspension first.'}
+                </T>
+              ) : null}
+              {can.has('rebuildWebsites') ? (
+                load.data.mode === 'archived' || load.data.mode === 'suspended' ? null : !load.data.organization.active ? (
+                  <T kind="footnote" tone="caption">
+                    {`${load.data.organization.name} is suspended or deactivated, so its websites can’t be built.`}
+                  </T>
+                ) : load.data.building ? (
+                  <T kind="footnote" tone="caption">
+                    A build is running. It can be rebuilt once that one finishes.
+                  </T>
+                ) : (
+                  <Button label="Rebuild" track="admin_website.rebuild" emoji={SIGN.build} kind="secondary" hint="Asks for a reason" onPress={() => openSheet('rebuild')} />
+                )
+              ) : null}
+              {can.has('archiveWebsites') ? (
+                load.data.mode === 'archived' || load.data.mode === 'suspended' ? null : load.data.building ? (
+                  <T kind="footnote" tone="caption">
+                    It can be archived once the build that’s running finishes.
+                  </T>
+                ) : (
+                  <Button label="Archive" track="admin_website.archive" emoji={SIGN.archive} kind="danger" hint="Asks for a reason, then your passkey" onPress={() => openSheet('archive')} />
+                )
+              ) : null}
+            </>
+          )}
+        </ScrollView>
+      </KeyboardSafe>
+      {shown && site ? (
+        <ReasonSheet
+          key={shown.n}
+          open={sheetOpen}
+          {...(shown.change === 'archive'
+            ? {
+                emoji: SIGN.archive,
+                title: `Archive ${name}?`,
+                explain: site.live
+                  ? 'Its pages stay up under a “This campaign has ended” line, without donations or forms. Nothing is deleted, but only platform engineers can undo it.'
+                  : 'It has never been live, so its address will show only “This campaign has ended”. Nothing is deleted, but only platform engineers can undo it.',
+                confirmLabel: 'Archive',
+                confirmEmoji: SIGN.archive,
+                danger: true,
+                confirmsWithPasskey: true,
+              }
+            : {
+                emoji: SIGN.build,
+                title: `Rebuild ${name}?`,
+                explain: rebuildExplain(site),
+                confirmLabel: 'Rebuild',
+                confirmEmoji: SIGN.build,
+                danger: false,
+                confirmsWithPasskey: false,
+              })}
+          busy={busy}
+          error={error}
+          onConfirm={(reason) => void confirm(reason)}
+          onClose={() => {
+            setSheetOpen(false);
+            setError(null);
+          }}
+        />
+      ) : null}
+    </SafeAreaView>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: string }) {
+  const t = useTheme();
+  return (
+    <View accessible accessibilityLabel={`${label}: ${value}`} style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: t.space(2) }}>
+      <T tone="secondary">{label}</T>
+      <T>{value}</T>
+    </View>
+  );
+}

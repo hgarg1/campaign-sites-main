@@ -4,6 +4,9 @@ import { Titled } from '@/components/HeaderTitle';
 import { useReduceMotion } from '@/lib/motion';
 import { useTheme } from '@/theme/ThemeProvider';
 
+/** Opened from elsewhere, the search still sits underneath, so Back and the tab reach it. */
+export const unstable_settings = { initialRouteName: 'index' };
+
 /** The Users tab (MOB-31): the search, and a user pushed above it with a back button and swipe-back. */
 export default function UsersStack() {
   const t = useTheme();

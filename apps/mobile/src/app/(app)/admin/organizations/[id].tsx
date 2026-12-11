@@ -11,7 +11,6 @@ import { Button, Card, Chevron, Heading, KeyboardSafe, T, Tap, usePageStyle, use
 import { ApiError } from '@/lib/api';
 import { useAdminAccess } from '@/lib/admin-access';
 import { adminLoadError, useAdminLoad } from '@/lib/admin-load';
-import { ago } from '@/lib/open-target';
 import { useSession } from '@/lib/session';
 import { withStepUp } from '@/lib/step-up';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -173,7 +172,7 @@ export default function AdminOrganization() {
                   <OrgStatus status={load.data.status} />
                   {load.data.suspendedAt ? (
                     <T kind="footnote" tone="caption">
-                      {`since ${ago(load.data.suspendedAt).toLowerCase()}`}
+                      {`since ${day(load.data.suspendedAt)}`}
                     </T>
                   ) : null}
                 </View>

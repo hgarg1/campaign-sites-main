@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { ADMIN, SIGN } from '@campaignsites/design-tokens';
 import { Card, Chevron, Emoji, Heading, Screen, T, Tap } from '@/components/ui';
 import { WorkspaceHeader } from '@/components/WorkspaceHeader';
-import { allowedAreas, STEP_UP_CAPABILITIES, useAdminAccess } from '@/lib/admin-access';
+import { ADMIN_TAB_HREF, allowedAreas, STEP_UP_CAPABILITIES, useAdminAccess } from '@/lib/admin-access';
 import { deviceWord } from '@/lib/window-class';
 import { useTheme } from '@/theme/ThemeProvider';
 
@@ -39,7 +39,7 @@ export default function AdminOverview() {
       </View>
       <Card>
         <Heading emoji={SIGN.verify}>What your role allows</Heading>
-        <T tone="secondary">Areas with a tab here open from this list. The rest come to the app in turn; until then, they are on the web.</T>
+        <T tone="secondary">Areas in the app open from this list. The rest come to the app in turn; until then, they are on the web.</T>
         {areas.length === 0 ? (
           <T tone="secondary">Your admin role allows none of these areas.</T>
         ) : (
@@ -59,11 +59,19 @@ export default function AdminOverview() {
             return a.tab ? (
               <Tap
                 key={a.area}
-                track={a.tab === 'alerts' ? 'admin_overview.alerts' : a.tab === 'users' ? 'admin_overview.users' : 'admin_overview.organizations'}
+                track={
+                  a.tab === 'alerts'
+                    ? 'admin_overview.alerts'
+                    : a.tab === 'users'
+                      ? 'admin_overview.users'
+                      : a.tab === 'organizations'
+                        ? 'admin_overview.organizations'
+                        : 'admin_overview.websites'
+                }
                 accessibilityRole="button"
                 accessibilityLabel={`${a.area}: ${sayVerbs(a.verbs)}`}
                 accessibilityHint={`Opens ${a.area}`}
-                onPress={() => router.navigate(`/admin/${a.tab}`)}
+                onPress={() => router.navigate(ADMIN_TAB_HREF[a.tab!], { withAnchor: true })}
                 style={style}
               >
                 {row}

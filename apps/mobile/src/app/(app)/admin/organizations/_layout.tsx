@@ -4,6 +4,9 @@ import { Titled } from '@/components/HeaderTitle';
 import { useReduceMotion } from '@/lib/motion';
 import { useTheme } from '@/theme/ThemeProvider';
 
+/** Opened from elsewhere, the search still sits underneath, so Back and the tab reach it. */
+export const unstable_settings = { initialRouteName: 'index' };
+
 /** The Organizations tab (MOB-32): the search, and an organization pushed above it with a back button and swipe-back. */
 export default function OrganizationsStack() {
   const t = useTheme();

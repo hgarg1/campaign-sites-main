@@ -80,8 +80,20 @@ describe('brand emoji', () => {
     expect(pushed.sort()).toEqual(Object.keys(SCREEN_EMOJI).sort());
     for (const name of pushed) expect(stack).toContain(`...titled('${name}',`);
     // A screen that shows a component (site/[id] shows SiteDetail, MOB-22) has its headings there.
-    const shown = (s: { text: string }) =>
-      [...s.text.matchAll(/from '@\/components\/(\w+Detail)'/g)].map((m) => SOURCES.find((f) => f.path === `components/${m[1]}.tsx`)!.text);
+    // A screen shown in a second stack re-exports the first (a website's organization, MOB-33): that one's heading counts.
+    const reexported = (s: { path: string; text: string }) =>
+      [...s.text.matchAll(/export \{ default \} from '(\.[^']+)'/g)].map((m) => {
+        const parts = s.path.split('/').slice(0, -1);
+        for (const seg of m[1].split('/')) {
+          if (seg === '..') parts.pop();
+          else if (seg !== '.') parts.push(seg);
+        }
+        return SOURCES.find((f) => f.path === `${parts.join('/')}.tsx`)!.text;
+      });
+    const shown = (s: { path: string; text: string }) => [
+      ...[...s.text.matchAll(/from '@\/components\/(\w+Detail)'/g)].map((m) => SOURCES.find((f) => f.path === `components/${m[1]}.tsx`)!.text),
+      ...reexported(s),
+    ];
     for (const s of SCREENS) expect([s.path, [s.text, ...shown(s)].some((text) => text.includes('<Heading'))]).toEqual([s.path, true]);
   });
 
