@@ -11,7 +11,7 @@ You need Node 24, pnpm 8.15 (the version in `packageManager`; pnpm 9 rewrites th
 ```bash
 pnpm install
 cp .env.example .env                 # then fill in AUTH_SESSION_SECRET and INTEGRATION_CONFIG_KEY
-docker compose up -d                 # Postgres on 5433 and Redis on 6379, or use your own
+docker compose up -d                 # Postgres on 5433 and Redis on 6379, or a local Postgres on 5432
 pnpm --filter @campaignsites/database db:generate
 pnpm --filter @campaignsites/database db:migrate:deploy
 pnpm --filter @campaignsites/web demo:seed      # optional: a demo org and site
@@ -23,6 +23,14 @@ Run the apps:
 pnpm --filter @campaignsites/web dev      # http://localhost:3000
 pnpm --filter @campaignsites/sites dev    # the renderer, http://localhost:3100
 ```
+
+Use a local database. `vercel env pull` writes `apps/web/.env.local` with the project's
+`DATABASE_URL` and `PRISMA_DATABASE_URL`, which are production's (Preview shares it), and Next
+reads `apps/web/.env.local` before the root `.env`. Keep `DATABASE_URL` in `apps/web/.env.local`
+pointing at `localhost`, and run `prisma migrate status` against it after pulling main: a
+migration renamed before it reached main shows up as both "not applied" and "not found locally".
+If the SQL is the same (compare it with line endings normalised), rename the row in
+`_prisma_migrations` rather than applying it twice.
 
 Model calls need `AI_GATEWAY_API_KEY`, or `vercel env pull` from the linked project. Without one,
 builds and editor AI actions fail at the first model call; everything else works.
@@ -47,6 +55,33 @@ The simulation creates and migrates its own database (`campaignsites_sim`) next 
 Pixel baselines come from CI's container (`node:24-bookworm` with a pinned Chrome), so run design
 QA through `qa-docker.sh`, which uses the same image. Shots from another machine's Chrome differ.
 `qa-docker.sh --update` rewrites the baselines; review the diff before committing it.
+
+### Stripe locally
+
+Billing uses a Stripe sandbox (test keys) locally. A test key is refused unless
+`BILLING_TEST_DATABASE=true`, which says the database is not production's; set it only when
+`DATABASE_URL` is local. Refused means the app treats Stripe as not connected: checkout and the
+portal answer 503, and the admin billing page says why. In `apps/web/.env.local`:
+
+```bash
+DATABASE_URL=postgresql://…@localhost:5432/…   # never production's
+BILLING_TEST_DATABASE=true
+STRIPE_SECRET_KEY=sk_test_…                    # the sandbox's
+STRIPE_WEBHOOK_SECRET=whsec_…                  # the endpoint's, or the one stripe listen prints
+NEXT_PUBLIC_ORIGIN=http://localhost:3000       # optional: where Stripe sends people back
+```
+
+Checkout and the portal send people back to this deployment's own origin: production's host in
+production, otherwise `NEXT_PUBLIC_ORIGIN`, the preview's URL, or `http://localhost:3000`.
+
+Webhooks reach the dev server through a tunnel (an ngrok URL as a sandbox endpoint at
+`<tunnel>/api/webhooks/stripe`) or `stripe listen --forward-to localhost:3000/api/webhooks/stripe`.
+The endpoint needs these events: `checkout.session.completed`,
+`customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`,
+`invoice.paid`, `invoice.payment_failed`, `charge.refunded`, `charge.dispute.created` and
+`customer.deleted`. Then `pnpm --filter @campaignsites/web billing:sync-catalog` makes the
+sandbox sell the plans, and the card 4242 4242 4242 4242 pays (any future expiry date, any
+CVC).
 
 ## Database changes
 

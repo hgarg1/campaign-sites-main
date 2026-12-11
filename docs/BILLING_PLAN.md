@@ -45,7 +45,7 @@ never takes a live campaign site down.
 | B8 | Annual terms, discounts | Through sales: an admin attaches a Stripe coupon or creates an invoiced subscription | Sales |
 | B9 | Comps and legacy | A comp has a reason code and may have an end date (`compedUntil`); owners are told 14 and 3 days before it ends, and it then reverts to no paid plan (lapsed only once `billing.enforce` is on). Reason codes: `sales_contract`, `service_credit`, `internal_test`, `legacy`. An org can carry its FEC committee id (`fecCommitteeId`); a comp for an org that has one is refused unless the admin records counsel's sign-off (`compApprovedBy`, `compApprovedAt`) (B2). **Legacy** gets an end date with 60 days' notice when product picks one; legacy orgs can move to a paid plan themselves at any time | Product, counsel |
 | B10 | Sales tax | Stripe Tax on, billing address collected in Checkout; `/pricing` says prices exclude applicable tax | Finance |
-| B12 | Site additions that need a new component | **Not counted against a plan yet; staff decide.** A request the catalogue can serve costs model budget only (counted). One that needs engineers to build a component costs staff time, the most expensive thing the platform does. Default: Legacy and Enterprise include it; on Starter and Growth the request still reaches staff, the tenant is told it is an Enterprise service or quoted (B8), and a tenant-scoped component (ADD A4) is invoiced as a one-off build. BILL-20 adds the `customComponents` feature once product confirms | Product, sales |
+| B12 | Site additions that need a new component | **Decided 2026-12-10, as below; BILL-20 builds it.** A request the catalogue can serve costs model budget only (counted). One that needs engineers to build a component costs staff time, the most expensive thing the platform does. Default: Legacy and Enterprise include it; on Starter and Growth the request still reaches staff, the tenant is told it is an Enterprise service or quoted (B8), and a tenant-scoped component (ADD A4) is invoiced as a one-off build. BILL-20 adds the `customComponents` feature | Decided |
 | B11 | CRM sync after a downgrade | An org that loses `crmSync` keeps syncing for 30 days with notices, then sync pauses; contributions are still recorded in the app and can be exported or re-synced after an upgrade | Product |
 
 ### Tiers (B1)
@@ -225,7 +225,8 @@ What that means for billing:
   `storageBytes`, held or not (a site may hold at most 60).
 - **Request limits** (3 open per site, 10 submits a day) are the feature's own safety limits in
   config, not plan limits; the model budget is what a plan buys.
-- **New components cost staff time** and have no plan limit yet (B12).
+- **New components cost staff time:** included on Legacy and Enterprise, otherwise an
+  Enterprise service or quoted (B12, decided; BILL-20 builds it).
 - **A tenant-scoped component** stays the org's after a downgrade: its entitlement (ADD-13) is not
   a plan feature, so live sites and later edits keep using it (B5). Promoting it to the catalogue
   is a staff decision, not a billing one.
@@ -305,13 +306,18 @@ prompt inside the modal, keeping the typed credentials.
   cancellation.
 - **Webhook:** `POST /api/webhooks/stripe`. Verifies the signature on the raw body; skips an event
   id already processed; finds the org by our `stripeCustomerId` (or, for the first event, the
-  metadata on a customer we created), and answers 5xx for an event it cannot match yet so Stripe
-  retries. It then re-reads the subscription from Stripe and applies it only if the event is at
+  metadata on a customer we created, tagged with our `metadata.app`, for an org not deleted);
+  an event for a customer that is not ours is recorded and answered 200, since a retry could not
+  change that. It then re-reads the subscription from Stripe and applies it only if the event is at
   least as new as `stripeSyncedAt` and the subscription is the account's current one (a late
   `deleted` for an old subscription cannot cancel a new one). A subscription becomes the current
-  one when the account has none or its current one has ended (so resubscribing after a cancel
-  works); a second *live* subscription for one org is never applied, and an admin is alerted to
-  refund it. A subscription has exactly one plan item; add-ons (e.g. Growth's white label) are
+  one only once it is paid (active or trialing: a declined card or an abandoned 3D Secure check
+  leaves it `incomplete` and changes nothing, so a Legacy org keeps Legacy), and only when the
+  account has none or its current one has ended in Stripe (re-read, so resubscribing works even
+  if the old one's `deleted` arrives late). A second *live* subscription for one org, or one for an
+  org billed through a payer, is never applied, and the admins are alerted to refund it; one that
+  ends an arranged comp is applied, and the admins are told. Comping an org or billing it through
+  a payer closes its open checkout session; sessions last an hour. A subscription has exactly one plan item; add-ons (e.g. Growth's white label) are
   overrides, billed as separate invoice items by sales.
 - Events: `checkout.session.completed`, `customer.subscription.created|updated|deleted`,
   `invoice.paid`, `invoice.payment_failed`, `charge.refunded` and `charge.dispute.created` (admin
@@ -399,17 +405,65 @@ Sizes: S ≤ ½ day, M ≈ 1 day, L > 1 day.
 
 ### Phase 3 — Stripe
 
-- **BILL-9 · Provision Stripe — S.** Marketplace install (sandbox), env vars, the Stripe skill.
+- **BILL-9 · Provision Stripe — S.** Marketplace install, env vars, the Stripe skill. Built as two
+  Marketplace resources (2026-12-10): the live account sets `STRIPE_SECRET_KEY` in Production; the
+  sandbox sets `STRIPE_SANDBOX_CAMPAIGN_SITES_STRIPE_SECRET_KEY` in Preview and Production.
+  Production uses the live key and nothing else ever does. **Preview and local development share
+  production's database**, so a test key is refused unless `BILLING_TEST_DATABASE=true` marks a
+  database that is not production's (only a local one today): a sandbox checkout would otherwise
+  change a real organization's plan. Previews therefore have no Stripe. Local testing:
+  `docs/DEVELOPMENT.md` "Stripe locally".
 - **BILL-10 · Catalogue and portal sync — S.** The script that creates products and prices
   (`metadata.planKey`) from `billing_plans` and configures the portal; prices in the seed must
-  equal `lib/plans.ts` (test).
+  equal `lib/plans.ts` (test). Products carry the tax code `txcd_10103001` (SaaS, business use):
+  Stripe Tax needs it, and Stripe Managed Payments (on by default in the sandbox) refuses a
+  checkout without it. Run locally with `billing:sync-catalog`, and on a deployment from the
+  admin billing page (🔄 Sync plans to Stripe, `billing:plans`), with that deployment's key.
 - **BILL-11 · Checkout and portal routes — M.** OWNER by direct membership, per-org lock, the org's
   own customer created first, no double subscriptions, no checkout for billed-through orgs,
   success-page sync, return URLs on our host only.
-- **BILL-12 · Webhook and sync — L.** Signature, idempotency in the change's transaction, 5xx on
-  unmatched, re-read and apply-if-newer and current-only, status mapping, downgrades pending until
+- **BILL-21 · Stripe credentials as data — M** (asked for 2026-12-10; **deferred**: the two
+  Marketplace resources already keep each environment's keys, and Preview shares production's
+  database, so "each database its own keys" needs a database per environment first). Each database holds its
+  own: a local or preview database the sandbox (`sk_test_`, `pk_test_`, its `whsec_`), production
+  the live ones, so a deployment can never charge with the wrong account.
+  - A `billing_credentials` row per mode (test, live). The secret key and webhook secret are sealed
+    with the existing integration envelope (`INTEGRATION_CONFIG_KEY`, AES-GCM, the mode as AAD);
+    the publishable key is plain.
+  - `stripeClient()` and the webhook read the row (cached a few minutes), falling back to the
+    Marketplace env vars, so nothing breaks before the row exists.
+  - A live key is refused unless `VERCEL_ENV=production`; production refuses a test key unless an
+    admin marks the deployment as a test.
+  - Set from the admin billing page with `billing:write` (and step-up on the phone): write-only,
+    showing the last four characters, who set it and when; every change is in the admin audit
+    log. A key is checked against Stripe (`accounts.retrieve`) before it is saved.
+  - Trade-off: a key in the database is only as safe as the database and the envelope key. Env
+    vars stay the default; this story is for rotating keys without a redeploy.
+- **BILL-12 · Webhook and sync — L.** Signature, idempotency in the change's transaction, a
+  customer that is not ours recorded and answered 200 (a retry could not change that; a customer
+  we made and never saved is adopted from its metadata), an event from the other mode ignored,
+  5xx only when applying failed, re-read and apply-if-newer and current-only, status mapping, downgrades pending until
   the period end, refunds, disputes and deleted customers, audit rows. Tests replay duplicates,
   out-of-order events, a webhook before the redirect, and a late event for an old subscription.
+
+**Phase 3 notes (2026-12-10).**
+- End to end in the sandbox, through a tunnel to a local server on the local database: a checkout
+  session, then a subscription paid with a test card, applied by the webhook (`invoice.paid`
+  arrived before `customer.subscription.created`), cancel at the period end, then cancel now.
+  It found a deadlock the unit tests could not: a query outside the checkout transaction waited
+  on the only connection. The test fakes now fail any query that bypasses a transaction.
+- Open product question: an upgrade in the portal is prorated onto the next invoice
+  (`create_prorations`); `always_invoice` would charge the difference at once. B5 says "prorated"
+  and does not say when; decide before Phase 4.
+- Go-live (owner, before Phase 4 ships the page): in the live account, decide on Managed
+  Payments (Stripe as merchant of record) or Stripe Tax with a head-office address (B10;
+  checkout adds tax only when Stripe Tax is active); create the endpoint
+  `https://campaign-sites.com/api/webhooks/stripe` with the nine events in DEVELOPMENT.md and put
+  its signing secret in Production as `STRIPE_WEBHOOK_SECRET` (done 2026-12-10); set Stripe
+  Billing to cancel a subscription at the period end when a payment is disputed; then 🔄 Sync
+  plans to Stripe on the admin billing page (refused in live mode until the webhook secret is
+  set; it shows whether Stripe Tax is active). Until then checkout answers 503 and nothing
+  changes for anyone.
 
 ### Phase 4 — the billing page
 
@@ -422,7 +476,7 @@ Sizes: S ≤ ½ day, M ≈ 1 day, L > 1 day.
 
 ### Phase 5 — lifecycle and operations
 
-- **BILL-20 · Site additions that need a component — S.** Once product confirms B12: a
+- **BILL-20 · Site additions that need a component — S.** B12 (decided 2026-12-10): a
   `customComponents` plan feature (Legacy and Enterprise). Without it, a request whose fit needs
   a component reaches staff marked "not in plan", and the tenant's request page says it is an
   Enterprise service or will be quoted, with the 🔒 prompt. Staff can still accept it (admin
@@ -432,7 +486,13 @@ Sizes: S ≤ ½ day, M ≈ 1 day, L > 1 day.
   `graceEndsAt`; owners (and owners of orgs billed through the payer) are notified in-app and by
   email at failure, 7 days and 1 day before lapse; comps notify 14 and 3 days before
   `compedUntil`; the hygiene sweep lapses expired graces, ends comps and repairs broken
-  billed-through links; `invoice.paid` restores at once.
+  billed-through links; `invoice.paid` restores at once. **Before `billing.enforce` can be
+  switched on (BILL-22):** an account whose subscription ended (CANCELED, or its customer
+  deleted) still names the paid plan, and features and limits follow `planKey` whatever the
+  status, so white label, CRM sync, child orgs and the higher limits stay after cancelling
+  (found in the Phase 3 security audit). Decide what an ended plan gives (most likely the
+  default plan's limits with no paid features) and apply it here, keeping existing sites and
+  domains serving (B5).
 - **BILL-16 · Downgrades and CRM sync — M.** A downgrade at the period end applies
   `pendingPlanKey`; B11 for CRM sync (30 days of notices, then paused, resumable).
 - **BILL-17 · Admin billing overview — M.** Replaces the "not connected" panel: subscriptions by
@@ -440,10 +500,12 @@ Sizes: S ≤ ½ day, M ≈ 1 day, L > 1 day.
   disputes, and per-org usage for each payer's billed-through orgs.
 - **BILL-18 · Enterprise invoicing — M.** From the admin org page (billing:write): an invoiced
   subscription with a custom price and net terms (`collection_method=send_invoice`). Every custom
-  price carries `metadata.planKey=enterprise`, or the webhook would grant nothing.
+  price carries `metadata.planKey=enterprise`, or the webhook would grant nothing. A
+  subscription created in the dashboard on a customer that is not ours is recorded as unmatched
+  with only a log line: alert the admins there too.
 - **BILL-19 · Org deletion — S.** Deleting or deactivating an org with a live subscription cancels
   it at the period end; deletion is refused while other orgs are billed through it.
-- **BILL-20 · Launch switch — S.** A checklist and a guarded admin control for `billing.enforce`
+- **BILL-22 · Launch switch — S.** (Numbered 20 until 2026-12-10, when BILL-20 went to site additions.) A checklist and a guarded admin control for `billing.enforce`
   and `billing.defaultPlan`, refusing to turn on while Stripe keys are test keys in production.
   Before the default changes, every org still without an account (created between Phase 1 and
   launch) gets a `legacy` comp ending 60 days later, with notice, so no org changes silently.

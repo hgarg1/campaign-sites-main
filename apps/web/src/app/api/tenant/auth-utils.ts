@@ -205,6 +205,9 @@ export async function writeAuditLog(payload: {
     | 'website.domain.retire'
     | 'website.domain.primary'
     | 'website.domain.connect'
+    | 'billing.checkout'
+    | 'billing.portal'
+    | 'billing.subscription'
     | 'file.download';
   targetUserId?: string;
   targetEmail?: string;

@@ -7,6 +7,8 @@ import { getAncestors } from '@/lib/ancestry';
 import { billedThrough, billingConfig, entitlements } from '@/lib/billing/entitlements';
 import { planUsage } from '@/lib/billing/plan-usage';
 import { ADMIN_BILLING_ACTIONS, applyAdminBillingAction, attemptSummary, signOffState, text } from '@/lib/billing/admin';
+import { expireOpenCheckout } from '@/lib/billing/checkout';
+import { stripeClient } from '@/lib/billing/stripe';
 
 export const dynamic = 'force-dynamic';
 
@@ -96,6 +98,9 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
       return NextResponse.json({ error: result.error }, { status: result.status });
     }
     await audit('success', result.changes);
+    // A checkout the owner opened before this must not be paid after it.
+    const stripe = (action === 'set_comp' || action === 'bill_through') && stripeClient();
+    if (stripe) await expireOpenCheckout(stripe, params.orgId);
     return NextResponse.json({ ok: true, changes: result.changes });
   } catch (err) {
     logger.error('Admin billing change failed', 'billing', err, { orgId: params.orgId, action });

@@ -106,7 +106,7 @@ function hasLiveStripe(a: Pick<BillingAccount, 'stripeSubscriptionId' | 'status'
 }
 
 /** The org's account, created from the default plan the first time an admin touches it. */
-async function ensureAccount(organizationId: string, db: Prisma.TransactionClient = prisma): Promise<BillingAccount> {
+export async function ensureAccount(organizationId: string, db: Prisma.TransactionClient = prisma): Promise<BillingAccount> {
   const existing = await db.billingAccount.findUnique({ where: { organizationId } });
   if (existing) return existing;
   const cfg = await billingConfig();

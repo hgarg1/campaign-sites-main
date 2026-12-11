@@ -11,6 +11,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { AdminLayout } from '@/components/admin/shared';
 import { PermissionGate } from '@/components/admin/rbac/PermissionGate';
 import { useToast } from '@/components/admin/shared/ToastContext';
+import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { useSystemAdminPermissions } from '@/hooks/use-system-admin-permissions';
 import { PageLoading } from '@/components/ui/Skeleton';
 import { formatBytes } from '@/lib/usage-format';
@@ -168,6 +169,132 @@ function PlanEditor({ plan, onSaved }: { plan: Plan; onSaved: () => void }) {
   );
 }
 
+interface StripeState {
+  connected: boolean;
+  mode: 'live' | 'test' | null;
+  problem: 'no_key' | 'not_a_secret_key' | 'live_key_outside_production' | 'test_key_on_production_database' | null;
+  webhookSecret: boolean;
+  taxActive: boolean | null;
+  environment: string;
+}
+
+const WHY_NOT_CONNECTED: Record<NonNullable<StripeState['problem']>, string> = {
+  no_key: 'No Stripe secret key is set for this deployment in Vercel.',
+  not_a_secret_key: 'The key set in Vercel is not a Stripe secret key (sk_ or rk_).',
+  live_key_outside_production: 'A live key is only ever used in production.',
+  test_key_on_production_database: 'A test key is not used here, because this deployment shares production’s database (see docs/DEVELOPMENT.md).',
+};
+const ENVIRONMENT: Record<string, string> = { production: 'Production', preview: 'Preview', development: 'Development', local: 'Local' };
+
+/** BILL-10: this deployment's Stripe account, and making it sell what the plans say. */
+function StripeCard({ canEdit, planName }: { canEdit: boolean; planName: (key: string) => string }) {
+  const { showToast } = useToast();
+  const { confirm } = useConfirm();
+  const [state, setState] = useState<StripeState | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+
+  const check = useCallback(async () => {
+    setFailed(false);
+    setState(null);
+    try {
+      const res = await fetch('/api/admin/billing/stripe', { cache: 'no-store' });
+      if (!res.ok) throw new Error();
+      setState(await res.json());
+    } catch {
+      setFailed(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    check();
+  }, [check]);
+
+  const sync = async () => {
+    if (syncing || !state) return;
+    if (state.mode === 'live') {
+      const ok = await confirm({
+        title: 'Sync plans to live Stripe?',
+        body: 'Products, monthly prices and the customer portal in the live account change to match the plans above. Existing subscriptions keep their price.',
+        confirmLabel: 'Sync to live Stripe',
+        emoji: '💳',
+      });
+      if (ok === null) return;
+    }
+    setSyncing(true);
+    try {
+      const res = await fetch('/api/admin/billing/stripe', { method: 'POST' });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast('error', 'Not synced', body.error ?? 'Stripe refused the plans');
+        return;
+      }
+      const made = (body.plans as { planKey: string; created: string[] }[]).filter((p) => p.created.length).map((p) => planName(p.planKey));
+      showToast('success', 'Plans synced to Stripe', made.length ? `New or changed in Stripe: ${made.join(', ')}.` : 'Stripe already matched every plan.');
+    } catch {
+      showToast('error', 'Not synced', 'Check your connection and try again.');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  if (failed) {
+    return (
+      <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 sm:col-span-2">
+        <span>
+          <span aria-hidden="true">⚠️</span> Couldn’t check Stripe on this deployment.
+        </span>
+        <button type="button" onClick={check} className="rounded-lg border border-red-300 bg-white px-3 py-1 font-medium text-red-800 hover:bg-red-100">
+          Try again
+        </button>
+      </div>
+    );
+  }
+
+  const mode = !state ? 'Checking…' : !state.connected ? 'Not connected' : state.mode === 'live' ? 'Live' : 'Test (sandbox)';
+  return (
+    <div className="rounded-xl border border-gray-200 bg-white p-4 sm:col-span-2">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-sm font-medium text-gray-700"><span aria-hidden="true">💳</span> Stripe on this deployment</p>
+          <p className="mt-1 text-lg font-semibold text-gray-900">
+            {mode}
+            {state && <span className="ml-2 text-sm font-normal text-gray-600">{ENVIRONMENT[state.environment] ?? state.environment}</span>}
+          </p>
+          {state && !state.connected && state.problem && <p className="mt-1 text-xs text-gray-600">{WHY_NOT_CONNECTED[state.problem]}</p>}
+          {state?.connected && (
+            <p className="mt-1 text-xs text-gray-600">
+              <span aria-hidden="true">{state.webhookSecret ? '✅' : '⚠️'}</span>{' '}
+              {state.webhookSecret ? 'Webhook signing secret is set.' : 'No webhook signing secret: payments will not reach the app until it is set in Vercel.'}
+            </p>
+          )}
+          {state?.connected && state.taxActive === false && (
+            <p className="mt-1 text-xs text-gray-600">
+              <span aria-hidden="true">⚠️</span> Stripe Tax isn’t active in this account, so checkout adds no tax (unless Stripe Managed Payments handles it).
+            </p>
+          )}
+          <p className="mt-1 text-xs text-gray-600">Products, monthly prices and the customer portal are made from the plans above.</p>
+        </div>
+        {canEdit && state?.connected && state.mode === 'live' && !state.webhookSecret && (
+          <p className="max-w-xs text-xs text-gray-600">
+            <span aria-hidden="true">🔒</span> Plans sync to live Stripe once the webhook signing secret is set.
+          </p>
+        )}
+        {canEdit && state?.connected && !(state.mode === 'live' && !state.webhookSecret) && (
+          <button
+            type="button"
+            onClick={sync}
+            aria-disabled={syncing}
+            className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-800 hover:bg-gray-50 aria-disabled:cursor-wait aria-disabled:opacity-60"
+          >
+            <span aria-hidden="true">🔄</span> {syncing ? 'Syncing…' : 'Sync plans to Stripe'}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function PlansView() {
   const { hasPermission } = useSystemAdminPermissions();
   const canEdit = hasPermission(PLANS);
@@ -213,8 +340,8 @@ function PlansView() {
           <p className="mt-1 text-lg font-semibold text-gray-900">{data.config.enforce ? 'On' : 'Off'}</p>
           <p className="mt-1 text-xs text-gray-600">
             {data.config.enforce
-              ? 'Switched on, but nothing is refused for non-payment until the plan gates ship.'
-              : 'Nothing is refused for non-payment. Today only the build quota and AI budget are applied from each plan.'}{' '}
+              ? 'An organization without a paid or arranged plan, once any grace period ends, can’t start builds, AI actions, photo cut-outs or addition previews. Its sites stay live.'
+              : 'Nothing is refused for non-payment; it is only logged. Plan limits and features apply either way.'}{' '}
             System setting billing.enforce.
           </p>
         </div>
@@ -223,6 +350,7 @@ function PlansView() {
           <p className="mt-1 text-lg font-semibold text-gray-900">{data.plans.find((p) => p.key === data.config.defaultPlan)?.name ?? data.config.defaultPlan}</p>
           <p className="mt-1 text-xs text-gray-600">System setting billing.defaultPlan.</p>
         </div>
+        <StripeCard canEdit={canEdit} planName={(key) => data.plans.find((p) => p.key === key)?.name ?? key} />
       </section>
 
       <ul className="space-y-4" aria-label="Plans">

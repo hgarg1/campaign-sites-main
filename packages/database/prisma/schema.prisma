@@ -1537,6 +1537,8 @@ enum NotificationEventType {
   ADDITION_NEEDS_COMPONENT
   ADDITION_SIGNOFF_REQUESTED
   ADDITION_ESCALATED
+  // BILL-12: a Stripe event that needs a platform admin (platform admins)
+  BILLING_ALERT
 }
 
 model Notification {

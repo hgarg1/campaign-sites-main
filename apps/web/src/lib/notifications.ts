@@ -20,6 +20,8 @@ const SYSTEM_TYPES = new Set<NotificationEventType>([
   NotificationEventType.ADDITION_NEEDS_COMPONENT,
   NotificationEventType.ADDITION_ESCALATED,
   NotificationEventType.ADDITION_SIGNOFF_REQUESTED,
+  // BILL-12: Stripe events that need a platform admin.
+  NotificationEventType.BILLING_ALERT,
 ]);
 
 export interface CreateNotificationOpts {

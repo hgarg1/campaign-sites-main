@@ -421,6 +421,9 @@ importers:
       sharp:
         specifier: 0.35.6
         version: 0.35.6(@types/node@20.19.35)
+      stripe:
+        specifier: ^23.3.0
+        version: 23.3.0(@types/node@20.19.35)
       tailwindcss:
         specifier: ^3.4.1
         version: 3.4.19
@@ -18139,6 +18142,18 @@ packages:
     dependencies:
       js-tokens: 9.0.1
     dev: true
+
+  /stripe@23.3.0(@types/node@20.19.35):
+    resolution: {integrity: sha512-bRi5Ow6G0/d+S+lOhlLnpMUqg5j0ZmW/64/GO+Y37VuJghaRctpF0ypnUcC9WKlFczzyFOgZImZsEfR6PPXG6w==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@types/node': '>=20'
+    peerDependenciesMeta:
+      '@types/node':
+        optional: true
+    dependencies:
+      '@types/node': 20.19.35
+    dev: false
 
   /structured-headers@0.4.1:
     resolution: {integrity: sha512-0MP/Cxx5SzeeZ10p/bZI0S6MpgD+yxAhi1BOQ34jgnMXsCq3j1t6tQnZu+KdlL7dvJTLT3g9xN8tl10TqgFMcg==}
