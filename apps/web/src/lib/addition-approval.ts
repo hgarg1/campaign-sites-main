@@ -670,3 +670,48 @@ export async function approvalContext(input: {
     reviewFlagged: approver ? fit.flagged === true : null,
   };
 }
+
+/**
+ * ADD-23: a withdrawn request is told to whoever was waiting on it: the
+ * approvers asked to decide on it (or holding it for a publisher), and the
+ * requester when someone else withdrew it. Never to the one who withdrew it.
+ */
+export async function tellWithdrawn(input: {
+  orgId: string;
+  websiteId: string;
+  request: { id: string; title: string; requestedById: string };
+  from: string;
+  actorId: string;
+}): Promise<void> {
+  const link = await siteAndLink(input.websiteId);
+  const name = link?.site.name ?? 'your site';
+  const path = requestPath(input.orgId, input.websiteId, input.request.id);
+  const data = { additionId: input.request.id, websiteId: input.websiteId };
+  if (input.from === 'AWAITING_APPROVAL' || input.from === 'APPROVED') {
+    const approvers = (await approversFor(input.orgId)).filter((a) => a.userId !== input.actorId);
+    await tell({
+      type: NotificationEventType.ADDITION_UPDATED,
+      orgId: input.orgId,
+      recipients: approvers,
+      title: `Withdrawn: ${input.request.title}`,
+      body: `“${input.request.title}” was withdrawn, so it won’t go live on ${name}. Nothing is left to decide or publish.`,
+      path,
+      actionText: 'See the request',
+      data,
+      actorId: input.actorId,
+    });
+  }
+  if (input.actorId !== input.request.requestedById) {
+    await tell({
+      type: NotificationEventType.ADDITION_UPDATED,
+      orgId: input.orgId,
+      recipients: await requesterRecipient(input.orgId, input.request.requestedById),
+      title: `Withdrawn: ${input.request.title}`,
+      body: `An approver withdrew “${input.request.title}”, so it won’t go live on ${name}. You can make a new request.`,
+      path,
+      actionText: 'See the request',
+      data,
+      actorId: input.actorId,
+    });
+  }
+}

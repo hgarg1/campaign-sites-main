@@ -256,6 +256,8 @@ export type MobileAddition = {
   requestedBy: string | null;
   /** Whether this person asked for it. */
   mine: boolean;
+  /** ADD-23: this person asked for it and it can still be stopped (the withdraw route decides). */
+  canWithdraw?: boolean;
   /** Whether this person may approve or reject it now (A2: not their own, unless they are the only approver). */
   canDecide: boolean;
   /** Made on a live site that has changed since: a fresh preview is prepared, and this one can't be decided on. */

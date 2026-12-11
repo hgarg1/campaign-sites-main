@@ -48,7 +48,7 @@ export type PublishResult =
        * 'drops_additions': the draft leaves out live site additions; `additions` names them.
        * 'renderer_missing': the deployed renderer cannot draw a component the release uses (ADD-14).
        */
-      reason?: 'addition_stale' | 'drops_additions' | 'renderer_missing';
+      reason?: 'addition_stale' | 'addition_withdrawn' | 'drops_additions' | 'renderer_missing';
       additions?: Array<{ id: string; title: string }>;
     };
 
@@ -134,6 +134,9 @@ export async function publishWebsite(
       select: { id: true, baseReleaseId: true },
     });
     if (!approved) {
+      // Say so when it was approved and then withdrawn (ADD-23), rather than "not approved".
+      const withdrawn = await prisma.additionRequest.findFirst({ where: { previewReleaseId: target.id, websiteId: site.id, status: 'WITHDRAWN' }, select: { id: true } });
+      if (withdrawn) return { ok: false, status: 409, error: 'This site addition was withdrawn, so it won’t go live.', reason: 'addition_withdrawn' };
       return { ok: false, status: 409, error: 'This release is a site addition that has not been approved. It goes live when it is approved.' };
     }
     // It is the live site of its day plus one section. Put over a newer live site, it would

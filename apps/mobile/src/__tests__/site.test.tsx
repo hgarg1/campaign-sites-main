@@ -82,6 +82,10 @@ function fakeApi(history: SiteReleases) {
     }
     if (path.endsWith('/approve')) return (body as { decision: string }).decision === 'reject' ? { status: 'REJECTED' } : { status: 'APPROVED', live: true, liveUrl: 'https://janeforsenate.org' };
     if (path.endsWith('/request-approval')) return { approvers: 2, selfApproval: false, expiresAt: day(9) };
+    if (path.endsWith('/withdraw')) {
+      current = { ...current, releases: current.releases.map((r) => (r.addition ? { ...r, addition: { ...r.addition, status: 'WITHDRAWN', canWithdraw: false } } : r)) };
+      return { addition: { status: 'WITHDRAWN' } };
+    }
     throw new Error(`unexpected ${path}`);
   });
   const api: Api = { get: get as Api['get'], post: post as Api['post'], put: jest.fn(), del: jest.fn(), patch: jest.fn() };
@@ -308,6 +312,32 @@ describe('ADD-16 site additions on the phone', () => {
     const { api } = fakeApi({ liveReleaseId: 'live', canApprove: true, canPublish: true, releases: [asking({ pageSlug: '', newPageTitle: null }), LIVE] });
     await renderSite(api);
     expect(await screen.findByLabelText('On the home page')).toBeTruthy();
+  });
+
+  it('the requester withdraws their own request after a confirming tap, without the lock (ADD-23)', async () => {
+    const { api, post } = fakeApi({ liveReleaseId: 'live', canApprove: true, canPublish: true, releases: [asking({ mine: true, canDecide: false, canWithdraw: true }), LIVE] });
+    await renderSite(api);
+    await fireEvent.press(await screen.findByLabelText('Withdraw your request “Rides to the polls”'));
+    expect(post).not.toHaveBeenCalled();
+    expect(screen.getByText(/your approvers are told there’s nothing left to decide/)).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Yes, withdraw'));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/tenant/o1/websites/w1/additions/add1/withdraw'));
+    expect(await screen.findByText(/^Withdrawn\. “Rides to the polls” won’t go live\./)).toBeTruthy();
+    expect(unlock).not.toHaveBeenCalled();
+  });
+
+  it('the only approver deciding on their own request has Reject, not Withdraw too', async () => {
+    const { api } = fakeApi({ liveReleaseId: 'live', canApprove: true, canPublish: true, releases: [asking({ mine: true, canDecide: true, canWithdraw: true }), LIVE] });
+    await renderSite(api);
+    await screen.findByLabelText('Reject “Rides to the polls”');
+    expect(screen.queryByLabelText('Withdraw your request “Rides to the polls”')).toBeNull();
+  });
+
+  it('offers no withdraw on someone else’s request, nor to an older server', async () => {
+    const { api } = fakeApi({ liveReleaseId: 'live', canApprove: true, canPublish: true, releases: [asking({ mine: false }), LIVE] });
+    await renderSite(api);
+    await screen.findByLabelText('Approve “Rides to the polls”');
+    expect(screen.queryByLabelText('Withdraw your request “Rides to the polls”')).toBeNull();
   });
 
   it('the requester sees who decides instead of buttons, unless they are the only approver', async () => {

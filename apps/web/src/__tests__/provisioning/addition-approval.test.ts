@@ -39,7 +39,7 @@ jest.mock('@campaignsites/provisioning-core', () => ({ publishWebsite: jest.fn()
 jest.mock('@/app/api/tenant/auth-utils', () => ({ isOrgAccessible: jest.fn(async () => true) }));
 
 import { publishWebsite } from '@campaignsites/provisioning-core';
-import { additionApprovers, afterAdditionLive, askForApproval, decideAddition, mayDecide, sweepAdditions } from '@/lib/addition-approval';
+import { additionApprovers, afterAdditionLive, askForApproval, decideAddition, mayDecide, sweepAdditions, tellWithdrawn } from '@/lib/addition-approval';
 import { approversFor, canApprove, publishWhenApproved } from '@/lib/release-approvals';
 import { checkSystemPolicy } from '@/lib/system-policy';
 import { autoPublishDecision } from '@/lib/go-live-policy';
@@ -349,5 +349,33 @@ describe('afterAdditionLive for a new page (ADD-18)', () => {
     db.siteRelease.findFirst.mockResolvedValue({ spec: { pages: [{ slug: '', sections: [] }] } });
     await live();
     expect(db.page.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('tellWithdrawn (ADD-23)', () => {
+  const REQ = { id: 'add_1', title: 'Schools plan', requestedById: 'u_req' };
+  const people = [
+    { userId: 'u_req', email: null, disabledTypes: [] },
+    { userId: 'u_appr', email: null, disabledTypes: [] },
+  ];
+  beforeEach(() => {
+    jest.clearAllMocks();
+    db.website.findUnique.mockResolvedValue({ id: 'w1', slug: 'avery', name: 'Avery for Senate', organizationId: 'o1', liveReleaseId: 'rel', domains: [] });
+    (approversFor as jest.Mock).mockResolvedValue(people);
+    db.user.findUnique.mockResolvedValue({ email: null, notificationSettings: null });
+  });
+
+  it('tells the approvers waiting on it, never the one who withdrew it', async () => {
+    await tellWithdrawn({ orgId: 'o1', websiteId: 'w1', request: REQ, from: 'AWAITING_APPROVAL', actorId: 'u_req' });
+    const calls = (createNotification as jest.Mock).mock.calls.map((c) => c[0]);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ type: 'ADDITION_UPDATED', recipientIds: ['u_appr'], title: 'Withdrawn: Schools plan', orgId: 'o1' });
+  });
+
+  it('tells nobody waiting when nobody was asked yet, and the requester when an approver withdrew it', async () => {
+    await tellWithdrawn({ orgId: 'o1', websiteId: 'w1', request: REQ, from: 'PREVIEW_READY', actorId: 'u_req' });
+    expect(createNotification).not.toHaveBeenCalled();
+    await tellWithdrawn({ orgId: 'o1', websiteId: 'w1', request: REQ, from: 'FITTING', actorId: 'u_appr' });
+    expect((createNotification as jest.Mock).mock.calls[0][0]).toMatchObject({ recipientIds: ['u_req'], body: expect.stringMatching(/An approver withdrew/) });
   });
 });

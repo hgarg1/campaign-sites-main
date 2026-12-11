@@ -34,6 +34,7 @@ jest.mock('@/lib/billing/entitlements', () => ({ ...jest.requireActual('@/lib/bi
 jest.mock('@/lib/addition-stale', () => ({ reconcileStale: jest.fn() }));
 jest.mock('@/lib/addition-approval', () => ({
   askForApproval: jest.fn(),
+  tellWithdrawn: jest.fn(async () => undefined),
   approvalContext: jest.fn(async () => ({ approval: null, canDecide: false, canPublish: false, approvers: null, liveUrl: null, reviewFlagged: null })),
 }));
 jest.mock('@campaignsites/provisioning-core', () => ({ ...jest.requireActual('@campaignsites/provisioning-core'), upgradeStoredSpec: (s: unknown) => s }));
@@ -44,7 +45,7 @@ import { GET as LIST, POST as CREATE } from '@/app/api/tenant/[orgId]/websites/[
 import { DELETE as DISCARD, GET as ONE, PATCH as EDIT } from '@/app/api/tenant/[orgId]/websites/[websiteId]/additions/[additionId]/route';
 import { POST as SUBMIT } from '@/app/api/tenant/[orgId]/websites/[websiteId]/additions/[additionId]/submit/route';
 import { POST as ASK } from '@/app/api/tenant/[orgId]/websites/[websiteId]/additions/[additionId]/request-approval/route';
-import { askForApproval, approvalContext } from '@/lib/addition-approval';
+import { askForApproval, approvalContext, tellWithdrawn } from '@/lib/addition-approval';
 import { POST as WITHDRAW } from '@/app/api/tenant/[orgId]/websites/[websiteId]/additions/[additionId]/withdraw/route';
 import { POST as UPLOAD } from '@/app/api/tenant/[orgId]/websites/[websiteId]/media/route';
 import { DELETE as REMOVE_PHOTO } from '@/app/api/tenant/[orgId]/websites/[websiteId]/media/[assetId]/route';
@@ -329,9 +330,25 @@ describe('POST …/additions/:id/withdraw', () => {
     expect((await WITHDRAW(new NextRequest('http://x'), one)).status).toBe(403);
     expect(db.additionRequest.updateMany).not.toHaveBeenCalled();
 
+    // Lost to a decision: the transaction throws, so its approval change rolls back with it
+    // (the approval first, as a decision does, so the two never deadlock), and nobody is told.
     db.additionRequest.updateMany.mockResolvedValue({ count: 0 });
     expect((await WITHDRAW(new NextRequest('http://x'), one)).status).toBe(409);
-    expect(db.releaseApproval.updateMany).not.toHaveBeenCalled();
+    await expect(db.$transaction.mock.results.at(-1)!.value).rejects.toThrow();
+    expect(tellWithdrawn).not.toHaveBeenCalled();
+  });
+
+  it('tells who was waiting on it, and says a requester whose role changed may not withdraw (ADD-23)', async () => {
+    grant('read', 'request_addition');
+    db.additionRequest.findFirst.mockResolvedValue({ ...ROW, status: 'AWAITING_APPROVAL' });
+    expect((await WITHDRAW(new NextRequest('http://x'), one)).status).toBe(200);
+    expect(tellWithdrawn).toHaveBeenCalledWith(expect.objectContaining({ orgId: 'org_real', websiteId: 'w1', from: 'AWAITING_APPROVAL', actorId: 'u1' }));
+    expect(db.releaseApproval.updateMany.mock.invocationCallOrder[0]).toBeLessThan(db.additionRequest.updateMany.mock.invocationCallOrder[0]);
+
+    grant('read');
+    const res = await WITHDRAW(new NextRequest('http://x'), one);
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toMatch(/Your role no longer lets you/);
   });
 
   it('can stop an approval still waiting for someone to publish it (ADD-10), but not one that is over', async () => {

@@ -5,6 +5,6 @@
  */
 
 export * from './contrast';
-export { ADMIN, AREA, SIGN, STAGE } from './emoji';
+export { ADMIN, AREA, NOTICE, SIGN, STAGE, noticeEmoji } from './emoji';
 export * as web from './web';
 export * as app from './app';

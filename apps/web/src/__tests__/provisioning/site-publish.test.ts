@@ -174,7 +174,12 @@ describe('publishWebsite (PW-108)', () => {
     db.siteRelease.findFirst.mockResolvedValue({ ...draft, origin: 'ADDITION', verification: { ok: true, failures: [] } });
     db.additionRequest.findFirst.mockResolvedValueOnce(null);
     await expect(publishWebsite(site, 'u1', { releaseId: 'rel_draft' })).resolves.toMatchObject({ ok: false, status: 409, error: expect.stringMatching(/site addition that has not been approved/) });
-    expect(db.additionRequest.findFirst).toHaveBeenLastCalledWith(expect.objectContaining({ where: { previewReleaseId: 'rel_draft', websiteId: 'w1', status: 'APPROVED' } }));
+    expect(db.additionRequest.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { previewReleaseId: 'rel_draft', websiteId: 'w1', status: 'APPROVED' } }));
+    expect(db.website.updateMany).not.toHaveBeenCalled();
+
+    // ADD-23: approved, then withdrawn by its requester: says so.
+    db.additionRequest.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'add_1' });
+    await expect(publishWebsite(site, 'u1', { releaseId: 'rel_draft' })).resolves.toMatchObject({ ok: false, status: 409, reason: 'addition_withdrawn', error: expect.stringMatching(/withdrawn/) });
     expect(db.website.updateMany).not.toHaveBeenCalled();
 
     db.siteRelease.findFirst.mockResolvedValue({ ...draft, origin: 'ADDITION', verification: null });

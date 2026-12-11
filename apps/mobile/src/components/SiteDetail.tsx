@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react';
-import { Linking, RefreshControl, ScrollView, Share, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Linking, Platform, RefreshControl, ScrollView, Share, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import type { PreviewLink, SiteRelease, SiteReleases } from '@campaignsites/api-types';
 import { AREA, SIGN, STAGE } from '@campaignsites/design-tokens';
@@ -24,19 +24,21 @@ type Load =
   | { status: 'loading' }
   | { status: 'ready'; data: SiteReleases }
   | { status: 'error'; message: string };
-type ConfirmKind = 'publish' | 'approve' | 'reject' | 'ask';
+type ConfirmKind = 'publish' | 'approve' | 'reject' | 'ask' | 'withdraw';
 type Confirm = { kind: ConfirmKind; release: SiteRelease } | null;
 const ADDITION_CONFIRM_TRACK = {
   publish: 'addition.confirm_publish',
   approve: 'addition.confirm_approve',
   reject: 'addition.confirm_reject',
   ask: 'addition.confirm_ask',
+  withdraw: 'addition.confirm_withdraw',
 } as const;
 const CONFIRM_EMOJI: Record<ConfirmKind, string> = {
   publish: SIGN.publish,
   approve: SIGN.approve,
   reject: SIGN.reject,
   ask: SIGN.attention,
+  withdraw: SIGN.blocked,
 };
 /** The approve route's answer for a site addition (ADD-10). */
 type AdditionDecided = { status: 'APPROVED' | 'REJECTED'; live?: boolean; held?: string };
@@ -84,6 +86,14 @@ export function SiteDetail({ id }: { id: string }) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
+  const scroller = useRef<{ scrollTo: (o: { y: number; animated: boolean }) => void } | null>(null);
+  // The confirmation that had focus is gone once a decision is made: bring the outcome into view,
+  // and say it on iOS, where VoiceOver does not read a live region (Android's TalkBack does).
+  useEffect(() => {
+    if (!message) return;
+    scroller.current?.scrollTo({ y: 0, animated: true });
+    if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(message.text);
+  }, [message]);
   const orgId = current?.id;
   const site =
     overview.status === 'ready' ? overview.data.sites?.find((s) => s.id === id) : undefined;
@@ -165,8 +175,9 @@ export function SiteDetail({ id }: { id: string }) {
     setMessage(null);
     // A decision on the live site asks for the phone's own lock first (MOB-17, ADD-16).
     // Backing out of it leaves the confirmation up, to try again or cancel.
+    // Asking for approval, or withdrawing one's own request, changes nothing live: no lock (ADD-23).
     const lock =
-      kind === 'ask'
+      kind === 'ask' || kind === 'withdraw'
         ? 'ok'
         : await confirmWithLock(
             kind === 'publish'
@@ -219,6 +230,12 @@ export function SiteDetail({ id }: { id: string }) {
             ? 'You’re the only approver, so the decision is yours. It’s below.'
             : `Asked ${asked.approvers === 1 ? 'your approver' : `${asked.approvers} approvers`}. They have until ${at(asked.expiresAt)}.`,
         });
+      } else if (addition && kind === 'withdraw') {
+        await api.post(`${base}/additions/${encodeURIComponent(addition.id)}/withdraw`);
+        setMessage({
+          tone: 'success',
+          text: `Withdrawn. “${addition.title}” won’t go live. You can make a new request on the web.`,
+        });
       } else if (kind === 'publish') {
         await api.post(`${base}/publish`, { releaseId: release.id });
         setMessage({
@@ -270,6 +287,7 @@ export function SiteDetail({ id }: { id: string }) {
   return (
     <KeyboardSafe>
       <ScrollView
+        ref={scroller as never}
         // The keyboard pushes the fields up, in landscape too (MOB-23).
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
@@ -361,7 +379,7 @@ export function SiteDetail({ id }: { id: string }) {
                 </T>
               </>
             )}
-            {confirm.kind !== 'ask' ? (
+            {confirm.kind !== 'ask' && confirm.kind !== 'withdraw' ? (
               <Heading emoji={SIGN.verify} kind="footnote" tone="caption" role="none">
                 {`Your ${deviceWord()} asks for Face ID, a fingerprint or its code first.`}
               </Heading>
@@ -386,7 +404,9 @@ export function SiteDetail({ id }: { id: string }) {
                     ? 'Yes, approve'
                     : confirm.kind === 'ask'
                       ? 'Yes, ask'
-                      : 'Yes, reject'
+                      : confirm.kind === 'withdraw'
+                        ? 'Yes, withdraw'
+                        : 'Yes, reject'
               }
               track={
                 confirm.release.addition
@@ -398,11 +418,13 @@ export function SiteDetail({ id }: { id: string }) {
                       : 'site.confirm_reject'
               }
               emoji={CONFIRM_EMOJI[confirm.kind]}
-              kind={confirm.kind === 'reject' ? 'danger' : 'primary'}
+              kind={confirm.kind === 'reject' || confirm.kind === 'withdraw' ? 'danger' : 'primary'}
               busy={busy === confirm.kind}
               disabled={busy !== null}
               hint={
-                confirm.kind === 'ask' ? undefined : `Your ${deviceWord()} asks for its lock first`
+                confirm.kind === 'ask' || confirm.kind === 'withdraw'
+                  ? undefined
+                  : `Your ${deviceWord()} asks for its lock first`
               }
               onPress={() => void decide()}
             />
@@ -500,6 +522,13 @@ export function SiteDetail({ id }: { id: string }) {
                       It was approved, but the live site changed since. It needs a fresh preview and
                       approval on the web.
                     </T>
+                    {r.addition.canWithdraw ? (
+                      <WithdrawButton
+                        title={r.addition.title}
+                        disabled={busy !== null}
+                        onPress={() => setConfirm({ kind: 'withdraw', release: r })}
+                      />
+                    ) : null}
                   </Card>
                 ))
               : null}
@@ -535,6 +564,13 @@ export function SiteDetail({ id }: { id: string }) {
                     put it live.
                   </Heading>
                 )}
+                {ready.addition?.canWithdraw ? (
+                  <WithdrawButton
+                    title={ready.addition.title}
+                    disabled={busy !== null}
+                    onPress={() => setConfirm({ kind: 'withdraw', release: ready })}
+                  />
+                ) : null}
               </Card>
             ) : null}
 
@@ -661,7 +697,7 @@ function AdditionCard({
   busy: string | null;
   onOpen: () => void;
   onShare: () => void;
-  onConfirm: (kind: 'approve' | 'reject' | 'ask') => void;
+  onConfirm: (kind: 'approve' | 'reject' | 'ask' | 'withdraw') => void;
 }) {
   const a = release.addition;
   const deciding = a.status === 'AWAITING_APPROVAL';
@@ -752,7 +788,26 @@ function AdditionCard({
           onPress={() => onConfirm('ask')}
         />
       )}
+      {/* The only approver deciding on their own request has Reject for that. */}
+      {a.canWithdraw && !(a.mine && a.canDecide) ? (
+        <WithdrawButton title={a.title} disabled={busy !== null} onPress={() => onConfirm('withdraw')} />
+      ) : null}
     </Card>
+  );
+}
+
+/** ADD-23: the requester stops their own request (the web's Withdraw). */
+function WithdrawButton({ title, disabled, onPress }: { title: string; disabled: boolean; onPress: () => void }) {
+  return (
+    <Button
+      label="Withdraw my request"
+      a11yLabel={`Withdraw your request “${title}”`}
+      track="addition.withdraw"
+      emoji={SIGN.blocked}
+      kind="secondary"
+      disabled={disabled}
+      onPress={onPress}
+    />
   );
 }
 
@@ -772,7 +827,9 @@ function AdditionConfirm({
         ? `Reject “${addition.title}”?`
         : kind === 'ask'
           ? `Ask for approval of “${addition.title}”?`
-          : `Publish “${addition.title}”?`;
+          : kind === 'withdraw'
+            ? `Withdraw “${addition.title}”?`
+            : `Publish “${addition.title}”?`;
   const body =
     kind === 'approve'
       ? `It goes live${host ? ` on ${host}` : ''} as the preview shows it, unless your campaign publishes approved changes by hand.${
@@ -784,7 +841,9 @@ function AdditionConfirm({
         ? `It won’t go live. ${addition.mine ? 'You' : (addition.requestedBy ?? 'Whoever asked')} can ask again with changes.`
         : kind === 'ask'
           ? 'Your campaign’s approvers are told. What they approve goes live exactly as the preview shows it. Open it first.'
-          : `Visitors${host ? ` to ${host}` : ''} see it right away. The version live now can be put back from the web.`;
+          : kind === 'withdraw'
+            ? `It stops here and won’t go live${addition.status === 'AWAITING_APPROVAL' || addition.status === 'APPROVED' ? ', and your approvers are told there’s nothing left to decide' : ''}. You can make a new request on the web.`
+            : `Visitors${host ? ` to ${host}` : ''} see it right away. The version live now can be put back from the web.`;
   return (
     <>
       <Heading emoji={CONFIRM_EMOJI[kind]} role="alert">

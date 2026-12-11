@@ -261,3 +261,39 @@ describe('PATCH /api/notifications/settings', () => {
     expect(body.inApp).toBe(false);
   });
 });
+// ── ADD-20: one organization's notices, for the tenant bell ───────────────────
+
+describe('GET and PATCH /api/notifications for one organization (ADD-20)', () => {
+  it('narrows the list and the unread count to the organization, never widening past the person', async () => {
+    mockNotificationFindMany.mockResolvedValueOnce([]);
+    mockNotificationCount.mockResolvedValueOnce(0).mockResolvedValueOnce(0);
+    await getNotifications(makeRequest('http://localhost/api/notifications?orgId=org_1'));
+    expect(mockNotificationFindMany.mock.calls[0][0].where).toEqual({ recipientId: 'test-user-id', orgId: 'org_1' });
+    expect(mockNotificationCount.mock.calls[1][0].where).toEqual({ recipientId: 'test-user-id', orgId: 'org_1', readAt: null });
+  });
+
+  it('leaves governance’s own notices out of the bell’s list when asked', async () => {
+    mockNotificationFindMany.mockResolvedValueOnce([]);
+    mockNotificationCount.mockResolvedValueOnce(0).mockResolvedValueOnce(0);
+    await getNotifications(makeRequest('http://localhost/api/notifications?orgId=org_1&exclude=governance'));
+    expect(mockNotificationFindMany.mock.calls[0][0].where).toEqual({ recipientId: 'test-user-id', orgId: 'org_1', type: { notIn: expect.arrayContaining(['GOVERNANCE_VOTE_REQUESTED']) } });
+  });
+
+  it('refuses an organization id that is not one', async () => {
+    const res = await getNotifications(makeRequest('http://localhost/api/notifications?orgId=a%27%20OR%201%3D1'));
+    expect(res.status).toBe(400);
+    expect(mockNotificationFindMany).not.toHaveBeenCalled();
+  });
+
+  it('marks all read in that organization only, and refuses a malformed id list', async () => {
+    mockNotificationUpdateMany.mockResolvedValueOnce({ count: 2 });
+    await patchNotifications(makeRequest('http://localhost/api/notifications', { method: 'PATCH', body: JSON.stringify({ all: true, orgId: 'org_1' }) }));
+    expect(mockNotificationUpdateMany.mock.calls[0][0].where).toEqual({ recipientId: 'test-user-id', orgId: 'org_1', readAt: null });
+    // A bad organization is refused, never dropped (dropping it would mark every organization's read).
+    const badOrg = await patchNotifications(makeRequest('http://localhost/api/notifications', { method: 'PATCH', body: JSON.stringify({ all: true, orgId: 'bad!' }) }));
+    expect(badOrg.status).toBe(400);
+    expect(mockNotificationUpdateMany).toHaveBeenCalledTimes(1);
+    const bad = await patchNotifications(makeRequest('http://localhost/api/notifications', { method: 'PATCH', body: JSON.stringify({ ids: [{ in: ['x'] }] }) }));
+    expect(bad.status).toBe(400);
+  });
+});

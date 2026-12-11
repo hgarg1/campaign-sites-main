@@ -83,6 +83,13 @@ export async function revalidateLiveFeed(websiteId: string, feed: string, opts: 
  * per instance. null when the renderer is not configured or did not answer.
  */
 let capabilityCache: { at: number; build: string; keys: Set<string> } | null = null;
+/** ADD-21: the renderer's last refusal to say what it draws (404: from before ADD-14; 401: another secret). */
+let capabilityRefusal: number | null = null;
+
+/** The HTTP status of the renderer's last refusal of the capabilities request, or null (it answered, or could not be reached). */
+export function rendererCapabilityRefusal(): number | null {
+  return capabilityRefusal;
+}
 const CAPABILITY_TTL_MS = 60_000;
 
 export async function rendererCapabilities(now = Date.now()): Promise<{ build: string; keys: Set<string> } | null> {
@@ -96,6 +103,7 @@ export async function rendererCapabilities(now = Date.now()): Promise<{ build: s
       cache: 'no-store',
       signal: AbortSignal.timeout(5000),
     });
+    capabilityRefusal = res.ok ? null : res.status;
     if (!res.ok) {
       // 404: a renderer from before ADD-14 (e.g. rolled back); 401: RENDERER_SECRET differs.
       // Not a refusal (see rendererHasComponents), but never silent.
@@ -118,6 +126,7 @@ export async function rendererCapabilities(now = Date.now()): Promise<{ build: s
 /** For tests: forget the cached capabilities. */
 export function clearRendererCapabilities(): void {
   capabilityCache = null;
+  capabilityRefusal = null;
 }
 
 export type RendererCheck = { ok: true; checked: boolean } | { ok: false; missing: string[]; reason: string };

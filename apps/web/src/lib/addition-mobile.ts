@@ -13,8 +13,9 @@ import type { MobileAddition, MobileSite } from '@campaignsites/api-types';
 import { prisma } from '@/lib/database';
 import { HELD_APPROVAL_EXPIRES_AFTER_MS, askedOthers, mayDecide } from '@/lib/addition-approval';
 import { canApprove } from '@/lib/release-approvals';
-import { requesters } from '@/lib/additions';
+import { WITHDRAWABLE_STATUSES, requesters } from '@/lib/additions';
 import { isOrgAccessible } from '@/app/api/tenant/auth-utils';
+import { checkMemberPermission } from '@/lib/member-policy';
 
 type Release = { id: string; origin?: string | null; approval?: { status: string; expiresAt?: Date | string; decidedAt?: Date | string | null } | null };
 
@@ -60,11 +61,14 @@ export async function additionsForReleases(input: {
     select: { id: true, title: true, status: true, requestedById: true, previewReleaseId: true, baseReleaseId: true, fit: true, pageSlug: true, newPage: true },
   });
   if (!requests.length) return out;
-  const [approver, active, people] = await Promise.all([
+  const own = requests.some((r) => r.requestedById === input.userId && WITHDRAWABLE_STATUSES.includes(r.status));
+  const [approver, active, people, asker] = await Promise.all([
     canApprove(input.orgId, input.userId),
     isOrgAccessible(input.orgId),
     // A requester who has left the organization is "A former member", as on the web.
     requesters(requests.map((r) => r.requestedById), input.orgId),
+    // ADD-23: withdrawing their own takes the role that asks (the withdraw route checks it again).
+    own ? checkMemberPermission(input.orgId, input.userId, 'websites', 'request_addition').catch(() => false) : Promise.resolve(false),
   ]);
   // A suspended organization decides nothing (the approve route refuses it).
   const may = decider(input.orgId, input.userId, approver && active);
@@ -87,6 +91,8 @@ export async function additionsForReleases(input: {
       status: r.status,
       requestedBy: people.get(r.requestedById)?.name ?? null,
       mine: r.requestedById === input.userId,
+      // ADD-23: the requester may stop their own (the withdraw route checks their role and the status again).
+      canWithdraw: asker && r.requestedById === input.userId && WITHDRAWABLE_STATUSES.includes(r.status),
       canDecide: decidable && (await may(r.requestedById, r.fit)),
       stale,
       flagged: approver ? (r.fit as { flagged?: unknown } | null)?.flagged === true : null,

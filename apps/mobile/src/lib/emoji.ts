@@ -4,7 +4,7 @@
  * areas use the web navigation's emoji, so a person moving between the two
  * sees the same marks for the same places.
  */
-import { ADMIN, AREA, SIGN, STAGE } from '@campaignsites/design-tokens';
+import { ADMIN, AREA, SIGN, noticeEmoji } from '@campaignsites/design-tokens';
 
 /** The tab bar: Home is the web's Dashboard, Sites its Websites, Votes its Governance. */
 export const TAB_EMOJI = {
@@ -40,33 +40,9 @@ export const SCREEN_EMOJI = {
   'settings/notifications': AREA.notifications,
 } as const;
 
-/** Each kind of notification in Activity; anything else gets the bell. */
-const NOTIFICATION_EMOJI: Record<string, string> = {
-  WEBSITE_BUILD_FAILED: SIGN.build,
-  WEBSITE_APPROVAL_REQUESTED: SIGN.attention,
-  WEBSITE_PUBLISHED: SIGN.publish,
-  WEBSITE_DOMAIN_LIVE: SIGN.link,
-  WEBSITE_DOMAIN_PROBLEM: SIGN.warning,
-  SITE_PROBLEM: SIGN.warning,
-  SITE_RECOVERED: SIGN.recovered,
-  DONATE_LINK_BROKEN: SIGN.warning,
-  DONATE_LINK_RECOVERED: SIGN.recovered,
-  GOVERNANCE_VOTE_REQUESTED: SIGN.vote,
-  GOVERNANCE_PROPOSAL_APPROVED: SIGN.recovered,
-  GOVERNANCE_PROPOSAL_REJECTED: SIGN.failedBig,
-  GOVERNANCE_PROPOSAL_EXPIRED: STAGE.cancelled,
-  ORG_MEMBER_ADDED: AREA.team,
-  ORG_MEMBER_REMOVED: SIGN.signOut,
-  ORG_ROLE_CHANGED: SIGN.roles,
-  CONTRIBUTION_SYNC_FAILED: AREA.contributions,
-  ADDITION_APPROVAL_REQUESTED: SIGN.attention,
-  ADDITION_PREVIEW_READY: SIGN.view,
-  ADDITION_UPDATED: SIGN.history,
-  ADDITION_LIVE: SIGN.sparkle,
-};
-
+/** Each kind of notification in Activity: the same marks as the web's tenant bell (design-tokens NOTICE). */
 export function notificationEmoji(type: string): string {
-  return NOTIFICATION_EMOJI[type] ?? AREA.notifications;
+  return noticeEmoji(type);
 }
 
 /** The notification settings' groups, by title. */

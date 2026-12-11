@@ -96,3 +96,35 @@ export const SIGN = {
   recovered: '✅',
   failedBig: '❌',
 } as const;
+
+/**
+ * Each kind of notification, as the app's Activity and the web's tenant bell
+ * show it (ADD-20); anything else gets the bell (`noticeEmoji`).
+ */
+export const NOTICE: Readonly<Record<string, string>> = {
+  WEBSITE_BUILD_FAILED: SIGN.build,
+  WEBSITE_APPROVAL_REQUESTED: SIGN.attention,
+  WEBSITE_PUBLISHED: SIGN.publish,
+  WEBSITE_DOMAIN_LIVE: SIGN.link,
+  WEBSITE_DOMAIN_PROBLEM: SIGN.warning,
+  SITE_PROBLEM: SIGN.warning,
+  SITE_RECOVERED: SIGN.recovered,
+  DONATE_LINK_BROKEN: SIGN.warning,
+  DONATE_LINK_RECOVERED: SIGN.recovered,
+  GOVERNANCE_VOTE_REQUESTED: SIGN.vote,
+  GOVERNANCE_PROPOSAL_APPROVED: SIGN.recovered,
+  GOVERNANCE_PROPOSAL_REJECTED: SIGN.failedBig,
+  GOVERNANCE_PROPOSAL_EXPIRED: STAGE.cancelled,
+  ORG_MEMBER_ADDED: AREA.team,
+  ORG_MEMBER_REMOVED: SIGN.signOut,
+  ORG_ROLE_CHANGED: SIGN.roles,
+  CONTRIBUTION_SYNC_FAILED: AREA.contributions,
+  ADDITION_APPROVAL_REQUESTED: SIGN.attention,
+  ADDITION_PREVIEW_READY: SIGN.view,
+  ADDITION_UPDATED: SIGN.history,
+  ADDITION_LIVE: SIGN.sparkle,
+};
+
+export function noticeEmoji(type: string): string {
+  return NOTICE[type] ?? AREA.notifications;
+}

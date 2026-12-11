@@ -3,6 +3,7 @@ import { unentitledComponentIssues } from './component-entitlements';
 import { Prisma, type SiteRelease } from '@campaignsites/database';
 import {
   assetRefs,
+  isScopableComponent,
   specComponents,
   checkCompliance,
   compliance as complianceSchema,
@@ -259,29 +260,39 @@ async function storeBuilt(websiteId: string, built: BuildResult, createdBy: stri
   if (!built.ok) return { ok: false, reason: 'invalid', issues: built.issues };
   const foreign = await foreignAssetIssues(websiteId, built.spec);
   if (foreign.length) return { ok: false, reason: 'invalid', issues: foreign };
-  // ADD-13: a component scoped to other organizations never reaches this one's site, by any path.
-  const unentitled = await unentitledComponentIssues(websiteId, built.spec, { allow: opts.allowComponent });
-  if (unentitled.length) return { ok: false, reason: 'invalid', issues: unentitled };
-
+  const components = specComponents(built.spec);
   const where = { websiteId_specHash: { websiteId, specHash: built.hash } };
-  const existing = await prisma.siteRelease.findUnique({ where });
-  if (existing) return { ok: true, created: false, release: existing, warnings: built.warnings };
+  const data = {
+    websiteId,
+    spec: built.spec as unknown as Prisma.InputJsonValue,
+    theme: built.spec.theme as unknown as Prisma.InputJsonValue,
+    integrations: built.spec.integrations as unknown as Prisma.InputJsonValue,
+    specHash: built.hash,
+    createdBy,
+    runId: opts.runId ?? null,
+    origin: opts.origin ?? (opts.runId ? 'RUN' : 'EDITOR'),
+    components,
+  } satisfies Prisma.SiteReleaseUncheckedCreateInput;
+
+  // ADD-13: a component scoped to other organizations never reaches this one's site, by any path.
+  // ADD-22: when the spec uses a component that can be scoped, the check and the create hold a
+  // shared lock on it (and on its type, which a scope can name alone), so a platform admin
+  // scoping it (exclusive lock, lib/addition-staff-actions.ts) waits for this release or this
+  // release sees the scope: never a release checked before the scope and stored after it.
+  const locks = [...new Set(components.filter(isScopableComponent).flatMap((k) => [k, k.split('.')[0]]))].sort();
+  const store = async (db: Prisma.TransactionClient | typeof prisma): Promise<CreateReleaseResult> => {
+    for (const key of locks) await db.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtext(${`component-scope:${key}`}))`;
+    const unentitled = await unentitledComponentIssues(websiteId, built.spec, { allow: opts.allowComponent }, db);
+    if (unentitled.length) return { ok: false, reason: 'invalid', issues: unentitled };
+    const existing = await db.siteRelease.findUnique({ where });
+    if (existing) return { ok: true, created: false, release: existing, warnings: built.warnings };
+    const release = await db.siteRelease.create({ data });
+    return { ok: true, created: true, release, warnings: built.warnings };
+  };
 
   try {
-    const release = await prisma.siteRelease.create({
-      data: {
-        websiteId,
-        spec: built.spec as unknown as Prisma.InputJsonValue,
-        theme: built.spec.theme as unknown as Prisma.InputJsonValue,
-        integrations: built.spec.integrations as unknown as Prisma.InputJsonValue,
-        specHash: built.hash,
-        createdBy,
-        runId: opts.runId ?? null,
-        origin: opts.origin ?? (opts.runId ? 'RUN' : 'EDITOR'),
-        components: specComponents(built.spec),
-      },
-    });
-    return { ok: true, created: true, release, warnings: built.warnings };
+    // Room to wait for a scoping that holds the lock, beyond Prisma's 2 s / 5 s defaults.
+    return locks.length ? await prisma.$transaction((tx) => store(tx), { maxWait: 10_000, timeout: 20_000 }) : await store(prisma);
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
       const raced = await prisma.siteRelease.findUnique({ where });
