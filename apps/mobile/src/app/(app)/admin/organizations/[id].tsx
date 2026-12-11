@@ -1,0 +1,320 @@
+import { useRef, useState } from 'react';
+import { AccessibilityInfo, RefreshControl, ScrollView, View, type ScrollViewInstance } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import type { MobileAdminOrgDetail, MobileAdminOrgStatus } from '@campaignsites/api-types';
+import { ADMIN, AREA, SIGN } from '@campaignsites/design-tokens';
+import { AsOf } from '@/components/AsOf';
+import { OrgStatus } from '@/components/AdminStatus';
+import { ReasonSheet } from '@/components/ReasonSheet';
+import { Button, Card, Chevron, Heading, KeyboardSafe, T, Tap, usePageStyle, useScreenEdges } from '@/components/ui';
+import { ApiError } from '@/lib/api';
+import { useAdminAccess } from '@/lib/admin-access';
+import { adminLoadError, useAdminLoad } from '@/lib/admin-load';
+import { ago } from '@/lib/open-target';
+import { useSession } from '@/lib/session';
+import { withStepUp } from '@/lib/step-up';
+import { useTheme } from '@/theme/ThemeProvider';
+
+type Change = 'suspend' | 'reactivate';
+type Note = { tone: 'success' | 'warning'; text: string };
+
+const WORD: Record<MobileAdminOrgStatus, string> = { active: 'Active', suspended: 'Suspended', deactivated: 'Deactivated' };
+const sentence = (s: string) => (/[.!?…]$/.test(s) ? s : `${s}.`);
+const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+const count = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`;
+const open = (id: string) => router.push(`/admin/organizations/${encodeURIComponent(id)}`);
+
+/** What the change reaches below the organization, in a sentence: whose access it moves. */
+export function reachSentence(org: MobileAdminOrgDetail): string {
+  const reach = org.reach;
+  if (!reach) return '';
+  const { descendantCount: all, affectedCount: moved, untouchedCount: rest } = reach;
+  if (all === 0) return 'There are no organizations below it.';
+  const there = all === 1 ? 'the organization there is' : `the ${count(all, 'organization')} there are`;
+  const own = all === 1 ? 'its' : 'their';
+  if (reach.action === 'suspend') {
+    if (moved === 0) return `Suspending it changes nothing below it: ${there} already suspended or deactivated, or under another organization that is.`;
+    return `Suspending it also takes access away from ${count(moved, 'organization')} below it.${rest === 0 ? '' : rest === 1 ? ' One other there is already down.' : ` ${rest.toLocaleString()} others there are already down.`}`;
+  }
+  if (moved === 0) return `Reactivating it gives no access back below it: ${there} suspended or deactivated in ${own} own right, or under another organization that is.`;
+  return `Reactivating it also gives access back to ${count(moved, 'organization')} below it.${
+    rest === 0 ? '' : rest === 1 ? ' One other stays down, for its own status or another organization’s above it.' : ` ${rest.toLocaleString()} others stay down, for their own status or another organization’s above them.`
+  }`;
+}
+
+/** Said after the change: access moves at once, websites over the next few minutes. */
+function doneSentence(change: Change, org: MobileAdminOrgDetail): string {
+  const below = org.reach?.affectedCount ?? 0;
+  const others = below > 0 ? `, and those of ${count(below, 'organization')} below it,` : '';
+  if (change === 'suspend') return `Organization suspended. Its people${others} have lost access. Websites go offline over the next few minutes.`;
+  if (org.heldBy) return `Organization reactivated. Its own suspension is lifted, but ${org.heldBy.name} above it is still ${org.heldBy.status}, so its people stay locked out.`;
+  return `Organization reactivated. Its people${others} have their access back. Websites come back over the next few minutes.`;
+}
+
+/**
+ * One organization (MOB-32), as the web's admin shows it: its effective status
+ * (and the organization above that sets it, when that isn't its own), what
+ * suspending or reactivating it reaches below it, said before acting. Suspend
+ * asks for a reason and the person's passkey; reactivate (of a suspended one)
+ * a reason. The server applies the web's rules (lib/admin-org-status).
+ */
+export default function AdminOrganization() {
+  const t = useTheme();
+  const page = usePageStyle();
+  const edges = useScreenEdges();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { api } = useSession();
+  const { me, reload: recheck } = useAdminAccess();
+  const can = new Set(me?.can ?? []);
+  const path = `/api/mobile/admin/organizations/${encodeURIComponent(id ?? '')}`;
+  const { load, refreshing, refresh } = useAdminLoad<MobileAdminOrgDetail>(path);
+  const scroll = useRef<ScrollViewInstance>(null);
+  // The sheet keeps its last action while it closes; each opening is a fresh sheet.
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [shown, setShown] = useState<{ change: Change; n: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<Note | null>(null);
+
+  function openSheet(change: Change) {
+    setNote(null);
+    setError(null);
+    setShown((prev) => ({ change, n: (prev?.n ?? 0) + 1 }));
+    setSheetOpen(true);
+    // What it reaches below, as it stands now, not as it was loaded.
+    void refresh();
+  }
+
+  function tell(next: Note) {
+    setNote(next);
+    scroll.current?.scrollTo({ y: 0, animated: false });
+    AccessibilityInfo.announceForAccessibility(next.text);
+  }
+
+  async function confirm(reason: string) {
+    if (!shown || !id || load.status !== 'ready') return;
+    const { change } = shown;
+    const before = load.data;
+    setBusy(true);
+    setError(null);
+    try {
+      const body = { justification: reason };
+      const done =
+        change === 'suspend'
+          ? await withStepUp(api, 'suspend_organization', id, () => api.post(`${path}/suspend`, body))
+          : await api.post(`${path}/reactivate`, body);
+      // Backed out of the passkey: nothing was done, the sheet stays.
+      if (done === null) return;
+      setSheetOpen(false);
+      tell({ tone: 'success', text: doneSentence(change, before) });
+      await refresh();
+    } catch (e) {
+      const { message, recheck: again } = adminLoadError(e);
+      if (again) {
+        setSheetOpen(false);
+        tell({ tone: 'warning', text: message });
+        void recheck();
+      } else if (e instanceof ApiError && (e.status === 404 || e.status === 409)) {
+        // Someone else got there first: show how things are now.
+        setSheetOpen(false);
+        tell({ tone: 'warning', text: `${sentence(message)} Here’s how it stands now.` });
+        await refresh();
+      } else {
+        setError(sentence(message));
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const org = load.status === 'ready' ? load.data : null;
+  const reach = org ? reachSentence(org) : '';
+  const name = org?.name ?? 'this organization';
+
+  return (
+    <SafeAreaView edges={edges.filter((e) => e !== 'top')} style={{ flex: 1, backgroundColor: t.colors.background }}>
+      <KeyboardSafe>
+        <ScrollView
+          ref={scroll}
+          contentContainerStyle={page}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => {
+                setNote(null);
+                void refresh();
+              }}
+              tintColor={t.colors.accent}
+            />
+          }
+        >
+          {load.status === 'loading' ? (
+            <T tone="secondary">Loading…</T>
+          ) : load.status === 'error' ? (
+            <Card>
+              <Heading emoji={SIGN.warning} tone="danger" role="alert">
+                {load.message}
+              </Heading>
+              {load.retry ? (
+                <T kind="footnote" tone="caption">
+                  Pull down to try again.
+                </T>
+              ) : null}
+            </Card>
+          ) : (
+            <>
+              <View style={{ gap: t.space(1) }}>
+                <Heading emoji={ADMIN.organizations} kind="title">
+                  {load.data.name}
+                </Heading>
+                <T tone="secondary">{load.data.slug}</T>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: t.space(2) }}>
+                  <OrgStatus status={load.data.status} />
+                  {load.data.suspendedAt ? (
+                    <T kind="footnote" tone="caption">
+                      {`since ${ago(load.data.suspendedAt).toLowerCase()}`}
+                    </T>
+                  ) : null}
+                </View>
+                {load.data.heldBy ? (
+                  <Link
+                    label={`${WORD[load.data.heldBy.status]} through ${load.data.heldBy.name}, an organization above it`}
+                    hint={`Opens ${load.data.heldBy.name}`}
+                    track="admin_organization.held_by"
+                    onPress={() => open(load.data.heldBy!.id)}
+                  />
+                ) : null}
+                {load.data.decidedBy ? (
+                  <Link
+                    label={`${WORD[load.data.ownStatus]} by a decision of ${load.data.decidedBy.name}`}
+                    hint={`Opens ${load.data.decidedBy.name}`}
+                    track="admin_organization.decided_by"
+                    onPress={() => open(load.data.decidedBy!.id)}
+                  />
+                ) : null}
+                <AsOf loadedAt={load.loadedAt} offline={load.offline} />
+              </View>
+              {note ? (
+                <Heading emoji={note.tone === 'success' ? SIGN.recovered : SIGN.warning} kind="footnote" tone={note.tone} role="alert">
+                  {note.text}
+                </Heading>
+              ) : null}
+              {load.problem ? (
+                <Heading emoji={SIGN.warning} kind="footnote" tone="warning" role="alert">
+                  {`${load.problem} Showing what was loaded before.`}
+                </Heading>
+              ) : null}
+
+              <Card>
+                <Heading emoji={SIGN.history}>About</Heading>
+                <Fact label="Created" value={day(load.data.createdAt)} />
+                {load.data.parent ? (
+                  <Link label={`Part of ${load.data.parent.name}`} hint={`Opens ${load.data.parent.name}`} track="admin_organization.parent" onPress={() => open(load.data.parent!.id)} />
+                ) : (
+                  <Fact label="Part of" value="Nothing: it’s at the top" />
+                )}
+                <Fact label="Members" value={load.data.memberCount.toLocaleString()} />
+                <Fact label="Websites" value={load.data.websiteCount.toLocaleString()} />
+                {load.data.ownerCount > 0 ? (
+                  <Fact
+                    label={load.data.ownerCount === 1 ? 'Owner' : 'Owners'}
+                    value={`${load.data.owners.map((o) => o.name ?? o.email).join(', ')}${load.data.ownerCount > load.data.owners.length ? ` and ${(load.data.ownerCount - load.data.owners.length).toLocaleString()} more` : ''}`}
+                  />
+                ) : null}
+              </Card>
+
+              <Card>
+                <Heading emoji={AREA.hierarchy}>Below it</Heading>
+                {load.data.reach ? (
+                  <>
+                    <T tone="secondary">{reach}</T>
+                    {load.data.reach.affected.map((o) => (
+                      <Link key={o.id} label={o.name} hint={`Reached. Opens ${o.name}`} track="admin_organization.reached" onPress={() => open(o.id)} />
+                    ))}
+                    {load.data.reach.affectedCount > load.data.reach.affected.length ? (
+                      <T kind="footnote" tone="caption">
+                        {`and ${(load.data.reach.affectedCount - load.data.reach.affected.length).toLocaleString()} more`}
+                      </T>
+                    ) : null}
+                  </>
+                ) : (
+                  <T tone="secondary">{`${count(load.data.childCount, 'organization')} directly below it.`}</T>
+                )}
+              </Card>
+
+              {load.data.ownStatus === 'active' && can.has('suspendOrganizations') ? (
+                <Button label="Suspend" track="admin_organization.suspend" emoji={SIGN.suspend} kind="danger" hint="Asks for a reason, then your passkey" onPress={() => openSheet('suspend')} />
+              ) : load.data.ownStatus === 'suspended' && can.has('reactivateOrganizations') ? (
+                <Button label="Reactivate" track="admin_organization.reactivate" emoji={SIGN.recovered} kind="secondary" hint="Asks for a reason" onPress={() => openSheet('reactivate')} />
+              ) : load.data.ownStatus === 'deactivated' ? (
+                <T kind="footnote" tone="caption">
+                  A deactivated organization is reactivated on the web, at campaign-sites.com.
+                </T>
+              ) : null}
+            </>
+          )}
+        </ScrollView>
+      </KeyboardSafe>
+      {shown && org ? (
+        <ReasonSheet
+          key={shown.n}
+          open={sheetOpen}
+          {...(shown.change === 'suspend'
+            ? {
+                emoji: SIGN.suspend,
+                title: `Suspend ${name}?`,
+                explain: `Its people lose access to its portal at once, and its websites go offline over the next few minutes. ${reach} You can reactivate it later.`,
+                confirmLabel: 'Suspend',
+                confirmEmoji: SIGN.suspend,
+                danger: true,
+                confirmsWithPasskey: true,
+              }
+            : {
+                emoji: SIGN.recovered,
+                title: `Reactivate ${name}?`,
+                explain: `${org.decidedBy ? `${org.decidedBy.name} suspended it; reactivating it here overrides that. ` : ''}${
+                  org.heldBy
+                    ? `Its own suspension is lifted, but ${org.heldBy.name} above it is ${org.heldBy.status}, so its people stay locked out until ${org.heldBy.name} is reactivated.`
+                    : 'Its people get their access back at once, and its websites come back over the next few minutes.'
+                } ${reach}`,
+                confirmLabel: 'Reactivate',
+                confirmEmoji: SIGN.recovered,
+                danger: false,
+                confirmsWithPasskey: false,
+              })}
+          busy={busy}
+          error={error}
+          onConfirm={(reason) => void confirm(reason)}
+          onClose={() => {
+            setSheetOpen(false);
+            setError(null);
+          }}
+        />
+      ) : null}
+    </SafeAreaView>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: string }) {
+  const t = useTheme();
+  return (
+    <View accessible accessibilityLabel={`${label}: ${value}`} style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: t.space(2) }}>
+      <T tone="secondary">{label}</T>
+      <T>{value}</T>
+    </View>
+  );
+}
+
+/** A line that opens another organization. */
+function Link({ label, hint, track, onPress }: { label: string; hint: string; track: 'admin_organization.held_by' | 'admin_organization.decided_by' | 'admin_organization.parent' | 'admin_organization.reached'; onPress: () => void }) {
+  const t = useTheme();
+  return (
+    <Tap track={track} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', gap: t.space(2), minHeight: 44 }}>
+      <View style={{ flex: 1 }}>
+        <T tone="accent">{label}</T>
+      </View>
+      <Chevron />
+    </Tap>
+  );
+}

@@ -103,7 +103,7 @@ export const STEP_UP_CAPABILITIES: MobileAdminCapability[] = ['suspendUsers', 's
 export type AllowedArea = { emoji: string; area: string; verbs: string[]; tab?: AdminTab };
 
 /** The admin areas with a tab of their own in the app so far (MOB-30 on). */
-export type AdminTab = 'alerts' | 'users';
+export type AdminTab = 'alerts' | 'users' | 'organizations';
 
 const AREAS: {
   emoji: string;
@@ -129,6 +129,7 @@ const AREAS: {
     emoji: ADMIN.organizations,
     area: 'Organizations',
     see: 'organizations',
+    tab: 'organizations',
     acts: [
       ['suspendOrganizations', 'suspend'],
       ['reactivateOrganizations', 'reactivate'],

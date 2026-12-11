@@ -111,9 +111,9 @@ describe('call sites', () => {
   const SRC = join(__dirname, '..', '..');
   const EXPECTED: Record<string, number> = {
     'lib/governance.ts': 1, // executeAction: one per executed proposal (GOVERNANCE_EVENTS)
-    'app/api/admin/organizations/[orgId]/suspend/route.ts': 1,
-    'app/api/admin/organizations/[orgId]/deactivate/route.ts': 1,
-    'app/api/admin/organizations/[orgId]/reactivate/route.ts': 1,
+    // changeOrganizationStatus: one per suspend, deactivate or reactivate, from the web's
+    // routes (organizations/[orgId]/…) and the app's (MOB-32).
+    'lib/admin-org-status.ts': 1,
     'app/api/admin/organizations/batch/suspend/route.ts': 1, // one per org suspended
     // suspend, deactivate, reactivate trees; set parent; hierarchy commit (added and removed
     // edges, one per edge); remove parent. (PATCH organizations/:id no longer sets status: that
@@ -130,7 +130,7 @@ describe('call sites', () => {
     'app/api/tenant/[orgId]/setup/route.ts': 'first-time setup of a new org, which has no sites yet',
   };
   const WRITES = [
-    /ownStatus:\s*(?:'(?:SUSPENDED|DEACTIVATED|ACTIVE)'|body\.status)/, // a status write (reads use where/select)
+    /ownStatus:\s*(?:'(?:SUSPENDED|DEACTIVATED|ACTIVE)'|body\.status|rule\.to)/, // a status write (reads use where/select)
     /\b(?:insertAncestry|removeAncestry)\(/,
     /siteDesign:\s*setting/,
   ];

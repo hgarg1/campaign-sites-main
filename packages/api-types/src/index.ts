@@ -439,3 +439,58 @@ export type MobileAdminUserDetail = {
   adminRoles: string[];
   devices: { id: string; label: string; platform: string; appVersion: string | null; signedInAt: string; lastSeenAt: string | null }[];
 };
+
+/**
+ * MOB-32: an organization's status. Its own is what was set on it; its
+ * effective one is the worst of its own and every organization's above it
+ * (one suspended above takes its access away too).
+ */
+export type MobileAdminOrgStatus = 'active' | 'suspended' | 'deactivated';
+
+export type MobileAdminOrgRow = {
+  id: string;
+  name: string;
+  slug: string;
+  /** Effective. */
+  status: MobileAdminOrgStatus;
+  ownStatus: MobileAdminOrgStatus;
+  memberCount: number;
+  websiteCount: number;
+};
+
+/** GET /api/mobile/admin/organizations?q=&page= */
+export type MobileAdminOrgList = { organizations: MobileAdminOrgRow[]; total: number; page: number; pageSize: number };
+
+/** GET /api/mobile/admin/organizations/[id] */
+export type MobileAdminOrgDetail = {
+  id: string;
+  name: string;
+  slug: string;
+  /** Effective. */
+  status: MobileAdminOrgStatus;
+  ownStatus: MobileAdminOrgStatus;
+  /** The organization above whose status sets this one's effective status, when that isn't its own. */
+  heldBy: { id: string; name: string; status: MobileAdminOrgStatus } | null;
+  /** The organization above that decided its own status (a governance proposal), while that status stands. */
+  decidedBy: { id: string; name: string } | null;
+  createdAt: string;
+  /** When its own status stopped being active. */
+  suspendedAt: string | null;
+  parent: { id: string; name: string } | null;
+  /** The first few owners; ownerCount counts them all. */
+  owners: { id: string; name: string | null; email: string }[];
+  ownerCount: number;
+  memberCount: number;
+  websiteCount: number;
+  childCount: number;
+  /** What its action in the app (suspend when active, reactivate when suspended) would reach below it; null when deactivated. */
+  reach: {
+    action: 'suspend' | 'reactivate';
+    descendantCount: number;
+    /** Those below whose access the change moves. */
+    affectedCount: number;
+    /** The first few of them. */
+    affected: { id: string; name: string }[];
+    untouchedCount: number;
+  } | null;
+};

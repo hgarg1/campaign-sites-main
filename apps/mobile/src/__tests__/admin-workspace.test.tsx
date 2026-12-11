@@ -201,6 +201,7 @@ describe('what the role allows', () => {
     expect(allowedAreas(ALL).filter((a) => a.tab).map((a) => [a.area, a.tab])).toEqual([
       ['Alerts', 'alerts'],
       ['Users', 'users'],
+      ['Organizations', 'organizations'],
     ]);
   });
 

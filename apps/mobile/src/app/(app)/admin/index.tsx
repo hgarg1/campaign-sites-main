@@ -59,7 +59,7 @@ export default function AdminOverview() {
             return a.tab ? (
               <Tap
                 key={a.area}
-                track={a.tab === 'alerts' ? 'admin_overview.alerts' : 'admin_overview.users'}
+                track={a.tab === 'alerts' ? 'admin_overview.alerts' : a.tab === 'users' ? 'admin_overview.users' : 'admin_overview.organizations'}
                 accessibilityRole="button"
                 accessibilityLabel={`${a.area}: ${sayVerbs(a.verbs)}`}
                 accessibilityHint={`Opens ${a.area}`}
