@@ -26,7 +26,7 @@ import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
 import { getProvisioningLimits } from '@/lib/provisioning-limits';
 import { entitlements, requirePaidStanding } from '@/lib/billing/entitlements';
-import { budgetRefusal, monthlySpendUsd } from '@/lib/billing/budget';
+import { budgetRefusal, monthlySpendUsd, type SpendDb } from '@/lib/billing/budget';
 
 import { STALE_ACTION_MS } from '@/lib/editor-actions';
 export { STALE_ACTION_MS };
@@ -50,7 +50,8 @@ export type SectionAiResponse =
   | { ok: false; status: number; reason: string; error: string; jobId?: string; billedThrough?: true };
 
 /** This month's model spend of an org, or (BILL-5) a pool of orgs, as the plan's budget counts it (lib/billing/budget). */
-export const monthSpend = (organizationIds: string | string[]) => monthlySpendUsd(organizationIds, new Date(), Array.isArray(organizationIds) ? 'pool' : 'own');
+/** Inside a transaction, pass its tx (see SpendDb in billing/budget). */
+export const monthSpend = (organizationIds: string | string[], db?: SpendDb) => monthlySpendUsd(organizationIds, new Date(), Array.isArray(organizationIds) ? 'pool' : 'own', db);
 
 /** The campaign facts the build read from the brief, else what the site settings hold. */
 async function campaignFacts(websiteId: string, siteDraft: unknown): Promise<string> {

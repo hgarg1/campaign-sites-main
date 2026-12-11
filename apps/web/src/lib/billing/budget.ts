@@ -34,14 +34,21 @@ const RUN = { stage: 'BUILDER' as const, status: { not: 'CANCELLED' as const } }
 export type UsageScope = 'own' | 'pool';
 const carryKinds = (scope: UsageScope) => (scope === 'pool' ? { in: ['site', 'member'] } : 'site');
 
-export async function monthlyUsage(organizationIds: string | string[], now = new Date(), scope: UsageScope = 'own'): Promise<MonthUsage> {
+/**
+ * The client a spend read goes through. Inside a transaction, pass its `tx`: the
+ * transaction holds the function's only connection (connection_limit=1 on Vercel),
+ * so a read through `prisma` would wait for it until the transaction times out.
+ */
+export type SpendDb = Pick<Prisma.TransactionClient, 'buildJob' | 'billingUsageCarry'>;
+
+export async function monthlyUsage(organizationIds: string | string[], now = new Date(), scope: UsageScope = 'own', db: SpendDb = prisma): Promise<MonthUsage> {
   const since = monthStart(now);
   const organizationId = Array.isArray(organizationIds) ? { in: organizationIds } : organizationIds;
   const jobs = { website: { organizationId }, createdAt: { gte: since } };
   const [runs, spend, carried] = await Promise.all([
-    prisma.buildJob.count({ where: { ...jobs, ...RUN } }),
-    prisma.buildJob.aggregate({ where: jobs, _sum: { costUsd: true } }),
-    prisma.billingUsageCarry.aggregate({ where: { organizationId, month: monthKey(now), kind: carryKinds(scope) }, _sum: { runs: true, costUsd: true } }),
+    db.buildJob.count({ where: { ...jobs, ...RUN } }),
+    db.buildJob.aggregate({ where: jobs, _sum: { costUsd: true } }),
+    db.billingUsageCarry.aggregate({ where: { organizationId, month: monthKey(now), kind: carryKinds(scope) }, _sum: { runs: true, costUsd: true } }),
   ]);
   return {
     runs: runs + (carried._sum.runs ?? 0),
@@ -50,11 +57,11 @@ export async function monthlyUsage(organizationIds: string | string[], now = new
 }
 
 /** This month's model spend alone (editor AI checks need no run count), carried spend included. */
-export async function monthlySpendUsd(organizationIds: string | string[], now = new Date(), scope: UsageScope = 'own'): Promise<number> {
+export async function monthlySpendUsd(organizationIds: string | string[], now = new Date(), scope: UsageScope = 'own', db: SpendDb = prisma): Promise<number> {
   const organizationId = Array.isArray(organizationIds) ? { in: organizationIds } : organizationIds;
   const [spend, carried] = await Promise.all([
-    prisma.buildJob.aggregate({ where: { website: { organizationId }, createdAt: { gte: monthStart(now) } }, _sum: { costUsd: true } }),
-    prisma.billingUsageCarry.aggregate({ where: { organizationId, month: monthKey(now), kind: carryKinds(scope) }, _sum: { costUsd: true } }),
+    db.buildJob.aggregate({ where: { website: { organizationId }, createdAt: { gte: monthStart(now) } }, _sum: { costUsd: true } }),
+    db.billingUsageCarry.aggregate({ where: { organizationId, month: monthKey(now), kind: carryKinds(scope) }, _sum: { costUsd: true } }),
   ]);
   return Number(spend._sum.costUsd ?? 0) + Number(carried._sum.costUsd ?? 0);
 }
@@ -95,7 +102,8 @@ export async function carryMemberMonth(
   payerOrgId: string,
   now = new Date(),
 ): Promise<MonthUsage> {
-  const month = await monthlyUsage(memberOrgId, now);
+  // Through tx: this runs inside the caller's transaction.
+  const month = await monthlyUsage(memberOrgId, now, 'own', tx);
   if (month.runs === 0 && month.spentUsd === 0) return month;
   const costUsd = new Prisma.Decimal(month.spentUsd.toFixed(4));
   // Kept as the payer's pool's ("member"), not as the payer's own use.

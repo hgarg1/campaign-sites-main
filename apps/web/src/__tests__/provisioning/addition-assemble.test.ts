@@ -287,6 +287,19 @@ describe('the fit run', () => {
     expect(db.additionRequest.updateMany.mock.calls[0][0]).toMatchObject({ where: { id: 'add_1', status: 'FITTING' }, data: { status: 'FIT_FAILED' } });
   });
 
+  it('reads the month\'s spend through the transaction that holds the connection, never past it', async () => {
+    // Production gives a function one database connection (connection_limit=1): a read through
+    // prisma inside this transaction waited for it until the transaction expired at 5 s.
+    db.additionRequest.findUnique.mockResolvedValue({ ...REQUEST, buildJobId: null });
+    const tx = { ...db };
+    db.buildJob.create.mockResolvedValueOnce({ id: 'job_new' });
+    db.additionRequest.updateMany.mockResolvedValueOnce({ count: 1 });
+    db.$transaction.mockImplementationOnce(async (fn: (t: typeof db) => unknown) => fn(tx));
+    await prepareFit('add_1');
+    expect(monthSpend).toHaveBeenCalledWith('o1', tx);
+    expect(db.$transaction.mock.calls[0][1]).toMatchObject({ timeout: expect.any(Number) });
+  });
+
   it('counts the org\'s fits still running as spent, under a lock, so fits submitted together cannot overspend', async () => {
     db.additionRequest.findUnique.mockResolvedValue({ ...REQUEST, buildJobId: null });
     (monthSpend as jest.Mock).mockResolvedValueOnce(493);
@@ -307,7 +320,7 @@ describe('the fit run', () => {
     (monthSpend as jest.Mock).mockImplementation(async (ids: string | string[]) => (Array.isArray(ids) ? 796 : 10));
     db.buildJob.count.mockImplementation(async ({ where }: { where: { website: { organizationId: unknown } } }) => (typeof where.website.organizationId === 'string' ? 0 : 1));
     expect(await prepareFit('add_1')).toEqual({ ok: false, reason: 'budget' });
-    expect(monthSpend).toHaveBeenCalledWith(['payer', 'o1', 'o2']);
+    expect(monthSpend).toHaveBeenCalledWith(['payer', 'o1', 'o2'], expect.anything());
     expect(db.buildJob.create).not.toHaveBeenCalled();
     (monthSpend as jest.Mock).mockImplementation(async () => 0);
   });

@@ -81,10 +81,13 @@ export async function prepareFit(requestId: string, opts: { byStaff?: boolean } 
     const pool = ent.pool?.orgIds ?? null;
     const fitsRunning = (organizationId: string | { in: string[] }) =>
       tx.buildJob.count({ where: { stage: 'EDITOR', status: 'IN_PROGRESS', website: { organizationId }, input: { path: ['kind'], equals: 'addition' } } });
+    // Every read here goes through tx: the transaction holds the function's only database
+    // connection (connection_limit=1), so a read through prisma would wait on it until the
+    // transaction timed out, and the fit would never start.
     const [spent, running, poolSpent, poolRunning] = await Promise.all([
-      monthSpend(request.organizationId),
+      monthSpend(request.organizationId, tx),
       fitsRunning(request.organizationId),
-      pool ? monthSpend(pool) : null,
+      pool ? monthSpend(pool, tx) : null,
       pool ? fitsRunning({ in: pool }) : 0,
     ]);
     // Each running fit is counted at its worst case, in the org's month and in its pool's.
@@ -111,7 +114,8 @@ export async function prepareFit(requestId: string, opts: { byStaff?: boolean } 
       return { moved: true as const };
     }
     return { jobId: job.id };
-  });
+    // Room to wait for another of this org's fits holding the admission lock.
+  }, { maxWait: 10_000, timeout: 15_000 });
   if (!admitted) {
     await failRequest(requestId, { status: 'FITTING' }, 'llm_budget_exceeded', `Your organization has used its model budget for the month, so the preview was not prepared. It can be tried again next month.`);
     return { ok: false, reason: 'budget' };
