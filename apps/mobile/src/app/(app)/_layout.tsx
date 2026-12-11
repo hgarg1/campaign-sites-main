@@ -1,5 +1,6 @@
 import { Redirect, Stack } from 'expo-router';
-import { ActivityIndicator, Platform, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, View } from 'react-native';
+import { Titled } from '@/components/HeaderTitle';
 import { PushRouter } from '@/components/PushRouter';
 import { AdminAccessProvider } from '@/lib/admin-access';
 import { SCREEN_EMOJI } from '@/lib/emoji';
@@ -13,21 +14,6 @@ import { useTheme } from '@/theme/ThemeProvider';
  * above it so they get a back button and swipe-back. Everything inside works
  * on the open campaign workspace.
  */
-/** A pushed screen's header title with its emoji; screen readers hear the title only. */
-function Titled({ emoji, title }: { emoji: string; title: string }) {
-  const t = useTheme();
-  return (
-    <View accessible accessibilityRole="header" accessibilityLabel={title} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-      <Text importantForAccessibility="no-hide-descendants" accessibilityElementsHidden maxFontSizeMultiplier={2} style={{ fontSize: 17 }}>
-        {emoji}
-      </Text>
-      <Text maxFontSizeMultiplier={2} style={{ color: t.colors.text, fontSize: 17, fontWeight: '600' }}>
-        {title}
-      </Text>
-    </View>
-  );
-}
-
 const titled = (name: keyof typeof SCREEN_EMOJI, title: string) => ({
   title,
   headerTitle: () => <Titled emoji={SCREEN_EMOJI[name]} title={title} />,

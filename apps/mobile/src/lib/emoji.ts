@@ -19,6 +19,7 @@ export const TAB_EMOJI = {
 export const ADMIN_TAB_EMOJI = {
   index: ADMIN.dashboard,
   alerts: ADMIN.monitoring,
+  users: ADMIN.users,
   more: '☰',
 } as const;
 

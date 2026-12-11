@@ -93,6 +93,15 @@ describe('requireMobileAdmin', () => {
     );
   });
 
+  it('for want of the claim, audits as the action’s web route does when told (MOB-31)', async () => {
+    mockSession.mockResolvedValue({ ...APP, method: 'passkey' });
+    mockPermissions.mockResolvedValue(perms([MOBILE_ADMIN_ACCESS]));
+    await requireMobileAdmin(request, USERS, { action: 'SUSPEND_USER_DENIED', resourceType: 'User', resourceId: 'u9', resourceName: 'User u9' });
+    expect(mockAudit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'SUSPEND_USER_DENIED', resourceType: 'User', resourceId: 'u9', errorMessage: 'Mobile admin: missing_claim', changes: { channel: 'mobile', deviceId: 'd1' } }),
+    );
+  });
+
   it('a password session of a non-admin hears only that it has no access, and isn’t logged', async () => {
     mockSession.mockResolvedValue({ ...APP, method: 'password' });
     mockPermissions.mockResolvedValue(perms([]));

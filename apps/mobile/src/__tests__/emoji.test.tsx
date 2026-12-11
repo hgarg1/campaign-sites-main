@@ -63,7 +63,8 @@ describe('brand emoji', () => {
     expect([...tabs].sort()).toEqual(Object.keys(ADMIN_TAB_EMOJI).sort());
     for (const name of tabs) {
       expect(layout).toMatch(new RegExp(`<TabEmoji\\s+emoji=\\{ADMIN_TAB_EMOJI\\.${name}\\}`));
-      const s = SOURCES.find((f) => f.path === `app/(app)/admin/${name}.tsx`)!;
+      // A tab with screens of its own is a folder (users, MOB-31): its first screen is its index.
+      const s = SOURCES.find((f) => f.path === `app/(app)/admin/${name}.tsx` || f.path === `app/(app)/admin/${name}/index.tsx`)!;
       expect([name, /<Heading emoji=\{[^}]+\} kind="largeTitle"|<Heading emoji="☰" kind="largeTitle"/.test(s.text)]).toEqual([name, true]);
     }
   });

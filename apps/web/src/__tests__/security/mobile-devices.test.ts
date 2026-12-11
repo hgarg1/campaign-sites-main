@@ -168,6 +168,13 @@ describe('an admin and a user’s phones', () => {
     ).toEqual({ ok: true });
   });
 
+  it('from the app, adds its channel to the audit, never in place of whose phone it was (MOB-31)', async () => {
+    db.mobileDevice.findFirst.mockResolvedValue({ ...row, revokedAt: null, user: { email: 'sam@example.com', name: 'Sam', role: 'USER' } });
+    db.mobileDevice.updateMany.mockResolvedValue({ count: 1 });
+    await signOutDeviceAsAdmin({ actorId: 'admin1', userId: 'u2', deviceId: 'dev1', justification: 'Reported lost', changes: { channel: 'mobile', deviceId: 'dev-mine', userId: 'forged' } });
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ changes: { channel: 'mobile', deviceId: 'dev-mine', userId: 'u2' } }));
+  });
+
   it('says not found for a device of another user, and conflict for one already signed out', async () => {
     db.mobileDevice.findFirst.mockResolvedValue(null);
     expect(

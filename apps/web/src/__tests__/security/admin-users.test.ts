@@ -16,6 +16,7 @@ const db: any = {
   website: { findMany: jest.fn() },
   organizationInvite: { findMany: jest.fn() },
   systemAdminAuditLog: { findMany: jest.fn() },
+  mobileDevice: { updateMany: jest.fn() },
   $transaction: jest.fn(async (fn: any) => fn(db)),
 };
 jest.mock('@/lib/database', () => ({ prisma: db }));
@@ -148,6 +149,11 @@ describe('suspend, unsuspend and delete rules', () => {
       where: { id: 'u2', deletedAt: null, suspendedAt: null },
       data: { suspendedAt: NOW, suspendedBy: 'admin1' },
     });
+    // Their phones are signed out for good, so lifting the suspension doesn't bring them back.
+    expect(db.mobileDevice.updateMany).toHaveBeenCalledWith({
+      where: { userId: 'u2', revokedAt: null },
+      data: { revokedAt: NOW, revokedByUserId: 'admin1', pushToken: null },
+    });
   });
 
   it('unsuspends for real: clears both columns', async () => {
@@ -158,6 +164,7 @@ describe('suspend, unsuspend and delete rules', () => {
       where: { id: 'u2', deletedAt: null, suspendedAt: { not: null } },
       data: { suspendedAt: null, suspendedBy: null },
     });
+    expect(db.mobileDevice.updateMany).not.toHaveBeenCalled();
   });
 
   it('deletes softly: sets deletedAt', async () => {
@@ -165,6 +172,7 @@ describe('suspend, unsuspend and delete rules', () => {
     const result = await changeUserLifecycle('delete', 'u2', 'admin1', NOW);
     expect(result.ok).toBe(true);
     expect(db.user.updateMany).toHaveBeenCalledWith({ where: { id: 'u2', deletedAt: null }, data: { deletedAt: NOW } });
+    expect(db.mobileDevice.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: 'u2', revokedAt: null } }));
   });
 
   it.each(['suspend', 'unsuspend', 'delete'] as const)('refuses to %s your own account', async (action) => {

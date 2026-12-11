@@ -1,6 +1,7 @@
 import { View } from 'react-native';
+import { router } from 'expo-router';
 import { ADMIN, SIGN } from '@campaignsites/design-tokens';
-import { Card, Emoji, Heading, Screen, T } from '@/components/ui';
+import { Card, Chevron, Emoji, Heading, Screen, T, Tap } from '@/components/ui';
 import { WorkspaceHeader } from '@/components/WorkspaceHeader';
 import { allowedAreas, STEP_UP_CAPABILITIES, useAdminAccess } from '@/lib/admin-access';
 import { deviceWord } from '@/lib/window-class';
@@ -38,26 +39,42 @@ export default function AdminOverview() {
       </View>
       <Card>
         <Heading emoji={SIGN.verify}>What your role allows</Heading>
-        <T tone="secondary">Each area comes to the app in turn. Until it has its own tab here, it is on the web.</T>
+        <T tone="secondary">Areas with a tab here open from this list. The rest come to the app in turn; until then, they are on the web.</T>
         {areas.length === 0 ? (
           <T tone="secondary">Your admin role allows none of these areas.</T>
         ) : (
-          areas.map((a) => (
-            <View
-              key={a.area}
-              accessible
-              accessibilityLabel={`${a.area}: ${sayVerbs(a.verbs)}`}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: t.space(3), minHeight: 44 }}
-            >
-              <Emoji>{a.emoji}</Emoji>
-              <View style={{ flex: 1 }}>
-                <T>{a.area}</T>
-                <T kind="footnote" tone="caption">
-                  {sayVerbs(a.verbs)}
-                </T>
+          areas.map((a) => {
+            const row = (
+              <>
+                <Emoji>{a.emoji}</Emoji>
+                <View style={{ flex: 1 }}>
+                  <T>{a.area}</T>
+                  <T kind="footnote" tone="caption">
+                    {a.tab ? sayVerbs(a.verbs) : `${sayVerbs(a.verbs)}. On the web for now.`}
+                  </T>
+                </View>
+              </>
+            );
+            const style = { flexDirection: 'row', alignItems: 'center', gap: t.space(3), minHeight: 44 } as const;
+            return a.tab ? (
+              <Tap
+                key={a.area}
+                track={a.tab === 'alerts' ? 'admin_overview.alerts' : 'admin_overview.users'}
+                accessibilityRole="button"
+                accessibilityLabel={`${a.area}: ${sayVerbs(a.verbs)}`}
+                accessibilityHint={`Opens ${a.area}`}
+                onPress={() => router.navigate(`/admin/${a.tab}`)}
+                style={style}
+              >
+                {row}
+                <Chevron />
+              </Tap>
+            ) : (
+              <View key={a.area} accessible accessibilityLabel={`${a.area}: ${sayVerbs(a.verbs)}. On the web for now.`} style={style}>
+                {row}
               </View>
-            </View>
-          ))
+            );
+          })
         )}
         <T kind="footnote" tone="caption">
           Admin roles are set on the web, at campaign-sites.com.

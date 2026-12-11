@@ -112,6 +112,15 @@ async function apply(tx: Tx, action: LifecycleAction, targetId: string, actorId:
   if (written.count !== 1) {
     return { ok: false, status: 409, error: 'The account changed while this request ran; reload and try again', user };
   }
+  // Suspending or deleting signs the person's phones out for good (MOB-31's
+  // security audit): otherwise lifting a suspension would bring back a
+  // phone's token, and its notifications, even one taken while suspended.
+  if (action !== 'unsuspend') {
+    await tx.mobileDevice.updateMany({
+      where: { userId: target.id, revokedAt: null },
+      data: { revokedAt: now, revokedByUserId: actorId, pushToken: null },
+    });
+  }
   return { ok: true, user };
 }
 

@@ -96,11 +96,19 @@ export function capabilitiesOf(permissions: Permissions): MobileAdminCapability[
   return (Object.keys(CAPABILITY_CLAIMS) as MobileAdminCapability[]).filter((c) => checkResolved(permissions, CAPABILITY_CLAIMS[c]));
 }
 
+/** How an action's web route audits a refusal for want of its claim (SUSPEND_USER_DENIED on the user), where it differs from ACCESS_DENIED. */
+export type DenialAudit = { action: string; resourceType: string; resourceId: string; resourceName: string };
+
 /**
  * Admit an admin-workspace request holding `claim` (see the top of the file).
- * A refusal past the session is audited as on the web (ACCESS_DENIED).
+ * A refusal past the session is audited as on the web: ACCESS_DENIED, or for
+ * want of the claim, as the action's web route does (`denial`).
  */
-export async function requireMobileAdmin(request: Pick<NextRequest, 'cookies' | 'headers'>, claim: string): Promise<MobileAdminAuth> {
+export async function requireMobileAdmin(
+  request: Pick<NextRequest, 'cookies' | 'headers'>,
+  claim: string,
+  denial?: DenialAudit,
+): Promise<MobileAdminAuth> {
   const read = await readMobileAdminAccess(request);
   if (read.kind === 'no_session') return refuse(401, 'Unauthorized');
   if (read.kind === 'not_app') return refuse(403, 'Only the mobile app uses these routes.', 'app_only');
@@ -109,11 +117,12 @@ export async function requireMobileAdmin(request: Pick<NextRequest, 'cookies' | 
     // Someone who is no admin at all (any campaign user's app) is refused
     // unlogged, so polling these routes can't bury the admins' entries.
     if (code === 'no_mobile_admin_access' && permissions.allowedClaims.length === 0) return refuse(403, error, code);
+    const named = code === 'missing_claim' ? denial : undefined;
     await logSystemAdminAction({
-      action: 'ACCESS_DENIED',
-      resourceType: 'Claim',
-      resourceId: code === 'missing_claim' ? claim : MOBILE_ADMIN_ACCESS,
-      resourceName: code === 'missing_claim' ? claim : MOBILE_ADMIN_ACCESS,
+      action: named?.action ?? 'ACCESS_DENIED',
+      resourceType: named?.resourceType ?? 'Claim',
+      resourceId: named?.resourceId ?? (code === 'missing_claim' ? claim : MOBILE_ADMIN_ACCESS),
+      resourceName: named?.resourceName ?? (code === 'missing_claim' ? claim : MOBILE_ADMIN_ACCESS),
       performedBy: session.userId,
       status: 'failure',
       errorMessage: `Mobile admin: ${code}`,

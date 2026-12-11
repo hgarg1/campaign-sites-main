@@ -122,6 +122,8 @@ export async function signOutDeviceAsAdmin(input: {
   userId: string;
   deviceId: string;
   justification: string;
+  /** More for the audit record (the app's channel and device, MOB-31). */
+  changes?: Record<string, unknown>;
 }): Promise<AdminDeviceResult> {
   const device = await prisma.mobileDevice.findFirst({
     where: { id: input.deviceId, userId: input.userId },
@@ -139,7 +141,7 @@ export async function signOutDeviceAsAdmin(input: {
       justification: input.justification,
       status: 'failure',
       errorMessage: 'Cannot sign out another GLOBAL_ADMIN’s phone',
-      changes: { userId: input.userId },
+      changes: { ...input.changes, userId: input.userId },
     });
     return { ok: false, status: 403, error: 'Another Global Admin’s phones can only be signed out by them.' };
   }
@@ -154,7 +156,7 @@ export async function signOutDeviceAsAdmin(input: {
     performedBy: input.actorId,
     justification: input.justification,
     status: 'success',
-    changes: { userId: input.userId },
+    changes: { ...input.changes, userId: input.userId },
   });
   return { ok: true };
 }

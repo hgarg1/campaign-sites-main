@@ -85,7 +85,8 @@ export function useScreenEdges(): ('top' | 'left' | 'right' | 'bottom')[] {
 export function KeyboardSafe({ children }: { children: ReactNode }) {
   if (Platform.OS !== 'android') return <>{children}</>;
   return (
-    <KeyboardAvoidingView behavior="padding" style={styles.fill}>
+    // Touches outside what it holds reach what is behind it (a sheet's dimmed backdrop).
+    <KeyboardAvoidingView behavior="padding" style={styles.fill} pointerEvents="box-none">
       {children}
     </KeyboardAvoidingView>
   );

@@ -1,0 +1,26 @@
+import { Stack } from 'expo-router';
+import { ADMIN } from '@campaignsites/design-tokens';
+import { Titled } from '@/components/HeaderTitle';
+import { useReduceMotion } from '@/lib/motion';
+import { useTheme } from '@/theme/ThemeProvider';
+
+/** The Users tab (MOB-31): the search, and a user pushed above it with a back button and swipe-back. */
+export default function UsersStack() {
+  const t = useTheme();
+  const reduceMotion = useReduceMotion();
+  return (
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: t.colors.background },
+        headerStyle: { backgroundColor: t.colors.surface },
+        headerTintColor: t.colors.accent,
+        headerTitleStyle: { color: t.colors.text },
+        animation: reduceMotion ? 'fade' : 'default',
+      }}
+    >
+      <Stack.Screen name="index" />
+      <Stack.Screen name="[id]" options={{ headerShown: true, title: 'User', headerTitle: () => <Titled emoji={ADMIN.users} title="User" />, headerBackTitle: 'Users' }} />
+    </Stack>
+  );
+}

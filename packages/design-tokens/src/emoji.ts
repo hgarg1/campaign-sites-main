@@ -83,6 +83,8 @@ export const SIGN = {
   unlocked: '🔓',
   warning: '⚠️',
   blocked: '🚫',
+  /** Suspend an account, as the web's user page marks it (MOB-31). */
+  suspend: '⛔',
   tip: '💡',
   attention: '✋',
   offline: '📴',

@@ -61,6 +61,7 @@ function AdminWorkspace() {
         <Tabs screenListeners={screenListeners} screenOptions={screenOptions}>
           <Tabs.Screen name="index" options={{ title: 'Overview', tabBarIcon: ({ color, focused }) => <TabEmoji emoji={ADMIN_TAB_EMOJI.index} focused={focused} color={color} rail={rail} /> }} />
           <Tabs.Screen name="alerts" options={{ title: 'Alerts', ...tab(can.has('alerts')), tabBarIcon: ({ color, focused }) => <TabEmoji emoji={ADMIN_TAB_EMOJI.alerts} focused={focused} color={color} rail={rail} /> }} />
+          <Tabs.Screen name="users" options={{ title: 'Users', ...tab(can.has('users')), tabBarIcon: ({ color, focused }) => <TabEmoji emoji={ADMIN_TAB_EMOJI.users} focused={focused} color={color} rail={rail} /> }} />
           <Tabs.Screen name="more" options={{ title: 'More', tabBarIcon: ({ color, focused }) => <TabEmoji emoji={ADMIN_TAB_EMOJI.more} focused={focused} color={color} rail={rail} /> }} />
         </Tabs>
       ) : null}

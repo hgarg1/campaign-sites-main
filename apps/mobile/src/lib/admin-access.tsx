@@ -99,24 +99,29 @@ export function leaveAdmin() {
 /** What asks for the person's passkey each time (MOB-28's step-up). */
 export const STEP_UP_CAPABILITIES: MobileAdminCapability[] = ['suspendUsers', 'signOutDevices', 'suspendOrganizations', 'archiveWebsites'];
 
-/** One line of "What your role allows": an area, and what may be done there. */
-export type AllowedArea = { emoji: string; area: string; verbs: string[] };
+/** One line of "What your role allows": an area, what may be done there, and its tab once it has one here. */
+export type AllowedArea = { emoji: string; area: string; verbs: string[]; tab?: AdminTab };
+
+/** The admin areas with a tab of their own in the app so far (MOB-30 on). */
+export type AdminTab = 'alerts' | 'users';
 
 const AREAS: {
   emoji: string;
   area: string;
   see: MobileAdminCapability;
   acts: [MobileAdminCapability, string][];
+  tab?: AdminTab;
 }[] = [
-  { emoji: ADMIN.monitoring, area: 'Alerts', see: 'alerts', acts: [] },
+  { emoji: ADMIN.monitoring, area: 'Alerts', see: 'alerts', acts: [], tab: 'alerts' },
   { emoji: ADMIN.builds, area: 'Builds', see: 'builds', acts: [] },
   {
     emoji: ADMIN.users,
     area: 'Users',
     see: 'users',
+    tab: 'users',
     acts: [
       ['suspendUsers', 'suspend'],
-      ['reinstateUsers', 'reinstate'],
+      ['reinstateUsers', 'unsuspend'],
       ['signOutDevices', 'sign devices out'],
     ],
   },
@@ -148,5 +153,6 @@ export function allowedAreas(can: MobileAdminCapability[]): AllowedArea[] {
     emoji: a.emoji,
     area: a.area,
     verbs: ['see', ...a.acts.filter(([c]) => has.has(c)).map(([, verb]) => verb)],
+    ...(a.tab ? { tab: a.tab } : {}),
   }));
 }

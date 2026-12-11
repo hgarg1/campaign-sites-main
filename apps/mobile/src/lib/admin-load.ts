@@ -5,7 +5,7 @@
  * revoked passkey, the claim removed) asks again, which closes the
  * workspace; a role without this area's claim is told so.
  */
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { ApiError } from './api';
 import { useAdminAccess } from './admin-access';
@@ -16,6 +16,8 @@ export type AdminLoad<T> =
   | {
       status: 'ready';
       data: T;
+      /** The path it came from: a screen whose path changes (a search) knows when it shows an older answer. */
+      path: string;
       loadedAt: number;
       offline?: boolean;
       /** A refresh that failed for another reason: what was loaded stays, with this said above it. */
@@ -39,12 +41,17 @@ export function useAdminLoad<T>(path: string) {
   const { reload: recheck } = useAdminAccess();
   const [load, setLoad] = useState<AdminLoad<T>>({ status: 'loading' });
   const [refreshing, setRefreshing] = useState(false);
+  // The path asked for last: an answer to an earlier one (a slower search) is dropped.
+  const latest = useRef(path);
 
   const fetchIt = useCallback(async () => {
+    latest.current = path;
     try {
       const data = await api.get<T>(path);
-      setLoad({ status: 'ready', data, loadedAt: Date.now() });
+      if (latest.current !== path) return;
+      setLoad({ status: 'ready', data, path, loadedAt: Date.now() });
     } catch (e) {
+      if (latest.current !== path) return;
       if (e instanceof ApiError && e.status === 0) {
         setLoad((prev) => (prev.status === 'ready' ? { ...prev, offline: true } : { status: 'error', message: e.message, retry: true }));
         return;

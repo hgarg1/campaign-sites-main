@@ -397,3 +397,39 @@ export type MobileAdminAlerts = {
   builds: boolean;
   asOf: string;
 };
+
+/** MOB-31: a person's account, as the web's users list shows it. */
+export type MobileAdminUserRole = 'USER' | 'ADMIN' | 'GLOBAL_ADMIN';
+export type MobileAdminUserStatus = 'active' | 'suspended' | 'deleted';
+
+export type MobileAdminUserRow = {
+  id: string;
+  email: string;
+  name: string | null;
+  role: MobileAdminUserRole;
+  status: MobileAdminUserStatus;
+  lastLogin: string | null;
+  organizationCount: number;
+};
+
+/** GET /api/mobile/admin/users?q=&page= */
+export type MobileAdminUserList = { users: MobileAdminUserRow[]; total: number; page: number; pageSize: number };
+
+/** GET /api/mobile/admin/users/[id]: as the web's user page shows them, with the phones they're signed in on. */
+export type MobileAdminUserDetail = {
+  id: string;
+  email: string;
+  name: string | null;
+  role: MobileAdminUserRole;
+  status: MobileAdminUserStatus;
+  createdAt: string;
+  lastLogin: string | null;
+  suspendedAt: string | null;
+  /** Who suspended them: a name, or an email. */
+  suspendedBy: string | null;
+  passkeyCount: number;
+  organizations: { id: string; name: string; role: 'OWNER' | 'ADMIN' | 'MEMBER' }[];
+  /** The platform-admin roles they hold, if active. */
+  adminRoles: string[];
+  devices: { id: string; label: string; platform: string; appVersion: string | null; signedInAt: string; lastSeenAt: string | null }[];
+};

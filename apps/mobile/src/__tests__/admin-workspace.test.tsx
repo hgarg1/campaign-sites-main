@@ -190,10 +190,17 @@ describe('what the role allows', () => {
     expect(allowedAreas(ALL).map((a) => `${a.area}: ${sayVerbs(a.verbs)}`)).toEqual([
       'Alerts: See',
       'Builds: See',
-      'Users: See, suspend, reinstate and sign devices out',
+      'Users: See, suspend, unsuspend and sign devices out',
       'Organizations: See, suspend and reactivate',
       'Websites: See, rebuild and archive',
       'App releases: See',
+    ]);
+  });
+
+  it('names the tab of an area the app has one for', () => {
+    expect(allowedAreas(ALL).filter((a) => a.tab).map((a) => [a.area, a.tab])).toEqual([
+      ['Alerts', 'alerts'],
+      ['Users', 'users'],
     ]);
   });
 
