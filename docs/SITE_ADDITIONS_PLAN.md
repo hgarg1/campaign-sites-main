@@ -434,6 +434,41 @@ The feature was rebased onto main after BILL Phase 1 and MOB-19 to MOB-26 landed
 **Rough size:** about 6–8 weeks for one engineer through Phase 5, not counting the components
 that requests turn out to need.
 
+### Phase 7 — a new page, and the form redone (planned 2026-12-10)
+
+A request could only add a section to a page the site already has. A tenant who wants a new page (an
+"Our plan for water" page, a volunteer page) had nowhere to ask for it.
+
+- **ADD-17 · A new page as the target.**
+  - **Data.** A request gets `newPage` (JSON: `title`, `navLabel`, `inMenu`, `intro`). `pageSlug` holds the new page's address.
+  - **Address.** The address must:
+    - be a valid slug;
+    - not be a page of the live site;
+    - not be claimed by another open request;
+    - not be one the renderer serves itself (privacy, accessibility, its system pages and SEO's reserved prefixes).
+  - **Page limit.** A site has at most 12 pages.
+  - **Menu.** The page goes in the menu only when the menu has room (6 links). Otherwise it is left out of the menu and the form says so.
+  - **Wording.** The title is the requester's own words. A menu label is needed when the title is longer than 24 characters. The intro line (optional) is used verbatim.
+- **ADD-18 · Fit, preview and go live as a page.**
+  - **Fit.** The fit is told the page is new, with a page header above the section.
+  - **Building the page.** Code builds the page and appends it to the live spec:
+    - a header (hero `statement`) from the title and intro, with the home hero's own button;
+    - then the fitted section.
+  - **Checks.** Nothing else may change (checked). A stale preview of a new page is rebuilt when its address is still free and the site's details are as they were.
+  - **Going live.** The editor's draft gets the page too, so the next publish keeps it. A draft that meanwhile made a page at that address is not overwritten; the publish then asks, as for a dropped section.
+  - **Everywhere else.** Staff, approvers and the phone see "New page /x".
+- **ADD-19 · The form, redone.**
+  - **Steps.** Emoji-guided steps in the portal's own style (✏️ name, 📍 where, 💬 describe, 📝 your words, 🖼️ photos, 🚀 send).
+  - **Where.** "📍 Where" offers 📄 a page the site has (with the page outline) or ✨ a new page. The new page shows its address, its place in the menu and why it is left out when the menu is full.
+  - **Side panel.** A summary panel says what will be sent and what is still missing.
+
+### Phase 8 — closing the gaps (planned 2026-12-10)
+
+- **ADD-20 · The tenant bell shows what is for you.** Next to governance notices, a "For you" list shows the person's own notices for this organization, additions included. A notice's link is followed only when it stays inside this organization's portal. Notices can be marked read.
+- **ADD-21 · A renderer rollback is caught when it happens.** The hourly site monitor compares the deployed renderer's components with those the live sites use. It tells `additions:build` staff once per renderer build when a live site uses something the renderer cannot draw.
+- **ADD-22 · No scoping race.** Storing a release holds a shared lock on each scopable component it uses; scoping one holds the exclusive lock. So a scoping that lands mid-build either sees the release or is seen by it.
+- **ADD-23 · The phone shows the target.** The phone shows each request's target ("New page /x" or the page), and the requester can withdraw a request there.
+
 ## Decisions (decided 2026-12-10)
 
 | # | Decision | Decided |

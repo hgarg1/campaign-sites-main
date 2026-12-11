@@ -165,7 +165,7 @@ export function ApprovalPanel({
           <p className="text-sm text-gray-700">It is on the live site{a?.decidedBy ? `, approved by ${a.decidedBy}` : ''}.</p>
           {ctx.liveUrl && (
             <a href={ctx.liveUrl} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50">
-              See it on the site <span aria-hidden="true">↗</span>
+              {addition.newPage ? 'See the new page' : 'See it on the site'} <span aria-hidden="true">↗</span>
               <span className="sr-only">(opens in a new tab)</span>
             </a>
           )}

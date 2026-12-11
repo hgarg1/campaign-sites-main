@@ -27,12 +27,28 @@ export interface TextBlock {
   label: string;
   text: string;
 }
+/** ADD-17: a request for a new page of its own (lib/additions NewPage). */
+export interface NewPage {
+  title: string;
+  navLabel: string | null;
+  inMenu: boolean;
+  intro: string | null;
+}
+/** The live site's menu: its links now, and how many it holds. */
+export interface SiteMenu {
+  items: Array<{ label: string; href: string }>;
+  max: number;
+}
 
 export interface Addition {
   id: string;
   title: string;
   pageSlug: string;
   placement: Placement;
+  /** Set when it asks for a new page at `pageSlug`. */
+  newPage?: NewPage | null;
+  /** Whether the preview's new page is in the menu (the menu may have filled since it was asked for); null before a preview. */
+  inMenu?: boolean | null;
   prompt: string;
   providedText: TextBlock[];
   assetIds: string[];
@@ -70,6 +86,11 @@ export interface Limits {
   openPerSite: number;
   submitsPerDay: number;
   sectionsPerPage: number;
+  pageTitle?: number;
+  navLabel?: number;
+  intro?: number;
+  pagesPerSite?: number;
+  menuItems?: number;
 }
 
 export interface AdditionsIndex {
@@ -81,6 +102,7 @@ export interface AdditionsIndex {
   limits: Limits;
   pages: SitePage[];
   live: boolean;
+  menu?: SiteMenu;
 }
 
 type Tone = 'gray' | 'blue' | 'amber' | 'green' | 'red';
@@ -243,6 +265,12 @@ export function WorkingBar({ label }: { label: string }) {
 }
 
 export const CLOSED = new Set<AdditionStatus>(['LIVE', 'DECLINED', 'REJECTED', 'EXPIRED', 'WITHDRAWN']);
+
+/** Where a request goes, in a few words: "✨ New page /water" or "📄 Issues (/issues)". */
+export function targetText(a: Pick<Addition, 'pageSlug' | 'newPage'>, page: SitePage | undefined): { emoji: string; text: string } {
+  if (a.newPage) return { emoji: '✨', text: `New page “${a.newPage.title}” at /${a.pageSlug}` };
+  return { emoji: '📄', text: page ? `${page.title || 'Home'} (/${page.slug})` : `/${a.pageSlug}` };
+}
 
 export function placementText(placement: Placement, page: SitePage | undefined): string {
   if ('auto' in placement) return 'Wherever it fits best';

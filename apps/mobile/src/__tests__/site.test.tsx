@@ -294,6 +294,22 @@ describe('ADD-16 site additions on the phone', () => {
     expect(post).toHaveBeenCalledWith('/api/tenant/o1/websites/w1/releases/ra/preview');
   });
 
+  it('says where an addition goes, and opens its preview on that page (ADD-23)', async () => {
+    const { Linking } = jest.requireActual<typeof import('react-native')>('react-native');
+    jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined as never);
+    const { api, post } = fakeApi({ liveReleaseId: 'live', canApprove: true, canPublish: true, releases: [asking({ pageSlug: 'water', newPageTitle: 'Water for Arizona' }), LIVE] });
+    await renderSite(api);
+    expect(await screen.findByLabelText('New page “Water for Arizona” at /water')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('See the preview of “Rides to the polls”'));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/tenant/o1/websites/w1/releases/ra/preview?page=water'));
+  });
+
+  it('names the home page as the target, and says nothing for an older server', async () => {
+    const { api } = fakeApi({ liveReleaseId: 'live', canApprove: true, canPublish: true, releases: [asking({ pageSlug: '', newPageTitle: null }), LIVE] });
+    await renderSite(api);
+    expect(await screen.findByLabelText('On the home page')).toBeTruthy();
+  });
+
   it('the requester sees who decides instead of buttons, unless they are the only approver', async () => {
     const { api } = fakeApi({ liveReleaseId: 'live', canApprove: true, canPublish: true, releases: [asking({ mine: true, canDecide: false }), LIVE] });
     await renderSite(api);

@@ -16,7 +16,7 @@ const db = {
   buildJob: { findUnique: jest.fn(), findFirst: jest.fn(async () => null), create: jest.fn(), update: jest.fn(), updateMany: jest.fn(), count: jest.fn(async () => 0) },
   $executeRaw: jest.fn(async () => 1),
   releaseApproval: { updateMany: jest.fn() },
-  catalogComponent: { findUnique: jest.fn(async () => null) },
+  catalogComponent: { findUnique: jest.fn(async () => null), findMany: jest.fn(async () => []) },
   $transaction: jest.fn(),
 };
 db.$transaction.mockImplementation(async (fn: (tx: typeof db) => unknown) => fn(db));
@@ -41,10 +41,10 @@ jest.mock('@campaignsites/ai-pipeline', () => ({
 import { createReleaseFromSpec } from '@campaignsites/provisioning-core';
 import type { AdditionFitResult } from '@campaignsites/ai-pipeline';
 import { fitAddition } from '@campaignsites/ai-pipeline';
-import { siteSpec } from '@campaignsites/site-spec';
+import { siteNav, siteSpec } from '@campaignsites/site-spec';
 import { sampleSections, sampleSite } from '@campaignsites/site-components/src/fixtures';
 import { start } from 'workflow/api';
-import { additionProblems, additionSectionId, assembleAddition, placeAddition, type Spec } from '@/lib/addition-assemble';
+import { MENU_FULL_NOTE, additionPageHeaderId, additionProblems, additionSectionId, assembleAddition, placeAddition, placeNewPage, type Spec } from '@/lib/addition-assemble';
 import { prepareFit, runFit, settleFit } from '@/lib/addition-fit-run';
 import { startAdditionFit } from '@/lib/addition-fit-runner';
 import { markStale } from '@/lib/addition-stale';
@@ -116,6 +116,72 @@ describe('placeAddition and additionProblems', () => {
     const theme = structuredClone(placed.spec);
     (theme as Record<string, unknown>).theme = { ...(theme.theme as object), radius: 'none' };
     expect(additionProblems(LIVE, theme, '', 1).join(' ')).toMatch(/Something other than the page changed|theme/);
+  });
+});
+
+describe('a new page (ADD-18)', () => {
+  const ASKED = { title: 'Water for Arizona', navLabel: 'Water', inMenu: true, intro: 'Clean water for every family.' };
+
+  it('makes a page with a header and the addition, where the draft would put it, and changes nothing else', () => {
+    const placed = placeNewPage(LIVE, 'water', ASKED, BIO, 'add_1');
+    expect(placed.ok).toBe(true);
+    if (!placed.ok || !placed.page) throw new Error('not placed');
+    const page = placed.spec.pages[placed.page.at];
+    expect(page).toMatchObject({ slug: 'water', title: 'Water for Arizona', description: 'Clean water for every family.', navLabel: 'Water' });
+    expect(page).not.toHaveProperty('hideFromNav');
+    expect(page.sections.map((x) => [x.id, x.type])).toEqual([
+      [additionPageHeaderId('add_1'), 'hero'],
+      [additionSectionId('add_1'), 'bio'],
+    ]);
+    expect(page.sections[0].content).toMatchObject({ headline: 'Water for Arizona', subhead: 'Clean water for every family.' });
+    // Home first, then by address: the order a publish from the editor keeps.
+    const slugs = placed.spec.pages.map((p) => p.slug);
+    expect(slugs[0]).toBe('');
+    expect(slugs.slice(1)).toEqual([...slugs.slice(1)].sort((a, b) => a.localeCompare(b)));
+    expect(additionProblems(LIVE, placed.spec, 'water', 1, placed.page.at)).toEqual([]);
+    expect(LIVE.pages.some((p) => p.slug === 'water')).toBe(false);
+  });
+
+  it('leaves the page out of the menu when it asked to be, or the menu is full', () => {
+    const hidden = placeNewPage(LIVE, 'water', { ...ASKED, inMenu: false }, BIO, 'add_1');
+    if (!hidden.ok || !hidden.page) throw new Error('not placed');
+    expect(hidden.spec.pages[hidden.page.at]).toMatchObject({ hideFromNav: true });
+    expect(hidden.page).toMatchObject({ inMenu: false, menuFull: false });
+
+    const crowded = structuredClone(LIVE);
+    for (const x of ['a', 'b', 'c', 'd', 'e', 'f']) crowded.pages.push({ ...structuredClone(crowded.pages[0]), slug: `p-${x}`, title: x, sections: [structuredClone(crowded.pages[0].sections[1])] });
+    const full = placeNewPage(crowded, 'water', ASKED, BIO, 'add_1');
+    if (!full.ok || !full.page) throw new Error('not placed');
+    expect(full.page).toMatchObject({ inMenu: false, menuFull: true });
+    expect(full.spec.pages[full.page.at]).toMatchObject({ hideFromNav: true });
+  });
+
+  it('refuses an address the site has now, and a site at its page limit', () => {
+    const taken = structuredClone(LIVE);
+    taken.pages.push({ ...structuredClone(taken.pages[0]), slug: 'water', sections: [structuredClone(taken.pages[0].sections[1])] });
+    expect(placeNewPage(taken, 'water', ASKED, BIO, 'a')).toMatchObject({ ok: false, reason: expect.stringMatching(/has a page at \/water/) });
+    const many = structuredClone(LIVE);
+    while (many.pages.length < 12) many.pages.push({ ...structuredClone(many.pages[0]), slug: `p${many.pages.length}`, sections: [structuredClone(many.pages[0].sections[1])] });
+    expect(placeNewPage(many, 'water', ASKED, BIO, 'a')).toMatchObject({ ok: false, reason: expect.stringMatching(/12 pages/) });
+  });
+
+  it('notices a change to another page or a page that holds more than it should', () => {
+    const placed = placeNewPage(LIVE, 'water', ASKED, BIO, 'add_1');
+    if (!placed.ok || !placed.page) throw new Error('not placed');
+    const other = structuredClone(placed.spec);
+    other.pages[0].title = 'Changed';
+    expect(additionProblems(LIVE, other, 'water', 1, placed.page.at)).toContain('Another page changed.');
+    const more = structuredClone(placed.spec);
+    more.pages[placed.page.at].sections.push(structuredClone(LIVE.pages[0].sections[1]));
+    expect(additionProblems(LIVE, more, 'water', 1, placed.page.at).join(' ')).toMatch(/something other than its header|Duplicate|id/i);
+  });
+
+  it('assembles a request for a new page into its own preview, and keeps where the page went', async () => {
+    db.additionRequest.findFirst.mockResolvedValue({ ...REQUEST, pageSlug: 'water', placement: { auto: true }, newPage: ASKED });
+    expect(await assembleAddition('add_1', 'job_1', FIT, { verify: jest.fn(async () => ({ ok: true })) })).toEqual({ status: 'PREVIEW_READY', releaseId: 'rel_preview' });
+    const spec = (createReleaseFromSpec as jest.Mock).mock.calls[0][1] as Spec;
+    expect(spec.pages.find((p) => p.slug === 'water')?.sections).toHaveLength(2);
+    expect(db.additionRequest.updateMany.mock.calls[0][0].data.fit).toMatchObject({ sectionId: additionSectionId('add_1'), pageHeaderId: additionPageHeaderId('add_1'), inMenu: true });
   });
 });
 
@@ -363,7 +429,83 @@ describe('stale previews', () => {
   });
 });
 
+describe('a new page through the fit and a stale preview (ADD-18)', () => {
+  const ASKED = { title: 'Water for Arizona', navLabel: null, inMenu: true, intro: null };
+  const NEW_REQ = { ...REQUEST, pageSlug: 'water', placement: { auto: true }, newPage: ASKED };
+
+  it('fits the section for a page that holds only its header', async () => {
+    db.additionRequest.findFirst.mockResolvedValue(NEW_REQ);
+    db.buildJob.findUnique.mockResolvedValue({ status: 'IN_PROGRESS', output: null });
+    (fitAddition as jest.Mock).mockResolvedValueOnce(FIT);
+    expect(await runFit('add_1', 'job_1')).toEqual(FIT);
+    expect((fitAddition as jest.Mock).mock.calls[0][1].page).toEqual({ slug: 'water', title: 'Water for Arizona', sections: [{ type: 'hero', variant: 'statement' }] });
+  });
+
+  it('calls no model when the live site took the address since', async () => {
+    const taken = structuredClone(LIVE);
+    taken.pages.push({ ...structuredClone(LIVE.pages[0]), slug: 'water', title: 'Water' });
+    db.website.findUnique.mockResolvedValue({ id: 'w1', name: 'x', liveReleaseId: 'rel_live', liveRelease: { id: 'rel_live', spec: taken } });
+    db.additionRequest.findFirst.mockResolvedValue(NEW_REQ);
+    db.buildJob.findUnique.mockResolvedValue({ status: 'IN_PROGRESS', output: null });
+    expect(await runFit('add_1', 'job_1')).toMatchObject({ kind: 'failed', summary: expect.stringMatching(/page at \/water now/) });
+    expect(fitAddition).not.toHaveBeenCalled();
+  });
+
+  it('calls no model when the live site has filled its pages since', async () => {
+    const many = structuredClone(LIVE);
+    while (many.pages.length < 12) many.pages.push({ ...structuredClone(LIVE.pages[0]), slug: `p${many.pages.length}`, title: 'P' });
+    db.website.findUnique.mockResolvedValue({ id: 'w1', name: 'x', liveReleaseId: 'rel_live', liveRelease: { id: 'rel_live', spec: many } });
+    db.additionRequest.findFirst.mockResolvedValue(NEW_REQ);
+    db.buildJob.findUnique.mockResolvedValue({ status: 'IN_PROGRESS', output: null });
+    expect(await runFit('add_1', 'job_1')).toMatchObject({ kind: 'failed', summary: expect.stringMatching(/12 pages now/) });
+    expect(fitAddition).not.toHaveBeenCalled();
+  });
+
+  it('says once that the menu was full, and stops saying it when a rebuild finds room', async () => {
+    // A full menu, and still a valid site: exactly six links.
+    const crowded = structuredClone(LIVE);
+    for (let n = 0; siteNav(crowded as never).length < 6; n++) crowded.pages.push({ ...structuredClone(LIVE.pages[0]), slug: `p-${n}`, title: `P${n}`, sections: [structuredClone(LIVE.pages[0].sections[1])] });
+    db.additionRequest.findFirst.mockResolvedValue(NEW_REQ);
+    db.website.findUnique.mockResolvedValue({ id: 'w1', name: 'x', liveReleaseId: 'rel_live', liveRelease: { id: 'rel_live', spec: crowded } });
+    const ok = { verify: jest.fn(async () => ({ ok: true })) };
+    const withNote = { ...FIT, summary: `Prepared.${MENU_FULL_NOTE}` };
+    await assembleAddition('add_1', 'job_1', withNote, ok);
+    expect(db.additionRequest.updateMany.mock.calls[0][0].data.fit).toMatchObject({ summary: `Prepared.${MENU_FULL_NOTE}`, inMenu: false });
+    db.website.findUnique.mockResolvedValue({ id: 'w1', name: 'x', liveReleaseId: 'rel_live', liveRelease: { id: 'rel_live', spec: LIVE } });
+    await assembleAddition('add_1', 'job_1', withNote, ok);
+    expect(db.additionRequest.updateMany.mock.calls[1][0].data.fit).toMatchObject({ summary: 'Prepared.', inMenu: true });
+  });
+
+  it('rebuilds a stale new page while its address is free, and says so when it is not', async () => {
+    const stale = { ...NEW_REQ, status: 'STALE', baseReleaseId: 'rel_old', fit: FIT };
+    db.additionRequest.findUnique.mockResolvedValue(stale);
+    db.additionRequest.findFirst.mockResolvedValue(stale);
+    const moved = structuredClone(LIVE);
+    moved.pages[0].sections.pop();
+    db.siteRelease.findUnique.mockResolvedValue({ spec: LIVE });
+    db.website.findUnique.mockResolvedValue({ id: 'w1', name: 'x', liveRelease: { id: 'rel_live', spec: moved } });
+    // Another page changed; the new page has nothing on the live site to compare with.
+    expect(await refitStale('add_1', { verify: jest.fn(async () => ({ ok: true })) })).toBe('PREVIEW_READY');
+
+    jest.clearAllMocks();
+    const taken = structuredClone(LIVE);
+    taken.pages.push({ ...structuredClone(LIVE.pages[0]), slug: 'water', title: 'Water' });
+    db.additionRequest.findUnique.mockResolvedValue(stale);
+    db.siteRelease.findUnique.mockResolvedValue({ spec: LIVE });
+    db.website.findUnique.mockResolvedValue({ id: 'w1', name: 'x', liveRelease: { id: 'rel_live', spec: taken } });
+    expect(await refitStale('add_1')).toBe('page_changed');
+    expect(db.additionRequest.updateMany.mock.calls[0][0].data.fit.summary).toMatch(/page at \/water now/);
+    expect(createReleaseFromSpec).not.toHaveBeenCalled();
+  });
+});
+
 describe('what tenants see of a fit', () => {
+  it('shows whether the preview put the new page in the menu, not only whether it was asked for (ADD-18)', () => {
+    const row = { ...REQUEST, newPage: { title: 'W', navLabel: null, inMenu: true, intro: null }, previewReleaseId: 'rel_p', fit: { kind: 'section', summary: 's', index: 1, inMenu: false } };
+    expect(additionView(row as never).inMenu).toBe(false);
+    expect(additionView({ ...row, previewReleaseId: null } as never).inMenu).toBeNull();
+  });
+
   it('shows the code-written summary and where it went, never the model\'s error, brief or flags', () => {
     const view = additionView({
       ...REQUEST, status: 'NEEDS_COMPONENT', previewReleaseId: null, staffNote: null, liveAt: null, createdAt: new Date(), updatedAt: new Date(), fitAttempts: 1,

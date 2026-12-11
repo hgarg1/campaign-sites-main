@@ -1,11 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { TenantLayout } from '@/components/tenant/shared';
 import { AdditionForm } from '@/components/tenant/additions/AdditionForm';
-import { CLOSED, STATUS, Skeleton, StatusBadge, isWorking, nextStep, readJson, usePolling, type AdditionsIndex } from '@/components/tenant/additions/shared';
+import { CLOSED, Skeleton, StatusBadge, isWorking, nextStep, readJson, targetText, usePolling, type AdditionsIndex } from '@/components/tenant/additions/shared';
 
 /**
  * ADD-7: site additions. Ask for something new on the site (photos, your own
@@ -23,6 +23,17 @@ export default function AdditionsPage() {
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [view, setView] = useState<'open' | 'finished'>('open');
+  const formHeading = useRef<HTMLHeadingElement>(null);
+  const newButton = useRef<HTMLButtonElement>(null);
+  // The button that opened the form goes away with it: focus moves to the form, and back when it closes.
+  const toggled = useRef(false);
+  useEffect(() => {
+    if (!toggled.current) {
+      toggled.current = true;
+      return;
+    }
+    requestAnimationFrame(() => (creating ? formHeading.current : newButton.current)?.focus());
+  }, [creating]);
 
   const load = useCallback(() => {
     setError(null);
@@ -55,14 +66,22 @@ export default function AdditionsPage() {
       {!index && !error && <Skeleton label="Loading requests" />}
 
       {index && creating && (
-        <section className="mb-6 rounded-xl border border-gray-200 bg-white p-6" aria-labelledby="new-addition-title">
-          <h2 id="new-addition-title" className="mb-1 text-lg font-semibold text-gray-900">
-            New request
-          </h2>
-          <p className="mb-5 text-sm text-gray-600">It is added to the live version of the site. Nothing changes on the live site until an approver agrees.</p>
+        <section className="mb-6" aria-labelledby="new-addition-title">
+          <div className="mb-5 flex items-start gap-3">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-2xl ring-1 ring-inset ring-brand-100" aria-hidden="true">
+              ➕
+            </span>
+            <div>
+              <h2 id="new-addition-title" ref={formHeading} tabIndex={-1} className="text-lg font-semibold text-gray-900">
+                New request
+              </h2>
+              <p className="text-sm text-gray-600">It is added to the live version of the site. Nothing changes on the live site until an approver agrees.</p>
+            </div>
+          </div>
           <AdditionForm
             apiBase={apiBase}
             pages={index.pages}
+            menu={index.menu}
             limits={index.limits}
             onCancel={() => setCreating(false)}
             onSaved={(a) => router.push(detail(a.id))}
@@ -74,20 +93,28 @@ export default function AdditionsPage() {
         <div className="mb-6 flex flex-col gap-3 rounded-xl border border-gray-200 bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-sm font-semibold text-gray-900">How it works</h2>
-            <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-sm text-gray-600">
-              <li>Describe what you want, with your photos and words.</li>
-              <li>We prepare a preview link from the site’s building blocks, or ask platform staff to build something new.</li>
-              <li>An approver in your organization agrees, and it goes live.</li>
+            <ol className="mt-2 space-y-1 text-sm text-gray-600">
+              <li className="flex gap-2">
+                <span aria-hidden="true">💬</span>Describe what you want, on a page the site has or a new page, with your photos and words.
+              </li>
+              <li className="flex gap-2">
+                <span aria-hidden="true">👀</span>We prepare a preview link from the site’s building blocks, or ask platform staff to build something new.
+              </li>
+              <li className="flex gap-2">
+                <span aria-hidden="true">✅</span>An approver in your organization agrees, and it goes live.
+              </li>
             </ol>
           </div>
           {index.canRequest ? (
             <div className="flex shrink-0 flex-col items-start gap-1 sm:items-end">
               <button
+                ref={newButton}
                 type="button"
                 onClick={() => setCreating(true)}
                 disabled={atLimit || index.pages.length === 0}
-                className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-brand-700 disabled:opacity-50"
               >
+                <span aria-hidden="true">➕</span>
                 New request
               </button>
               {atLimit && (
@@ -154,6 +181,15 @@ export default function AdditionsPage() {
                           {forMe(a) && <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">Needs your decision</span>}
                         </p>
                         <p className="truncate text-sm text-gray-600">{nextStep(a).lead}</p>
+                        {(() => {
+                          const t = targetText(a, index.pages.find((p) => p.slug === a.pageSlug));
+                          return (
+                            <p className="mt-0.5 truncate text-xs text-gray-500">
+                              <span aria-hidden="true">{t.emoji} </span>
+                              {t.text}
+                            </p>
+                          );
+                        })()}
                       </div>
                       <div className="flex shrink-0 items-center gap-3 text-xs text-gray-500">
                         <span>

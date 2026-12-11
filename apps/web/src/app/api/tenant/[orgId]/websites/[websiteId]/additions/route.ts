@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/database';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { writeAuditLog } from '@/app/api/tenant/auth-utils';
@@ -50,6 +51,8 @@ export async function GET(_req: NextRequest, { params }: Params) {
       limits: ADDITION_LIMITS,
       pages: context.pages,
       live: context.live,
+      /** ADD-17: the live menu, for a request that asks for a new page. */
+      menu: context.menu,
     });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
@@ -80,6 +83,7 @@ export async function POST(req: NextRequest, { params }: Params) {
       prompt: input.prompt,
       providedText: input.providedText,
       assetIds: input.assetIds,
+      newPage: input.newPage ?? Prisma.DbNull,
     });
     await writeAuditLog({ orgId: params.orgId, actorUserId: access.userId, action: 'website.addition.create', extra: { websiteId: website.id, additionId: created.id } });
     return NextResponse.json({ addition: additionView(created) }, { status: 201 });

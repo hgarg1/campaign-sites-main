@@ -29,14 +29,20 @@ export async function refitStale(requestId: string, deps: Partial<AssembleDeps> 
   // The section was written from the page and from the site's facts (name, office, contact
   // email), so it is reused only when both are as they were.
   const siteOf = (spec: unknown) => canonicalJson((upgradeStoredSpec(spec) as { site?: unknown }).site ?? null);
-  if (!before || !now || canonicalJson(before) !== canonicalJson(now) || siteOf(old.spec) !== siteOf(site.liveRelease.spec)) {
+  const sameSite = siteOf(old.spec) === siteOf(site.liveRelease.spec);
+  // ADD-18: a new page was written for a page of its own; it is reused while its address is still free.
+  const unchanged = request.newPage ? !now : !!before && !!now && canonicalJson(before) === canonicalJson(now);
+  if (!unchanged || !sameSite) {
     await prisma.additionRequest.updateMany({
       where: { id: requestId, status: 'STALE', buildJobId: request.buildJobId },
       data: {
         fit: {
           ...(request.fit as object),
           refresh: 'page_changed',
-          summary: 'The page or the site\u2019s details changed on the live site after the preview was made, so it could not be updated on its own. Withdraw this request and ask again.',
+          summary:
+            request.newPage && now
+              ? `The live site has a page at /${request.pageSlug} now, so this preview could not be updated on its own. Withdraw this request and ask again with another address.`
+              : 'The page or the site\u2019s details changed on the live site after the preview was made, so it could not be updated on its own. Withdraw this request and ask again.',
         },
       },
     });

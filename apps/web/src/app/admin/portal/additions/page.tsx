@@ -53,6 +53,9 @@ interface Detail {
   prompt: string;
   providedText: Array<{ label?: string; text?: string }>;
   pageSlug: string;
+  newPage: { title: string; navLabel: string | null; inMenu: boolean; intro: string | null } | null;
+  /** Set for a request that asks for a new page, also while its details are the tenant's own draft. */
+  asksNewPage?: boolean;
   placement: unknown;
   fit: Record<string, unknown> | null;
   fitAttempts: number;
@@ -656,7 +659,14 @@ function Drawer({
                     {detail.website.name}
                   </p>
                   <p className="mt-1 text-xs text-gray-500">
-                    {detail.pageSlug ? `/${detail.pageSlug}` : 'Home page'} · asked by{' '}
+                    {detail.newPage
+                      ? `✨ New page “${detail.newPage.title}” at /${detail.pageSlug}${(detail.fit?.inMenu ?? detail.newPage.inMenu) === false ? ' (not in the menu)' : ''}`
+                      : detail.asksNewPage
+                        ? '✨ A new page'
+                        : detail.pageSlug
+                        ? `/${detail.pageSlug}`
+                        : 'Home page'}{' '}
+                    · asked by{' '}
                     {detail.requester
                       ? detail.requester.name || detail.requester.email
                       : 'someone who left'}

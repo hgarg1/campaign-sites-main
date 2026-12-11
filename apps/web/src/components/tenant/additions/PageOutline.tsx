@@ -35,7 +35,7 @@ export function PageOutline({
       <li key={`slot-${key}`}>
         <label
           className={`group flex cursor-pointer items-center gap-2 rounded-md border px-3 text-sm transition-colors focus-within:ring-2 focus-within:ring-brand-ring ${
-            on ? 'border-brand bg-brand-50 py-3 font-medium text-brand' : 'border-dashed border-gray-300 py-1.5 text-gray-500 hover:border-brand-300 hover:text-gray-800'
+            on ? 'border-brand bg-brand-50 py-3 font-medium text-brand-800' : 'border-dashed border-gray-300 py-1.5 text-gray-500 hover:border-brand-300 hover:text-gray-800'
           }`}
         >
           <input type="radio" name={name} value={key} checked={on} onChange={() => onChange(key)} className="h-3.5 w-3.5 accent-brand" />
@@ -51,7 +51,7 @@ export function PageOutline({
       <legend className="text-sm font-medium text-gray-900">Where on the page</legend>
       <label
         className={`mt-2 flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm focus-within:ring-2 focus-within:ring-brand-ring ${
-          value === 'auto' ? 'border-brand bg-brand-50 font-medium text-brand' : 'border-gray-200 text-gray-700 hover:border-brand-300'
+          value === 'auto' ? 'border-brand bg-brand-50 font-medium text-brand-800' : 'border-gray-200 text-gray-700 hover:border-brand-300'
         }`}
       >
         <input type="radio" name={name} value="auto" checked={value === 'auto'} onChange={() => onChange('auto')} className="h-3.5 w-3.5 accent-brand" />

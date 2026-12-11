@@ -91,6 +91,8 @@ export const SIGN = {
   celebrate: '🎉',
   wave: '👋',
   sparkle: '✨',
+  /** A page of a site (a site addition's target). */
+  page: '📄',
   recovered: '✅',
   failedBig: '❌',
 } as const;

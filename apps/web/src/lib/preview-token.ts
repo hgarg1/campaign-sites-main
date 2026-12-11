@@ -47,6 +47,8 @@ export function verifyPreviewToken(token: string, releaseId: string, opts: { now
   return want.length === given.length && timingSafeEqual(want, given);
 }
 
-export function previewUrl(releaseId: string, token: string): string {
-  return `https://${previewHost(releaseId)}/?token=${encodeURIComponent(token)}`;
+/** ADD-18: `page` (a spec page slug) opens the preview on that page; the token works on any path of the host. */
+export function previewUrl(releaseId: string, token: string, page = ''): string {
+  const path = /^[a-z0-9-]{1,40}$/.test(page) ? `/${page}` : '/';
+  return `https://${previewHost(releaseId)}${path}?token=${encodeURIComponent(token)}`;
 }

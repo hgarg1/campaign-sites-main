@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { MEDIA_KINDS, mediaInventory, mediaPath, photoGuide, type PhotoSuggestion } from '@campaignsites/site-spec';
 import { UpgradePrompt } from '@/components/tenant/billing/UpgradePrompt';
 import { refusalOf, responseError, type PlanRefusal } from '@/lib/billing/refusal-client';
@@ -76,6 +76,19 @@ export function MediaPicker({
   const [refusal, setRefusal] = useState<PlanRefusal | null>(null);
   /** The org, read from the API base (/api/tenant/:org/websites/:site), for the upgrade prompt. */
   const orgId = /^\/api\/tenant\/([^/]+)\//.exec(apiBase)?.[1] ?? null;
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const closeWith = useRef(onClose);
+  closeWith.current = onClose;
+
+  // ADD-19: a dialog takes focus when it opens and closes on Escape; the caller puts focus back.
+  useEffect(() => {
+    closeRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeWith.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const load = useCallback(() => {
     fetch(`${apiBase}/media`)
@@ -142,19 +155,20 @@ export function MediaPicker({
       <div className="max-h-[90vh] w-full max-w-3xl overflow-auto rounded-xl bg-white p-6 shadow-xl">
         <div className="mb-4 flex items-center justify-between">
           <h2 id="media-picker-title" className="text-lg font-semibold text-gray-900">Choose an image</h2>
-          <button type="button" onClick={onClose} className="text-sm text-gray-600 hover:text-gray-900">Close</button>
+          <button ref={closeRef} type="button" onClick={onClose} className="text-sm text-gray-600 hover:text-gray-900">Close</button>
         </div>
         {kinds && <p className="mb-3 text-xs text-gray-500">This spot crops {kinds.join(' or ')} images well.</p>}
         {error && <p className="mb-3 text-sm text-red-700" role="alert">{error}</p>}
         {refusal && orgId && <UpgradePrompt refusal={refusal} orgId={orgId} className="mb-3" onDismiss={() => setRefusal(null)} newTab />}
         {notice && <p className="mb-3 text-sm text-green-800" role="status">{notice}</p>}
-        <div className="grid grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {assets?.map((a) => (
             <div key={a.id} className="flex flex-col">
               <button
                 type="button"
                 disabled={!usable(a)}
                 onClick={() => onPick(a)}
+                aria-label={`${a.alt?.trim() || 'Untitled image'} (${a.kind})`}
                 className="overflow-hidden rounded-lg border border-gray-200 text-left hover:border-brand disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -173,7 +187,7 @@ export function MediaPicker({
               )}
             </div>
           ))}
-          {assets?.length === 0 && <p className="col-span-4 text-sm text-gray-500">No images yet. Upload one below.</p>}
+          {assets?.length === 0 && <p className="col-span-2 text-sm sm:col-span-4 text-gray-500">No images yet. Upload one below.</p>}
         </div>
 
         {assets && <PhotoGuidePanel assets={assets} canCut={canCut} />}

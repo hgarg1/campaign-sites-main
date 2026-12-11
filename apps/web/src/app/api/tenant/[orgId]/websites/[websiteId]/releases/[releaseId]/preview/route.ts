@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
  * the preview host without one.
  */
 export async function POST(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: { orgId: string; websiteId: string; releaseId: string } },
 ) {
   const access = await authorizeWebsiteRequest({
@@ -28,7 +28,9 @@ export async function POST(
     });
     if (!release) return NextResponse.json({ error: 'Not found' }, { status: 404 });
     const { token, expiresAt } = issuePreviewToken(release.id);
-    return NextResponse.json({ url: previewUrl(release.id, token), expiresAt }, { headers: { 'cache-control': 'no-store' } });
+    // ADD-18: ?page=<slug> opens it on that page (an addition's own page); anything else opens the home page.
+    const page = new URL(req.url).searchParams.get('page') ?? '';
+    return NextResponse.json({ url: previewUrl(release.id, token, page), expiresAt }, { headers: { 'cache-control': 'no-store' } });
   } catch {
     return NextResponse.json({ error: 'Previews are not available right now' }, { status: 503 });
   }

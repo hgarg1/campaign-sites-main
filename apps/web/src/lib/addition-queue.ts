@@ -131,7 +131,11 @@ export async function additionDetail(id: string, viewerId: string) {
     withTenant,
     prompt: withTenant ? '' : r.prompt,
     providedText: !withTenant && Array.isArray(r.providedText) ? r.providedText : [],
-    pageSlug: r.pageSlug,
+    // A draft's new-page address is made from its title: the tenant's own until they send it.
+    pageSlug: withTenant && r.newPage ? '' : r.pageSlug,
+    /** ADD-18: a request for a new page; a tenant's draft keeps its own words, the page's title among them. */
+    asksNewPage: !!r.newPage,
+    newPage: withTenant ? null : ((r.newPage ?? null) as { title: string; navLabel: string | null; inMenu: boolean; intro: string | null } | null),
     placement: r.placement,
     fit: withTenant ? null : r.fit,
     fitAttempts: r.fitAttempts,

@@ -81,6 +81,9 @@ const deny = (status = 403) => ({ ok: false, response: NextResponse.json({ error
 /** Grants the listed actions on websites; anything else is a 403. */
 const grant = (...actions: string[]) => auth.mockImplementation(async ({ permission }: { permission: { action: string } }) => (actions.includes(permission.action) ? allow() : deny()));
 
+/** Finds `row` by id; a lookup for a request holding a new page's address (ADD-17) finds none. */
+const onlyRow = (row: object) => async ({ where }: { where: { newPage?: unknown } }) => (where.newPage ? null : row);
+
 beforeEach(() => {
   jest.clearAllMocks();
   db.website.findUnique.mockResolvedValue({ liveRelease: { spec: LIVE_SPEC } });
@@ -88,8 +91,9 @@ beforeEach(() => {
   db.additionRequest.count.mockResolvedValue(0);
   db.additionRequest.create.mockImplementation(async ({ data }: { data: object }) => ({ ...ROW, ...data, id: 'add_new' }));
   db.additionRequest.updateMany.mockResolvedValue({ count: 1 });
-  db.additionRequest.findFirst.mockResolvedValue(ROW);
+  db.additionRequest.findFirst.mockImplementation(onlyRow(ROW));
   db.releaseApproval.updateMany.mockResolvedValue({ count: 0 });
+  db.page.findMany.mockResolvedValue([]);
   (canApprove as jest.Mock).mockResolvedValue(false);
 });
 
@@ -97,6 +101,7 @@ describe('parseAdditionInput', () => {
   it('tidies what a tenant typed and drops repeated photos', () => {
     expect(parseAdditionInput({ ...GOOD, prompt: `${GOOD.prompt}‮\u0007` })).toEqual({
       title: 'Schools plan',
+      newPage: null,
       pageSlug: '',
       placement: { after: 0 },
       prompt: GOOD.prompt,
@@ -429,5 +434,115 @@ describe('GET …/additions/:id approval context', () => {
     const body = await (await ONE(new NextRequest('http://x'), one)).json();
     expect(body).toMatchObject({ canDecide: true, approval: { status: 'PENDING' }, reviewFlagged: false });
     expect((approvalContext as jest.Mock).mock.calls[0][0]).toMatchObject({ orgId: 'org_real', websiteId: 'w1', userId: 'u1', request: expect.objectContaining({ id: 'add_1' }) });
+  });
+});
+
+describe('a request for a new page (ADD-17)', () => {
+  const NEW = { ...GOOD, pageSlug: 'water-plan', placement: { after: 0 }, newPage: { title: '  Water for   Arizona ', inMenu: true, navLabel: null, intro: ' Clean water for every family. ' } };
+  /** Six pages besides home: the menu (home is not in it) is then full. */
+  const FULL_MENU = { pages: [...LIVE_SPEC.pages, ...['a', 'b', 'c', 'd', 'e'].map((s) => ({ slug: s, title: s.toUpperCase(), sections: [] }))] };
+
+  it('tidies the page, takes no place on it, and keeps the menu label only for a page in the menu', () => {
+    expect(parseAdditionInput(NEW)).toMatchObject({
+      pageSlug: 'water-plan',
+      placement: { auto: true },
+      newPage: { title: 'Water for Arizona', inMenu: true, navLabel: null, intro: 'Clean water for every family.' },
+    });
+    const hidden = parseAdditionInput({ ...NEW, newPage: { ...NEW.newPage, inMenu: false, navLabel: 'Water' } });
+    expect(hidden.newPage).toMatchObject({ inMenu: false, navLabel: null });
+  });
+
+  it.each([
+    ['', 'pageSlug'],
+    ['Water Plan', 'pageSlug'],
+    ['water--plan', 'pageSlug'],
+    ['-water', 'pageSlug'],
+    ['a'.repeat(41), 'pageSlug'],
+    ['privacy', 'pageSlug'],
+    ['donate', 'pageSlug'],
+    ['thanks', 'pageSlug'],
+  ])('refuses the address %p', (slug, field) => {
+    expect(() => parseAdditionInput({ ...NEW, pageSlug: slug })).toThrow(expect.objectContaining({ field }));
+  });
+
+  it('refuses a missing title, a long title in the menu without a label, and a page that is not an object', () => {
+    expect(() => parseAdditionInput({ ...NEW, newPage: { ...NEW.newPage, title: ' ' } })).toThrow(expect.objectContaining({ field: 'newPage.title' }));
+    expect(() => parseAdditionInput({ ...NEW, newPage: { ...NEW.newPage, title: 'A plan for clean water in every town' } })).toThrow(expect.objectContaining({ field: 'newPage.navLabel' }));
+    expect(parseAdditionInput({ ...NEW, newPage: { ...NEW.newPage, title: 'A plan for clean water in every town', navLabel: 'Water' } }).newPage?.navLabel).toBe('Water');
+    expect(() => parseAdditionInput({ ...NEW, newPage: 'yes' })).toThrow(AdditionInputError);
+    expect(() => parseAdditionInput({ ...NEW, newPage: [] })).toThrow(AdditionInputError);
+  });
+
+  it('stores the page with the request', async () => {
+    grant('request_addition');
+    const res = await CREATE(json(NEW), params);
+    expect(res.status).toBe(201);
+    expect(db.additionRequest.create.mock.calls[0][0].data).toMatchObject({ pageSlug: 'water-plan', placement: { auto: true }, newPage: { title: 'Water for Arizona', inMenu: true } });
+  });
+
+  it('refuses an address the live site has, or another open request asked for first', async () => {
+    grant('request_addition');
+    const taken = await CREATE(json({ ...NEW, pageSlug: 'about' }), params);
+    expect(await taken.json()).toMatchObject({ field: 'pageSlug', error: expect.stringMatching(/already has a page at \/about/) });
+
+    db.additionRequest.findFirst.mockImplementation(async ({ where }: { where: { newPage?: unknown } }) => (where.newPage ? { title: 'Water plan' } : ROW));
+    const claimed = await CREATE(json(NEW), params);
+    expect(await claimed.json()).toMatchObject({ field: 'pageSlug', error: 'The request “Water plan” already asks for a page at /water-plan. Choose another address.' });
+    const where = db.additionRequest.findFirst.mock.calls.map((c) => c[0].where).find((w) => w.newPage);
+    // Drafts and failed fits hold no address: an abandoned request blocks no one.
+    expect(where).toMatchObject({ websiteId: 'w1', pageSlug: 'water-plan', status: { notIn: expect.arrayContaining(['LIVE', 'WITHDRAWN', 'DRAFT', 'FIT_FAILED']) } });
+    expect(db.additionRequest.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses an address the editor draft has a page at, however its path is written', async () => {
+    grant('request_addition');
+    db.page.findMany.mockResolvedValue([{ path: '/' }, { path: 'water-plan/' }]);
+    const res = await CREATE(json(NEW), params);
+    expect(await res.json()).toMatchObject({ field: 'pageSlug', error: expect.stringMatching(/editor draft already has a page at \/water-plan/) });
+    expect(db.page.findMany).toHaveBeenCalledWith({ where: { websiteId: 'w1' }, select: { path: true } });
+  });
+
+  it('checks the address again under the site lock when it is submitted', async () => {
+    grant('request_addition');
+    db.additionRequest.findFirst.mockImplementation(async ({ where }: { where: { newPage?: unknown; status?: unknown } }) =>
+      where.newPage ? (tx.$executeRaw.mock.calls.length ? { title: 'First' } : null) : { ...ROW, ...NEW, newPage: { title: 'Water for Arizona', inMenu: true, navLabel: null, intro: null } },
+    );
+    const res = await SUBMIT(new NextRequest('http://x', { method: 'POST' }), one);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ field: 'pageSlug', error: expect.stringMatching(/“First” already asks/) });
+    expect(db.additionRequest.updateMany).not.toHaveBeenCalled();
+    expect(startAdditionFit).not.toHaveBeenCalled();
+  });
+
+  it('does not count the request itself when its draft is saved again', async () => {
+    grant('request_addition');
+    db.additionRequest.findFirst.mockImplementation(onlyRow({ ...ROW, ...NEW, newPage: NEW.newPage }));
+    expect((await EDIT(json(NEW, 'PATCH'), one)).status).toBe(200);
+    const where = db.additionRequest.findFirst.mock.calls.map((c) => c[0].where).find((w) => w.newPage);
+    expect(where).toMatchObject({ NOT: { id: 'add_1' } });
+  });
+
+  it('refuses a page in a full menu, but takes it out of the menu', async () => {
+    grant('request_addition');
+    db.website.findUnique.mockResolvedValue({ liveRelease: { spec: FULL_MENU } });
+    const full = await CREATE(json(NEW), params);
+    expect(await full.json()).toMatchObject({ field: 'newPage.inMenu' });
+    const hidden = await CREATE(json({ ...NEW, newPage: { ...NEW.newPage, inMenu: false } }), params);
+    expect(hidden.status).toBe(201);
+  });
+
+  it('refuses a thirteenth page', async () => {
+    grant('request_addition');
+    const twelve = { pages: [LIVE_SPEC.pages[0], ...Array.from({ length: 11 }, (_, i) => ({ slug: `p${i}`, title: `P${i}`, sections: [] }))] };
+    db.website.findUnique.mockResolvedValue({ liveRelease: { spec: twelve } });
+    const res = await CREATE(json({ ...NEW, newPage: { ...NEW.newPage, inMenu: false } }), params);
+    expect(await res.json()).toMatchObject({ field: 'pageSlug', error: expect.stringMatching(/12 pages/) });
+  });
+
+  it('gives the form the live menu', async () => {
+    grant('read');
+    db.additionRequest.findMany.mockResolvedValue([]);
+    const body = await (await LIST(new NextRequest('http://x'), params)).json();
+    expect(body.menu).toEqual({ items: [{ label: 'About', href: '/about' }], max: 6 });
   });
 });

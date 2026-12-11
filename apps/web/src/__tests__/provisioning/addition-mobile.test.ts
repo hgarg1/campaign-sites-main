@@ -45,7 +45,7 @@ const describeFor = (userId: string, liveReleaseId = 'live', list = releases) =>
 describe('additionsForReleases', () => {
   it('describes an addition release, and says the caller may decide only when mayDecide does (A2)', async () => {
     const out = await describeFor('u_ann');
-    expect(out.get('ra')).toEqual({ id: 'add1', title: 'Rides to the polls', status: 'AWAITING_APPROVAL', requestedBy: 'Bo', mine: false, canDecide: true, stale: false, flagged: true, lapsesAt: null });
+    expect(out.get('ra')).toEqual({ id: 'add1', title: 'Rides to the polls', status: 'AWAITING_APPROVAL', requestedBy: 'Bo', mine: false, canDecide: true, stale: false, flagged: true, lapsesAt: null, newPageTitle: null });
     expect(out.has('live')).toBe(false);
     // Only this website's requests, by their preview releases; names as the web shows them.
     expect(db.additionRequest.findMany.mock.calls[0][0].where).toEqual({ websiteId: 'w1', previewReleaseId: { in: ['ra'] } });

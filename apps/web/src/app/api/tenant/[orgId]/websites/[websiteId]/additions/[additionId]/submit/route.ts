@@ -29,8 +29,9 @@ export async function POST(_req: NextRequest, { params }: Params) {
     // BILL-7: refused up front when the fit would be (a lapsed plan), so no submit or open slot is spent.
     const lapsed = requirePaidStanding(await entitlements(params.orgId), 'addition preview');
     if (lapsed) return refusalResponse(lapsed);
-    await checkAgainstSite(websiteId, parseAdditionInput(row));
-    await submitDraft(row.id, websiteId, access.userId);
+    const input = parseAdditionInput(row);
+    await checkAgainstSite(websiteId, input, { selfId: row.id });
+    await submitDraft(row.id, websiteId, access.userId, new Date(), input.newPage ? { newPageSlug: input.pageSlug } : {});
     await writeAuditLog({ orgId: params.orgId, actorUserId: access.userId, action: 'website.addition.submit', extra: { websiteId, additionId: row.id } });
     await startAdditionFit(row.id);
     const fresh = await prisma.additionRequest.findFirst({ where: { id: row.id, websiteId } });

@@ -39,6 +39,12 @@ function decider(orgId: string, userId: string, approver: boolean) {
 }
 
 /** Per addition release of this website, what the app shows and offers this person. */
+/** The title a request for a new page asked for, or null. */
+function newPageTitle(newPage: unknown): string | null {
+  const title = (newPage as { title?: unknown } | null)?.title;
+  return typeof title === 'string' ? title : null;
+}
+
 export async function additionsForReleases(input: {
   orgId: string;
   websiteId: string;
@@ -51,7 +57,7 @@ export async function additionsForReleases(input: {
   if (!ids.length) return out;
   const requests = await prisma.additionRequest.findMany({
     where: { websiteId: input.websiteId, previewReleaseId: { in: ids } },
-    select: { id: true, title: true, status: true, requestedById: true, previewReleaseId: true, baseReleaseId: true, fit: true },
+    select: { id: true, title: true, status: true, requestedById: true, previewReleaseId: true, baseReleaseId: true, fit: true, pageSlug: true, newPage: true },
   });
   if (!requests.length) return out;
   const [approver, active, people] = await Promise.all([
@@ -85,6 +91,8 @@ export async function additionsForReleases(input: {
       stale,
       flagged: approver ? (r.fit as { flagged?: unknown } | null)?.flagged === true : null,
       lapsesAt: approvedAt ? lapsesAt(approvedAt).toISOString() : null,
+      pageSlug: r.pageSlug,
+      newPageTitle: newPageTitle(r.newPage),
     });
   }
   return out;

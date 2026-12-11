@@ -13,7 +13,7 @@ const db = {
   siteRelease: { findFirst: jest.fn(), updateMany: jest.fn() },
   website: { findUnique: jest.fn() },
   user: { findUnique: jest.fn() },
-  page: { findFirst: jest.fn(), updateMany: jest.fn() },
+  page: { findFirst: jest.fn(), findMany: jest.fn(async () => []), updateMany: jest.fn(), create: jest.fn() },
   buildJob: { updateMany: jest.fn() },
   organizationMember: { findMany: jest.fn(async () => []) },
   $transaction: jest.fn(),
@@ -35,7 +35,7 @@ jest.mock('@/lib/release-approvals', () => ({
   canApprove: jest.fn(async () => true),
   publishWhenApproved: jest.fn(async () => true),
 }));
-jest.mock('@campaignsites/provisioning-core', () => ({ publishWebsite: jest.fn() }));
+jest.mock('@campaignsites/provisioning-core', () => ({ publishWebsite: jest.fn(), pathToSlug: jest.requireActual('@campaignsites/provisioning-core').pathToSlug }));
 jest.mock('@/app/api/tenant/auth-utils', () => ({ isOrgAccessible: jest.fn(async () => true) }));
 
 import { publishWebsite } from '@campaignsites/provisioning-core';
@@ -288,5 +288,66 @@ describe('afterAdditionLive on a page the draft renamed or filled', () => {
     await afterAdditionLive({ orgId: 'o1', websiteId: 'w1', releaseId: 'rel_p', userId: 'u_appr' });
     expect(db.page.updateMany).not.toHaveBeenCalled();
     expect((createNotification as jest.Mock).mock.calls[0][0]).toMatchObject({ type: 'ADDITION_LIVE' });
+  });
+});
+
+describe('afterAdditionLive for a new page (ADD-18)', () => {
+  const NEW_PAGE = { ...REQUEST, status: 'LIVE', pageSlug: 'water', newPage: { title: 'Water', navLabel: null, inMenu: true, intro: 'Clean water.' } };
+  const LIVE_PAGE = { slug: 'water', title: 'Water', description: 'Clean water.', navLabel: 'H2O', sections: [{ id: 'addh-add_1', type: 'hero' }, { id: 'add-add_1', type: 'bio' }] };
+  const live = () => afterAdditionLive({ orgId: 'o1', websiteId: 'w1', releaseId: 'rel_p', userId: 'u_appr' });
+  const draftPage = (slug: string, content: object = { sections: [] }) => ({ path: `/${slug}`, title: slug.toUpperCase(), content });
+
+  beforeEach(() => {
+    db.additionRequest.findFirst.mockResolvedValue(NEW_PAGE);
+    db.siteRelease.findFirst.mockResolvedValue({ spec: { pages: [{ slug: '', sections: [] }, LIVE_PAGE] } });
+    db.page.findMany.mockResolvedValue([draftPage('')]);
+  });
+
+  it('adds the page to the draft as it went live, by its own address', async () => {
+    await live();
+    expect(db.siteRelease.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'rel_p', websiteId: 'w1' } }));
+    expect(db.page.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { websiteId: 'w1' } }));
+    expect(db.page.create).toHaveBeenCalledWith({
+      data: { websiteId: 'w1', path: '/water', title: 'Water', content: { sections: LIVE_PAGE.sections, navLabel: 'H2O' }, seo: { description: 'Clean water.' } },
+    });
+    expect(db.page.updateMany).not.toHaveBeenCalled();
+    expect((createNotification as jest.Mock).mock.calls[0][0]).toMatchObject({ type: 'ADDITION_LIVE', body: expect.not.stringMatching(/draft/) });
+  });
+
+  it('keeps it out of a draft menu that is full, though the live menu had room', async () => {
+    db.page.findMany.mockResolvedValue([draftPage(''), ...['a', 'b', 'c', 'd', 'e', 'f'].map((x) => draftPage(x))]);
+    await live();
+    expect(db.page.create.mock.calls[0][0].data.content).toEqual({ sections: LIVE_PAGE.sections, hideFromNav: true });
+  });
+
+  it('leaves a draft at its page limit as it is, and tells the requester why', async () => {
+    db.page.findMany.mockResolvedValue([draftPage(''), ...Array.from({ length: 11 }, (_, i) => draftPage(`p${i}`, { sections: [], hideFromNav: true }))]);
+    await live();
+    expect(db.page.create).not.toHaveBeenCalled();
+    expect((createNotification as jest.Mock).mock.calls[0][0].body).toMatch(/not in the editor’s draft yet, because the draft already has 12 pages/);
+  });
+
+  it('keeps a page the draft has at the same address, however its path is written, and does not add it twice', async () => {
+    db.page.findMany.mockResolvedValue([draftPage(''), { path: 'water/', title: 'Mine', content: { sections: [{ id: 'other' }] } }]);
+    await live();
+    expect((createNotification as jest.Mock).mock.calls[0][0].body).toMatch(/draft already has its own page at \/water/);
+    jest.clearAllMocks();
+    db.page.findMany.mockResolvedValue([draftPage(''), { path: '/water', title: 'Water', content: { sections: LIVE_PAGE.sections } }]);
+    await live();
+    expect(db.page.create).not.toHaveBeenCalled();
+    expect((createNotification as jest.Mock).mock.calls[0][0].body).not.toMatch(/draft/);
+  });
+
+  it('loses a race with an editor save quietly, and still tells the requester', async () => {
+    const { Prisma } = jest.requireActual('@prisma/client');
+    db.page.create.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError('unique', { code: 'P2002', clientVersion: '5.22.0' }));
+    await live();
+    expect((createNotification as jest.Mock).mock.calls[0][0]).toMatchObject({ type: 'ADDITION_LIVE' });
+  });
+
+  it('adds nothing when the page is not in the release that went live', async () => {
+    db.siteRelease.findFirst.mockResolvedValue({ spec: { pages: [{ slug: '', sections: [] }] } });
+    await live();
+    expect(db.page.create).not.toHaveBeenCalled();
   });
 });

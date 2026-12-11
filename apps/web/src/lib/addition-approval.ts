@@ -21,8 +21,9 @@
  * There is no workflow waiting on an addition's approval: the decision is
  * carried out here, so nothing here takes a run id or a hook token.
  */
-import { NotificationEventType } from '@prisma/client';
-import { publishWebsite } from '@campaignsites/provisioning-core';
+import { NotificationEventType, Prisma } from '@prisma/client';
+import { pathToSlug, publishWebsite } from '@campaignsites/provisioning-core';
+import { NAV_MAX_ITEMS, siteNav, type SiteSpec } from '@campaignsites/site-spec';
 import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
 import { createNotification } from '@/lib/notifications';
@@ -36,6 +37,7 @@ import { platformDomain, platformSiteHost } from '@/lib/site-address';
 import { autoPublishDecision } from '@/lib/go-live-policy';
 import { APPROVAL_EXPIRES_AFTER_MS, APPROVAL_REMIND_AFTER_MS, approversFor, canApprove, publishWhenApproved } from '@/lib/release-approvals';
 import { reconcileStale } from '@/lib/addition-stale';
+import { ADDITION_LIMITS } from '@/lib/additions';
 import { tellStaff } from '@/lib/addition-staff';
 
 type Approver = { userId: string; email: string | null; disabledTypes: string[] };
@@ -381,11 +383,17 @@ export async function afterAdditionLive(input: { orgId: string; websiteId: strin
   const request = await prisma.additionRequest.findFirst({ where: { previewReleaseId: input.releaseId, websiteId: input.websiteId, status: 'LIVE' } });
   if (!request) return;
   const fit = (request.fit ?? {}) as { sectionId?: string };
+  let skipped: string | null = null;
+  let draftNote = '';
   try {
     if (fit.sectionId) {
-      const skipped = await addToDraft(input.websiteId, input.releaseId, request.pageSlug, fit.sectionId);
+      skipped = request.newPage
+        ? await addPageToDraft(input.websiteId, input.releaseId, request.pageSlug, fit.sectionId)
+        : await addToDraft(input.websiteId, input.releaseId, request.pageSlug, fit.sectionId);
       // Publishing the draft without it then asks first (site-publish.ts, drops_additions).
       if (skipped) logger.warn('A live site addition was not added to the draft', 'provisioning', { additionId: request.id, reason: skipped });
+      // ADD-18: a new page left out of the draft is said so to the requester, with why, so the editor's next publish is no surprise.
+      if (skipped && request.newPage) draftNote = ` It is not in the editor’s draft yet, because ${skipped}; publishing from the editor will ask before leaving it out.`;
     }
   } catch (error) {
     logger.warn('Could not add a live site addition to the draft', 'provisioning', { additionId: request.id, error: error instanceof Error ? error.message : String(error) });
@@ -397,7 +405,7 @@ export async function afterAdditionLive(input: { orgId: string; websiteId: strin
     orgId: input.orgId,
     recipients: await requesterRecipient(input.orgId, request.requestedById),
     title: `Live: ${request.title}`,
-    body: `“${request.title}” is on ${link?.name ?? 'your site'} now.${link ? ` See it at ${link.liveUrl}${page}.` : ''}`,
+    body: `“${request.title}” is on ${link?.name ?? 'your site'} now.${link ? ` See it at ${link.liveUrl}${page}.` : ''}${draftNote}`,
     path: requestPath(input.orgId, input.websiteId, request.id),
     actionText: 'See the request',
     data: { additionId: request.id, websiteId: input.websiteId, liveUrl: link ? `${link.liveUrl}${page}` : null },
@@ -433,6 +441,70 @@ async function addToDraft(websiteId: string, releaseId: string, pageSlug: string
     if (saved.count === 1) return null;
   }
   return 'the draft kept changing';
+}
+
+type LivePage = { slug: string; title: string; description?: string; navLabel?: string; hideFromNav?: boolean; sections?: DraftSection[] };
+
+/**
+ * ADD-18: a new page that went live joins the editor's draft as a page of its
+ * own, exactly as it went live, once. A draft that meanwhile made a page at the
+ * same address keeps it: publishing that draft then asks first (drops_additions).
+ */
+async function addPageToDraft(websiteId: string, releaseId: string, pageSlug: string, sectionId: string): Promise<string | null> {
+  const release = await prisma.siteRelease.findFirst({ where: { id: releaseId, websiteId }, select: { spec: true } });
+  const livePage = ((release?.spec as { pages?: LivePage[] } | null)?.pages ?? []).find((p) => p.slug === pageSlug);
+  if (!livePage?.sections?.some((x) => x?.id === sectionId)) return 'the page is not in the version that went live';
+  const [site, draftPages] = await Promise.all([
+    prisma.website.findUnique({ where: { id: websiteId }, select: { siteDraft: true } }),
+    prisma.page.findMany({ where: { websiteId }, select: { path: true, title: true, content: true } }),
+  ]);
+  // The draft reads a page's address as its path without slashes (assembleSpecInput), so "water" and "/water/" are one page.
+  const existing = draftPages.find((p) => pathToSlug(p.path) === pageSlug);
+  if (existing) {
+    const sections = ((existing.content ?? {}) as { sections?: DraftSection[] }).sections;
+    return Array.isArray(sections) && sections.some((x) => x?.id === sectionId) ? null : `the draft already has its own page at /${pageSlug}`;
+  }
+  // The draft has its own pages and menu, which may differ from the live site's: it must still publish afterwards.
+  if (draftPages.length >= ADDITION_LIMITS.pagesPerSite) return `the draft already has ${ADDITION_LIMITS.pagesPerSite} pages, the most a site can`;
+  const content = (c: unknown) => (c && typeof c === 'object' ? (c as { navLabel?: unknown; hideFromNav?: unknown }) : {});
+  const nav = ((site?.siteDraft as { chrome?: { header?: { nav?: unknown } } } | null)?.chrome?.header?.nav ?? []) as Array<{ label: string; href: string }>;
+  let draftMenuFull = false;
+  try {
+    const items = siteNav({
+      pages: draftPages.map((p) => ({
+        slug: pathToSlug(p.path),
+        title: p.title,
+        ...(typeof content(p.content).navLabel === 'string' ? { navLabel: content(p.content).navLabel as string } : {}),
+        ...(content(p.content).hideFromNav === true ? { hideFromNav: true } : {}),
+        sections: [],
+      })),
+      chrome: { header: { nav: Array.isArray(nav) ? nav : [] } },
+    } as unknown as Pick<SiteSpec, 'pages' | 'chrome'>);
+    draftMenuFull = items.length >= NAV_MAX_ITEMS;
+  } catch {
+    draftMenuFull = true;
+  }
+  const hideFromNav = livePage.hideFromNav === true || draftMenuFull;
+  try {
+    await prisma.page.create({
+      data: {
+        websiteId,
+        path: `/${pageSlug}`,
+        title: livePage.title,
+        content: {
+          sections: livePage.sections,
+          ...(livePage.navLabel && !hideFromNav ? { navLabel: livePage.navLabel } : {}),
+          ...(hideFromNav ? { hideFromNav: true } : {}),
+        } as object,
+        seo: livePage.description ? { description: livePage.description } : {},
+      },
+    });
+    return null;
+  } catch (error) {
+    // Made by an editor's save at the same moment: that page wins.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') return `the draft already has its own page at /${pageSlug}`;
+    throw error;
+  }
 }
 
 /** Hourly (hygiene): reminders, expiry, and fits whose run died. */

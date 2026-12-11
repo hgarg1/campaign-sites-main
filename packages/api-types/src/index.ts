@@ -264,6 +264,10 @@ export type MobileAddition = {
   flagged: boolean | null;
   /** For an approved one waiting for someone to publish it: when it lapses. */
   lapsesAt: string | null;
+  /** ADD-23: the page it is on, by its address ('' is the home page). Optional for an older server. */
+  pageSlug?: string;
+  /** ADD-23: set when it asks for a new page of its own: that page's title. */
+  newPageTitle?: string | null;
 };
 
 /** GET /api/tenant/{orgId}/websites/{id}/releases: newest first, at most 50. */

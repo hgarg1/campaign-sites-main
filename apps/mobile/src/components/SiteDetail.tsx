@@ -121,9 +121,7 @@ export function SiteDetail({ id }: { id: string }) {
     setBusy(`preview:${release.id}`);
     setMessage(null);
     try {
-      const link = await api.post<PreviewLink>(
-        `${base}/releases/${encodeURIComponent(release.id)}/preview`
-      );
+      const link = await api.post<PreviewLink>(previewPath(base, release));
       const name = release.addition
         ? `“${release.addition.title}” on ${site?.name ?? 'the site'}`
         : (site?.name ?? 'the site');
@@ -147,9 +145,7 @@ export function SiteDetail({ id }: { id: string }) {
     setBusy(`open:${release.id}`);
     setMessage(null);
     try {
-      const link = await api.post<PreviewLink>(
-        `${base}/releases/${encodeURIComponent(release.id)}/preview`
-      );
+      const link = await api.post<PreviewLink>(previewPath(base, release));
       await Linking.openURL(link.url);
     } catch (e) {
       setMessage({
@@ -638,6 +634,20 @@ const WHO_DECIDES = (a: AdditionRelease['addition'], orgName: string) =>
  * ADD-16: a site addition with something to do. An approver decides (behind
  * the phone's lock); its requester asks for approval of a ready preview.
  */
+/** ADD-23: an addition's preview opens on the page it is on. */
+function previewPath(base: string, release: SiteRelease): string {
+  const path = `${base}/releases/${encodeURIComponent(release.id)}/preview`;
+  const page = release.addition?.pageSlug;
+  return page ? `${path}?page=${encodeURIComponent(page)}` : path;
+}
+
+/** ADD-23: where an addition goes, in a few words, with its emoji. */
+function additionTarget(a: NonNullable<SiteRelease['addition']>): { emoji: string; text: string } | null {
+  if (a.newPageTitle) return { emoji: SIGN.sparkle, text: `New page “${a.newPageTitle}” at /${a.pageSlug}` };
+  if (a.pageSlug === undefined) return null;
+  return { emoji: SIGN.page, text: `On ${a.pageSlug ? `/${a.pageSlug}` : 'the home page'}` };
+}
+
 function AdditionCard({
   release,
   orgName,
@@ -655,12 +665,18 @@ function AdditionCard({
 }) {
   const a = release.addition;
   const deciding = a.status === 'AWAITING_APPROVAL';
+  const target = additionTarget(a);
   return (
     <Card>
       <T kind="caption" tone="secondary">
         {deciding ? 'Site addition waiting for approval' : 'Your site addition has a preview'}
       </T>
       <Heading emoji={deciding ? SIGN.attention : SIGN.sparkle}>{a.title}</Heading>
+      {target ? (
+        <Heading emoji={target.emoji} kind="footnote" tone="secondary" role="none">
+          {target.text}
+        </Heading>
+      ) : null}
       <T tone="secondary">
         {deciding
           ? `${a.mine ? 'You asked for it' : a.requestedBy ? `${a.requestedBy} asked for it` : 'Someone asked for it'} ${ago(release.approval?.requestedAt ?? release.createdAt).toLowerCase()}.${

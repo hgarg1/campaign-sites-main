@@ -8,7 +8,7 @@ import { AdditionForm } from '@/components/tenant/additions/AdditionForm';
 import { thumbUrl } from '@/components/editor/MediaPicker';
 import { PreviewCard } from '@/components/tenant/additions/PreviewCard';
 import { ApprovalPanel, showsApproval, type ApprovalContext } from '@/components/tenant/additions/ApprovalPanel';
-import { Progress, STATUS, Skeleton, StatusBadge, WorkingBar, isWorking, nextStep, usePolling, placementText, readJson, type Addition, type AdditionsIndex } from '@/components/tenant/additions/shared';
+import { Progress, STATUS, Skeleton, StatusBadge, WorkingBar, isWorking, nextStep, usePolling, placementText, readJson, targetText, type Addition, type AdditionsIndex } from '@/components/tenant/additions/shared';
 
 const WITHDRAWABLE = new Set(['DRAFT', 'FITTING', 'FIT_FAILED', 'NEEDS_COMPONENT', 'COMPONENT_BUILDING', 'PREVIEW_READY', 'AWAITING_SIGNOFF', 'AWAITING_APPROVAL', 'APPROVED', 'STALE']);
 
@@ -113,13 +113,22 @@ export default function AdditionPage() {
       {!addition && !error && <Skeleton rows={2} label="Loading the request" />}
 
       {addition && index && editing && (
-        <section className="rounded-xl border border-gray-200 bg-white p-6" aria-labelledby="edit-title">
-          <h2 id="edit-title" className="mb-5 text-lg font-semibold text-gray-900">
-            Edit draft
-          </h2>
+        <section aria-labelledby="edit-title">
+          <div className="mb-5 flex items-start gap-3">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-2xl ring-1 ring-inset ring-brand-100" aria-hidden="true">
+              ✏️
+            </span>
+            <div>
+              <h2 id="edit-title" className="text-lg font-semibold text-gray-900">
+                Edit draft
+              </h2>
+              <p className="text-sm text-gray-600">Only you can see a draft until you submit it.</p>
+            </div>
+          </div>
           <AdditionForm
             apiBase={apiBase}
             pages={index.pages}
+            menu={index.menu}
             limits={index.limits}
             initial={addition}
             onCancel={() => setEditing(false)}
@@ -179,9 +188,33 @@ export default function AdditionPage() {
               </h2>
               <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
                 <dt className="text-gray-500">Page</dt>
-                <dd className="text-gray-900">{page ? `${page.title || 'Home'} (/${page.slug})` : `/${addition.pageSlug}`}</dd>
-                <dt className="text-gray-500">Where</dt>
-                <dd className="text-gray-900">{placementText(addition.placement, page ?? undefined)}</dd>
+                <dd className="text-gray-900">
+                  <span aria-hidden="true">{targetText(addition, page ?? undefined).emoji} </span>
+                  {targetText(addition, page ?? undefined).text}
+                </dd>
+                {addition.newPage ? (
+                  <>
+                    <dt className="text-gray-500">Menu</dt>
+                    <dd className="text-gray-900">
+                      {(addition.inMenu ?? addition.newPage.inMenu)
+                        ? `In the menu${addition.newPage.navLabel ? ` as “${addition.newPage.navLabel}”` : ''}`
+                        : addition.newPage.inMenu
+                          ? 'Not in the menu: it was full when the preview was made. Link to it from another page.'
+                          : 'Not in the menu. Link to it from another page.'}
+                    </dd>
+                    {addition.newPage.intro && (
+                      <>
+                        <dt className="text-gray-500">Under the title</dt>
+                        <dd className="break-words text-gray-900">{addition.newPage.intro}</dd>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <dt className="text-gray-500">Where</dt>
+                    <dd className="text-gray-900">{placementText(addition.placement, page ?? undefined)}</dd>
+                  </>
+                )}
               </dl>
               <p className="mt-4 whitespace-pre-line break-words rounded-lg bg-gray-50 p-3 text-sm text-gray-800">{addition.prompt}</p>
               {addition.providedText.length > 0 && (

@@ -23,7 +23,7 @@ import { monthSpend } from '@/lib/section-ai';
 import { entitlements, requirePaidStanding } from '@/lib/billing/entitlements';
 import { budgetRefusal } from '@/lib/billing/budget';
 import { assembleAddition, storedFit, type AssembleDeps } from '@/lib/addition-assemble';
-import type { TextBlock } from '@/lib/additions';
+import { ADDITION_LIMITS, type NewPage, type TextBlock } from '@/lib/additions';
 import { tellStaff } from '@/lib/addition-staff';
 
 /**
@@ -164,7 +164,16 @@ export async function runFit(requestId: string, jobId: string): Promise<Addition
   }
   const spec = upgradeStoredSpec(website.liveRelease.spec) as Obj & { pages: Array<{ slug: string; title: string; sections: Array<{ type: string; variant: string }> }> };
   const site = obj(spec.site);
-  const page = spec.pages.find((p) => p.slug === request.pageSlug);
+  // ADD-18: a new page is fitted as a page that will hold only its header (a hero) above the section.
+  const asked = (request.newPage ?? null) as NewPage | null;
+  const taken = spec.pages.some((p) => p.slug === request.pageSlug);
+  // Either way the page could not be placed (placeNewPage): no model call is paid for first.
+  const noRoom = spec.pages.length >= ADDITION_LIMITS.pagesPerSite;
+  const page = asked
+    ? taken || noRoom
+      ? undefined
+      : { slug: request.pageSlug, title: asked.title, sections: [{ type: 'hero', variant: 'statement' }] }
+    : spec.pages.find((p) => p.slug === request.pageSlug);
   const assets = await prisma.siteAsset.findMany({
     where: { id: { in: request.assetIds }, websiteId: request.websiteId },
     select: { id: true, kind: true, alt: true, width: true, height: true },
@@ -203,7 +212,11 @@ export async function runFit(requestId: string, jobId: string): Promise<Addition
             description: str(obj(website.campaignInfo).description),
           },
         )
-      : ({ kind: 'failed', error: 'The page is no longer on the live site', summary: 'The page this was asked for is no longer on the live site. Withdraw this request and ask again.', logIds: [] } as AdditionFitResult);
+      : asked
+        ? ((taken
+            ? { kind: 'failed', error: 'The new page\'s address is taken', summary: `The live site has a page at /${request.pageSlug} now. Withdraw this request and ask again with another address.`, logIds: [] }
+            : { kind: 'failed', error: 'The site has no room for another page', summary: `The live site has ${ADDITION_LIMITS.pagesPerSite} pages now, the most a site can. Withdraw this request and ask to add it to a page the site has.`, logIds: [] }) as AdditionFitResult)
+        : ({ kind: 'failed', error: 'The page is no longer on the live site', summary: 'The page this was asked for is no longer on the live site. Withdraw this request and ask again.', logIds: [] } as AdditionFitResult);
     await finish(result.kind === 'failed' ? 'FAILED' : 'COMPLETED', { fit: result, version: 1 }, result.kind === 'failed' ? result.error : undefined);
     return result;
   } catch (error) {

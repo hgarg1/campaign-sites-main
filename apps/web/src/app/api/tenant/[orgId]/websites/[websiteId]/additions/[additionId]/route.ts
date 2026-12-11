@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/database';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { writeAuditLog } from '@/app/api/tenant/auth-utils';
@@ -46,7 +47,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     if (row.requestedById !== access.userId) return NextResponse.json({ error: 'Only the person who asked can change this request' }, { status: 403 });
     if (!EDITABLE_STATUSES.includes(row.status)) return NextResponse.json({ error: 'A submitted request cannot be changed. Withdraw it and ask again.' }, { status: 409 });
     const input = parseAdditionInput(body);
-    await checkAgainstSite(websiteId, input);
+    await checkAgainstSite(websiteId, input, { selfId: row.id });
     // Conditional on still being a draft, so a submit at the same moment wins cleanly.
     const updated = await prisma.additionRequest.updateMany({
       where: { id: row.id, websiteId, status: 'DRAFT', requestedById: access.userId },
@@ -57,6 +58,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
         prompt: input.prompt,
         providedText: input.providedText,
         assetIds: input.assetIds,
+        newPage: input.newPage ?? Prisma.DbNull,
       },
     });
     if (updated.count !== 1) return NextResponse.json({ error: 'The request changed while you were editing. Reload it.' }, { status: 409 });

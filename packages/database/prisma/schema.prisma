@@ -2301,8 +2301,10 @@ model AdditionRequest {
   requestedById    String
   /// A short name the requester gives it ("Ride-to-the-polls drive").
   title            String
-  /// The page it goes on (spec page slug; "" is the home page).
+  /// The page it goes on (spec page slug; "" is the home page). For a new page, its address.
   pageSlug         String         @default("")
+  /// ADD-17: set when it asks for a new page: { title, navLabel, inMenu, intro }.
+  newPage          Json?
   /// Where on the page: { "after": <section index> } or { "auto": true }.
   placement        Json
   prompt           String         @db.Text

@@ -25,6 +25,22 @@ const GENERIC_ALT = /^(image|photo|picture|img|logo|graphic|banner|hero|placehol
 const FILE_NAME_ALT = /\.(jpe?g|png|gif|webp|avif|svg|heic)$/i;
 /** Addresses the renderer answers itself (proxy.ts, app/). A page there is unreachable or confusing. */
 const RESERVED_PREFIXES = ['cs-', 'api', '_next', 'site-status', 'no-site', 'thanks', 'form-problem', 'favicon', 'robots', 'sitemap', 'well-known'];
+/**
+ * Pages the renderer draws itself when a site has none there (site-components
+ * legal.tsx and system-pages.tsx): the privacy and accessibility notices, where
+ * a sent form lands, and a test site's donate page. A page there would replace them.
+ */
+export const RENDERER_PAGE_SLUGS = ['privacy', 'accessibility', 'thanks', 'message-received', 'form-problem', 'donate'] as const;
+
+/**
+ * ADD-17: an address a page asked for through a site addition may not take: one
+ * the renderer serves itself, or one starting like the platform's own. The editor
+ * keeps the SEO warning above; a request is refused outright.
+ */
+export function reservedPageSlug(slug: string): boolean {
+  const s = slug.toLowerCase();
+  return (RENDERER_PAGE_SLUGS as readonly string[]).includes(s) || RESERVED_PREFIXES.some((p) => s.startsWith(p));
+}
 const TEST_LOOKING = /\b(test|testing|demo|sample|example|lorem|asdf|qwerty|fake)\b/i;
 
 export function seoFindings(spec: SiteSpec, ctx: { testSite: boolean; slug?: string; name?: string }): SpecIssue[] {
