@@ -53,7 +53,7 @@ describe('UpgradePrompt', () => {
     expect(out).toContain('<span aria-hidden="true">🔒</span>');
     expect(out).toContain('role="alert"');
     expect(text(out)).toContain('Not included in your plan');
-    expect(text(out)).toContain('Your Starter plan doesn’t include Salesforce and HubSpot sync. The Growth plan includes it. An owner of your organization can arrange it with our team.');
+    expect(text(out)).toContain('Your Starter plan doesn’t include Salesforce and HubSpot sync. The Growth plan includes it. An owner of your organization can change the plan under See plans.');
     expect(out).toContain('href="/tenant/org_1/settings/billing"');
     expect(out).toContain('href="/tenant/org_1/usage"');
   });
@@ -69,9 +69,9 @@ describe('UpgradePrompt', () => {
   it('a lapsed plan says what keeps working, and who renews it', () => {
     const out = text(html({ error: 'Your organization has no active plan, so new builds and AI actions are paused.', reason: 'billing_lapsed' }));
     expect(out).toContain('Paused until the plan is renewed');
-    expect(out).toContain('Your live sites, domains and forms keep working, and you can still publish. Contact our team to renew it.');
+    expect(out).toContain('Your live sites, domains and forms keep working, and you can still publish. An owner of your organization can choose a plan under See plans.');
     const payer = text(html({ error: 'The organization that pays for yours has no active plan.', reason: 'billing_lapsed', billedThrough: true }));
-    expect(payer).not.toContain('Contact our team');
+    expect(payer).not.toContain('See plans.');
   });
 
   it('an org billed through a payer is told the payer’s plan would need to change', () => {

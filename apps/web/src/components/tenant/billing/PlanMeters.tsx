@@ -58,8 +58,9 @@ function StandingBadge({ usage }: { usage: PlanUsage }) {
       </Badge>
     );
   }
-  return usage.enforce ? (
-    <Badge tone="amber" emoji="⏳">Plan ended</Badge>
+  if (usage.overdue) return <Badge tone="amber" emoji="⛔">Unpaid</Badge>;
+  return usage.enforce || usage.ended ? (
+    <Badge tone="amber" emoji="⏹️">Plan ended</Badge>
   ) : (
     <Badge tone="gray" emoji="📞">Plan ended: contact our team</Badge>
   );
@@ -122,17 +123,32 @@ function Row({ emoji, label, used, limit, format, billingHref }: { emoji: string
 /**
  * `billingHref`: where "See plans" goes; null shows no tenant links.
  * `perspective`: who is reading, for "your" vs "this organization".
+ * `renewHint`: off on the billing page, which offers the plans itself.
+ * `headingLevel`: 3 inside a page section that has its own h2.
  */
-export function PlanMeters({ usage, billingHref, perspective = 'tenant' }: { usage: PlanUsage; billingHref: string | null; perspective?: Perspective }) {
+export function PlanMeters({
+  usage,
+  billingHref,
+  perspective = 'tenant',
+  renewHint = true,
+  headingLevel = 2,
+}: {
+  usage: PlanUsage;
+  billingHref: string | null;
+  perspective?: Perspective;
+  renewHint?: boolean;
+  headingLevel?: 2 | 3;
+}) {
+  const Heading = headingLevel === 3 ? 'h3' : 'h2';
   const tenant = perspective === 'tenant';
   const a = usage.account;
   const pool = usage.pool;
   return (
     <section aria-labelledby="usage-plan" className="rounded-xl border border-gray-200 bg-gray-50 p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="usage-plan" className="flex flex-wrap items-center gap-2 text-lg font-semibold text-gray-900">
+        <Heading id="usage-plan" className="flex flex-wrap items-center gap-2 text-lg font-semibold text-gray-900">
           <span aria-hidden="true">📦</span> {usage.plan.name} plan <StandingBadge usage={usage} />
-        </h2>
+        </Heading>
         {billingHref && (
           <Link href={billingHref} className="text-sm font-medium text-brand-700 hover:text-brand-900">
             <span aria-hidden="true">💳</span> Plans and billing →
@@ -144,7 +160,7 @@ export function PlanMeters({ usage, billingHref, perspective = 'tenant' }: { usa
           {usage.standing === 'good' ? 'Arranged with our team until' : 'The plan arranged with our team ended on'} {dateLabel(a.compedUntil)}.
         </p>
       )}
-      {usage.standing !== 'good' && (tenant || !usage.enforce) && (
+      {usage.standing !== 'good' && (tenant || !usage.enforce) && (renewHint || !tenant) && (
         <p className="mt-1 text-sm text-gray-700">
           {!tenant
             ? usage.enforce
@@ -152,7 +168,24 @@ export function PlanMeters({ usage, billingHref, perspective = 'tenant' }: { usa
               : 'Nothing is refused while payment is not enforced.'
             : usage.billedThrough
               ? `${usage.enforce ? '' : 'Your sites, domains and forms keep working. '}The organization that pays for yours needs to renew its plan.`
-              : (
+              : usage.ended || usage.overdue ? (
+                // A self-serve plan: an owner acts on the billing page, not our team.
+                <>
+                  {usage.enforce ? '' : 'Your sites, domains and forms keep working. '}
+                  An owner of your organization can {usage.overdue ? 'pay the open invoice' : 'choose a plan'}
+                  {billingHref ? (
+                    <>
+                      {' '}under{' '}
+                      <Link href={billingHref} className="font-medium text-brand-700 hover:text-brand-900">
+                        Plans and billing
+                      </Link>
+                    </>
+                  ) : (
+                    ' under Plans and billing'
+                  )}
+                  .
+                </>
+              ) : (
                 <>
                   {usage.enforce ? '' : 'Your sites, domains and forms keep working. '}
                   <Link href="/contact" className="font-medium text-brand-700 hover:text-brand-900">

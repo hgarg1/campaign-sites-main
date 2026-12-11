@@ -77,9 +77,10 @@ async function syncPortal(stripe: Stripe, products: { product: string; prices: s
     subscription_update: {
       enabled: true,
       default_allowed_updates: ['price'],
-      proration_behavior: 'create_prorations',
+      // B5 (decided 2026-12-11): an upgrade's difference is charged at once, not on the next invoice.
+      proration_behavior: 'always_invoice',
       products,
-      // B5: an upgrade applies at once (prorated); a cheaper plan waits for the period end.
+      // B5: an upgrade applies at once; a cheaper plan waits for the period end.
       schedule_at_period_end: { conditions: [{ type: 'decreasing_item_amount' }] },
     },
   };

@@ -6,6 +6,7 @@ import { TenantTopBar } from './TenantTopBar';
 import { TenantThemeProvider } from './TenantThemeProvider';
 import { ToastProvider } from '@/components/ui/toast';
 import { SetupModal } from '@/components/tenant/SetupModal';
+import { StandingBanner } from '@/components/tenant/billing/StandingBanner';
 
 interface TenantLayoutProps {
   children: ReactNode;
@@ -101,7 +102,10 @@ export function TenantLayout({ children, title, subtitle, orgId }: TenantLayoutP
 
           <TenantTopBar title={title} subtitle={subtitle} orgId={orgId} />
           <main className="flex-1 overflow-y-auto">
-            <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">{children}</div>
+            <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+              <StandingBanner orgId={orgId} />
+              {children}
+            </div>
           </main>
         </div>
       </div>

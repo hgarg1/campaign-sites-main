@@ -7,7 +7,7 @@ import { TenantLayout } from '@/components/tenant/shared';
 import { useTenantSettings } from '@/hooks/useTenant';
 import { useEffectiveRestrictions, RestrictionBanner } from '@/hooks/useRestrictions';
 import { PageLoading } from '@/components/ui/Skeleton';
-import { NoSubscriptionNotice } from '@/components/tenant/billing/PlanCatalog';
+import { BillingLinkCard } from '@/components/tenant/billing/BillingLinkCard';
 
 type Tab = 'general' | 'branding' | 'billing' | 'notifications';
 
@@ -271,8 +271,8 @@ export default function SettingsPage() {
             {activeTab === 'billing' && (
               <div className="space-y-4">
                 <h2 className="text-lg font-bold text-gray-900 mb-4">Billing</h2>
-                {/* BILL-1: no made-up plan; the truth until billing is connected. */}
-                <NoSubscriptionNotice orgId={orgId} />
+                {/* BILL-13: the billing page has the plan, usage, plans and invoices. */}
+                <BillingLinkCard orgId={orgId} />
               </div>
             )}
 

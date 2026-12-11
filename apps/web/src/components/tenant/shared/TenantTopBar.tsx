@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { TenantBell } from './TenantBell';
+import { clearStandingCaches } from '@/components/tenant/billing/StandingBanner';
 
 interface TenantTopBarProps {
   title: string;
@@ -76,6 +77,7 @@ export function TenantTopBar({ title, subtitle, orgId }: TenantTopBarProps) {
 
   const handleSignOut = async () => {
     setIsSigningOut(true);
+    clearStandingCaches();
     try {
       await fetch('/api/auth/logout', {
         method: 'POST',

@@ -39,13 +39,14 @@ never takes a live campaign site down.
 | B2 | Free tier or trial | **None.** Signing up and the draft site stay free; the first build needs a plan once `billing.enforce` is on. A free or discounted service to a federal campaign may be a prohibited corporate in-kind contribution unless offered on the same terms to non-political customers; the election lawyer reviewing D2 should review plan terms before a trial or discount is added | Counsel |
 | B3 | Provider | **Stripe** via the Vercel Marketplace (Checkout, Billing, Customer Portal, Invoicing, Tax). We are the merchant, so receipts name us, which treasurers need for disbursement reports | Done |
 | B4 | Grace after a failed payment | 14 days of full service with a banner, while Stripe retries; then `lapsed` | Product |
-| B5 | Plan changes | Upgrades now, prorated, and the higher limits apply at once. Downgrades and cancellations at the period end (the portal is configured to schedule them). A downgrade never breaks a live site: sites and domains over the new limit keep serving and can still be rebuilt within the build quota; the org just cannot add more | Product |
+| B5 | Plan changes | Upgrades now, and the higher limits apply at once; the prorated difference is charged at once (`always_invoice`, decided 2026-12-11, BILL-24), not added to the next invoice. Downgrades and cancellations at the period end (the portal is configured to schedule them). A downgrade never breaks a live site: sites and domains over the new limit keep serving and can still be rebuilt within the build quota; the org just cannot add more | Product |
 | B6 | Who pays in a hierarchy | Each org pays for itself, unless an admin bills it through an ancestor (`billedByOrgId`). It then gets the payer's plan and standing, and **the payer's monthly build quota and LLM budget are pooled** across the payer and every org billed through it (per-child budgets would let 50 children spend 50 budgets). Usage is still counted per org, so a party can see what each campaign used; whether a party paying for a candidate's site must be reported per candidate (in-kind or coordinated expenditure) is for counsel | Product, counsel |
 | B7 | Who manages billing in a tenant | View: OWNER and ADMIN. Change plan, payment method, cancel: OWNER. Both by direct membership only | Done |
 | B8 | Annual terms, discounts | Through sales: an admin attaches a Stripe coupon or creates an invoiced subscription | Sales |
 | B9 | Comps and legacy | A comp has a reason code and may have an end date (`compedUntil`); owners are told 14 and 3 days before it ends, and it then reverts to no paid plan (lapsed only once `billing.enforce` is on). Reason codes: `sales_contract`, `service_credit`, `internal_test`, `legacy`. An org can carry its FEC committee id (`fecCommitteeId`); a comp for an org that has one is refused unless the admin records counsel's sign-off (`compApprovedBy`, `compApprovedAt`) (B2). **Legacy** gets an end date with 60 days' notice when product picks one; legacy orgs can move to a paid plan themselves at any time | Product, counsel |
 | B10 | Sales tax | Stripe Tax on, billing address collected in Checkout; `/pricing` says prices exclude applicable tax | Finance |
 | B12 | Site additions that need a new component | **Decided 2026-12-10, as below; BILL-20 builds it.** A request the catalogue can serve costs model budget only (counted). One that needs engineers to build a component costs staff time, the most expensive thing the platform does. Default: Legacy and Enterprise include it; on Starter and Growth the request still reaches staff, the tenant is told it is an Enterprise service or quoted (B8), and a tenant-scoped component (ADD A4) is invoiced as a one-off build. BILL-20 adds the `customComponents` feature | Decided |
+| B13 | What an ended plan gives | **Decided 2026-12-11; BILL-23 builds it.** An account whose plan ended keeps no paid features and gets the limits of the cheapest self-serve plan on sale (Starter), not the default plan's: that is Legacy today, which has no limits. Existing sites and domains keep serving (B5); the org just cannot add more over the limits. "Ended", once any grace has run out (B4: full service until then): cancelled or its Stripe customer deleted; a subscription left unpaid (past due or unpaid, whatever Stripe's retry setting does next: the Phase 4 security audit showed letting renewals fail would otherwise keep a plan); a plan our team arranged past its date. `invoice.paid` restores everything at once | Decided |
 | B11 | CRM sync after a downgrade | An org that loses `crmSync` keeps syncing for 30 days with notices, then sync pauses; contributions are still recorded in the app and can be exported or re-synced after an upgrade | Product |
 
 ### Tiers (B1)
@@ -452,9 +453,7 @@ Sizes: S ≤ ½ day, M ≈ 1 day, L > 1 day.
   arrived before `customer.subscription.created`), cancel at the period end, then cancel now.
   It found a deadlock the unit tests could not: a query outside the checkout transaction waited
   on the only connection. The test fakes now fail any query that bypasses a transaction.
-- Open product question: an upgrade in the portal is prorated onto the next invoice
-  (`create_prorations`); `always_invoice` would charge the difference at once. B5 says "prorated"
-  and does not say when; decide before Phase 4.
+- Upgrade proration: decided 2026-12-11, charged at once (B5, BILL-24).
 - Go-live (owner, before Phase 4 ships the page): in the live account, decide on Managed
   Payments (Stripe as merchant of record) or Stripe Tax with a head-office address (B10;
   checkout adds tax only when Stripe Tax is active); create the endpoint
@@ -473,6 +472,54 @@ Sizes: S ≤ ½ day, M ≈ 1 day, L > 1 day.
   is managed by the owners. Emoji style.
 - **BILL-14 · Standing banners — S.** A tenant-wide banner for past due (⚠️ with days left), a comp
   ending (⏳), and lapsed (⛔ what still works, what does not), with the owner's action.
+- **BILL-23 · Ended plans — S** (B13). Entitlements for an account whose Stripe subscription
+  ended: no paid features, Starter's limits; sites and domains keep serving. Found in the Phase 3
+  security audit; moved here from BILL-15 because Phase 4 is when an owner can first subscribe
+  and cancel from the app.
+- **BILL-24 · Upgrades charged at once — XS** (B5). The portal configuration uses
+  `always_invoice`; existing subscriptions are unaffected. Takes effect in Stripe at the next
+  🔄 Sync plans to Stripe.
+- From the Phase 3 audits, for this page: handle `?checkout=done&session_id=` (call
+  `checkout/sync`, show ✅ or "still confirming", then drop the query) and `?checkout=cancelled`
+  ("No change was made"); its own wording when the session is not this org's; stop telling a
+  paying org that nothing is charged; hide plan buttons from non-owners; say before a Legacy org
+  pays that buying a plan ends Legacy (and, for a payer, what its billed-through orgs then get).
+
+**Phase 4 as built (2026-12-11):**
+- `GET /api/tenant/:orgId/billing` (`lib/billing/summary.ts`): the plan and usage for any
+  member; the account (Legacy, arranged, subscribed, has a customer) and the last six invoices
+  (no drafts) only for an OWNER or ADMIN of an org that pays for itself; `canChange` for an
+  OWNER; `online` only with Stripe, the webhook secret and our portal configuration (the
+  catalogue synced). An invoice read that fails is reported, not fatal.
+- The page (`components/tenant/billing/BillingView.tsx`): plan cards from `billing_plans` with
+  the /pricing copy; 🛒 Choose for an owner, 🔁 Switch when subscribed (the portal opens on the
+  switch itself, `subscription_update_confirm`, falling back to its home page), ✉️ Talk to us for
+  Enterprise; one line saying why there is no button otherwise (member, admin, billed through,
+  arranged by us, not online). ⚙️ Manage opens the portal. Returns: `?checkout=done`,
+  `cancelled` and `switched`. The Legacy confirmation names what replaces it and, for a payer,
+  how many orgs share the new plan. The Settings tab links here (`BillingLinkCard`).
+- `GET /api/tenant/:orgId/billing/standing` and `StandingBanner` in `TenantLayout`: no Stripe
+  call, cached two minutes per tab, hidden on the billing page; dates only for owners and
+  admins of an org that pays for itself; the button only for an owner.
+- BILL-23 in `entitlements()` (`planEnded`): ended per B13, only once the payer's grace has run
+  out; Starter's limits (the cheapest priced, active self-serve plan's; with none on sale, nothing
+  more can be added but the ended plan's build quota stays, B5) and no features, overrides still
+  on top; the guards say the plan ended and suggest any plan.
+- Banner kinds come from the status: ⚠️ `past_due` (a payment due, in grace), ⛔ `unpaid` (after
+  it), ⏳ `ending` (grace for any other reason), ⛔ `lapsed`, ⏳ `comp_ending` (an arranged plan
+  says "contact our team to extend it", a Legacy one "choose a plan"). It also shows on the
+  billing page, read fresh and refreshed after a return from Stripe; the page's own lines then
+  only say renewal and cancellation while in good standing. Cleared on sign-out.
+- Plan switches: only an upgrade opens the portal on the switch; a downgrade opens its home page,
+  which applies `schedule_at_period_end` (the confirm flow is not documented to).
+- A Legacy payer whose new plan lacks child organizations is sent to our team instead of
+  checkout; any Legacy org is told which features turn off.
+- `online` is 'on', 'off' or 'unknown' (Stripe unreachable); `paying` goes to every role, so a
+  paying org is never told nothing is charged.
+- BILL-24: `proration_behavior: 'always_invoice'` in the portal configuration. **Press 🔄 Sync
+  plans to Stripe after this deploys** for Stripe to use it.
+- /pricing says prices are in US dollars a month and exclude applicable tax; the upgrade
+  prompt sends owners to See plans instead of our team.
 
 ### Phase 5 — lifecycle and operations
 
@@ -486,13 +533,8 @@ Sizes: S ≤ ½ day, M ≈ 1 day, L > 1 day.
   `graceEndsAt`; owners (and owners of orgs billed through the payer) are notified in-app and by
   email at failure, 7 days and 1 day before lapse; comps notify 14 and 3 days before
   `compedUntil`; the hygiene sweep lapses expired graces, ends comps and repairs broken
-  billed-through links; `invoice.paid` restores at once. **Before `billing.enforce` can be
-  switched on (BILL-22):** an account whose subscription ended (CANCELED, or its customer
-  deleted) still names the paid plan, and features and limits follow `planKey` whatever the
-  status, so white label, CRM sync, child orgs and the higher limits stay after cancelling
-  (found in the Phase 3 security audit). Decide what an ended plan gives (most likely the
-  default plan's limits with no paid features) and apply it here, keeping existing sites and
-  domains serving (B5).
+  billed-through links; `invoice.paid` restores at once. (What an ended plan gives moved to
+  BILL-23 in Phase 4.)
 - **BILL-16 · Downgrades and CRM sync — M.** A downgrade at the period end applies
   `pendingPlanKey`; B11 for CRM sync (30 days of notices, then paused, resumable).
 - **BILL-17 · Admin billing overview — M.** Replaces the "not connected" panel: subscriptions by

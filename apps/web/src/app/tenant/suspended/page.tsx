@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { clearStandingCaches } from '@/components/tenant/billing/StandingBanner';
 
 export default function SuspendedPage() {
   const router = useRouter();
@@ -10,6 +11,7 @@ export default function SuspendedPage() {
   const handleSignOut = async () => {
     setSigningOut(true);
     try {
+      clearStandingCaches();
       await globalThis.fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
     } finally {
       router.push('/');

@@ -1,5 +1,6 @@
 'use client';
 
+import { clearStandingCaches } from '@/components/tenant/billing/StandingBanner';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -133,6 +134,7 @@ export function TopBar({ title, subtitle, onMenuClick }: TopBarProps) {
 
   const handleSignOut = async () => {
     setIsSigningOut(true);
+    clearStandingCaches();
     try {
       await fetch('/api/auth/logout', {
         method: 'POST',

@@ -120,6 +120,7 @@ export default function PricingPage() {
           <div className="text-center mb-16">
             <h2 className="text-4xl md:text-5xl font-bold mb-4">Simple, transparent pricing</h2>
             <p className="text-lg text-gray-600 dark:text-gray-300">Click any plan to see details. Scale anytime.</p>
+            <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">Prices are in US dollars a month and exclude applicable tax.</p>
           </div>
           <div className="grid lg:grid-cols-3 gap-8">
             {plans.map((plan) => (

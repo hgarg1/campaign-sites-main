@@ -68,31 +68,62 @@ const NO_PORTAL = 'The billing portal isn’t set up yet. Try again later, or co
  * A portal session with our configuration only: Stripe's default one could offer plans we no
  * longer sell. Null when ours is missing (the catalogue has not been synced).
  */
-async function portalUrl(stripe: Stripe, customerId: string, orgId: string): Promise<string | null> {
+async function portalUrl(stripe: Stripe, customerId: string, orgId: string, flow?: Stripe.BillingPortal.SessionCreateParams.FlowData): Promise<string | null> {
   const configuration = await portalConfigurationId(stripe);
   if (!configuration) {
     logger.error('No customer portal configuration of ours in Stripe; sync the plans', 'billing');
     return null;
   }
-  const session = await stripe.billingPortal.sessions.create({ customer: customerId, return_url: returnUrl(billingPagePath(orgId)), configuration });
-  return session.url;
+  const params = { customer: customerId, return_url: returnUrl(billingPagePath(orgId)), configuration };
+  if (flow) {
+    try {
+      return (await stripe.billingPortal.sessions.create({ ...params, flow_data: flow })).url;
+    } catch (e) {
+      // A switch Stripe will not confirm directly (a pending change, say): the portal's home page still lets them.
+      logger.warn('Could not open the portal on the plan switch; opening its home page', 'billing', { orgId, error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return (await stripe.billingPortal.sessions.create(params)).url;
 }
 
-const toPortal = async (stripe: Stripe, customerId: string, orgId: string): Promise<BillingRedirect> => {
-  const url = await portalUrl(stripe, customerId, orgId);
+const toPortal = async (stripe: Stripe, customerId: string, orgId: string, flow?: Stripe.BillingPortal.SessionCreateParams.FlowData): Promise<BillingRedirect> => {
+  const url = await portalUrl(stripe, customerId, orgId, flow);
   return url ? { ok: true, kind: 'portal', url } : fail(503, NO_PORTAL);
 };
 
 /**
- * Whether the customer has a subscription the portal can manage: not ended, and not
- * `incomplete` (a first payment that never went through, which the portal cannot finish:
- * a new checkout replaces it, and Stripe expires it within a day).
+ * The customer's subscription the portal can manage: not ended, and not `incomplete` (a first
+ * payment that never went through, which the portal cannot finish: a new checkout replaces it,
+ * and Stripe expires it within a day).
  */
-async function hasLiveSubscription(stripe: Stripe, customerId: string): Promise<boolean> {
+async function liveSubscription(stripe: Stripe, customerId: string): Promise<Stripe.Subscription | null> {
   for await (const s of stripe.subscriptions.list({ customer: customerId, status: 'all', limit: 100 })) {
-    if (!ENDED_SUBSCRIPTION.has(s.status) && s.status !== 'incomplete') return true;
+    if (!ENDED_SUBSCRIPTION.has(s.status) && s.status !== 'incomplete') return s;
   }
-  return false;
+  return null;
+}
+
+async function hasLiveSubscription(stripe: Stripe, customerId: string): Promise<boolean> {
+  return (await liveSubscription(stripe, customerId)) !== null;
+}
+
+/**
+ * BILL-13: "Switch to Growth" opens the portal on that switch, for Stripe to price and confirm
+ * (B5: an upgrade is charged at once). Only an upgrade (a dearer price) of a paid, single-item
+ * subscription: the confirm flow is not documented to follow the configuration's
+ * schedule_at_period_end, so a downgrade goes to the portal's home page, which does (B5: a
+ * cheaper plan waits for the period end).
+ */
+function switchFlow(sub: Stripe.Subscription, price: Stripe.Price, orgId: string): Stripe.BillingPortal.SessionCreateParams.FlowData | undefined {
+  const [item, ...more] = sub.items?.data ?? [];
+  if (!item || more.length > 0 || (sub.status !== 'active' && sub.status !== 'trialing')) return undefined;
+  if (item.price.unit_amount === null || price.unit_amount === null || price.unit_amount <= item.price.unit_amount) return undefined;
+  const priceId = price.id;
+  return {
+    type: 'subscription_update_confirm',
+    subscription_update_confirm: { subscription: sub.id, items: [{ id: item.id, price: priceId, quantity: 1 }] },
+    after_completion: { type: 'redirect', redirect: { return_url: `${returnUrl(billingPagePath(orgId))}?checkout=switched` } },
+  };
 }
 
 /** How long a checkout session stays open (Stripe's minimum is 30 minutes). */
@@ -164,7 +195,8 @@ export async function startCheckout(stripe: Stripe, orgId: string, planKey: unkn
       // Everything in here goes through tx: the transaction holds this request's connection.
       const customerId = account.stripeCustomerId;
       if (!customerId) throw new Error('The Stripe customer was removed during checkout');
-      if (await hasLiveSubscription(stripe, customerId)) return toPortal(stripe, customerId, orgId);
+      const live = await liveSubscription(stripe, customerId);
+      if (live) return toPortal(stripe, customerId, orgId, switchFlow(live, price, orgId));
 
       if (account.checkoutSessionId) {
         const previous = await stripe.checkout.sessions.retrieve(account.checkoutSessionId).catch(() => null);
@@ -243,7 +275,7 @@ export async function sessionSubscription(stripe: Stripe, orgId: string, session
   const account = await prisma.billingAccount.findUnique({ where: { organizationId: orgId }, select: { stripeCustomerId: true } });
   const session = await stripe.checkout.sessions.retrieve(sessionId).catch(() => null);
   if (!session || !account?.stripeCustomerId || idOf(session.customer as string | { id: string } | null) !== account.stripeCustomerId || session.metadata?.organizationId !== orgId) {
-    return { ok: false, status: 404, error: 'Not found' };
+    return { ok: false, status: 404, error: 'That payment wasn’t for this organization. Its current plan is shown below.' };
   }
   return { ok: true, subscriptionId: session.status === 'complete' ? idOf(session.subscription as string | { id: string } | null) : null };
 }

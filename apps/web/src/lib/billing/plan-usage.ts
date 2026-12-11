@@ -19,6 +19,10 @@ export interface PlanUsage {
   /** Whether payment is enforced yet (billing.enforce). */
   enforce: boolean;
   standing: Standing;
+  /** B13: the plan ended (cancelled, unpaid or an arranged plan past its date, after any grace); no paid features. */
+  ended: boolean;
+  /** A payment is due on the plan's subscription (past due or unpaid). Not an account detail. */
+  overdue: boolean;
   /** True when an organization above pays for this one. */
   billedThrough: boolean;
   limits: Limits;
@@ -78,6 +82,8 @@ export async function planUsage(organizationId: string, view: PlanUsageView, ent
     plan: { key: e.plan.key, name: e.plan.name, priceUsdMonthly: detail ? e.plan.priceUsdMonthly : null },
     enforce: e.enforce,
     standing: e.standing,
+    ended: e.ended,
+    overdue: e.status === 'PAST_DUE' || e.status === 'UNPAID',
     billedThrough,
     limits: e.limits,
     used: { sites, customDomains, storageBytes, buildsPerMonth: month.runs, llmBudgetUsdPerMonth: month.spentUsd },

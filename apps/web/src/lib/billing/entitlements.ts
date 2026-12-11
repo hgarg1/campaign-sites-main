@@ -88,6 +88,12 @@ export interface Entitlements {
   pendingPlanKey: string | null;
   /** The org has no account row and reads `billing.defaultPlan`. */
   defaulted: boolean;
+  /**
+   * B13 (`planEnded`): the plan named is no longer paid for or given (cancelled, unpaid past its
+   * grace, or an arranged plan past its date). It gives no paid features and the cheapest
+   * self-serve plan's limits.
+   */
+  ended: boolean;
 }
 
 const isLimit = (v: unknown): v is number | null => v === null || (typeof v === 'number' && Number.isFinite(v) && v >= 0);
@@ -210,6 +216,7 @@ type AccountFields = Pick<
   | 'currentPeriodEnd'
   | 'cancelAtPeriodEnd'
   | 'pendingPlanKey'
+  | 'stripeSubscriptionId'
 >;
 
 const ACCOUNT_SELECT = {
@@ -222,6 +229,7 @@ const ACCOUNT_SELECT = {
   currentPeriodEnd: true,
   cancelAtPeriodEnd: true,
   pendingPlanKey: true,
+  stripeSubscriptionId: true,
 } as const;
 
 /** The account for an org without a row: the default plan, comped only if that is legacy. */
@@ -236,7 +244,22 @@ export function defaultAccount(organizationId: string, cfg: BillingConfig): Acco
     currentPeriodEnd: null,
     cancelAtPeriodEnd: false,
     pendingPlanKey: null,
+    stripeSubscriptionId: null,
   };
+}
+
+/**
+ * B13: the plan the account names is no longer being paid for or given, once any grace has run
+ * out (B4: full service until then):
+ * - the subscription was cancelled (or its customer deleted);
+ * - a Stripe subscription went unpaid (past due or unpaid, whatever Stripe's "if all retries
+ *   fail" setting does next), so letting renewals fail is no way to keep a plan; `invoice.paid`
+ *   makes it ACTIVE and restores everything at once;
+ * - a plan our team arranged until a date is past it.
+ */
+export function planEnded(a: Pick<AccountFields, 'status' | 'compedUntil' | 'graceEndsAt' | 'stripeSubscriptionId'>, now = new Date()): boolean {
+  if (standingOf(a, now) !== 'lapsed') return false;
+  return a.status === 'CANCELED' || !!a.stripeSubscriptionId || (a.status === 'COMPED' && a.compedUntil !== null);
 }
 
 /**
@@ -351,7 +374,10 @@ export async function entitlements(organizationId: string, now = new Date()): Pr
 
   const plan = plans.get(payer.planKey);
   if (!plan) logger.error('Billing plan not found; nothing is allowed', 'billing', { organizationId, planKey: payer.planKey });
-  const base = plan ? { limits: plan.limits, features: plan.features } : { limits: NO_LIMITS, features: NO_FEATURES };
+  // B13: a plan that ended keeps nothing it was paid for. Sites and domains over the limits keep
+  // serving (the limits only stop adding more).
+  const ended = planEnded(payer, now);
+  const base = !plan ? { limits: NO_LIMITS, features: NO_FEATURES } : ended ? { limits: endedLimits(plans, plan), features: NO_FEATURES } : { limits: plan.limits, features: plan.features };
   // An org billed through gets the payer's plan as its own share, with its own
   // overrides on top (to cap or raise that one org); the pool caps them all.
   const { limits, features } = applyOverrides(base.limits, base.features, activeOverrides(overrideRows, now));
@@ -399,7 +425,22 @@ export async function entitlements(organizationId: string, now = new Date()): Pr
     cancelAtPeriodEnd: payer.cancelAtPeriodEnd,
     pendingPlanKey: payer.pendingPlanKey,
     defaulted: !own,
+    ended,
   };
+}
+
+/**
+ * B13: what an ended plan allows: the cheapest priced, active self-serve plan's limits (Starter).
+ * With none on sale, nothing more can be added, but existing sites can still be rebuilt within
+ * the ended plan's own build quota (B5).
+ */
+function endedLimits(plans: Map<string, PlanInfo>, ended: PlanInfo): Limits {
+  let floor: PlanInfo | null = null;
+  for (const p of plans.values()) {
+    if (!p.active || !p.selfServe || p.key === LEGACY_PLAN || p.priceUsdMonthly === null) continue;
+    if (!floor || p.priceUsdMonthly < (floor.priceUsdMonthly as number)) floor = p;
+  }
+  return floor ? floor.limits : { ...NO_LIMITS, buildsPerMonth: ended.limits.buildsPerMonth };
 }
 
 // ─── Guards ──────────────────────────────────────────────────────────────────
@@ -420,11 +461,12 @@ const payerFlag = (ent: Entitlements): { billedThrough?: true } => (ent.payerOrg
 
 /** The cheapest active plan that has the feature, or allows more than `atLeast` of the limit. */
 /** The cheapest active plan above the org's own (never Legacy) that passes the test. */
-async function planThatAllows(current: string, test: (p: PlanInfo) => boolean): Promise<string | null> {
+async function planThatAllows(current: string | null, test: (p: PlanInfo) => boolean): Promise<string | null> {
   const plans = await billingPlans();
   // Only an upgrade helps: the org's own plan may have its figures lowered by an override,
-  // and a cheaper plan is a downgrade even when its plain figure is higher.
-  const floor = plans.get(current)?.sortOrder ?? -Infinity;
+  // and a cheaper plan is a downgrade even when its plain figure is higher. An ended plan
+  // (null) has no floor: any plan is a step up from it.
+  const floor = current === null ? -Infinity : (plans.get(current)?.sortOrder ?? -Infinity);
   for (const p of plans.values()) if (p.active && p.key !== LEGACY_PLAN && p.sortOrder > floor && test(p)) return p.key;
   return null;
 }
@@ -453,12 +495,14 @@ export function requirePaidStanding(ent: Entitlements, action: string): BillingR
 
 export async function requireFeature(ent: Entitlements, feature: FeatureKey): Promise<BillingRefusal | null> {
   if (ent.features[feature]) return null;
-  const needs = await planThatAllows(ent.plan.key, (p) => p.features[feature]);
+  const needs = await planThatAllows(ent.ended ? null : ent.plan.key, (p) => p.features[feature]);
   return {
     ok: false,
     status: 402,
     reason: 'plan_feature',
-    error: `Your ${ent.plan.name} plan doesn’t include ${FEATURE_LABELS[feature]}.`,
+    error: ent.ended
+      ? `Your ${ent.plan.name} plan has ended, so ${FEATURE_LABELS[feature]} isn’t included.`
+      : `Your ${ent.plan.name} plan doesn’t include ${FEATURE_LABELS[feature]}.`,
     upgrade: { feature, needs },
     ...payerFlag(ent),
   };
@@ -468,13 +512,14 @@ export async function requireFeature(ent: Entitlements, feature: FeatureKey): Pr
 export async function requireLimit(ent: Entitlements, limit: LimitKey, used: number, adding = 1): Promise<BillingRefusal | null> {
   const max = ent.limits[limit];
   if (max === null || used + adding <= max) return null;
-  const needs = await planThatAllows(ent.plan.key, (p) => p.limits[limit] === null || (p.limits[limit] as number) >= used + adding);
+  const needs = await planThatAllows(ent.ended ? null : ent.plan.key, (p) => p.limits[limit] === null || (p.limits[limit] as number) >= used + adding);
   return {
     ok: false,
     status: 402,
     reason: 'plan_limit',
-    error:
-      max === 0
+    error: ent.ended
+      ? `Your ${ent.plan.name} plan has ended, and this would go past what an organization without a plan can have.`
+      : max === 0
         ? `Your ${ent.plan.name} plan doesn’t include ${LIMIT_LABELS[limit]}.`
         : `Your ${ent.plan.name} plan allows ${limit === 'storageBytes' ? formatGb(max) : max} ${max === 1 ? LIMIT_ONE[limit] : LIMIT_LABELS[limit]}, and this would go past it.`,
     upgrade: { limit, needs },

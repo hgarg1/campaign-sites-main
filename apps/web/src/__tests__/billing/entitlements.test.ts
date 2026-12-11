@@ -340,3 +340,103 @@ describe('guards', () => {
     expect(await requireLimit(await entitlements('o1', NOW), 'sites', 10_000)).toBeNull();
   });
 });
+
+describe('a plan that ended (B13, BILL-23)', () => {
+  it('a cancelled Growth subscription keeps no paid features and gets Starter’s limits', async () => {
+    account('o1', { planKey: 'growth', status: 'CANCELED' });
+    const e = await entitlements('o1', NOW);
+    expect(e).toMatchObject({ plan: { key: 'growth' }, ended: true, standing: 'lapsed' });
+    expect(e.features).toEqual({ crmSync: false, photoCutouts: false, whiteLabel: false, childOrgs: false });
+    expect(e.limits).toEqual(PLANS[1].limits);
+  });
+
+  it('an ended Enterprise plan loses white label and child organizations too', async () => {
+    account('o1', { planKey: 'enterprise', status: 'CANCELED' });
+    const e = await entitlements('o1', NOW);
+    expect(e.features.whiteLabel).toBe(false);
+    expect(e.features.childOrgs).toBe(false);
+    expect(e.limits.sites).toBe(1);
+  });
+
+  it('an override on top still applies (staff can raise one org)', async () => {
+    account('o1', { planKey: 'growth', status: 'CANCELED' });
+    override('o1', { limits: { sites: 3 }, features: { crmSync: true } });
+    const e = await entitlements('o1', NOW);
+    expect(e.limits.sites).toBe(3);
+    expect(e.features.crmSync).toBe(true);
+  });
+
+  it('an org billed through an ended payer gets the same', async () => {
+    account('payer', { planKey: 'growth', status: 'CANCELED' });
+    account('child', { planKey: 'legacy', status: 'COMPED', billedByOrgId: 'payer' });
+    state.ancestors.add('payer>child');
+    const e = await entitlements('child', NOW);
+    expect(e).toMatchObject({ ended: true, features: { crmSync: false } });
+    expect(e.pool?.buildsPerMonth).toBe(20);
+  });
+
+  it('a past due plan in grace, a comp without a date or an active plan has not ended', async () => {
+    for (const [status, over] of [['PAST_DUE', { stripeSubscriptionId: 'sub_1', graceEndsAt: at(2) }], ['COMPED', {}], ['ACTIVE', { stripeSubscriptionId: 'sub_1' }]] as const) {
+      account('o1', { planKey: 'growth', status, ...over });
+      const e = await entitlements('o1', NOW);
+      expect(e.ended).toBe(false);
+      expect(e.features.crmSync).toBe(true);
+    }
+  });
+
+  it('with no self-serve plan on sale, nothing more can be added, but sites can still be rebuilt (B5)', async () => {
+    state.plans = PLANS.map((p) => ({ ...p, selfServe: false }));
+    account('o1', { planKey: 'growth', status: 'CANCELED' });
+    expect((await entitlements('o1', NOW)).limits).toEqual({ sites: 0, customDomains: 0, buildsPerMonth: 50, llmBudgetUsdPerMonth: 0, storageBytes: 0 });
+  });
+
+  it('the floor is the cheapest plan on sale, whatever the sort order', async () => {
+    state.plans = PLANS.map((p) => (p.key === 'starter' ? { ...p, sortOrder: 9 } : { ...p }));
+    account('o1', { planKey: 'growth', status: 'CANCELED' });
+    expect((await entitlements('o1', NOW)).limits).toEqual(PLANS[1].limits);
+    state.plans = PLANS.map((p) => (p.key === 'starter' ? { ...p, active: false } : { ...p }));
+    clearPlanCache();
+    expect((await entitlements('o1', NOW)).limits).toEqual(PLANS[2].limits);
+  });
+
+  it('a cancelled plan keeps everything until its grace runs out (B4)', async () => {
+    account('o1', { planKey: 'growth', status: 'CANCELED', stripeSubscriptionId: 'sub_1', graceEndsAt: at(3) });
+    expect(await entitlements('o1', NOW)).toMatchObject({ ended: false, standing: 'grace', features: { crmSync: true } });
+    expect(await entitlements('o1', at(4))).toMatchObject({ ended: true, features: { crmSync: false } });
+  });
+
+  it('letting renewals fail is no way to keep a plan: unpaid past its grace has ended (B13)', async () => {
+    for (const status of ['PAST_DUE', 'UNPAID']) {
+      account('o1', { planKey: 'growth', status, stripeSubscriptionId: 'sub_1', graceEndsAt: at(5) });
+      expect(await entitlements('o1', NOW)).toMatchObject({ ended: false, features: { crmSync: true } });
+      expect(await entitlements('o1', at(6))).toMatchObject({ ended: true, features: { crmSync: false }, limits: { sites: 1 } });
+      account('o1', { planKey: 'growth', status, stripeSubscriptionId: 'sub_1', graceEndsAt: null });
+      expect((await entitlements('o1', NOW)).ended).toBe(true);
+    }
+  });
+
+  it('a plan our team arranged until a date has ended once past it (and its grace); an open-ended one has not', async () => {
+    account('o1', { planKey: 'enterprise', status: 'COMPED', compedUntil: at(-1) });
+    expect(await entitlements('o1', NOW)).toMatchObject({ ended: true, features: { whiteLabel: false } });
+    account('o1', { planKey: 'enterprise', status: 'COMPED', compedUntil: at(-1), graceEndsAt: at(2) });
+    expect((await entitlements('o1', NOW)).ended).toBe(false);
+    account('o1', { planKey: 'enterprise', status: 'COMPED', compedUntil: null });
+    expect((await entitlements('o1', NOW)).ended).toBe(false);
+  });
+
+  it('an org with no plan and no subscription (after launch) has not "ended" anything', async () => {
+    state.config.set('billing.defaultPlan', 'starter');
+    expect(await entitlements('o1', NOW)).toMatchObject({ standing: 'lapsed', ended: false });
+  });
+
+  it('the guards say the plan ended, and any plan, even the one that ended, is a way back', async () => {
+    account('o1', { planKey: 'growth', status: 'CANCELED' });
+    const e = await entitlements('o1', NOW);
+    expect(await requireFeature(e, 'crmSync')).toMatchObject({
+      error: 'Your Growth plan has ended, so Salesforce and HubSpot sync isn’t included.',
+      upgrade: { needs: 'growth' },
+    });
+    expect(await requireLimit(e, 'sites', 1)).toMatchObject({ upgrade: { needs: 'growth' } });
+    expect((await requireLimit(e, 'sites', 1))?.error).toMatch(/has ended/);
+  });
+});

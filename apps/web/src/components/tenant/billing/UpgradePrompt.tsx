@@ -6,8 +6,8 @@
  * wherever a gate can refuse: a new site, domains, integrations, cut-outs, child
  * organizations, uploads, builds and AI.
  *
- * Until online billing is connected (BILL Phase 3) a plan is changed through our
- * team, so the next step says that rather than "change it in Billing".
+ * BILL-13: a plan is chosen on the billing page ("See plans"), which also says when
+ * that has to go through our team (a plan we arranged, or before online billing is on).
  */
 import Link from 'next/link';
 import { useEffect, useRef } from 'react';
@@ -43,13 +43,13 @@ export function nextStep(r: PlanRefusal): string {
           : 'A larger plan allows more.';
       const who = r.billedThrough
         ? 'The organization that pays for yours would need a different plan.'
-        : 'An owner of your organization can arrange it with our team.';
+        : 'An owner of your organization can change the plan under See plans.';
       return `${which} ${who}`;
     }
     case 'billing_lapsed':
       return r.billedThrough
         ? 'Your live sites, domains and forms keep working, and you can still publish.'
-        : 'Your live sites, domains and forms keep working, and you can still publish. Contact our team to renew it.';
+        : 'Your live sites, domains and forms keep working, and you can still publish. An owner of your organization can choose a plan under See plans.';
     case 'build_quota_exceeded':
     case 'llm_budget_exceeded':
       return 'It starts again on the 1st of the month (UTC). A larger plan allows more.';

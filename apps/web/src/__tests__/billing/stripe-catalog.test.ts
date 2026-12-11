@@ -76,6 +76,7 @@ it('makes a product, a monthly USD price and the portal, then changes nothing on
   expect(stripe.products.create).toHaveBeenCalledWith(expect.objectContaining({ name: 'CampaignSites Starter', tax_code: 'txcd_10103001' }), expect.anything());
   expect(first.portal.created).toBe(true);
   expect(portals[0].features.subscription_update.products).toEqual(first.plans.map((p) => ({ product: p.productId, prices: [p.priceId] })));
+  expect(portals[0].features.subscription_update.proration_behavior).toBe('always_invoice'); // B5: an upgrade is charged at once
   expect(portals[0].features.subscription_cancel).toMatchObject({ mode: 'at_period_end' });
 
   const again = await syncCatalog(stripe, plans());

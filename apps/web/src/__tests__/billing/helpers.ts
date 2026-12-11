@@ -21,6 +21,7 @@ export function fakeEntitlements(over: Partial<Entitlements> = {}): Entitlements
     cancelAtPeriodEnd: false,
     pendingPlanKey: null,
     defaulted: false,
+    ended: false,
     ...over,
   };
 }

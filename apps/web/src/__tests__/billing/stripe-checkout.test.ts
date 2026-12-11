@@ -274,7 +274,43 @@ describe('startCheckout', () => {
     liveSubs.set('cus_1', [{ id: 'sub_old', status: 'canceled' }, { id: 'sub_1', status: 'past_due' }]);
     expect(await startCheckout(stripe, 'org1', 'growth', owner)).toEqual({ ok: true, kind: 'portal', url: 'https://portal.stripe.test/cus_1' });
     expect(stripe.billingPortal.sessions.create).toHaveBeenCalledWith(expect.objectContaining({ customer: 'cus_1', configuration: 'bpc_ours' }));
+    // Past due: no switch straight to another plan, only the portal's home page.
+    expect(stripe.billingPortal.sessions.create.mock.calls[0][0].flow_data).toBeUndefined();
     expect(stripe.checkout.sessions.create).not.toHaveBeenCalled();
+  });
+
+  it('opens the portal on the switch itself for a paid subscription moving up a plan (BILL-13)', async () => {
+    state.accounts.get('org1')!.stripeCustomerId = 'cus_1';
+    const growth = (await stripe.prices.list({ lookup_keys: ['campaignsites_plan_growth_monthly'] })).data[0];
+    liveSubs.set('cus_1', [{ id: 'sub_1', status: 'active', items: { data: [{ id: 'si_1', price: { id: 'price_starter', unit_amount: 9900 } }] } }]);
+    await startCheckout(stripe, 'org1', 'growth', owner);
+    expect(stripe.billingPortal.sessions.create.mock.calls[0][0].flow_data).toEqual({
+      type: 'subscription_update_confirm',
+      subscription_update_confirm: { subscription: 'sub_1', items: [{ id: 'si_1', price: growth.id, quantity: 1 }] },
+      after_completion: { type: 'redirect', redirect: { return_url: expect.stringMatching(/\/tenant\/org1\/settings\/billing\?checkout=switched$/) } },
+    });
+  });
+
+  it('no switch for the plan already paid for, a subscription of several items, or a downgrade (B5: that waits for the period end)', async () => {
+    state.accounts.get('org1')!.stripeCustomerId = 'cus_1';
+    const growth = (await stripe.prices.list({ lookup_keys: ['campaignsites_plan_growth_monthly'] })).data[0];
+    liveSubs.set('cus_1', [{ id: 'sub_1', status: 'active', items: { data: [{ id: 'si_1', price: { id: growth.id, unit_amount: 29900 } }] } }]);
+    await startCheckout(stripe, 'org1', 'growth', owner);
+    liveSubs.set('cus_1', [{ id: 'sub_1', status: 'active', items: { data: [{ id: 'si_1', price: { id: 'price_starter', unit_amount: 9900 } }, { id: 'si_2', price: { id: 'price_x', unit_amount: 100 } }] } }]);
+    await startCheckout(stripe, 'org1', 'growth', owner);
+    liveSubs.set('cus_1', [{ id: 'sub_1', status: 'active', items: { data: [{ id: 'si_1', price: { id: growth.id, unit_amount: 29900 } }] } }]);
+    await startCheckout(stripe, 'org1', 'starter', owner);
+    expect(stripe.billingPortal.sessions.create).toHaveBeenCalledTimes(3);
+    for (const [p] of stripe.billingPortal.sessions.create.mock.calls) expect(p.flow_data).toBeUndefined();
+  });
+
+  it('falls back to the portal’s home page when Stripe will not open the switch', async () => {
+    state.accounts.get('org1')!.stripeCustomerId = 'cus_1';
+    liveSubs.set('cus_1', [{ id: 'sub_1', status: 'active', items: { data: [{ id: 'si_1', price: { id: 'price_starter', unit_amount: 9900 } }] } }]);
+    stripe.billingPortal.sessions.create.mockRejectedValueOnce(new Error('pending update'));
+    expect(await startCheckout(stripe, 'org1', 'growth', owner)).toEqual({ ok: true, kind: 'portal', url: 'https://portal.stripe.test/cus_1' });
+    expect(stripe.billingPortal.sessions.create).toHaveBeenCalledTimes(2);
+    expect(stripe.billingPortal.sessions.create.mock.calls[1][0].flow_data).toBeUndefined();
   });
 
   it('expires the org’s previous open session before starting another', async () => {
@@ -357,7 +393,7 @@ describe('sessionSubscription (the success page)', () => {
     sessions.get('cs_ok')!.metadata = { organizationId: 'org2' };
     expect(await sessionSubscription(stripe, 'org1', 'cs_ok')).toMatchObject({ ok: false, status: 404 });
     sessions.set('cs_other', { id: 'cs_other', status: 'complete', customer: 'cus_2', subscription: 'sub_2', metadata: { organizationId: 'org1' } });
-    expect(await sessionSubscription(stripe, 'org1', 'cs_other')).toMatchObject({ ok: false, status: 404 });
+    expect(await sessionSubscription(stripe, 'org1', 'cs_other')).toEqual({ ok: false, status: 404, error: 'That payment wasn’t for this organization. Its current plan is shown below.' });
     expect(await sessionSubscription(stripe, 'org1', 'cs_missing')).toMatchObject({ ok: false, status: 404 });
     expect(await sessionSubscription(stripe, 'org1', '../cs_ok')).toMatchObject({ ok: false, status: 400 });
     expect(await sessionSubscription(stripe, 'org1', 42)).toMatchObject({ ok: false, status: 400 });
