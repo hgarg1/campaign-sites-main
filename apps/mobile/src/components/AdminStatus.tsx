@@ -24,10 +24,23 @@ export function standingWord(site: Standing): string {
   return site.live ? 'Live' : 'Not live yet';
 }
 
-export function WebsiteStanding({ site }: { site: Standing }) {
+export function WebsiteStanding({ site, inRow = false }: { site: Standing; inRow?: boolean }) {
   const word = standingWord(site);
-  if (site.mode === 'archived') return <StatusChip tone="neutral" label={word} mark={STAGE.cancelled} />;
-  if (site.mode === 'suspended') return <StatusChip tone="danger" label={word} mark={STAGE.cancelled} />;
-  if (site.mode === 'maintenance') return <StatusChip tone="warning" label={word} mark={CAUTION} />;
-  return site.live ? <StatusChip tone="success" label={word} /> : <StatusChip tone="neutral" label={word} />;
+  const a = !inRow;
+  if (site.mode === 'archived') return <StatusChip tone="neutral" label={word} mark={STAGE.cancelled} accessible={a} />;
+  if (site.mode === 'suspended') return <StatusChip tone="danger" label={word} mark={STAGE.cancelled} accessible={a} />;
+  if (site.mode === 'maintenance') return <StatusChip tone="warning" label={word} mark={CAUTION} accessible={a} />;
+  return site.live ? <StatusChip tone="success" label={word} accessible={a} /> : <StatusChip tone="neutral" label={word} accessible={a} />;
+}
+
+/** A platform's name. */
+export const PLATFORM = { ios: 'iOS', android: 'Android' } as const;
+
+/** How a build or a store submission ended (MOB-34), as the web's Mobile App Operations marks it. */
+export function ReleaseStatus({ status, inRow = false }: { status: 'finished' | 'errored' | 'canceled' | 'other'; inRow?: boolean }) {
+  const a = !inRow;
+  if (status === 'finished') return <StatusChip tone="success" label="Finished" accessible={a} />;
+  if (status === 'errored') return <StatusChip tone="danger" label="Failed" accessible={a} />;
+  if (status === 'canceled') return <StatusChip tone="neutral" label="Cancelled" mark={STAGE.cancelled} accessible={a} />;
+  return <StatusChip tone="warning" label="In progress" mark={STAGE.running} accessible={a} />;
 }

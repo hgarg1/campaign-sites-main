@@ -49,8 +49,12 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 
 function text(v: unknown, max: number): string | null {
   if (typeof v !== 'string' && typeof v !== 'number') return null;
-  // Control characters out (a commit message's newlines become spaces), then capped.
-  const s = String(v).replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
+  // Control characters out (a commit message's newlines become spaces), C1 and line separators too,
+  // and the invisible ones that reorder or hide text (bidi overrides, zero widths); then capped.
+  const s = String(v)
+    .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '')
+    .trim();
   if (!s) return null;
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 }
@@ -79,12 +83,17 @@ function date(v: unknown): Date | null {
 
 type Common = { id: string; platform: string; status: string; expoCreatedAt: Date; completedAt: Date | null; expoUpdatedAt: Date };
 
-function common(p: Record<string, unknown>): Common | null {
+/** How far ahead of this server's clock a reported time may be: a row dated later would sit on top for good. */
+export const MAX_CLOCK_SKEW_MS = 10 * 60_000;
+
+function common(p: Record<string, unknown>, now = Date.now()): Common | null {
   const id = typeof p.id === 'string' && UUID.test(p.id) ? p.id.toLowerCase() : null;
   const platform = typeof p.platform === 'string' && PLATFORMS.has(p.platform) ? p.platform : null;
   const status = token(p.status);
   const expoCreatedAt = date(p.createdAt);
   if (!id || !platform || !status || !expoCreatedAt) return null;
+  const late = (d: Date | null) => d !== null && d.getTime() > now + MAX_CLOCK_SKEW_MS;
+  if (late(expoCreatedAt) || late(date(p.updatedAt)) || late(date(p.completedAt))) return null;
   const completedAt = date(p.completedAt);
   return { id, platform, status, expoCreatedAt, completedAt, expoUpdatedAt: date(p.updatedAt) ?? completedAt ?? expoCreatedAt };
 }

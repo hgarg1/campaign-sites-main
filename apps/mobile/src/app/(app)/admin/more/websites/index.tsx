@@ -120,8 +120,8 @@ export default function AdminWebsites() {
                         </T>
                         {/* Under the name, wrapping, so large text keeps the name its width. */}
                         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: t.space(2), paddingTop: 2 }}>
-                          <WebsiteStanding site={w} />
-                          {w.building ? <StatusChip tone="warning" label="Building" mark={STAGE.running} /> : null}
+                          <WebsiteStanding site={w} inRow />
+                          {w.building ? <StatusChip tone="warning" label="Building" mark={STAGE.running} accessible={false} /> : null}
                           <T kind="footnote" tone="caption">
                             {w.organization.name}
                           </T>

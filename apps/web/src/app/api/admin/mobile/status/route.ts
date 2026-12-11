@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/require-admin';
+import { pipelineConfigured } from '@/lib/mobile-history';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,11 +15,5 @@ export async function GET() {
   const auth = await requireAdmin('system_admin_portal:mobile:read');
   if (!auth.ok) return auth.error;
 
-  const set = (name: string) => Boolean(process.env[name]?.trim());
-  return NextResponse.json({
-    configured: {
-      projectId: set('EXPO_PROJECT_ID'),
-      webhookSecret: set('EXPO_WEBHOOK_SECRET'),
-    },
-  });
+  return NextResponse.json({ configured: pipelineConfigured() });
 }

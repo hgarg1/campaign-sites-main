@@ -203,6 +203,7 @@ describe('what the role allows', () => {
       ['Users', 'users'],
       ['Organizations', 'organizations'],
       ['Websites', 'websites'],
+      ['App releases', 'releases'],
     ]);
   });
 

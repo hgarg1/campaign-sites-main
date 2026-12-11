@@ -66,7 +66,9 @@ export default function AdminOverview() {
                       ? 'admin_overview.users'
                       : a.tab === 'organizations'
                         ? 'admin_overview.organizations'
-                        : 'admin_overview.websites'
+                        : a.tab === 'websites'
+                          ? 'admin_overview.websites'
+                          : 'admin_overview.releases'
                 }
                 accessibilityRole="button"
                 accessibilityLabel={`${a.area}: ${sayVerbs(a.verbs)}`}

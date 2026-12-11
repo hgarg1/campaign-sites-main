@@ -29,23 +29,49 @@ export default function AdminMore() {
       <Heading emoji="☰" kind="largeTitle">
         More
       </Heading>
-      {can.has('websites') ? (
+      {can.has('websites') || can.has('releases') ? (
         <Card style={{ gap: 0, paddingVertical: t.space(1) }}>
-          <Tap
-            track="admin_more.websites"
-            accessibilityRole="button"
-            accessibilityLabel="Websites"
-            accessibilityHint="Opens every website, to search them"
-            onPress={() => router.push('/admin/more/websites')}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: t.space(3), minHeight: 56, paddingVertical: t.space(2) }}
-          >
-            {/* The row is the button: its words, not a heading inside it. */}
-            <Emoji>{ADMIN.websites}</Emoji>
-            <View style={{ flex: 1 }}>
-              <T kind="headline">Websites</T>
-            </View>
-            <Chevron />
-          </Tap>
+          {can.has('websites') ? (
+            <Tap
+              track="admin_more.websites"
+              accessibilityRole="button"
+              accessibilityLabel="Websites"
+              accessibilityHint="Opens every website, to search them"
+              onPress={() => router.push('/admin/more/websites')}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: t.space(3), minHeight: 56, paddingVertical: t.space(2) }}
+            >
+              {/* The row is the button: its words, not a heading inside it. */}
+              <Emoji>{ADMIN.websites}</Emoji>
+              <View style={{ flex: 1 }}>
+                <T kind="headline">Websites</T>
+              </View>
+              <Chevron />
+            </Tap>
+          ) : null}
+          {can.has('releases') ? (
+            <Tap
+              track="admin_more.releases"
+              accessibilityRole="button"
+              accessibilityLabel="App releases"
+              accessibilityHint="Opens the app’s builds and store submissions"
+              onPress={() => router.push('/admin/more/releases')}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: t.space(3),
+                minHeight: 56,
+                paddingVertical: t.space(2),
+                borderTopWidth: can.has('websites') ? 1 : 0,
+                borderTopColor: t.colors.border,
+              }}
+            >
+              <Emoji>{ADMIN.mobile}</Emoji>
+              <View style={{ flex: 1 }}>
+                <T kind="headline">App releases</T>
+              </View>
+              <Chevron />
+            </Tap>
+          ) : null}
         </Card>
       ) : null}
       <Card>

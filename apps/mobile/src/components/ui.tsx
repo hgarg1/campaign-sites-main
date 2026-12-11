@@ -216,12 +216,15 @@ export function T({
   children,
   style,
   role,
+  selectable,
 }: {
   kind?: TextKind;
   tone?: 'primary' | 'secondary' | 'caption' | 'accent' | 'danger' | 'success' | 'warning';
   children: ReactNode;
   style?: TextStyle;
   role?: 'header' | 'alert';
+  /** Text worth copying (a commit, an error): long-press selects it. */
+  selectable?: boolean;
 }) {
   const t = useTheme();
   const color = {
@@ -238,6 +241,7 @@ export function T({
     <Text
       accessibilityRole={role}
       accessibilityLiveRegion={role === 'alert' ? 'polite' : undefined}
+      selectable={selectable}
       maxFontSizeMultiplier={2}
       style={[{ color, fontSize: t.type[kind], fontWeight: weight, lineHeight: Math.round(t.type[kind] * 1.3) }, style]}
     >

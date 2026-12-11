@@ -535,3 +535,56 @@ export type MobileAdminWebsiteDetail = MobileAdminWebsiteRow & {
     failedStage: string | null;
   } | null;
 };
+
+/** MOB-34: how a build or a store submission ended, as Expo's webhook said (anything else: other). */
+export type MobileAdminReleaseStatus = 'finished' | 'errored' | 'canceled' | 'other';
+
+export type MobileAdminBuild = {
+  id: string;
+  platform: 'ios' | 'android';
+  status: MobileAdminReleaseStatus;
+  /** eas.json build profile: development, preview, production. */
+  profile: string | null;
+  /** store, internal or simulator. */
+  distribution: string | null;
+  appVersion: string | null;
+  buildNumber: string | null;
+  runtimeVersion: string | null;
+  channel: string | null;
+  /** The first 7 characters of the commit. */
+  commit: string | null;
+  commitMessage: string | null;
+  /** On expo.dev, where an internal build's install code is too (one isn't installed from the phone: every profile shares the store app's id, so it would replace it). */
+  detailsUrl: string | null;
+  error: string | null;
+  startedAt: string;
+  completedAt: string | null;
+};
+
+export type MobileAdminSubmission = {
+  id: string;
+  platform: 'ios' | 'android';
+  status: MobileAdminReleaseStatus;
+  /** The build it sent to the store, when it came from one. */
+  buildId: string | null;
+  /** That build's version, "1.4.0 (52)", when it was reported. */
+  version: string | null;
+  detailsUrl: string | null;
+  logsUrl: string | null;
+  error: string | null;
+  startedAt: string;
+  completedAt: string | null;
+};
+
+/** GET /api/mobile/admin/releases?kind=builds|submissions&platform=&profile= : the latest 25. */
+export type MobileAdminReleaseList = {
+  /** Whether the pipeline is set up here (yes or no only). */
+  configured: { projectId: boolean; webhookSecret: boolean };
+  /** There are older ones (on the web). */
+  more: boolean;
+} & ({ kind: 'builds'; items: MobileAdminBuild[] } | { kind: 'submissions'; items: MobileAdminSubmission[] });
+
+/** GET /api/mobile/admin/releases/[id]?kind= : one, with what it is linked to. */
+export type MobileAdminRelease =
+  | { kind: 'builds'; build: MobileAdminBuild; submissions: MobileAdminSubmission[] }
+  | { kind: 'submissions'; submission: MobileAdminSubmission; build: MobileAdminBuild | null };

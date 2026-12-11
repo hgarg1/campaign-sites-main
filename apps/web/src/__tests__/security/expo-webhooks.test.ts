@@ -226,11 +226,19 @@ describe('payloads', () => {
     expect(row.appVersion).toBeNull();
   });
 
+  it('keeps no invisible characters that reorder or hide text, nor C1 or line separators', () => {
+    const row = parseBuild(build({ metadata: { gitCommitMessage: 'fix\u202e lmth.exe\u200b\u2028next\u0085line\u2066x\u2069' } }))!;
+    expect(row.gitCommitMessage).toBe('fix lmth.exe next linex');
+  });
+
   it.each([
     ['a non-UUID id', { id: 'abc' }],
     ['an unknown platform', { platform: 'windows' }],
     ['no createdAt', { createdAt: undefined }],
     ['a status with markup', { status: '<b>x</b>' }],
+    // Dated ahead, it would sit at the top of the history for good (MOB-34).
+    ['a createdAt in the future', { createdAt: new Date(Date.now() + 3_600_000).toISOString() }],
+    ['an updatedAt in the future', { updatedAt: '2099-01-01T00:00:00.000Z' }],
   ])('refuses a build with %s', async (_label, over) => {
     expect(parseBuild(build(over))).toBeNull();
     const res = await deliver(build(over));

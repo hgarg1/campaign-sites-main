@@ -21,13 +21,14 @@ type Mark = (typeof STAGE)[keyof typeof STAGE] | typeof CAUTION;
 /** The mark for a tone, unless the chip says otherwise: something waiting is ○, under way is ◐. */
 const MARK: Record<Tone, Mark> = { success: STAGE.done, danger: STAGE.failed, warning: STAGE.waiting, neutral: STAGE.waiting };
 
-export function StatusChip({ tone, label, mark }: { tone: Tone; label: string; mark?: Mark }) {
+/** Inside a row that is itself a button, the chip isn't its own element (`accessible={false}`): the row's label says it. */
+export function StatusChip({ tone, label, mark, accessible = true }: { tone: Tone; label: string; mark?: Mark; accessible?: boolean }) {
   const t = useTheme();
   const color = tone === 'neutral' ? t.colors.textSecondary : t.colors[tone];
   return (
     <View
-      accessible
-      accessibilityLabel={label}
+      accessible={accessible}
+      accessibilityLabel={accessible ? label : undefined}
       style={{
         flexDirection: 'row',
         alignItems: 'center',
