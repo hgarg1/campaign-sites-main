@@ -11,7 +11,12 @@ import { T } from './ui';
 import { useTheme } from '@/theme/ThemeProvider';
 
 type Tone = 'success' | 'warning' | 'danger' | 'neutral';
-type Mark = (typeof STAGE)[keyof typeof STAGE];
+/**
+ * A problem that isn't a failure (a warning, a service that is degraded), as
+ * the web's Monitoring marks it: ⚠ as text, so it takes the status colour.
+ */
+export const CAUTION = '⚠\uFE0E';
+type Mark = (typeof STAGE)[keyof typeof STAGE] | typeof CAUTION;
 
 /** The mark for a tone, unless the chip says otherwise: something waiting is ○, under way is ◐. */
 const MARK: Record<Tone, Mark> = { success: STAGE.done, danger: STAGE.failed, warning: STAGE.waiting, neutral: STAGE.waiting };

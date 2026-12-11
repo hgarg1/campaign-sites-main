@@ -36,7 +36,10 @@ export default function AdminLayout() {
 
 function AdminWorkspace() {
   const t = useTheme();
-  const { entry, reload } = useAdminAccess();
+  const { me, entry, reload } = useAdminAccess();
+  // A tab for each area the role allows, as its story lands (MOB-30 on).
+  const can = new Set(me?.can ?? []);
+  const tab = (allowed: boolean) => (allowed ? {} : { href: null });
   const lock = useAdminLock();
   const { rail, screenOptions, screenListeners } = useTabBar('admin_tab');
 
@@ -57,6 +60,7 @@ function AdminWorkspace() {
       {mounted ? (
         <Tabs screenListeners={screenListeners} screenOptions={screenOptions}>
           <Tabs.Screen name="index" options={{ title: 'Overview', tabBarIcon: ({ color, focused }) => <TabEmoji emoji={ADMIN_TAB_EMOJI.index} focused={focused} color={color} rail={rail} /> }} />
+          <Tabs.Screen name="alerts" options={{ title: 'Alerts', ...tab(can.has('alerts')), tabBarIcon: ({ color, focused }) => <TabEmoji emoji={ADMIN_TAB_EMOJI.alerts} focused={focused} color={color} rail={rail} /> }} />
           <Tabs.Screen name="more" options={{ title: 'More', tabBarIcon: ({ color, focused }) => <TabEmoji emoji={ADMIN_TAB_EMOJI.more} focused={focused} color={color} rail={rail} /> }} />
         </Tabs>
       ) : null}

@@ -18,7 +18,16 @@ export const TAB_EMOJI = {
 /** The platform-admin workspace's tabs (MOB-29): the web Admin Portal's emoji for the same areas. */
 export const ADMIN_TAB_EMOJI = {
   index: ADMIN.dashboard,
+  alerts: ADMIN.monitoring,
   more: '☰',
+} as const;
+
+/** Each kind of admin alert (MOB-30): the mark its campaign notification has. */
+export const ADMIN_ALERT_EMOJI = {
+  site: SIGN.warning,
+  donate_link: SIGN.warning,
+  contribution_sync: AREA.contributions,
+  build: SIGN.build,
 } as const;
 
 /** The screens pushed above the tabs, by route name: the emoji beside their header title. */

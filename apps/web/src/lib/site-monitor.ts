@@ -458,7 +458,11 @@ export async function monitoringHealth(now = new Date()): Promise<ServiceRow[]> 
   ];
 }
 
-/** Open incidents (sites with a problem, broken donate links, contributions the CRM sync gave up on), as the alerts list shows them. */
+/**
+ * Open incidents (sites with a problem, broken donate links, contributions the
+ * CRM sync gave up on), as the alerts list shows them. `subject` is the site's
+ * or organization's name the message starts with (the app shows it apart, MOB-30).
+ */
 export async function monitoringAlerts() {
   const [sites, links, deadLatest, deadCounts] = await Promise.all([
     prisma.siteMonitor.findMany({ where: { status: 'down' }, select: { websiteId: true, problems: true, incidentStartedAt: true, website: { select: { name: true } } } }),
@@ -478,6 +482,7 @@ export async function monitoringAlerts() {
       id: `site:${s.websiteId}`,
       level: 'CRITICAL' as const,
       type: 'SITE',
+      subject: s.website.name,
       message: `${s.website.name}: ${(s.problems as string[]).join('; ')}`,
       status: 'NEW' as const,
       triggeredAt: (s.incidentStartedAt ?? new Date()).toISOString(),
@@ -491,6 +496,7 @@ export async function monitoringAlerts() {
       id: `donate:${l.id}`,
       level: 'WARNING' as const,
       type: 'DONATE_LINK',
+      subject: l.website.name,
       message: `${l.website.name}: ${l.url} ${l.lastReason ?? 'is failing'}`,
       status: 'NEW' as const,
       triggeredAt: (l.incidentStartedAt ?? new Date()).toISOString(),
@@ -506,6 +512,7 @@ export async function monitoringAlerts() {
         id: `contributions:${d.organizationId}`,
         level: 'WARNING' as const,
         type: 'CONTRIBUTION_SYNC',
+        subject: d.organization.name,
         message: `${d.organization.name}: ${n} contribution${n === 1 ? '' : 's'} not sent to the CRM. ${d.syncError ?? ''}`.trim(),
         status: 'NEW' as const,
         triggeredAt: d.receivedAt.toISOString(),

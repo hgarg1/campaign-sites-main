@@ -370,3 +370,30 @@ export type StepUpAction = 'suspend_user' | 'sign_out_device' | 'suspend_organiz
 export type StepUpChallenge = PasskeyChallenge;
 export type StepUpConfirm = { challengeToken: string; response: unknown };
 export type StepUpResult = { until: string };
+
+/**
+ * MOB-30: the admin workspace's Alerts (GET /api/mobile/admin/alerts): the
+ * services' health and what is open now, as the web's Monitoring shows them,
+ * and failed builds for an admin who may see builds.
+ */
+export type MobileAdminServiceStatus = 'UP' | 'DEGRADED' | 'DOWN';
+export type MobileAdminService = { name: string; status: MobileAdminServiceStatus; message: string | null; lastChecked: string };
+export type MobileAdminAlertKind = 'site' | 'donate_link' | 'contribution_sync' | 'build';
+export type MobileAdminAlert = {
+  id: string;
+  kind: MobileAdminAlertKind;
+  level: 'critical' | 'warning';
+  /** The website's or organization's name. */
+  title: string;
+  detail: string;
+  since: string;
+  websiteId: string | null;
+  organizationId: string | null;
+};
+export type MobileAdminAlerts = {
+  services: MobileAdminService[];
+  alerts: MobileAdminAlert[];
+  /** Whether failed builds are included (the role may see builds). */
+  builds: boolean;
+  asOf: string;
+};
