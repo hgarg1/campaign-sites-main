@@ -101,7 +101,8 @@ export function TenantLayout({ children, title, subtitle, orgId }: TenantLayoutP
           </div>
 
           <TenantTopBar title={title} subtitle={subtitle} orgId={orgId} />
-          <main className="flex-1 overflow-y-auto">
+          {/* relative: absolutely positioned content (sr-only labels) stays inside main's scroll; see AdminLayout. */}
+          <main className="relative flex-1 overflow-y-auto">
             <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
               <StandingBanner orgId={orgId} />
               {children}

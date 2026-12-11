@@ -44,7 +44,7 @@ never takes a live campaign site down.
 | B7 | Who manages billing in a tenant | View: OWNER and ADMIN. Change plan, payment method, cancel: OWNER. Both by direct membership only | Done |
 | B8 | Annual terms, discounts | Through sales: an admin attaches a Stripe coupon or creates an invoiced subscription | Sales |
 | B9 | Comps and legacy | A comp has a reason code and may have an end date (`compedUntil`); owners are told 14 and 3 days before it ends, and it then reverts to no paid plan (lapsed only once `billing.enforce` is on). Reason codes: `sales_contract`, `service_credit`, `internal_test`, `legacy`. An org can carry its FEC committee id (`fecCommitteeId`); a comp for an org that has one is refused unless the admin records counsel's sign-off (`compApprovedBy`, `compApprovedAt`) (B2). **Legacy** gets an end date with 60 days' notice when product picks one; legacy orgs can move to a paid plan themselves at any time | Product, counsel |
-| B10 | Sales tax | Stripe Tax on, billing address collected in Checkout; `/pricing` says prices exclude applicable tax | Finance |
+| B10 | Sales tax | **Decided 2026-12-11: Stripe Managed Payments** (Stripe is merchant of record and handles sales tax) in the live account. Products carry tax code `txcd_10103001` (SaaS, business use), which Managed Payments needs; the sandbox end-to-end run used Managed Payments too. Billing address collected in Checkout; `/pricing` says prices exclude applicable tax. The admin Stripe card's "Stripe Tax isn’t active" note is expected under Managed Payments | Decided |
 | B12 | Site additions that need a new component | **Decided 2026-12-10, as below; BILL-20 builds it.** A request the catalogue can serve costs model budget only (counted). One that needs engineers to build a component costs staff time, the most expensive thing the platform does. Default: Legacy and Enterprise include it; on Starter and Growth the request still reaches staff, the tenant is told it is an Enterprise service or quoted (B8), and a tenant-scoped component (ADD A4) is invoiced as a one-off build. BILL-20 adds the `customComponents` feature | Decided |
 | B13 | What an ended plan gives | **Decided 2026-12-11; BILL-23 builds it.** An account whose plan ended keeps no paid features and gets the limits of the cheapest self-serve plan on sale (Starter), not the default plan's: that is Legacy today, which has no limits. Existing sites and domains keep serving (B5); the org just cannot add more over the limits. "Ended", once any grace has run out (B4: full service until then): cancelled or its Stripe customer deleted; a subscription left unpaid (past due or unpaid, whatever Stripe's retry setting does next: the Phase 4 security audit showed letting renewals fail would otherwise keep a plan); a plan our team arranged past its date. `invoice.paid` restores everything at once | Decided |
 | B11 | CRM sync after a downgrade | An org that loses `crmSync` keeps syncing for 30 days with notices, then sync pauses; contributions are still recorded in the app and can be exported or re-synced after an upgrade | Product |
@@ -454,9 +454,8 @@ Sizes: S ≤ ½ day, M ≈ 1 day, L > 1 day.
   It found a deadlock the unit tests could not: a query outside the checkout transaction waited
   on the only connection. The test fakes now fail any query that bypasses a transaction.
 - Upgrade proration: decided 2026-12-11, charged at once (B5, BILL-24).
-- Go-live (owner, before Phase 4 ships the page): in the live account, decide on Managed
-  Payments (Stripe as merchant of record) or Stripe Tax with a head-office address (B10;
-  checkout adds tax only when Stripe Tax is active); create the endpoint
+- Go-live (owner, before Phase 4 ships the page): in the live account, Managed Payments
+  (chosen 2026-12-11, B10); create the endpoint
   `https://campaign-sites.com/api/webhooks/stripe` with the nine events in DEVELOPMENT.md and put
   its signing secret in Production as `STRIPE_WEBHOOK_SECRET` (done 2026-12-10); set Stripe
   Billing to cancel a subscription at the period end when a payment is disputed; then 🔄 Sync

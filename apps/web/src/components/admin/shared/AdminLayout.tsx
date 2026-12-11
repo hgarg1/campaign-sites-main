@@ -27,8 +27,11 @@ export function AdminLayout({ children, title, subtitle }: AdminLayoutProps) {
         {/* Top Bar */}
         <TopBar title={title} subtitle={subtitle} onMenuClick={() => setSidebarOpen(true)} />
 
-        {/* Content */}
-        <main className="flex-1 overflow-y-auto">
+        {/* Content. `relative` makes main the containing block of absolutely positioned
+            content (every `sr-only` label): otherwise one far down a long page is placed
+            against the document, stretches it past the window, and the page scrolls as well
+            as main (two scrollbars). */}
+        <main className="relative flex-1 overflow-y-auto">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
             {children}
           </div>
