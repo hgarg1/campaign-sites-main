@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { TenantLayout } from '@/components/tenant/shared';
 import { AdditionForm } from '@/components/tenant/additions/AdditionForm';
-import { CLOSED, Skeleton, StatusBadge, isWorking, nextStep, readJson, targetText, usePolling, type AdditionsIndex } from '@/components/tenant/additions/shared';
+import { CLOSED, Skeleton, StatusBadge, isWorking, nextStep, readJson, targetText, type AdditionsIndex } from '@/components/tenant/additions/shared';
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 
 /**
  * ADD-7: site additions. Ask for something new on the site (photos, your own
@@ -46,8 +47,20 @@ export default function AdditionsPage() {
     load();
   }, [load]);
 
-  // A request being prepared turns into a preview on its own; the list follows along.
-  usePolling(!!index && !creating && index.data.some(isWorking), load);
+  // LIVE-4: the list follows every change: the platform's work, and decisions made elsewhere
+  // (an approver, platform staff). Quickly while something is being prepared; not under the form.
+  useLiveRefresh(
+    async (signal) => {
+      setIndex(await liveJson<AdditionsIndex>(await fetch(`${apiBase}/additions`, { cache: 'no-store', signal })));
+      setError(null);
+    },
+    {
+      enabled: !!index,
+      editing: creating,
+      cadence: index?.data.some(isWorking) ? 'working' : 'normal',
+      topics: [`site:${websiteId}:additions`],
+    },
+  );
 
   const atLimit = index ? index.open >= index.limits.openPerSite : false;
   const detail = (id: string) => `/tenant/${orgId}/websites/${websiteId}/additions/${id}`;
@@ -84,7 +97,10 @@ export default function AdditionsPage() {
             menu={index.menu}
             limits={index.limits}
             onCancel={() => setCreating(false)}
-            onSaved={(a) => router.push(detail(a.id))}
+            onSaved={(a) => {
+              announceChange(`site:${websiteId}:additions`);
+              router.push(detail(a.id));
+            }}
           />
         </section>
       )}

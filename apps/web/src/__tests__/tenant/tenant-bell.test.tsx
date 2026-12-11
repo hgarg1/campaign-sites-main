@@ -96,7 +96,7 @@ describe('TenantBell', () => {
     await act(async () => root.render(<TenantBell orgId="o1" />));
     const bell = host.querySelector('button[aria-controls]')!;
     expect(bell.getAttribute('aria-label')).toBe('Notifications, 3 unread');
-    expect(fetchMock).toHaveBeenCalledWith('/api/notifications?orgId=o1&exclude=governance&limit=20');
+    expect(fetchMock).toHaveBeenCalledWith('/api/notifications?orgId=o1&exclude=governance&limit=20', expect.objectContaining({ cache: 'no-store' }));
 
     await open();
     expect(bell.getAttribute('aria-expanded')).toBe('true');

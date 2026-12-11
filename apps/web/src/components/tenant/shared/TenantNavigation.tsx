@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { liveJson, useLiveRefresh } from '@/lib/live';
 import { motion } from 'framer-motion';
 import { AREA } from '@campaignsites/design-tokens';
 
@@ -22,21 +23,19 @@ export function TenantNavigation({ orgId, onNavigate }: TenantNavigationProps) {
   const pathname = usePathname();
   const [govUnread, setGovUnread] = useState(0);
 
+  // Throws on failure (a 401 or 403 stops the live refresh); the first load catches.
+  const fetchUnread = useCallback(
+    async (signal?: AbortSignal) => {
+      const data = await liveJson<{ count?: number }>(await fetch(`/api/tenant/${orgId}/notifications/governance?unreadCount=true`, { cache: 'no-store', signal }));
+      setGovUnread(data.count ?? 0);
+    },
+    [orgId],
+  );
   useEffect(() => {
-    const fetchUnread = async () => {
-      try {
-        const res = await fetch(`/api/tenant/${orgId}/notifications/governance?unreadCount=true`);
-        if (res.ok) {
-          const data = await res.json();
-          setGovUnread(data.count ?? 0);
-        }
-      } catch {}
-    };
-
-    fetchUnread();
-    const interval = setInterval(fetchUnread, 30000);
-    return () => clearInterval(interval);
-  }, [orgId]);
+    fetchUnread().catch(() => undefined);
+  }, [fetchUnread]);
+  // LIVE-4: the portal's chrome, so slow and not part of the page's own live state.
+  useLiveRefresh(fetchUnread, { indicator: false, cadence: 'slow', topics: ['notifications'] });
 
   const navItems: NavItem[] = [
     { label: 'Dashboard', href: `/tenant/${orgId}`, icon: AREA.dashboard },

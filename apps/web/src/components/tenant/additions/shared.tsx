@@ -225,32 +225,6 @@ export function nextStep(a: Pick<Addition, 'status' | 'stuck' | 'outcome'>): { l
   return { lead: STATUS[a.status].next, detail: summary };
 }
 
-/**
- * Calls `refresh` while `active`: every 4 seconds at first, easing to every
- * 15, and not at all while the tab is hidden (it refreshes on coming back).
- */
-export function usePolling(active: boolean, refresh: () => unknown) {
-  const latest = useRef(refresh);
-  latest.current = refresh;
-  useEffect(() => {
-    if (!active) return;
-    let delay = 4000;
-    let timer: ReturnType<typeof setTimeout>;
-    const tick = () => {
-      if (document.visibilityState === 'visible') latest.current();
-      delay = Math.min(15000, Math.round(delay * 1.3));
-      timer = setTimeout(tick, delay);
-    };
-    timer = setTimeout(tick, delay);
-    const onShow = () => document.visibilityState === 'visible' && latest.current();
-    document.addEventListener('visibilitychange', onShow);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener('visibilitychange', onShow);
-    };
-  }, [active]);
-}
-
 /** A thin bar that moves while the platform works; announced once by its label. */
 export function WorkingBar({ label }: { label: string }) {
   return (

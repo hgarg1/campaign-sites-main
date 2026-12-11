@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { TenantBell } from './TenantBell';
 import { clearStandingCaches } from '@/components/tenant/billing/StandingBanner';
+import { LiveIndicator } from '@/components/ui/LiveIndicator';
 
 interface TenantTopBarProps {
   title: string;
@@ -93,35 +94,36 @@ export function TenantTopBar({ title, subtitle, orgId }: TenantTopBarProps) {
 
   return (
     <nav className="sticky top-0 border-b border-gray-200 shadow-raised z-40" style={{ backgroundColor: 'var(--t-topbar-bg)' }}>
-      <div className="px-6 py-4 flex items-center justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="text-sm text-gray-500 font-medium">{orgName}</span>
-            <span className="text-gray-300">·</span>
+      <div className="px-4 sm:px-6 py-4 flex items-center justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="hidden shrink-0 text-sm text-gray-500 font-medium sm:inline">{orgName}</span>
+            <span className="hidden text-gray-300 sm:inline" aria-hidden="true">·</span>
             {/*
              * Ink, matching the admin portal. The tenant's colour belongs on the
              * controls a person acts through — buttons, active nav, focus rings —
              * not on a page title that then has no computed colour at all in
              * forced-colors mode.
              */}
-            <h1 className="text-2xl font-bold tracking-tight text-gray-900">{title}</h1>
+            <h1 className="truncate text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">{title}</h1>
           </div>
-          {subtitle && <p className="text-sm text-gray-600">{subtitle}</p>}
+          {subtitle && <p className="truncate text-sm text-gray-600">{subtitle}</p>}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
+        <LiveIndicator />
         <TenantBell orgId={orgId} />
 
         {/* User Menu */}
         <div className="relative">
           <button type="button"
             onClick={() => setShowUserMenu(!showUserMenu)}
-            className="flex items-center gap-3 px-4 py-2 rounded-lg hover:bg-gray-100 transition-colors duration-200"
+            className="flex items-center gap-3 px-2 sm:px-4 py-2 rounded-lg hover:bg-gray-100 transition-colors duration-200"
           >
             <div className="w-8 h-8 rounded-full bg-gradient-to-br from-brand to-purple-500 flex items-center justify-center text-white font-bold">
               {avatarLetter}
             </div>
-            <div className="text-left">
+            <div className="sr-only text-left sm:not-sr-only">
               <p className="text-sm font-medium text-gray-900">{displayName}</p>
               <p className="text-xs text-gray-600">{displayRole}</p>
             </div>

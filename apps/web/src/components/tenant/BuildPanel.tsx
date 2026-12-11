@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { useDialogs } from '@/components/ui/Dialogs';
 import { UpgradePrompt } from '@/components/tenant/billing/UpgradePrompt';
 import { refusalOf, responseError, type PlanRefusal } from '@/lib/billing/refusal-client';
@@ -34,7 +35,6 @@ interface RunProgress {
   warnings?: Array<{ where: string; message: string }>;
 }
 
-const POLL_MS = 3000;
 
 const ICON: Record<StageStatus, { mark: string; className: string; label: string }> = {
   PENDING: { mark: '○', className: 'text-gray-400', label: 'Waiting' },
@@ -90,18 +90,18 @@ export function BuildPanel({ orgId, websiteId, onFinished }: { orgId: string; we
   const [refusal, setRefusal] = useState<PlanRefusal | null>(null);
   const wasActive = useRef(false);
 
-  const load = useCallback(async () => {
+  /** Quiet: a live refresh, whose failure is thrown for the indicator. Either way the last progress stays. */
+  const load = useCallback(async (quiet = false, signal?: AbortSignal) => {
     try {
-      const res = await fetch(base, { cache: 'no-store' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const body = (await res.json()) as { run: RunProgress | null; budgetUsd?: number };
+      const body = await liveJson<{ run: RunProgress | null; budgetUsd?: number }>(await fetch(base, { cache: 'no-store', signal }));
       setRun(body.run);
       if (typeof body.budgetUsd === 'number') setBudgetUsd(body.budgetUsd);
       const active = Boolean(body.run?.active);
       if (wasActive.current && !active) onFinished?.();
       wasActive.current = active;
-    } catch {
-      // Keep the last known progress; the next poll tries again.
+    } catch (e) {
+      // Keep the last known progress; the next refresh tries again.
+      if (quiet) throw e;
     } finally {
       setLoading(false);
     }
@@ -111,11 +111,9 @@ export function BuildPanel({ orgId, websiteId, onFinished }: { orgId: string; we
     void load();
   }, [load]);
 
-  useEffect(() => {
-    if (!run?.active) return;
-    const timer = setInterval(() => void load(), POLL_MS);
-    return () => clearInterval(timer);
-  }, [run?.active, load]);
+  // LIVE-4: a run started elsewhere (another teammate, the phone) shows here; a running one is followed closely.
+  // Not in the indicator until the rest of the website page is live (LIVE-7).
+  useLiveRefresh((signal) => load(true, signal), { indicator: false, cadence: run?.active ? 'fast' : 'slow', paused: busy !== null, topics: [`site:${websiteId}:build`] });
 
   const start = async () => {
     setBusy('start');
@@ -126,6 +124,7 @@ export function BuildPanel({ orgId, websiteId, onFinished }: { orgId: string; we
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw responseError(body, res.status, 'The build could not be started. Try again.');
       wasActive.current = true;
+      announceChange(`site:${websiteId}:build`);
       await load();
     } catch (e) {
       const refused = refusalOf(e);
@@ -144,6 +143,7 @@ export function BuildPanel({ orgId, websiteId, onFinished }: { orgId: string; we
       const res = await fetch(`${base}/cancel`, { method: 'POST' });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : `HTTP ${res.status}`);
+      announceChange(`site:${websiteId}:build`);
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'The build could not be cancelled');

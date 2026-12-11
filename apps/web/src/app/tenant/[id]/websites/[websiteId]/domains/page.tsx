@@ -1,11 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { TenantLayout } from '@/components/tenant/shared';
 import { UpgradePrompt } from '@/components/tenant/billing/UpgradePrompt';
 import { refusalOf, responseError, type PlanRefusal } from '@/lib/billing/refusal-client';
+import { LiveAuthError, LiveGoneError, announceChange, useLiveRefresh } from '@/lib/live';
 
 /**
  * PW-303/304/314: custom domains. Connect a domain, then follow the records
@@ -58,7 +59,6 @@ const STATE: Record<Setup['records'][number]['state'], [string, string]> = {
 const NEEDS_SETUP: Status[] = ['AWAITING_DNS', 'VERIFYING', 'MISCONFIGURED'];
 /** SEO-45: statuses that still serve the site (a MISCONFIGURED domain does for 14 days). */
 const SERVING: Status[] = ['ACTIVE', 'MISCONFIGURED'];
-const POLL_MS = 15_000;
 
 function CopyButton({ text }: { text: string }) {
   const [done, setDone] = useState(false);
@@ -122,21 +122,24 @@ function ConnectButton({ api, domain, onError }: { api: string; domain: Domain; 
 function SetupPanel({ api, domain }: { api: string; domain: Domain }) {
   const [setup, setSetup] = useState<Setup | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const load = useCallback(() => {
-    fetch(`${api}/${domain.id}/setup`)
-      .then(async (r) => {
-        const d = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
-        setSetup(d);
-        setError(null);
-      })
-      .catch((e) => setError(e instanceof Error ? e.message : 'Could not check DNS'));
+  const check = useCallback(async (signal?: AbortSignal) => {
+    const r = await fetch(`${api}/${domain.id}/setup`, { cache: 'no-store', signal });
+    if (r.status === 401 || r.status === 403) throw new LiveAuthError(r.status);
+    const d = await r.json().catch(() => ({}));
+    // The domain was removed: its row goes with the list's next refresh.
+    if (r.status === 404) throw new LiveGoneError(d.error);
+    if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+    setSetup(d);
+    setError(null);
   }, [api, domain.id]);
+  // Again when the domain's status changes; once records are shown, a failed check keeps them.
+  const shown = useRef(false);
+  shown.current = setup !== null;
   useEffect(() => {
-    load();
-    const t = setInterval(load, POLL_MS);
-    return () => clearInterval(t);
-  }, [load, domain.status]);
+    check().catch((e) => !shown.current && setError(e instanceof Error ? e.message : 'Could not check DNS'));
+  }, [check, domain.status]);
+  // LIVE-4: DNS is checked again on the page's cadence; a failed check keeps the last answer shown.
+  useLiveRefresh(check, { enabled: setup !== null || error !== null });
 
   if (error) return <p className="mt-3 text-sm text-red-700" role="alert">{error}</p>;
   if (!setup) return <p className="mt-3 text-sm text-gray-500">Checking your DNS…</p>;
@@ -263,15 +266,21 @@ export default function DomainsPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<PlanRefusal | null>(null);
 
+  /** Quiet: a live refresh. Its failure is thrown for the indicator and keeps what is shown. */
   const load = useCallback(
-    () =>
-      fetch(api)
+    (quiet = false, signal?: AbortSignal) =>
+      fetch(api, { cache: 'no-store', signal })
         .then(async (r) => {
+          if (r.status === 401 || r.status === 403) throw new LiveAuthError(r.status);
           const d = await r.json().catch(() => ({}));
+          if (r.status === 404) throw new LiveGoneError(d.error);
           if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
           setDomains(d.domains);
         })
-        .catch((e) => setError(e instanceof Error ? e.message : 'Could not load domains')),
+        .catch((e) => {
+          if (quiet) throw e;
+          setError(e instanceof Error ? e.message : 'Could not load domains');
+        }),
     [api],
   );
   useEffect(() => {
@@ -288,11 +297,8 @@ export default function DomainsPage() {
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
   }, [load]);
-  useEffect(() => {
-    if (!settling) return;
-    const t = setInterval(load, POLL_MS);
-    return () => clearInterval(t);
-  }, [settling, load]);
+  // LIVE-4: followed closely while a domain settles; otherwise on the normal cadence.
+  useLiveRefresh((signal) => load(true, signal), { enabled: domains !== null, paused: busy !== null, onGone: () => setError('This website is gone, so its domains cannot be shown.'), cadence: settling ? 'working' : 'normal', topics: [`site:${websiteId}:domains`] });
 
   async function call(key: string, url: string, init: RequestInit, done?: (d: Record<string, unknown>) => void) {
     setBusy(key);
@@ -304,6 +310,7 @@ export default function DomainsPage() {
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw responseError(d, r.status);
       done?.(d);
+      announceChange(`site:${websiteId}:domains`);
       await load();
     } catch (e) {
       // BILL-8: the plan's custom domains are used, or not included.

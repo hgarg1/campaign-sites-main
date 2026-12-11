@@ -8,7 +8,8 @@ import { AdditionForm } from '@/components/tenant/additions/AdditionForm';
 import { thumbUrl } from '@/components/editor/MediaPicker';
 import { PreviewCard } from '@/components/tenant/additions/PreviewCard';
 import { ApprovalPanel, showsApproval, type ApprovalContext } from '@/components/tenant/additions/ApprovalPanel';
-import { Progress, STATUS, Skeleton, StatusBadge, WorkingBar, isWorking, nextStep, usePolling, placementText, readJson, targetText, type Addition, type AdditionsIndex } from '@/components/tenant/additions/shared';
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
+import { Progress, STATUS, Skeleton, StatusBadge, WorkingBar, isWorking, nextStep, placementText, readJson, targetText, type Addition, type AdditionsIndex } from '@/components/tenant/additions/shared';
 
 const WITHDRAWABLE = new Set(['DRAFT', 'FITTING', 'FIT_FAILED', 'NEEDS_COMPONENT', 'COMPONENT_BUILDING', 'PREVIEW_READY', 'AWAITING_SIGNOFF', 'AWAITING_APPROVAL', 'APPROVED', 'STALE']);
 
@@ -30,6 +31,15 @@ export default function AdditionPage() {
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState<'discard' | 'withdraw' | null>(null);
   const [busy, setBusy] = useState(false);
+  // The approval panel's own decision or note (it reports them, so refreshes wait).
+  const [panelHold, setPanelHold] = useState({ busy: false, editing: false });
+  // Gone elsewhere (discarded or withdrawn in another tab, by someone else).
+  const [gone, setGone] = useState(false);
+  const goneHeading = useRef<HTMLParagraphElement>(null);
+  // What had focus may be gone with the content: the card takes it.
+  useEffect(() => {
+    if (gone) goneHeading.current?.focus();
+  }, [gone]);
 
   const load = useCallback(async () => {
     setError(null);
@@ -49,24 +59,36 @@ export default function AdditionPage() {
     load();
   }, [load]);
 
+  /** A change made here: the person's other tabs (this request, the site's list) follow at once. */
+  const told = () => announceChange(`addition:${additionId}`, `site:${websiteId}:additions`);
+
   /** Routes that change a request answer without the requester's name; keep the one shown. */
   const keep = (next: Addition) => setAddition((cur) => ({ ...next, requester: next.requester ?? cur?.requester ?? null }));
 
   const shownStatus = useRef<string | null>(null);
   shownStatus.current = addition?.status ?? null;
 
-  // While the platform works on it, the page follows along; a change of status is announced.
+  // While the platform works on it, the page shows a working bar.
   const working = !!addition && isWorking(addition) && !editing;
-  // A decision made elsewhere (by an approver, or the hourly expiry) shows here too; no working bar for it.
-  const following = working || addition?.status === 'AWAITING_APPROVAL';
-  usePolling(following, async () => {
-    const r = await fetch(`${apiBase}/additions/${additionId}`).catch(() => null);
-    if (!r?.ok) return;
-    const d = (await r.json()) as { addition: Addition } & ApprovalContext;
-    if (shownStatus.current && shownStatus.current !== d.addition.status) setNotice(`Now: ${STATUS[d.addition.status].label}.`);
-    keep(d.addition);
-    setCtx(d);
-  });
+  // LIVE-4: the page follows every change, whoever makes it: the platform's work, an approver,
+  // platform staff (accepting a brief, sending it back), or the hourly expiry. A change of status
+  // is announced. Not while the person edits the draft or an action of theirs is under way.
+  useLiveRefresh(
+    async (signal) => {
+      const d = await liveJson<{ addition: Addition } & ApprovalContext>(await fetch(`${apiBase}/additions/${additionId}`, { cache: 'no-store', signal }));
+      if (shownStatus.current && shownStatus.current !== d.addition.status) setNotice(`Now: ${STATUS[d.addition.status].label}.`);
+      keep(d.addition);
+      setCtx(d);
+    },
+    {
+      enabled: !!addition,
+      editing: editing || panelHold.editing,
+      paused: busy || panelHold.busy || confirming !== null,
+      onGone: () => setGone(true),
+      cadence: working ? 'working' : 'normal',
+      topics: [`addition:${additionId}`],
+    },
+  );
 
   const act = async (path: string, method: 'POST' | 'DELETE', done: string) => {
     setBusy(true);
@@ -75,6 +97,7 @@ export default function AdditionPage() {
     try {
       const d = await readJson<{ addition?: Addition }>(await fetch(`${apiBase}/additions/${additionId}${path}`, { method }));
       setConfirming(null);
+      told();
       if (method === 'DELETE') return router.push(listHref);
       if (d.addition) keep(d.addition);
       setNotice(done);
@@ -105,14 +128,27 @@ export default function AdditionPage() {
           {error}
         </p>
       )}
-      {notice && (
-        <p className="mb-4 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800" role="status">
-          {notice}
-        </p>
-      )}
+      {/* Always in the page, so a change of status arriving from elsewhere is read when its text appears. */}
+      <div role="status" aria-live="polite">
+        {notice && <p className="mb-4 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">{notice}</p>}
+      </div>
       {!addition && !error && <Skeleton rows={2} label="Loading the request" />}
 
-      {addition && index && editing && (
+      {gone && (
+        <div className="rounded-xl border border-gray-200 bg-white p-6 text-center" role="alert">
+          <p className="text-3xl" aria-hidden="true">
+            🗑️
+          </p>
+          <p ref={goneHeading} tabIndex={-1} className="mt-2 font-medium text-gray-900 outline-none">
+            This request is gone
+          </p>
+          <p className="mt-1 text-sm text-gray-600">It was discarded, or you can no longer see it. Nothing here can be changed now.</p>
+          <Link href={listHref} className="mt-4 inline-block text-sm font-medium text-brand hover:text-brand-700">
+            ← All requests
+          </Link>
+        </div>
+      )}
+      {addition && index && editing && !gone && (
         <section aria-labelledby="edit-title">
           <div className="mb-5 flex items-start gap-3">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-2xl ring-1 ring-inset ring-brand-100" aria-hidden="true">
@@ -133,6 +169,7 @@ export default function AdditionPage() {
             initial={addition}
             onCancel={() => setEditing(false)}
             onSaved={(a, submitted) => {
+              told();
               keep(a);
               setEditing(false);
               setNotice(submitted ? 'Submitted. The preview is being prepared.' : 'Draft saved.');
@@ -141,7 +178,7 @@ export default function AdditionPage() {
         </section>
       )}
 
-      {addition && index && !editing && (
+      {addition && index && !editing && !gone && (
         <div className="grid gap-6 lg:grid-cols-3">
           <div className="space-y-6 lg:col-span-2">
             <section className="rounded-xl border border-gray-200 bg-white p-6" aria-labelledby="status-title">
@@ -155,7 +192,7 @@ export default function AdditionPage() {
                 <Progress status={addition.status} />
               </div>
               <p className="mt-4 text-sm text-gray-700">{nextStep(addition).lead}</p>
-              {working && <WorkingBar label={`${STATUS[addition.status].label}. This page updates by itself.`} />}
+              {working && <WorkingBar label={STATUS[addition.status].label} />}
               {nextStep(addition).detail && <p className="mt-2 text-sm text-gray-600">{nextStep(addition).detail}</p>}
               {addition.staffNote && (
                 <div className="mt-4 rounded-lg bg-gray-50 p-3">
@@ -175,9 +212,11 @@ export default function AdditionPage() {
                 addition={addition}
                 ctx={ctx}
                 mine={mine}
+                onHold={setPanelHold}
                 onChanged={(message) => {
                   setNotice(message);
-                  load();
+                  // Read it here first, so the decision's own message is what is shown; then the other tabs.
+                  void load().then(told);
                 }}
               />
             )}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { readJson, type Addition } from './shared';
 
 /** What the request route says about approving this request, for this user (lib/addition-approval.ts). */
@@ -33,18 +33,26 @@ export function ApprovalPanel({
   ctx,
   mine,
   onChanged,
+  onHold,
 }: {
   apiBase: string;
   addition: Addition;
   ctx: ApprovalContext;
   mine: boolean;
   onChanged: (message: string) => void;
+  /** LIVE: a decision under way (`busy`), or a rejection note being written (`editing`): the page waits. */
+  onHold?: (hold: { busy: boolean; editing: boolean }) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState(false);
   const [note, setNote] = useState('');
   const noteId = useId();
+  useEffect(() => {
+    onHold?.({ busy, editing: rejecting });
+    // Gone from the page (its status moved on): it holds nothing any more.
+    return () => onHold?.({ busy: false, editing: false });
+  }, [busy, rejecting, onHold]);
 
   const call = async (url: string, body: unknown, done: (d: Record<string, unknown>) => string) => {
     setBusy(true);

@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
+import { LiveIndicator } from '@/components/ui/LiveIndicator';
 
 interface TopBarProps {
   title: string;
@@ -44,33 +46,23 @@ export function TopBar({ title, subtitle, onMenuClick }: TopBarProps) {
   const [markingRead, setMarkingRead] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
 
-  const fetchCount = useCallback(async () => {
-    try {
-      const r = await fetch('/api/notifications/count', { credentials: 'include' });
-      if (r.ok) {
-        const d = await r.json();
-        setUnreadCount(d.unreadCount ?? 0);
-      }
-    } catch {}
+  // Throw on failure (a 401 or 403 stops the live refresh); direct calls catch.
+  const fetchCount = useCallback(async (signal?: AbortSignal) => {
+    const d = await liveJson<{ unreadCount?: number }>(await fetch('/api/notifications/count', { credentials: 'include', cache: 'no-store', signal }));
+    setUnreadCount(d.unreadCount ?? 0);
   }, []);
 
-  const fetchNotifs = useCallback(async () => {
-    try {
-      const r = await fetch('/api/notifications?limit=10', { credentials: 'include' });
-      if (r.ok) {
-        const d = await r.json();
-        setNotifs(d.data ?? []);
-        setUnreadCount(d.unreadCount ?? 0);
-      }
-    } catch {}
+  const fetchNotifs = useCallback(async (signal?: AbortSignal) => {
+    const d = await liveJson<{ data?: AppNotification[]; unreadCount?: number }>(await fetch('/api/notifications?limit=10', { credentials: 'include', cache: 'no-store', signal }));
+    setNotifs(d.data ?? []);
+    setUnreadCount(d.unreadCount ?? 0);
   }, []);
 
-  // Poll unread count every 30 s
+  // LIVE-4: the count (and the open list) follow on the portal's cadence; not part of the page's own live state.
   useEffect(() => {
-    fetchCount();
-    const t = setInterval(fetchCount, 30_000);
-    return () => clearInterval(t);
+    fetchCount().catch(() => undefined);
   }, [fetchCount]);
+  useLiveRefresh((signal) => (notifOpen ? fetchNotifs(signal) : fetchCount(signal)), { indicator: false, cadence: 'slow', topics: ['notifications'] });
 
   // Close bell dropdown on outside click
   useEffect(() => {
@@ -180,12 +172,13 @@ export function TopBar({ title, subtitle, onMenuClick }: TopBarProps) {
           {subtitle && <p className="text-xs sm:text-sm text-gray-600 truncate">{subtitle}</p>}
         </div>
 
-        {/* Notification Bell + User Menu */}
+        {/* Live state, Notification Bell + User Menu */}
         <div className="flex items-center gap-2">
+          <LiveIndicator />
           {/* Bell */}
           <div className="relative" ref={notifRef}>
             <button type="button"
-              onClick={() => { setNotifOpen(!notifOpen); if (!notifOpen) fetchNotifs(); }}
+              onClick={() => { setNotifOpen(!notifOpen); if (!notifOpen) fetchNotifs().catch(() => undefined); }}
               className="relative p-2 rounded-lg hover:bg-gray-100 transition-colors"
               aria-label="Notifications"
             >
@@ -218,6 +211,7 @@ export function TopBar({ title, subtitle, onMenuClick }: TopBarProps) {
                               headers: { 'Content-Type': 'application/json' },
                               body: JSON.stringify({ all: true }),
                             });
+                            announceChange('notifications');
                             await fetchNotifs();
                           } catch {} finally { setMarkingRead(false); }
                         }}

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import { noticeEmoji } from '@campaignsites/design-tokens';
 import { tenantNoticeTarget } from '@/lib/notice-links';
+import { LiveAuthError, announceChange, useLiveRefresh } from '@/lib/live';
 
 /**
  * The tenant top bar's bell. ADD-20: "For you" lists this person's own
@@ -53,7 +54,6 @@ type Notice = { id: string; type: string; title: string; body: string; data: unk
 type Feed<T> = { state: 'loading' | 'ready' | 'error'; items: T[]; unread: number };
 type Tab = 'mine' | 'governance';
 
-const POLL_MS = 60_000;
 const menuVariants = {
   hidden: { opacity: 0, y: -8, scale: 0.95 },
   visible: { opacity: 1, y: 0, scale: 1 },
@@ -74,16 +74,23 @@ export function TenantBell({ orgId }: { orgId: string }) {
   const [tab, setTab] = useState<Tab>('mine');
   const [marking, setMarking] = useState(false);
   const [markFailed, setMarkFailed] = useState(false);
+  // Marks on their way: a refresh landing first would bring the unread dot back for a moment.
+  const [pendingReads, setPendingReads] = useState(0);
   const [governance, setGovernance] = useState<Feed<GovernanceNotice>>({ state: 'loading', items: [], unread: 0 });
   const [mine, setMine] = useState<Feed<Notice>>({ state: 'loading', items: [], unread: 0 });
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const panelId = useId();
 
-  const load = useCallback(async () => {
+  /** Throws LiveAuthError when the session ended or access changed, after keeping what was shown. */
+  const load = useCallback(async (signal?: AbortSignal) => {
+    let denied: 401 | 403 | null = null;
     const get = (url: string) =>
-      fetch(url)
-        .then((r) => (r.ok ? r.json() : null))
+      fetch(url, { cache: 'no-store', signal })
+        .then((r) => {
+          if (r.status === 401 || r.status === 403) denied = r.status;
+          return r.ok ? r.json() : null;
+        })
         .catch(() => null);
     const [g, m] = await Promise.all([
       get(`/api/tenant/${orgId}/notifications/governance`),
@@ -92,23 +99,15 @@ export function TenantBell({ orgId }: { orgId: string }) {
     // A failed reload keeps what was shown, and says so only when there was nothing to show.
     setGovernance((cur) => (g ? { state: 'ready', items: g.data ?? [], unread: g.unreadCount ?? 0 } : { ...cur, state: cur.state === 'ready' ? 'ready' : 'error' }));
     setMine((cur) => (m ? { state: 'ready', items: m.data ?? [], unread: m.unreadCount ?? 0 } : { ...cur, state: cur.state === 'ready' ? 'ready' : 'error' }));
+    if (denied) throw new LiveAuthError(denied);
   }, [orgId]);
 
-  // On mount, when the page comes back into view, and every minute while it is visible.
+  // On mount; then LIVE-4: on the portal's cadence, on coming back into view, and when
+  // notices are read in another tab. Not part of the page's own live state.
   useEffect(() => {
-    load();
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') load();
-    };
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') load();
-    }, POLL_MS);
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
+    load().catch(() => undefined);
   }, [load]);
+  useLiveRefresh(load, { indicator: false, cadence: 'slow', paused: marking || pendingReads > 0, topics: ['notifications'] });
 
   // Escape or a click outside closes it; Escape puts focus back on the bell.
   useEffect(() => {
@@ -142,7 +141,7 @@ export function TenantBell({ orgId }: { orgId: string }) {
     setTab(mine.unread === 0 && governance.unread > 0 ? 'governance' : 'mine');
     setMarkFailed(false);
     setOpen(true);
-    load();
+    load().catch(() => undefined);
   };
 
   const markAllRead = async () => {
@@ -154,6 +153,7 @@ export function TenantBell({ orgId }: { orgId: string }) {
           ? await fetch('/api/notifications', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ all: true, orgId, exclude: 'governance' }) })
           : await fetch(`/api/tenant/${orgId}/notifications/governance`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ all: true }) });
       if (!res.ok) setMarkFailed(true);
+      else announceChange('notifications');
       await load();
     } catch {
       setMarkFailed(true);
@@ -165,7 +165,11 @@ export function TenantBell({ orgId }: { orgId: string }) {
   const markRead = (n: Notice) => {
     if (n.readAt) return;
     setMine((cur) => ({ ...cur, items: cur.items.map((x) => (x.id === n.id ? { ...x, readAt: new Date().toISOString() } : x)), unread: Math.max(0, cur.unread - 1) }));
-    fetch('/api/notifications', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [n.id] }) }).catch(() => undefined);
+    setPendingReads((k) => k + 1);
+    fetch('/api/notifications', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [n.id] }) })
+      .then((r) => r.ok && announceChange('notifications'))
+      .catch(() => undefined)
+      .finally(() => setPendingReads((k) => k - 1));
   };
 
   const feed = tab === 'mine' ? mine : governance;
@@ -180,7 +184,7 @@ export function TenantBell({ orgId }: { orgId: string }) {
           ⚠️
         </span>
         We couldn’t load your notices.
-        <button type="button" onClick={() => load()} className="mt-2 block w-full rounded-md px-2 py-1.5 font-medium text-brand-800 hover:underline">
+        <button type="button" onClick={() => load().catch(() => undefined)} className="mt-2 block w-full rounded-md px-2 py-1.5 font-medium text-brand-800 hover:underline">
           Try again
         </button>
       </div>

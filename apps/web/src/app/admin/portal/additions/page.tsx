@@ -15,6 +15,7 @@ import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { useDialogs } from '@/components/ui/Dialogs';
 import { relativeTime } from '@/components/admin/audit/audit-format';
 import { ComponentBrief } from '@/components/admin/additions/ComponentBrief';
+import { LiveAuthError, LiveGoneError, announceChange, useLiveRefresh } from '@/lib/live';
 
 type Action = 'refit' | 'send_back' | 'decline' | 'accept' | 'link' | 'signoff';
 
@@ -210,7 +211,11 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
     headers: { 'content-type': 'application/json', ...(init?.headers ?? {}) },
   });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((body as { error?: string }).error || `HTTP ${res.status}`);
+  const message = (body as { error?: string }).error;
+  // A live refresh stops on these (the session ended, or access changed); the message is kept for a person's own action.
+  if (res.status === 401 || res.status === 403) throw new LiveAuthError(res.status, message);
+  if (res.status === 404) throw new LiveGoneError(message);
+  if (!res.ok) throw new Error(message || `HTTP ${res.status}`);
   return body as T;
 }
 
@@ -417,13 +422,25 @@ function Drawer({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<Action | 'preview' | null>(null);
   const [linking, setLinking] = useState(false);
+  // A confirm or prompt is open: the drawer does not refresh under it.
+  const [asking, setAsking] = useState(false);
+  // A change of status arriving from elsewhere, said once.
+  const [changed, setChanged] = useState('');
+  // The request is gone (discarded or withdrawn by the tenant, or out of reach): nothing to act on.
+  const [gone, setGone] = useState(false);
+  const shownStatus = useRef<string | null>(null);
+  shownStatus.current = detail?.status ?? null;
   const panelRef = useRef<HTMLElement>(null);
 
   // Focus moves into the drawer, and back where it was when it closes.
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     panelRef.current?.focus();
-    return () => previous?.focus?.();
+    // The row that opened it may be gone (a refresh moved the request to another view): then the queue's views.
+    return () => {
+      const back = previous?.isConnected ? previous : document.querySelector<HTMLElement>('nav[aria-label="Queue views"] a, nav[aria-label="Queue views"] button');
+      back?.focus?.();
+    };
   }, []);
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -462,10 +479,38 @@ function Drawer({
     setLinking(false);
     load();
   }, [load]);
+  // LIVE-4: the open request follows changes made elsewhere (the tenant, the fit, another
+  // staff member). Not while an action of this drawer is under way or a link is being filled in.
+  useLiveRefresh(
+    async (signal) => {
+      const next = await api<Detail>(`/api/admin/additions/${encodeURIComponent(id)}`, { signal });
+      if (shownStatus.current && shownStatus.current !== next.status) setChanged(`Now: ${STATUS[next.status]?.label ?? next.status}.`);
+      setDetail(next);
+    },
+    {
+      enabled: !!detail,
+      editing: linking,
+      paused: busy !== null || asking,
+      topics: [`addition:${id}`],
+      onGone: () => {
+        setGone(true);
+        setChanged('This request is gone. It was discarded or withdrawn.');
+      },
+    },
+  );
 
   const act = async (action: Action, given: Record<string, unknown> = {}) => {
+    setAsking(true);
+    try {
+      await actAsked(action, given);
+    } finally {
+      setAsking(false);
+    }
+  };
+  const actAsked = async (action: Action, given: Record<string, unknown> = {}) => {
     let extra = given;
     if (!detail) return;
+    setChanged('');
     let note: string | undefined;
     if (action === 'send_back' || action === 'decline') {
       const r = await confirm({
@@ -528,6 +573,7 @@ function Drawer({
         `Now: ${STATUS[out.status]?.label ?? out.status}`
       );
       setLinking(false);
+      announceChange(`addition:${detail.id}`, 'admin:additions');
       await load();
       onChanged();
     } catch (e) {
@@ -579,6 +625,9 @@ function Drawer({
         aria-labelledby="addition-title"
         className="fixed inset-y-0 right-0 z-50 flex w-full max-w-2xl flex-col bg-white shadow-modal outline-none"
       >
+        <p className="sr-only" role="status" aria-live="polite">
+          {changed}
+        </p>
         <header className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-gray-200 bg-white/95 px-4 py-4 backdrop-blur sm:px-6">
           <div className="min-w-0">
             <p className="break-all font-mono text-xs text-gray-500">{id}</p>
@@ -658,7 +707,17 @@ function Drawer({
                 </div>
               </div>
 
-              {actions.length > 0 && (
+              {gone && (
+                <div className="rounded-xl bg-gray-50 p-4 text-center ring-1 ring-inset ring-gray-200">
+                  <p className="text-2xl" aria-hidden="true">
+                    🗑️
+                  </p>
+                  <p className="mt-1 font-medium text-gray-900">This request is gone</p>
+                  <p className="mt-0.5 text-sm text-gray-600">It was discarded or withdrawn. What is below is how it last looked; nothing can be done to it now.</p>
+                </div>
+              )}
+
+              {actions.length > 0 && !gone && (
                 <Section title="What you can do" emoji="🧭">
                   <div className="grid gap-2 sm:grid-cols-2">
                     {actions.map((a) => {
@@ -708,7 +767,7 @@ function Drawer({
                 </Section>
               )}
 
-              {detail.previewReleaseId && (
+              {detail.previewReleaseId && !gone && (
                 <Section title="Preview" emoji="👀">
                   <div className="flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 p-3">
                     <button
@@ -899,6 +958,14 @@ function ComponentsTab() {
   useEffect(() => {
     load();
   }, [load]);
+  useLiveRefresh(
+    async (signal) => {
+      const out = await api<{ items: Component[]; canCatalog: boolean }>('/api/admin/additions/components', { signal });
+      setItems(out.items);
+      setCanCatalog(out.canCatalog);
+    },
+    { enabled: items !== null, paused: promoting !== null, topics: ['admin:additions'] },
+  );
 
   const promote = async (c: Component) => {
     const reason = await confirm({
@@ -1007,11 +1074,15 @@ function AdditionsQueue() {
 
   // Only the latest request's answer is shown, whatever order they arrive in.
   const seq = useRef(0);
-  const load = useCallback(async () => {
+  /** Quiet: a live refresh. No loading state, and a failure keeps what is shown (and is thrown, for the indicator). */
+  const load = useCallback(async (quiet = false, signal?: AbortSignal) => {
     if (view === 'components') return;
-    const mine = ++seq.current;
-    setLoading(true);
-    setError(null);
+    // A quiet refresh never takes the person's place: it applies only if no load of theirs started since.
+    const mine = quiet ? seq.current : ++seq.current;
+    if (!quiet) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const sp = new URLSearchParams({
         view,
@@ -1019,18 +1090,25 @@ function AdditionsQueue() {
         pageSize: '20',
         ...(search ? { q: search } : {}),
       });
-      const out = await api<Queue>(`/api/admin/additions?${sp}`);
-      if (mine === seq.current) setQueue(out);
+      const out = await api<Queue>(`/api/admin/additions?${sp}`, { signal });
+      if (mine === seq.current) {
+        setQueue(out);
+        setError(null);
+      }
     } catch (e) {
+      if (quiet) throw e;
       if (mine === seq.current)
         setError(e instanceof Error ? e.message : 'Could not load the queue');
     } finally {
-      if (mine === seq.current) setLoading(false);
+      if (!quiet && mine === seq.current) setLoading(false);
     }
   }, [view, page, search]);
   useEffect(() => {
     load();
   }, [load]);
+  // LIVE-4: the queue follows new requests and every change of status, keeping the view, page and search.
+  // Not while a load the person asked for (a new view, page or search) is under way.
+  useLiveRefresh((signal) => load(true, signal), { enabled: view !== 'components' && queue !== null, paused: loading, topics: ['admin:additions'] });
 
   const chooseView = (v: string) => {
     const sp = new URLSearchParams(params.toString());
@@ -1122,7 +1200,7 @@ function AdditionsQueue() {
       ) : error ? (
         <div className="rounded-lg bg-red-50 p-4 text-sm text-red-800 ring-1 ring-inset ring-red-200">
           {error}{' '}
-          <button type="button" className="font-medium underline" onClick={load}>
+          <button type="button" className="font-medium underline" onClick={() => load()}>
             Try again
           </button>
         </div>
@@ -1204,7 +1282,7 @@ function AdditionsQueue() {
         )
       )}
 
-      {openId && <Drawer key={openId} id={openId} onClose={() => setOpen(null)} onChanged={load} />}
+      {openId && <Drawer key={openId} id={openId} onClose={() => setOpen(null)} onChanged={() => undefined /* the drawer announces admin:additions; the queue's live refresh follows */} />}
     </AdminLayout>
   );
 }
