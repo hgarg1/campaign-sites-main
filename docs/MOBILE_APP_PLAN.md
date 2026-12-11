@@ -650,7 +650,7 @@ Operations) doesn't get it by accident.
 | MOB-32 Organizations | search, detail, suspend and reactivate (the cascade as on the web) | ✓ | ✓ |
 | MOB-33 Websites | search, detail, rebuild, archive; under More, as the tab bar holds five | ✓ | ✓ |
 | MOB-34 App releases | build and submission history (§7), under More; read only | ✓ | ✓ |
-| MOB-35 Admin QA | Maestro flows, accessibility pass, store review notes (an admin area exists; reviewers get a campaign account); keep the admin workspace (and contributions) out of screenshots and the app switcher's snapshot (`expo-screen-capture`, a native module, so a new build: today the cover is drawn when the app leaves the front, which Android may snapshot first) | | ✓ |
+| MOB-35 Admin QA | Maestro flows (`.maestro/admin.yaml`), accessibility pass, store review notes (`docs/MOBILE_STORE_REVIEW.md`: an admin area exists; reviewers get a campaign account); the admin workspace and contributions kept out of screenshots, recordings and the app switcher's snapshot (`expo-screen-capture`, a native module, so it reaches phones with the next build) | | ✓ |
 
 Each story is audited (UI/UX, security, and a what-if pass on the admin
 actions) before it ships, one commit each.

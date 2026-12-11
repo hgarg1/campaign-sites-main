@@ -83,9 +83,9 @@ it('shows what is open, the worst first, and the services', async () => {
   answer({ access: 'granted', can: ['alerts', 'builds'] });
   await renderAlerts();
   expect(await screen.findByText('Open alerts (2)')).toBeTruthy();
-  expect(screen.getByLabelText('Critical. Site, Rivera for Senate. Answers 503. Since 2 h ago.')).toBeTruthy();
-  expect(screen.getByLabelText('Warning. Build, County Party. The deploy stage failed. Since 10 min ago.')).toBeTruthy();
-  expect(screen.getByLabelText('Live sites: Degraded. 20 monitored, 1 with a problem. Checked 1 min ago.')).toBeTruthy();
+  expect(screen.getByLabelText('Critical. Site, Rivera for Senate. Answers 503. Started 2 hours ago.')).toBeTruthy();
+  expect(screen.getByLabelText('Warning. Build, County Party. The deploy stage failed. Started 10 minutes ago.')).toBeTruthy();
+  expect(screen.getByLabelText('Live sites: Degraded. 20 monitored, 1 with a problem. Checked 1 minute ago.')).toBeTruthy();
   expect(screen.getByLabelText('Database: Up. Checked just now.')).toBeTruthy();
   expect(screen.queryByText(/Failed builds aren’t shown/)).toBeNull();
 });
@@ -102,7 +102,7 @@ it('a role without the claim is told so; access gone asks again (which closes th
   const first = await renderAlerts();
   expect(await screen.findByText('Your admin role doesn’t include this. Roles are set on the web.')).toBeTruthy();
   // Pulling can't help with a refusal.
-  expect(screen.queryByText('Pull down to try again.')).toBeNull();
+  expect(screen.queryByText('Or pull down to refresh.')).toBeNull();
   await first.unmount();
 
   mockGet.mockClear();
@@ -153,7 +153,7 @@ it('the tab is there only for a role that may see alerts', async () => {
 });
 
 it('reads an alert as one sentence', () => {
-  expect(alertLabel(ALERTS.alerts[0], NOW)).toBe('Critical. Site, Rivera for Senate. Answers 503. Since 2 h ago.');
+  expect(alertLabel(ALERTS.alerts[0], NOW)).toBe('Critical. Site, Rivera for Senate. Answers 503. Started 2 hours ago.');
   // No detail: no doubled space, no empty line.
-  expect(alertLabel({ ...ALERTS.alerts[0], detail: '' }, NOW)).toBe('Critical. Site, Rivera for Senate. Since 2 h ago.');
+  expect(alertLabel({ ...ALERTS.alerts[0], detail: '' }, NOW)).toBe('Critical. Site, Rivera for Senate. Started 2 hours ago.');
 });

@@ -323,6 +323,8 @@ describe('the workspace', () => {
     await act(async () => unlock({ success: true }));
     expect(await screen.findByText('Admin tabs')).toBeTruthy();
     expect(screen.queryByText('Platform admin is locked')).toBeNull();
+    // Out of screenshots and the app switcher from the start, locked or not (MOB-35).
+    expect(jest.requireActual('expo-screen-capture/build/ExpoScreenCapture').default.preventScreenCapture).toHaveBeenCalled();
   });
 
   it('a device with no screen lock is told why, and can go back', async () => {

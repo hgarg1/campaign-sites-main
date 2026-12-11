@@ -7,6 +7,7 @@ import { ADMIN, SIGN } from '@campaignsites/design-tokens';
 import { AsOf } from '@/components/AsOf';
 import { OrgStatus } from '@/components/AdminStatus';
 import { Card, Chevron, Field, Heading, KeyboardSafe, T, Tap, usePageStyle, useScreenEdges } from '@/components/ui';
+import { TryAgain } from '@/components/TryAgain';
 import { WorkspaceHeader } from '@/components/WorkspaceHeader';
 import { useAdminLoad } from '@/lib/admin-load';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -43,7 +44,7 @@ export default function AdminOrganizations() {
   const found = load.status === 'ready' && !searching ? load.data.total : null;
   useEffect(() => {
     if (found === null || !search) return;
-    AccessibilityInfo.announceForAccessibility(found === 0 ? `No organization matches ${search}.` : `${found.toLocaleString()} found.`);
+    AccessibilityInfo.announceForAccessibility(found === 0 ? `No organization matches ${search}.` : `${found.toLocaleString()} ${found === 1 ? 'organization' : 'organizations'} found.`);
   }, [found, search]);
 
   return (
@@ -80,11 +81,7 @@ export default function AdminOrganizations() {
               <Heading emoji={SIGN.warning} tone="danger" role="alert">
                 {load.message}
               </Heading>
-              {load.retry ? (
-                <T kind="footnote" tone="caption">
-                  Pull down to try again.
-                </T>
-              ) : null}
+              {load.retry ? <TryAgain onPress={() => void refresh()} /> : null}
             </Card>
           ) : (
             <>
@@ -128,7 +125,7 @@ export default function AdminOrganizations() {
                         </T>
                         {/* Under the name, wrapping, so large text keeps the name its width. */}
                         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: t.space(2), paddingTop: 2 }}>
-                          <OrgStatus status={o.status} />
+                          <OrgStatus status={o.status} inRow />
                           <T kind="footnote" tone="caption">
                             {`${o.status === o.ownStatus ? '' : 'through an organization above · '}${count(o.memberCount, 'member')} · ${count(o.websiteCount, 'website')}`}
                           </T>

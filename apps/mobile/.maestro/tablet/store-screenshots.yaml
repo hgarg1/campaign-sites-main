@@ -22,7 +22,9 @@ appId: com.campaignsites.app
 - extendedWaitUntil:
     visible: "Versions"
 - takeScreenshot: ${DEVICE}-2-site
-- tapOn: "Votes"
+# The tab says how many wait: "Votes, 2 waiting".
+- tapOn:
+    text: "Votes.*"
 - tapOn:
     text: ".*Closes (in|within).*"
     index: 0

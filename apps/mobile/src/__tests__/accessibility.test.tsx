@@ -43,13 +43,13 @@ describe('accessibility rules', () => {
     expect(missing).toEqual([]);
   });
 
-  it('text grows with the phone’s text size, to 200% (150% in the tab bar, which can’t grow)', () => {
+  it('text grows with the phone’s text size, to 200% (150% in the tab bar and a pushed screen’s header, which can’t grow)', () => {
     const uncapped: string[] = [];
     for (const { path, text } of SOURCES) {
       for (const m of text.matchAll(/<Text\b/g)) {
         const tag = openingTag(text, m.index!);
         const cap = /maxFontSizeMultiplier=\{([\d.]+)\}/.exec(tag)?.[1];
-        const allowed = path.endsWith('(tabs)/_layout.tsx') || path === 'components/TabBar.tsx' ? 1.5 : 2;
+        const allowed = path.endsWith('(tabs)/_layout.tsx') || path === 'components/TabBar.tsx' || path === 'components/HeaderTitle.tsx' ? 1.5 : 2;
         if (cap !== String(allowed) && !(cap && Number(cap) >= allowed)) uncapped.push(`${path} ${cap ?? 'none'}`);
         if (/allowFontScaling=\{false\}/.test(tag)) uncapped.push(`${path} allowFontScaling=false`);
       }

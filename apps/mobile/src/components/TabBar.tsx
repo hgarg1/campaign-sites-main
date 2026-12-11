@@ -84,8 +84,13 @@ export function useTabBar(prefix: 'tab' | 'admin_tab') {
       : { backgroundColor: t.colors.surface, borderTopColor: t.colors.border },
     sceneStyle: { backgroundColor: t.colors.background },
     // The selected tab is bold as well as in the accent: a slate campaign colour sits close to the unselected grey.
+    // A long label ("Organizations" in a five-tab bar on a narrow phone, at large text) shrinks to fit
+    // rather than being cut short (MOB-35).
     tabBarLabel: ({ focused, color, children }) => (
       <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.7}
         maxFontSizeMultiplier={1.5}
         style={{ color, fontSize: 11, fontWeight: focused ? '700' : '500' }}
       >

@@ -130,7 +130,8 @@ describe('the list', () => {
     answer(ALL);
     await wrap(<AdminReleases />);
     await screen.findByText('iOS 1.4.0 (52), Preview (testing)');
-    expect(announce).toHaveBeenLastCalledWith('1 builds.');
+    // Not on opening, over VoiceOver reading the new screen: once a choice changes what is shown.
+    expect(announce).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByLabelText('Store submissions'));
     await fireEvent.press(await screen.findByLabelText(/^Android 1\.4\.0 \(52\) to Google Play \(internal testing\)\. Failed, started /));
     expect(mockPush).toHaveBeenLastCalledWith('/admin/more/releases/s1?kind=submissions');
@@ -149,7 +150,8 @@ describe('the list', () => {
       throw new ApiError('Couldn’t load the app’s releases. Try again.', 503);
     });
     await fireEvent.press(screen.getByLabelText('iOS'));
-    expect(await screen.findByText('Couldn’t load iOS builds. Pull down to try again.')).toBeTruthy();
+    expect(await screen.findByText('Couldn’t load iOS builds.')).toBeTruthy();
+    expect(screen.getByLabelText('Try again')).toBeTruthy();
   });
 
   it('says when Expo’s reports aren’t set up here, and the empty state names the filter', async () => {

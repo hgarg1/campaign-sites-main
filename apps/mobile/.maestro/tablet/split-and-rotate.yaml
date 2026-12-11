@@ -23,7 +23,9 @@ appId: com.campaignsites.app
 - extendedWaitUntil:
     visible: "Versions"
 # The same for a proposal, turning the other way.
-- tapOn: "Votes"
+# The tab says how many wait: "Votes, 2 waiting".
+- tapOn:
+    text: "Votes.*"
 - tapOn:
     text: ".*Closes (in|within).*"
     index: 0

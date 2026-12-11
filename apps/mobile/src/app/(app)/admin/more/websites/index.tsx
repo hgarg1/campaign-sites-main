@@ -8,6 +8,7 @@ import { AsOf } from '@/components/AsOf';
 import { WebsiteStanding, standingWord } from '@/components/AdminStatus';
 import { StatusChip } from '@/components/status';
 import { Card, Chevron, Field, Heading, KeyboardSafe, T, Tap, usePageStyle, useScreenEdges } from '@/components/ui';
+import { TryAgain } from '@/components/TryAgain';
 import { useAdminLoad } from '@/lib/admin-load';
 import { useTheme } from '@/theme/ThemeProvider';
 
@@ -37,7 +38,7 @@ export default function AdminWebsites() {
   const found = load.status === 'ready' && !searching ? load.data.total : null;
   useEffect(() => {
     if (found === null || !search) return;
-    AccessibilityInfo.announceForAccessibility(found === 0 ? `No website matches ${search}.` : `${found.toLocaleString()} found.`);
+    AccessibilityInfo.announceForAccessibility(found === 0 ? `No website matches ${search}.` : `${found.toLocaleString()} ${found === 1 ? 'website' : 'websites'} found.`);
   }, [found, search]);
 
   return (
@@ -73,11 +74,7 @@ export default function AdminWebsites() {
               <Heading emoji={SIGN.warning} tone="danger" role="alert">
                 {load.message}
               </Heading>
-              {load.retry ? (
-                <T kind="footnote" tone="caption">
-                  Pull down to try again.
-                </T>
-              ) : null}
+              {load.retry ? <TryAgain onPress={() => void refresh()} /> : null}
             </Card>
           ) : (
             <>

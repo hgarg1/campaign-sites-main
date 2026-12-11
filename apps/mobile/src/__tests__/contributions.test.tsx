@@ -76,13 +76,16 @@ const renderIt = (api: Api) =>
     </SafeAreaProvider>,
   );
 
-let appState: ((s: string) => void) | null = null;
+// Every listener (the lock's, and the private screen's since MOB-35) hears the app's state.
+const appListeners: ((s: string) => void)[] = [];
+const appState = (s: string) => appListeners.forEach((cb) => cb(s));
 beforeEach(() => {
   resetSensitiveLock();
   auth.mockReset().mockResolvedValue({ success: true });
   level.mockReset().mockResolvedValue(3);
+  appListeners.length = 0;
   jest.spyOn(AppState, 'addEventListener').mockImplementation((_e, cb) => {
-    appState = cb as (s: string) => void;
+    appListeners.push(cb as (s: string) => void);
     return { remove: () => undefined } as ReturnType<typeof AppState.addEventListener>;
   });
   mockStore.clear();
@@ -132,6 +135,8 @@ describe('contributions', () => {
     const { api, get } = fakeApi();
     await renderIt(api);
     expect(await screen.findByText('Contributions are locked')).toBeTruthy();
+    // Out of screenshots and the app switcher, locked or not (MOB-35).
+    expect(jest.requireActual('expo-screen-capture/build/ExpoScreenCapture').default.preventScreenCapture).toHaveBeenCalled();
     await waitFor(() => expect(auth).toHaveBeenCalledTimes(1));
     expect(get).not.toHaveBeenCalledWith('/api/tenant/o1/mobile/contributions');
     expect(screen.queryByRole('alert')).toBeNull();
@@ -145,11 +150,11 @@ describe('contributions', () => {
     expect(await screen.findByText('$1,250.50')).toBeTruthy();
     const now = Date.now();
     const clock = jest.spyOn(Date, 'now').mockReturnValue(now);
-    await act(async () => appState?.('background'));
+    await act(async () => appState('background'));
     expect(screen.queryByText('Maria G.')).toBeNull();
     clock.mockReturnValue(now + 6 * 60_000);
     auth.mockResolvedValueOnce({ success: false, error: 'user_cancel' });
-    await act(async () => appState?.('active'));
+    await act(async () => appState('active'));
     await waitFor(() => expect(auth).toHaveBeenCalledTimes(2));
     expect(screen.getByText('Contributions are locked')).toBeTruthy();
     clock.mockRestore();

@@ -8,7 +8,7 @@
  * each action (a `key`), so a reason never carries over to the next one.
  */
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Modal, ScrollView, View } from 'react-native';
+import { AccessibilityInfo, Modal, Platform, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { SIGN } from '@campaignsites/design-tokens';
 import { Button, Field, Heading, KeyboardSafe, T, Tap, usePageStyle } from './ui';
@@ -48,7 +48,8 @@ export function ReasonSheet(props: ReasonSheetProps) {
   };
   // iOS doesn't read a new alert on its own.
   useEffect(() => {
-    if (props.error) AccessibilityInfo.announceForAccessibility(props.error);
+    // Android hears the error's alert heading; VoiceOver needs telling.
+    if (props.error && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(props.error);
   }, [props.error]);
 
   return (

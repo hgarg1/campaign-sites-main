@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { AccessibilityInfo, RefreshControl, ScrollView, View, type ScrollViewInstance } from 'react-native';
+import { AccessibilityInfo, Platform, RefreshControl, ScrollView, View, type ScrollViewInstance } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { MobileAdminUserDetail } from '@campaignsites/api-types';
@@ -8,10 +8,11 @@ import { AsOf } from '@/components/AsOf';
 import { UserStatus } from '@/components/AdminStatus';
 import { ReasonSheet, type ReasonSheetProps } from '@/components/ReasonSheet';
 import { Button, Card, Heading, KeyboardSafe, T, usePageStyle, useScreenEdges } from '@/components/ui';
+import { TryAgain } from '@/components/TryAgain';
 import { ApiError } from '@/lib/api';
 import { useAdminAccess } from '@/lib/admin-access';
 import { adminLoadError, useAdminLoad } from '@/lib/admin-load';
-import { ago } from '@/lib/open-target';
+import { ago, agoSpoken } from '@/lib/open-target';
 import { useSession } from '@/lib/session';
 import { withStepUp } from '@/lib/step-up';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -25,7 +26,7 @@ type Note = { tone: 'success' | 'warning'; text: string };
 /** A server's message as a sentence (the web's end without a full stop). */
 const sentence = (s: string) => (/[.!?…]$/.test(s) ? s : `${s}.`);
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-const lower = (iso: string) => ago(iso).toLowerCase();
+const lower = (iso: string) => agoSpoken(iso);
 
 /** The sheet's words for an action on this person. */
 function sheetFor(sheet: Sheet, who: string): Omit<ReasonSheetProps, 'open' | 'busy' | 'error' | 'onConfirm' | 'onClose'> {
@@ -76,7 +77,8 @@ export default function AdminUser() {
   function tell(next: Note) {
     setNote(next);
     scroll.current?.scrollTo({ y: 0, animated: false });
-    AccessibilityInfo.announceForAccessibility(next.text);
+    // Android hears the note's alert heading; VoiceOver needs telling.
+    if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(next.text);
   }
 
   async function confirm(reason: string) {
@@ -154,11 +156,7 @@ export default function AdminUser() {
               <Heading emoji={SIGN.warning} tone="danger" role="alert">
                 {load.message}
               </Heading>
-              {load.retry ? (
-                <T kind="footnote" tone="caption">
-                  Pull down to try again.
-                </T>
-              ) : null}
+              {load.retry ? <TryAgain onPress={() => void refresh()} /> : null}
             </Card>
           ) : (
             <>
@@ -192,7 +190,7 @@ export default function AdminUser() {
                 <Fact label="Joined" value={day(load.data.createdAt)} />
                 <Fact label="Passkeys" value={String(load.data.passkeyCount)} />
                 {load.data.suspendedAt ? (
-                  <Fact label="Suspended" value={`${ago(load.data.suspendedAt)}${load.data.suspendedBy ? `, by ${load.data.suspendedBy}` : ''}`} />
+                  <Fact label="Suspended since" value={`${ago(load.data.suspendedAt)}${load.data.suspendedBy ? `, by ${load.data.suspendedBy}` : ''}`} />
                 ) : null}
                 {load.data.adminRoles.length > 0 ? <Fact label="Admin roles" value={load.data.adminRoles.join(', ')} /> : null}
               </Card>

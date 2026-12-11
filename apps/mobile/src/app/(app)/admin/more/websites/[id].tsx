@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { AccessibilityInfo, RefreshControl, ScrollView, View, type ScrollViewInstance } from 'react-native';
+import { AccessibilityInfo, Platform, RefreshControl, ScrollView, View, type ScrollViewInstance } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { MobileAdminWebsiteDetail } from '@campaignsites/api-types';
@@ -9,6 +9,7 @@ import { WebsiteStanding } from '@/components/AdminStatus';
 import { ReasonSheet } from '@/components/ReasonSheet';
 import { StatusChip } from '@/components/status';
 import { Button, Card, Chevron, Heading, KeyboardSafe, T, Tap, usePageStyle, useScreenEdges } from '@/components/ui';
+import { TryAgain } from '@/components/TryAgain';
 import { ApiError } from '@/lib/api';
 import { useAdminAccess } from '@/lib/admin-access';
 import { adminLoadError, useAdminLoad } from '@/lib/admin-load';
@@ -94,7 +95,8 @@ export default function AdminWebsite() {
   function tell(next: Note) {
     setNote(next);
     scroll.current?.scrollTo({ y: 0, animated: false });
-    AccessibilityInfo.announceForAccessibility(next.text);
+    // Android hears the note's alert heading; VoiceOver needs telling.
+    if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(next.text);
   }
 
   async function confirm(reason: string) {
@@ -163,11 +165,7 @@ export default function AdminWebsite() {
               <Heading emoji={SIGN.warning} tone="danger" role="alert">
                 {load.message}
               </Heading>
-              {load.retry ? (
-                <T kind="footnote" tone="caption">
-                  Pull down to try again.
-                </T>
-              ) : null}
+              {load.retry ? <TryAgain onPress={() => void refresh()} /> : null}
             </Card>
           ) : (
             <>

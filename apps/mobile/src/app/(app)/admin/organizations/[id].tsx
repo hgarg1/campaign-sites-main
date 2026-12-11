@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
-import { AccessibilityInfo, RefreshControl, ScrollView, View, type ScrollViewInstance } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { AccessibilityInfo, Platform, RefreshControl, ScrollView, View, type ScrollViewInstance } from 'react-native';
+import { router, Stack, useLocalSearchParams, usePathname } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { MobileAdminOrgDetail, MobileAdminOrgStatus } from '@campaignsites/api-types';
 import { ADMIN, AREA, SIGN } from '@campaignsites/design-tokens';
@@ -8,6 +8,7 @@ import { AsOf } from '@/components/AsOf';
 import { OrgStatus } from '@/components/AdminStatus';
 import { ReasonSheet } from '@/components/ReasonSheet';
 import { Button, Card, Chevron, Heading, KeyboardSafe, T, Tap, usePageStyle, useScreenEdges } from '@/components/ui';
+import { TryAgain } from '@/components/TryAgain';
 import { ApiError } from '@/lib/api';
 import { useAdminAccess } from '@/lib/admin-access';
 import { adminLoadError, useAdminLoad } from '@/lib/admin-load';
@@ -22,7 +23,6 @@ const WORD: Record<MobileAdminOrgStatus, string> = { active: 'Active', suspended
 const sentence = (s: string) => (/[.!?…]$/.test(s) ? s : `${s}.`);
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 const count = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`;
-const open = (id: string) => router.push(`/admin/organizations/${encodeURIComponent(id)}`);
 
 /** What the change reaches below the organization, in a sentence: whose access it moves. */
 export function reachSentence(org: MobileAdminOrgDetail): string {
@@ -62,12 +62,20 @@ export default function AdminOrganization() {
   const t = useTheme();
   const page = usePageStyle();
   const edges = useScreenEdges();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
+  // Opened from a website (under More), another organization opens in that stack, not the Organizations tab.
+  const underMore = usePathname().startsWith('/admin/more/');
   const { api } = useSession();
   const { me, reload: recheck } = useAdminAccess();
   const can = new Set(me?.can ?? []);
   const path = `/api/mobile/admin/organizations/${encodeURIComponent(id ?? '')}`;
   const { load, refreshing, refresh } = useAdminLoad<MobileAdminOrgDetail>(path);
+  // Back names the screen it goes back to: the organization this was opened from.
+  const here = load.status === 'ready' ? load.data.name : null;
+  const open = (to: string) =>
+    router.push(
+      `${underMore ? '/admin/more/websites/organization/' : '/admin/organizations/'}${encodeURIComponent(to)}${here ? `?from=${encodeURIComponent(here)}` : ''}`,
+    );
   const scroll = useRef<ScrollViewInstance>(null);
   // The sheet keeps its last action while it closes; each opening is a fresh sheet.
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -88,7 +96,8 @@ export default function AdminOrganization() {
   function tell(next: Note) {
     setNote(next);
     scroll.current?.scrollTo({ y: 0, animated: false });
-    AccessibilityInfo.announceForAccessibility(next.text);
+    // Android hears the note's alert heading; VoiceOver needs telling.
+    if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(next.text);
   }
 
   async function confirm(reason: string) {
@@ -133,6 +142,7 @@ export default function AdminOrganization() {
 
   return (
     <SafeAreaView edges={edges.filter((e) => e !== 'top')} style={{ flex: 1, backgroundColor: t.colors.background }}>
+      {from ? <Stack.Screen options={{ headerBackTitle: from }} /> : null}
       <KeyboardSafe>
         <ScrollView
           ref={scroll}
@@ -155,11 +165,7 @@ export default function AdminOrganization() {
               <Heading emoji={SIGN.warning} tone="danger" role="alert">
                 {load.message}
               </Heading>
-              {load.retry ? (
-                <T kind="footnote" tone="caption">
-                  Pull down to try again.
-                </T>
-              ) : null}
+              {load.retry ? <TryAgain onPress={() => void refresh()} /> : null}
             </Card>
           ) : (
             <>

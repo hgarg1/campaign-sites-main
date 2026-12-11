@@ -1,7 +1,7 @@
 /** How a build or store submission is said in the admin workspace's App releases (MOB-34). */
 import type { MobileAdminBuild, MobileAdminReleaseStatus, MobileAdminSubmission } from '@campaignsites/api-types';
 import { PLATFORM } from '@/components/AdminStatus';
-import { ago } from '@/lib/open-target';
+import { ago, agoSpoken } from '@/lib/open-target';
 
 const PROFILE: Record<string, string> = { production: 'Production', preview: 'Preview (testing)', development: 'Development' };
 const profileWord = (p: string) => PROFILE[p] ?? p.charAt(0).toUpperCase() + p.slice(1);
@@ -36,8 +36,8 @@ export const started = (iso: string) => `started ${ago(iso).toLowerCase()}`;
 
 /** What a screen reader says for a row. */
 export function buildRowLabel(b: MobileAdminBuild): string {
-  return `${buildTitle(b)}. ${STATUS_WORD[b.status]}, ${started(b.startedAt)}.`;
+  return `${buildTitle(b)}. ${STATUS_WORD[b.status]}, started ${agoSpoken(b.startedAt)}.`;
 }
 export function submissionRowLabel(s: MobileAdminSubmission): string {
-  return `${submissionTitle(s)}. ${STATUS_WORD[s.status]}, ${started(s.startedAt)}.`;
+  return `${submissionTitle(s)}. ${STATUS_WORD[s.status]}, started ${agoSpoken(s.startedAt)}.`;
 }

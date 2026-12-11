@@ -10,3 +10,4 @@ flows:
   - team.yaml
   - notifications.yaml
   - contributions.yaml
+  # admin.yaml (MOB-35) runs on its own: maestro test .maestro/admin.yaml

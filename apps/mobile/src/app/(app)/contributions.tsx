@@ -6,6 +6,7 @@ import { SIGN } from '@campaignsites/design-tokens';
 import { Button, Card, Emoji, Heading, T, Tap, usePageStyle } from '@/components/ui';
 import { apiUrl } from '@/lib/config';
 import { ago } from '@/lib/open-target';
+import { usePrivateScreen } from '@/lib/private-screen';
 import { useSensitiveLock } from '@/lib/sensitive-lock';
 import { useSession } from '@/lib/session';
 import { useWorkspace } from '@/lib/workspace';
@@ -30,7 +31,8 @@ const plural = (n: number, one: string, many: string) => `${n.toLocaleString('en
 /**
  * What came in (MOB-17), for owners and admins: totals over a rolling window
  * and the newest contributions. Read-only; donors are a first name and last
- * initial. Behind the phone's own lock, and hidden when the app isn't in front.
+ * initial. Behind the phone's own lock, hidden when the app isn't in front, and
+ * kept out of screenshots, recordings and the app switcher (MOB-35).
  */
 export default function Contributions() {
   const t = useTheme();
@@ -38,6 +40,7 @@ export default function Contributions() {
   const { api } = useSession();
   const { current } = useWorkspace();
   const lock = useSensitiveLock();
+  usePrivateScreen('contributions');
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const [refreshing, setRefreshing] = useState(false);
   const [range, setRange] = useState<Window>('week');

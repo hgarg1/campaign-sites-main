@@ -5,10 +5,11 @@ import { ADMIN, SIGN } from '@campaignsites/design-tokens';
 import { AsOf } from '@/components/AsOf';
 import { CAUTION, StatusChip } from '@/components/status';
 import { Card, Emoji, Heading, KeyboardSafe, T, usePageStyle, useScreenEdges } from '@/components/ui';
+import { TryAgain } from '@/components/TryAgain';
 import { WorkspaceHeader } from '@/components/WorkspaceHeader';
 import { useAdminLoad } from '@/lib/admin-load';
 import { ADMIN_ALERT_EMOJI } from '@/lib/emoji';
-import { ago } from '@/lib/open-target';
+import { ago, agoSpoken } from '@/lib/open-target';
 import { useTheme } from '@/theme/ThemeProvider';
 
 const SERVICE = {
@@ -26,7 +27,7 @@ const KIND = {
 
 /** What a screen reader says for an alert, in one go. */
 export function alertLabel(a: MobileAdminAlert, now = Date.now()): string {
-  return `${a.level === 'critical' ? 'Critical' : 'Warning'}. ${KIND[a.kind]}, ${a.title}.${a.detail ? ` ${a.detail}` : ''} Since ${ago(a.since, now).toLowerCase()}.`;
+  return `${a.level === 'critical' ? 'Critical' : 'Warning'}. ${KIND[a.kind]}, ${a.title}.${a.detail ? ` ${a.detail}` : ''} Started ${agoSpoken(a.since, now)}.`;
 }
 
 /**
@@ -64,11 +65,7 @@ export default function AdminAlerts() {
               <Heading emoji={SIGN.warning} tone="danger" role="alert">
                 {load.message}
               </Heading>
-              {load.retry ? (
-                <T kind="footnote" tone="caption">
-                  Pull down to try again.
-                </T>
-              ) : null}
+              {load.retry ? <TryAgain onPress={() => void refresh()} /> : null}
             </Card>
           ) : (
             <>
@@ -123,10 +120,11 @@ function AlertRow({ alert, divider }: { alert: MobileAdminAlert; divider: boolea
             tone={alert.level === 'critical' ? 'danger' : 'warning'}
             label={alert.level === 'critical' ? 'Critical' : 'Warning'}
             mark={alert.level === 'critical' ? undefined : CAUTION}
+            accessible={false}
           />
         </View>
         {alert.detail ? <T tone="secondary">{alert.detail}</T> : null}
-        <T kind="footnote" tone="caption">{`${KIND[alert.kind]} · since ${ago(alert.since).toLowerCase()}`}</T>
+        <T kind="footnote" tone="caption">{`${KIND[alert.kind]} · started ${ago(alert.since).toLowerCase()}`}</T>
       </View>
     </View>
   );
@@ -138,12 +136,12 @@ function ServiceRow({ service, divider }: { service: MobileAdminService; divider
   return (
     <View
       accessible
-      accessibilityLabel={`${service.name}: ${s.label}.${service.message ? ` ${service.message}.` : ''} Checked ${ago(service.lastChecked).toLowerCase()}.`}
+      accessibilityLabel={`${service.name}: ${s.label}.${service.message ? ` ${service.message}.` : ''} Checked ${agoSpoken(service.lastChecked)}.`}
       style={{ gap: t.space(1), paddingTop: divider ? t.space(3) : 0, borderTopWidth: divider ? 1 : 0, borderTopColor: t.colors.border }}
     >
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: t.space(2) }}>
         <T kind="headline">{service.name}</T>
-        <StatusChip tone={s.tone} label={s.label} mark={s.mark} />
+        <StatusChip tone={s.tone} label={s.label} mark={s.mark} accessible={false} />
       </View>
       {service.message ? <T tone="secondary">{service.message}</T> : null}
       <T kind="footnote" tone="caption">{`Checked ${ago(service.lastChecked).toLowerCase()}`}</T>

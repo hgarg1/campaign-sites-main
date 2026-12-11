@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { ActivityIndicator, ScrollView } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Platform, ScrollView, View } from 'react-native';
 import { Tabs } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ADMIN, AREA, SIGN } from '@campaignsites/design-tokens';
@@ -7,8 +7,10 @@ import { TabEmoji, useTabBar } from '@/components/TabBar';
 import { Button, Emoji, T, usePageStyle } from '@/components/ui';
 import { leaveAdmin, useAdminAccess } from '@/lib/admin-access';
 import { ADMIN_TAB_EMOJI } from '@/lib/emoji';
+import { usePrivateScreen } from '@/lib/private-screen';
 import { useAdminLock } from '@/lib/sensitive-lock';
 import { deviceWord } from '@/lib/window-class';
+import { useWorkspace } from '@/lib/workspace';
 import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
 
 /**
@@ -21,7 +23,8 @@ import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
  * minutes, again after 2 minutes away, and covered whenever the app isn't in
  * front. While locked its tabs aren't there at all: nothing fetched, nothing
  * a screen reader or a keyboard can reach. A device with no screen lock
- * doesn't open it.
+ * doesn't open it. Kept out of screenshots, recordings and the app switcher
+ * (MOB-35).
  *
  * Its own theme: the brand's accent, never a campaign's colour, without
  * touching the campaign screens it was opened over.
@@ -41,6 +44,7 @@ function AdminWorkspace() {
   const can = new Set(me?.can ?? []);
   const tab = (allowed: boolean) => (allowed ? {} : { href: null });
   const lock = useAdminLock();
+  usePrivateScreen('admin');
   const { rail, screenOptions, screenListeners } = useTabBar('admin_tab');
 
   useEffect(() => {
@@ -58,12 +62,13 @@ function AdminWorkspace() {
   return (
     <SafeAreaView edges={[]} style={{ flex: 1, backgroundColor: t.colors.background }}>
       {mounted ? (
+        // Each tab button has a test id (`admin_tab.more`) for the end-to-end flow; screen readers don't hear it.
         <Tabs screenListeners={screenListeners} screenOptions={screenOptions}>
-          <Tabs.Screen name="index" options={{ title: 'Overview', tabBarIcon: ({ color, focused }) => <TabEmoji emoji={ADMIN_TAB_EMOJI.index} focused={focused} color={color} rail={rail} /> }} />
-          <Tabs.Screen name="alerts" options={{ title: 'Alerts', ...tab(can.has('alerts')), tabBarIcon: ({ color, focused }) => <TabEmoji emoji={ADMIN_TAB_EMOJI.alerts} focused={focused} color={color} rail={rail} /> }} />
-          <Tabs.Screen name="users" options={{ title: 'Users', ...tab(can.has('users')), tabBarIcon: ({ color, focused }) => <TabEmoji emoji={ADMIN_TAB_EMOJI.users} focused={focused} color={color} rail={rail} /> }} />
-          <Tabs.Screen name="organizations" options={{ title: 'Organizations', ...tab(can.has('organizations')), tabBarIcon: ({ color, focused }) => <TabEmoji emoji={ADMIN_TAB_EMOJI.organizations} focused={focused} color={color} rail={rail} /> }} />
-          <Tabs.Screen name="more" options={{ title: 'More', tabBarIcon: ({ color, focused }) => <TabEmoji emoji={ADMIN_TAB_EMOJI.more} focused={focused} color={color} rail={rail} /> }} />
+          <Tabs.Screen name="index" options={{ tabBarButtonTestID: 'admin_tab.index', title: 'Overview', tabBarIcon: ({ color, focused }) => <TabEmoji emoji={ADMIN_TAB_EMOJI.index} focused={focused} color={color} rail={rail} /> }} />
+          <Tabs.Screen name="alerts" options={{ tabBarButtonTestID: 'admin_tab.alerts', title: 'Alerts', ...tab(can.has('alerts')), tabBarIcon: ({ color, focused }) => <TabEmoji emoji={ADMIN_TAB_EMOJI.alerts} focused={focused} color={color} rail={rail} /> }} />
+          <Tabs.Screen name="users" options={{ tabBarButtonTestID: 'admin_tab.users', title: 'Users', ...tab(can.has('users')), tabBarIcon: ({ color, focused }) => <TabEmoji emoji={ADMIN_TAB_EMOJI.users} focused={focused} color={color} rail={rail} /> }} />
+          <Tabs.Screen name="organizations" options={{ tabBarButtonTestID: 'admin_tab.organizations', title: 'Organizations', ...tab(can.has('organizations')), tabBarIcon: ({ color, focused }) => <TabEmoji emoji={ADMIN_TAB_EMOJI.organizations} focused={focused} color={color} rail={rail} /> }} />
+          <Tabs.Screen name="more" options={{ tabBarButtonTestID: 'admin_tab.more', title: 'More', tabBarIcon: ({ color, focused }) => <TabEmoji emoji={ADMIN_TAB_EMOJI.more} focused={focused} color={color} rail={rail} /> }} />
         </Tabs>
       ) : null}
       {!mounted || lock.hidden ? <LockCover lock={lock} loading={entry === 'loading' || gone} /> : null}
@@ -74,7 +79,13 @@ function AdminWorkspace() {
 function LockCover({ lock, loading }: { lock: ReturnType<typeof useAdminLock>; loading: boolean }) {
   const t = useTheme();
   const page = usePageStyle(3);
-  const back = <Button label="Back to campaigns" track="admin.lock_back" emoji={AREA.organization} kind="secondary" onPress={leaveAdmin} />;
+  // VoiceOver doesn't hear an alert's text appear (TalkBack does): told here.
+  useEffect(() => {
+    if (lock.error && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(lock.error);
+  }, [lock.error]);
+  // As More says it: an admin in no campaign has none to go back to.
+  const { organizations } = useWorkspace();
+  const back = <Button label={organizations.length > 0 ? 'Back to campaigns' : 'Leave platform admin'} track="admin.lock_back" emoji={AREA.organization} kind="secondary" onPress={leaveAdmin} />;
 
   return (
     <SafeAreaView accessibilityViewIsModal style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: t.colors.background }}>
@@ -89,10 +100,13 @@ function LockCover({ lock, loading }: { lock: ReturnType<typeof useAdminLock>; l
           )
         ) : lock.state === 'unprotected' ? (
           <>
-            <Emoji size={36}>{SIGN.blocked}</Emoji>
-            <T kind="headline" style={{ textAlign: 'center' }}>
-              Platform admin needs a screen lock
-            </T>
+            {/* The page's heading, its emoji with it: the rotor finds it. */}
+            <View accessible accessibilityRole="header" accessibilityLabel="Platform admin needs a screen lock" style={{ alignItems: 'center', gap: t.space(2) }}>
+              <Emoji size={36}>{SIGN.blocked}</Emoji>
+              <T kind="headline" style={{ textAlign: 'center' }}>
+                Platform admin needs a screen lock
+              </T>
+            </View>
             <T tone="secondary" style={{ textAlign: 'center' }}>
               {`Set a passcode, Face ID or a fingerprint on this ${deviceWord()} to open it.`}
             </T>
@@ -101,10 +115,13 @@ function LockCover({ lock, loading }: { lock: ReturnType<typeof useAdminLock>; l
         ) : (
           // Stays as it is while the Face ID prompt is up (the app is briefly not in front), so focus isn't lost.
           <>
-            <Emoji size={36}>{SIGN.locked}</Emoji>
-            <T kind="headline" style={{ textAlign: 'center' }}>
-              Platform admin is locked
-            </T>
+            {/* The page's heading, its emoji with it: the rotor finds it. */}
+            <View accessible accessibilityRole="header" accessibilityLabel="Platform admin is locked" style={{ alignItems: 'center', gap: t.space(2) }}>
+              <Emoji size={36}>{SIGN.locked}</Emoji>
+              <T kind="headline" style={{ textAlign: 'center' }}>
+                Platform admin is locked
+              </T>
+            </View>
             <T tone="secondary" style={{ textAlign: 'center' }}>
               It locks after 2 minutes away from the app.
             </T>

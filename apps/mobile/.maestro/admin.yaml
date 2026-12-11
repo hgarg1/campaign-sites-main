@@ -1,0 +1,67 @@
+# MOB-35: the platform-admin workspace, read only: each tab and each area
+# under More opens, and nothing is changed (no suspend, rebuild or archive is
+# pressed). Run it on its own, never in the suite (sign-in.yaml signs in with
+# a password, and Platform admin needs a passkey sign-in):
+#   maestro test .maestro/admin.yaml
+# The account: one with a platform-admin role (Global Admin) that is also in
+# at least one campaign, signed in with its passkey by hand first (Maestro
+# can't use a passkey); a staging account on a test phone, signed out after.
+# The phone needs a screen lock; on a simulator enrol Face ID and match it
+# when asked, within the 30 seconds the flow waits. Captures of these screens
+# are blank by design, so a failure's screenshot is too.
+appId: com.campaignsites.app
+---
+- launchApp
+# An admin's header reads "<campaign>. Switch workspace" once its access is known.
+- extendedWaitUntil:
+    visible:
+      text: ".*Switch workspace"
+    timeout: 20000
+- tapOn:
+    text: ".*Switch workspace"
+- tapOn: "Platform admin"
+- extendedWaitUntil:
+    visible: "What your role allows"
+    timeout: 30000
+# The Overview's rows open their areas.
+- tapOn: "Alerts: .*"
+- extendedWaitUntil:
+    visible: "Services"
+- tapOn: "Users"
+- extendedWaitUntil:
+    visible: "Search by name or email"
+- tapOn: "Organizations"
+- extendedWaitUntil:
+    visible: "Search by name or slug"
+# The tabs by id: a header's back button can carry the same word ("More").
+- tapOn:
+    id: "admin_tab.more"
+- tapOn: "Websites"
+- extendedWaitUntil:
+    visible: "Search by name, slug or domain"
+# The focused More tab, tapped again, goes back to its first screen.
+- tapOn:
+    id: "admin_tab.more"
+- extendedWaitUntil:
+    notVisible: "Search by name, slug or domain"
+- tapOn: "App releases"
+- extendedWaitUntil:
+    visible: "Both platforms"
+- tapOn: "Store submissions"
+- extendedWaitUntil:
+    visible:
+      text: '(No store submissions reported yet\.|.* to (App Store Connect|Google Play \(internal testing\))\. .*)'
+    timeout: 15000
+# A radio's checked state is a checkable node on Android only (iOS says it as a value).
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          text: "Store submissions"
+          checked: true
+- tapOn:
+    id: "admin_tab.more"
+- tapOn:
+    id: "admin_tab.index"
+- assertVisible: "What your role allows"

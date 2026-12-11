@@ -39,3 +39,11 @@ export function ago(iso: string, now = Date.now()): string {
   const d = Math.floor(h / 24);
   return d === 1 ? 'Yesterday' : `${d} days ago`;
 }
+
+/** As `ago`, in words a screen reader says well ("3 hours ago", not "3 h ago"), lowercase for inside a sentence. */
+export function agoSpoken(iso: string, now = Date.now()): string {
+  return ago(iso, now)
+    .replace(/^(\d+) min ago$/, (_, n: string) => `${n} ${n === '1' ? 'minute' : 'minutes'} ago`)
+    .replace(/^(\d+) h ago$/, (_, n: string) => `${n} ${n === '1' ? 'hour' : 'hours'} ago`)
+    .toLowerCase();
+}

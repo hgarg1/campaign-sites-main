@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, RefreshControl, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -8,6 +8,7 @@ import { AsOf } from '@/components/AsOf';
 import { PLATFORM, ReleaseStatus } from '@/components/AdminStatus';
 import { buildRowLabel, buildTitle, started, submissionRowLabel, submissionTitle } from '@/lib/admin-releases';
 import { Card, Chevron, Heading, T, Tap, usePageStyle, useScreenEdges } from '@/components/ui';
+import { TryAgain } from '@/components/TryAgain';
 import { useAdminLoad } from '@/lib/admin-load';
 import { useTheme } from '@/theme/ThemeProvider';
 
@@ -37,8 +38,10 @@ export default function AdminReleases() {
   const stuck = switching && (load.offline || Boolean(load.problem));
   const what = whatIsShown(kind, platform);
   const count = load.status === 'ready' && !switching ? load.data.items.length : null;
+  // Said once a choice changes what is shown; not on opening, over VoiceOver reading the new screen.
+  const chosen = useRef(false);
   useEffect(() => {
-    if (count === null) return;
+    if (count === null || !chosen.current) return;
     AccessibilityInfo.announceForAccessibility(count === 0 ? `No ${what} reported yet.` : `${count} ${what}.`);
   }, [count, what]);
   const open = (id: string, of: Kind) => router.push(`/admin/more/releases/${encodeURIComponent(id)}?kind=${of}`);
@@ -53,13 +56,13 @@ export default function AdminReleases() {
           {load.status === 'ready' ? <AsOf loadedAt={load.loadedAt} offline={load.offline} /> : null}
         </View>
         <Choices label="Show">
-          <Choice label="Builds" selected={kind === 'builds'} track="admin_releases.builds" onPress={() => setKind('builds')} />
-          <Choice label="Store submissions" selected={kind === 'submissions'} track="admin_releases.submissions" onPress={() => setKind('submissions')} />
+          <Choice label="Builds" selected={kind === 'builds'} track="admin_releases.builds" onPress={() => ((chosen.current = true), setKind('builds'))} />
+          <Choice label="Store submissions" selected={kind === 'submissions'} track="admin_releases.submissions" onPress={() => ((chosen.current = true), setKind('submissions'))} />
         </Choices>
         <Choices label="Platform">
-          <Choice label="Both platforms" selected={platform === 'all'} track="admin_releases.all" onPress={() => setPlatform('all')} />
-          <Choice label="iOS" selected={platform === 'ios'} track="admin_releases.ios" onPress={() => setPlatform('ios')} />
-          <Choice label="Android" selected={platform === 'android'} track="admin_releases.android" onPress={() => setPlatform('android')} />
+          <Choice label="Both platforms" selected={platform === 'all'} track="admin_releases.all" onPress={() => ((chosen.current = true), setPlatform('all'))} />
+          <Choice label="iOS" selected={platform === 'ios'} track="admin_releases.ios" onPress={() => ((chosen.current = true), setPlatform('ios'))} />
+          <Choice label="Android" selected={platform === 'android'} track="admin_releases.android" onPress={() => ((chosen.current = true), setPlatform('android'))} />
         </Choices>
         {load.status === 'loading' ? (
           <T tone="secondary">Loading…</T>
@@ -68,16 +71,15 @@ export default function AdminReleases() {
             <Heading emoji={SIGN.warning} tone="danger" role="alert">
               {load.message}
             </Heading>
-            {load.retry ? (
-              <T kind="footnote" tone="caption">
-                Pull down to try again.
-              </T>
-            ) : null}
+            {load.retry ? <TryAgain onPress={() => void refresh()} /> : null}
           </Card>
         ) : stuck ? (
-          <Heading emoji={SIGN.warning} kind="footnote" tone="warning" role="alert">
-            {`Couldn’t load ${what}. Pull down to try again.`}
-          </Heading>
+          <>
+            <Heading emoji={SIGN.warning} kind="footnote" tone="warning" role="alert">
+              {`Couldn’t load ${what}.`}
+            </Heading>
+            <TryAgain onPress={() => void refresh()} />
+          </>
         ) : (
           <>
             {load.problem ? (

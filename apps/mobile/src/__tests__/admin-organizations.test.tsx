@@ -16,8 +16,9 @@ import AdminOrganization, { reachSentence } from '@/app/(app)/admin/organization
 import AdminLayout from '@/app/(app)/admin/_layout';
 
 const mockScreens: Record<string, Record<string, unknown>> = {};
-const mockParams = { id: 'o1' };
+const mockParams: { id: string; from?: string } = { id: 'o1' };
 const mockPush = jest.fn();
+const mockPathname = { value: '/admin/organizations/o1' };
 jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual('react');
   const Tabs = Object.assign(({ children }: { children: unknown }) => children, {
@@ -28,6 +29,8 @@ jest.mock('expo-router', () => {
   });
   return {
     Tabs,
+    Stack: { Screen: ({ options }: { options: Record<string, unknown> }) => ((mockScreens.current = options), null) },
+    usePathname: () => mockPathname.value,
     useFocusEffect: (cb: () => void) => useEffect(cb, [cb]),
     useLocalSearchParams: () => mockParams,
     router: { push: (...a: unknown[]) => mockPush(...a), navigate: jest.fn(), dismiss: jest.fn(), canDismiss: () => true, replace: jest.fn() },
@@ -174,7 +177,7 @@ describe('one organization', () => {
     answer(ALL, { ...SUSPENDED, status: 'deactivated', heldBy: { id: 's1', name: 'State Party', status: 'deactivated' }, decidedBy: { id: 's1', name: 'State Party' } });
     await wrap(<AdminOrganization />);
     await fireEvent.press(await screen.findByLabelText('Deactivated through State Party, an organization above it'));
-    expect(mockPush).toHaveBeenCalledWith('/admin/organizations/s1');
+    expect(mockPush).toHaveBeenCalledWith(expect.stringMatching(/^\/admin\/organizations\/s1\?from=/));
     expect(screen.getByLabelText('Suspended by a decision of State Party')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Reactivate'));
     expect(screen.getByText(/^State Party suspended it; reactivating it here overrides that\. Its own suspension is lifted, but State Party above it is deactivated, so its people stay locked out/)).toBeTruthy();
@@ -187,14 +190,27 @@ describe('one organization', () => {
     expect(screen.queryByLabelText('Reactivate')).toBeNull();
   });
 
-  it('the parent, and those reached, open', async () => {
+  it('the parent, and those reached, open in the same stack, Back naming this one', async () => {
+    answer(ALL);
+    await wrap(<AdminOrganization />);
+    const from = `?from=${encodeURIComponent(COUNTY.name)}`;
+    await fireEvent.press(await screen.findByLabelText('Part of State Party'));
+    expect(mockPush).toHaveBeenLastCalledWith(`/admin/organizations/s1${from}`);
+    await fireEvent.press(screen.getByLabelText('Ward 2'));
+    expect(mockPush).toHaveBeenLastCalledWith(`/admin/organizations/w2${from}`);
+    expect(screen.getByLabelText('Owners: Pat Lee and 2 more')).toBeTruthy();
+  });
+
+  it('opened from a website, under More, it stays under More; its back title names where it came from', async () => {
+    mockPathname.value = '/admin/more/websites/organization/o1';
+    mockParams.from = 'Ward 1';
     answer(ALL);
     await wrap(<AdminOrganization />);
     await fireEvent.press(await screen.findByLabelText('Part of State Party'));
-    expect(mockPush).toHaveBeenLastCalledWith('/admin/organizations/s1');
-    await fireEvent.press(screen.getByLabelText('Ward 2'));
-    expect(mockPush).toHaveBeenLastCalledWith('/admin/organizations/w2');
-    expect(screen.getByLabelText('Owners: Pat Lee and 2 more')).toBeTruthy();
+    expect(mockPush).toHaveBeenLastCalledWith(expect.stringMatching(/^\/admin\/more\/websites\/organization\/s1\?from=/));
+    expect(mockScreens.current).toEqual({ headerBackTitle: 'Ward 1' });
+    mockPathname.value = '/admin/organizations/o1';
+    delete mockParams.from;
   });
 
   it('someone got there first: the page says so and shows how things are now', async () => {

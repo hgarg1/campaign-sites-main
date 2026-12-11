@@ -7,6 +7,7 @@ import { AsOf } from '@/components/AsOf';
 import { ReleaseStatus } from '@/components/AdminStatus';
 import { Titled } from '@/components/HeaderTitle';
 import { Button, Card, Chevron, Heading, T, Tap, usePageStyle, useScreenEdges } from '@/components/ui';
+import { TryAgain } from '@/components/TryAgain';
 import { useAdminLoad } from '@/lib/admin-load';
 import { buildTitle, distributionWord, STATUS_WORD, submissionTitle } from '@/lib/admin-releases';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -54,7 +55,7 @@ export default function AdminRelease() {
         options={{
           title,
           headerTitle: () => <Titled emoji={ADMIN.mobile} title={title} />,
-          headerBackTitle: from ? (k === 'builds' ? 'Submission' : 'Build') : 'App releases',
+          headerBackTitle: from ? (k === 'builds' ? 'Store submission' : 'Build') : 'App releases',
         }}
       />
       <ScrollView contentContainerStyle={page} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={t.colors.accent} />}>
@@ -65,16 +66,21 @@ export default function AdminRelease() {
             <Heading emoji={SIGN.warning} tone="danger" role="alert">
               {load.message}
             </Heading>
-            {load.retry ? (
-              <T kind="footnote" tone="caption">
-                Pull down to try again.
-              </T>
-            ) : null}
+            {load.retry ? <TryAgain onPress={() => void refresh()} /> : null}
           </Card>
-        ) : load.data.kind === 'builds' ? (
-          <BuildView build={load.data.build} submissions={load.data.submissions} loadedAt={load.loadedAt} offline={load.offline} go={go} />
         ) : (
-          <SubmissionView submission={load.data.submission} build={load.data.build} loadedAt={load.loadedAt} offline={load.offline} go={go} />
+          <>
+            {load.problem ? (
+              <Heading emoji={SIGN.warning} kind="footnote" tone="warning" role="alert">
+                {`${load.problem} Showing what was loaded before.`}
+              </Heading>
+            ) : null}
+            {load.data.kind === 'builds' ? (
+              <BuildView build={load.data.build} submissions={load.data.submissions} loadedAt={load.loadedAt} offline={load.offline} go={go} />
+            ) : (
+              <SubmissionView submission={load.data.submission} build={load.data.build} loadedAt={load.loadedAt} offline={load.offline} go={go} />
+            )}
+          </>
         )}
       </ScrollView>
     </SafeAreaView>

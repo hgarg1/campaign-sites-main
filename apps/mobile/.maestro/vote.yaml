@@ -3,7 +3,9 @@
 appId: com.campaignsites.app
 ---
 - launchApp
-- tapOn: "Votes"
+# The tab says how many wait: "Votes, 2 waiting".
+- tapOn:
+    text: "Votes.*"
 - tapOn:
     # A row reads "<action>: <campaign>. Closes in …".
     text: ".*Closes (in|within).*"

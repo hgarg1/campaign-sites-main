@@ -225,7 +225,12 @@ maestro test .maestro \
 ```
 
 The account must be an owner or admin in at least two campaigns, with an open
-proposal it may vote on. Receiving a push can't be driven from Maestro; check
+proposal it may vote on. `admin.yaml` (MOB-35) walks the platform-admin
+workspace read only. It runs on its own (`maestro test .maestro/admin.yaml`),
+not in the suite, whose sign-in uses a password: it needs an account with a
+platform-admin role signed in with its passkey by hand first, as Maestro
+can't use a passkey. The store review notes
+and the review account are in `docs/MOBILE_STORE_REVIEW.md`. Receiving a push can't be driven from Maestro; check
 it by hand on a device.
 
 On tablets (MOB-26) the same flows run, and `.maestro/tablet/` adds rotation

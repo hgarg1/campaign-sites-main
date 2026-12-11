@@ -2,16 +2,19 @@
 import { STAGE } from '@campaignsites/design-tokens';
 import { CAUTION, StatusChip } from './status';
 
-export function UserStatus({ status }: { status: 'active' | 'suspended' | 'deleted' }) {
-  if (status === 'active') return <StatusChip tone="success" label="Active" />;
-  if (status === 'suspended') return <StatusChip tone="danger" label="Suspended" mark={STAGE.cancelled} />;
-  return <StatusChip tone="neutral" label="Deleted" mark={STAGE.cancelled} />;
+/** In a row that is itself a button (`inRow`), the chip isn't a stop of its own: the row's label says it. */
+export function UserStatus({ status, inRow = false }: { status: 'active' | 'suspended' | 'deleted'; inRow?: boolean }) {
+  const a = !inRow;
+  if (status === 'active') return <StatusChip tone="success" label="Active" accessible={a} />;
+  if (status === 'suspended') return <StatusChip tone="danger" label="Suspended" mark={STAGE.cancelled} accessible={a} />;
+  return <StatusChip tone="neutral" label="Deleted" mark={STAGE.cancelled} accessible={a} />;
 }
 
-export function OrgStatus({ status }: { status: 'active' | 'suspended' | 'deactivated' }) {
-  if (status === 'active') return <StatusChip tone="success" label="Active" />;
-  if (status === 'suspended') return <StatusChip tone="danger" label="Suspended" mark={STAGE.cancelled} />;
-  return <StatusChip tone="neutral" label="Deactivated" mark={STAGE.cancelled} />;
+export function OrgStatus({ status, inRow = false }: { status: 'active' | 'suspended' | 'deactivated'; inRow?: boolean }) {
+  const a = !inRow;
+  if (status === 'active') return <StatusChip tone="success" label="Active" accessible={a} />;
+  if (status === 'suspended') return <StatusChip tone="danger" label="Suspended" mark={STAGE.cancelled} accessible={a} />;
+  return <StatusChip tone="neutral" label="Deactivated" mark={STAGE.cancelled} accessible={a} />;
 }
 
 /** A website's standing (MOB-33): its renderer mode, and for a normal one whether it has gone live. */
