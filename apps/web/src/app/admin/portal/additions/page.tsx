@@ -14,6 +14,7 @@ import { useToast } from '@/components/admin/shared/ToastContext';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { useDialogs } from '@/components/ui/Dialogs';
 import { relativeTime } from '@/components/admin/audit/audit-format';
+import { ComponentBrief } from '@/components/admin/additions/ComponentBrief';
 
 type Action = 'refit' | 'send_back' | 'decline' | 'accept' | 'link' | 'signoff';
 
@@ -224,10 +225,9 @@ function Skeleton({ rows = 4 }: { rows?: number }) {
 }
 
 /** A short, readable view of a fit's output: what staff need, not raw JSON first. */
-function FitPanel({ fit }: { fit: Record<string, unknown> | null }) {
+function FitPanel({ fit, title }: { fit: Record<string, unknown> | null; title?: string }) {
   const [raw, setRaw] = useState(false);
   if (!fit) return <p className="text-sm text-gray-500">No fit has run yet.</p>;
-  const brief = fit.brief as Record<string, unknown> | undefined;
   const flagged = fit.flagged as Array<{ rule?: string; message?: string }> | boolean | undefined;
   return (
     <div className="space-y-3">
@@ -247,23 +247,7 @@ function FitPanel({ fit }: { fit: Record<string, unknown> | null }) {
           {fit.error}
         </p>
       )}
-      {brief && (
-        <div className="rounded-lg bg-violet-50 p-3 ring-1 ring-inset ring-violet-200">
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-violet-800">
-            🧩 Component brief
-          </p>
-          <dl className="space-y-2 text-sm">
-            {Object.entries(brief).map(([k, v]) => (
-              <div key={k}>
-                <dt className="text-xs font-medium text-violet-900">{k}</dt>
-                <dd className="whitespace-pre-line break-words text-gray-800">
-                  {typeof v === 'string' ? v : JSON.stringify(v, null, 2)}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      )}
+      {fit.brief !== undefined && <ComponentBrief brief={fit.brief} title={title} />}
       {Array.isArray(flagged) && flagged.length > 0 && (
         <div className="rounded-lg bg-red-50 p-3 text-sm text-red-900 ring-1 ring-inset ring-red-200">
           <p className="font-medium">🚩 The review flagged this</p>
@@ -803,7 +787,7 @@ function Drawer({
               )}
 
               <Section title="The fit" emoji="🧠">
-                <FitPanel fit={detail.fit} />
+                <FitPanel fit={detail.fit} title={detail.title} />
               </Section>
 
               {(detail.componentKey || detail.staffNote || detail.signedOffBy) && (

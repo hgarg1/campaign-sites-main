@@ -24,18 +24,40 @@ export const adminRequestPath = (id: string) => `/admin/portal/additions?id=${en
 async function about(requestId: string) {
   return prisma.additionRequest.findUnique({
     where: { id: requestId },
-    select: { id: true, title: true, fitAttempts: true, buildJobId: true, websiteId: true, organizationId: true, website: { select: { name: true } }, organization: { select: { name: true } } },
+    select: { id: true, title: true, fit: true, fitAttempts: true, buildJobId: true, websiteId: true, organizationId: true, website: { select: { name: true } }, organization: { select: { name: true } } },
   });
 }
 
 type Event = 'needs_component' | 'fit_failed' | 'signoff';
 
-const EVENTS: Record<Event, { type: NotificationEventType; claim: string; title: (t: string) => string; body: (site: string, org: string) => string }> = {
+const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+
+/**
+ * The gist of a fit's component brief, for the notice and its email: what was
+ * asked, the fields a new section needs, and the closest sections there are.
+ * Model text, so kept short and plain (the email escapes it).
+ */
+export function briefGist(fit: unknown): string {
+  const brief = (fit as { brief?: unknown } | null)?.brief as { asks?: unknown; fields?: unknown; closest?: unknown } | undefined;
+  if (!brief || typeof brief !== 'object') return '';
+  const parts: string[] = [];
+  if (typeof brief.asks === 'string' && brief.asks.trim()) parts.push(`Asked for: ${clip(brief.asks.trim(), 240)}`);
+  const fields = Array.isArray(brief.fields) ? brief.fields.map((f) => (f as { name?: unknown } | null)?.name).filter((n): n is string => typeof n === 'string' && !!n) : [];
+  if (fields.length) parts.push(`It needs ${fields.length} ${fields.length === 1 ? 'field' : 'fields'}: ${clip(fields.join(', '), 200)}.`);
+  const closest = Array.isArray(brief.closest) ? brief.closest.filter((k): k is string => typeof k === 'string' && !!k) : [];
+  if (closest.length) parts.push(`Closest sections: ${closest.slice(0, 3).join(', ')}.`);
+  return parts.join(' ');
+}
+
+const EVENTS: Record<Event, { type: NotificationEventType; claim: string; title: (t: string) => string; body: (site: string, org: string, fit: unknown) => string }> = {
   needs_component: {
     type: NotificationEventType.ADDITION_NEEDS_COMPONENT,
     claim: ADDITION_CLAIMS.build,
     title: (t) => `Needs a new component: ${t}`,
-    body: (site, org) => `A site addition for ${site} (${org}) asks for something no catalogue section does. Its brief is in the additions queue.`,
+    body: (site, org, fit) => {
+      const gist = briefGist(fit);
+      return `A site addition for ${site} (${org}) asks for something no catalogue section does.${gist ? ` ${gist}` : ''} The full brief is in the additions queue.`;
+    },
   },
   fit_failed: {
     type: NotificationEventType.ADDITION_ESCALATED,
@@ -58,7 +80,7 @@ export async function tellStaff(requestId: string, event: Event): Promise<void> 
     if (!r) return;
     const e = EVENTS[event];
     const title = e.title(r.title);
-    const body = e.body(r.website.name, r.organization.name);
+    const body = e.body(r.website.name, r.organization.name, r.fit);
     const told = await notifyStaffWithClaim(e.claim, `addition:${event}:${r.id}:${r.fitAttempts}:${r.buildJobId ?? ''}`, {
       type: e.type,
       title,
