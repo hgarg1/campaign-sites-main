@@ -740,74 +740,8 @@ export async function POST(request: NextRequest, { params }: { params: { slug: s
     return NextResponse.json(results, { status: results.failed > 0 ? 207 : 200 });
   }
 
-  // ─── Suspend org + all descendants ──────────────────────────────────────────
-  if (first === 'organizations' && second && third === 'suspend') {
-    const org = await prisma.organization.findUnique({ where: { id: second } });
-    if (!org) return NextResponse.json({ error: 'Organization not found' }, { status: 404 });
-
-    const descendantIds = await getDescendantIds(second);
-    const now = new Date();
-
-    // Only cascade-suspend descendants that are currently ACTIVE (don't overwrite their own suspension reason)
-    await prisma.organization.updateMany({
-      where: { id: { in: descendantIds }, ownStatus: 'ACTIVE' },
-      data: { ownStatus: 'SUSPENDED', suspendedAt: now, suspendedByOrgId: second },
-    });
-    // Suspend the org itself (by system — suspendedByOrgId = null)
-    const updated = await prisma.organization.update({
-      where: { id: second },
-      data: { ownStatus: 'SUSPENDED', suspendedAt: now, suspendedByOrgId: null },
-    });
-    await emitDomainEvent('org.suspended', { orgId: second, actorUserId: auth.userId, source: 'admin.suspend_tree' });
-    return NextResponse.json({ ...updated, cascadedCount: descendantIds.length });
-  }
-
-  // ─── Deactivate org + all descendants ──────────────────────────────────────
-  if (first === 'organizations' && second && third === 'deactivate') {
-    const org = await prisma.organization.findUnique({ where: { id: second } });
-    if (!org) return NextResponse.json({ error: 'Organization not found' }, { status: 404 });
-
-    const descendantIds = await getDescendantIds(second);
-    const now = new Date();
-
-    // Cascade-deactivate all active or suspended descendants
-    await prisma.organization.updateMany({
-      where: { id: { in: descendantIds }, ownStatus: { not: 'DEACTIVATED' } },
-      data: { ownStatus: 'DEACTIVATED', suspendedAt: now, suspendedByOrgId: second },
-    });
-    const updated = await prisma.organization.update({
-      where: { id: second },
-      data: { ownStatus: 'DEACTIVATED', suspendedAt: now, suspendedByOrgId: null },
-    });
-    await emitDomainEvent('org.deactivated', { orgId: second, actorUserId: auth.userId, source: 'admin.deactivate_tree' });
-    // BILL-19: their subscriptions end at the period end (the hourly sweep retries any that fail).
-    const { closeOrgSubscription } = await import('@/lib/billing/lifecycle');
-    for (const id of [second, ...descendantIds]) await closeOrgSubscription(id, 'organization deactivated');
-    return NextResponse.json({ ...updated, cascadedCount: descendantIds.length });
-  }
-
-  // ─── Reactivate org + descendants suspended by this cascade ─────────────────
-  if (first === 'organizations' && second && third === 'reactivate') {
-    const org = await prisma.organization.findUnique({ where: { id: second } });
-    if (!org) return NextResponse.json({ error: 'Organization not found' }, { status: 404 });
-
-    const descendantIds = await getDescendantIds(second);
-
-    // Restore only descendants that were suspended by this org's cascade
-    const { count } = await prisma.organization.updateMany({
-      where: { id: { in: descendantIds }, suspendedByOrgId: second },
-      data: { ownStatus: 'ACTIVE', suspendedAt: null, suspendedByOrgId: null },
-    });
-    const updated = await prisma.organization.update({
-      where: { id: second },
-      data: { ownStatus: 'ACTIVE', suspendedAt: null, suspendedByOrgId: null },
-    });
-    await emitDomainEvent('org.reactivated', { orgId: second, actorUserId: auth.userId, source: 'admin.reactivate_tree' });
-    // BILL-19: what a deactivation set to end is renewed, for those no longer under a deactivated one.
-    const { reopenClosedSubscriptions } = await import('@/lib/billing/lifecycle');
-    await reopenClosedSubscriptions(second);
-    return NextResponse.json({ ...updated, restoredCount: count });
-  }
+  // Suspend, deactivate and reactivate live in organizations/[orgId]/{suspend,deactivate,reactivate}:
+  // those routes check the claim, the current status and who made a suspension. Never add them here.
 
   // ─── Governance: force-resolve proposal ─────────────────────────────────────
   if (first === 'governance' && second === 'proposals' && third && path[3] === 'force-resolve') {

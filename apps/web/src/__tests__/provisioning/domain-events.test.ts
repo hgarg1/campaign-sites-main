@@ -114,10 +114,9 @@ describe('call sites', () => {
     // changeOrganizationStatus: one per suspend, deactivate or reactivate, from the web's
     // routes (organizations/[orgId]/…), the batch suspend (organizations/batch/suspend) and the app's.
     'lib/admin-org-status.ts': 1,
-    // suspend, deactivate, reactivate trees; set parent; hierarchy commit (added and removed
-    // edges, one per edge); remove parent. (PATCH organizations/:id no longer sets status: that
-    // goes through the suspend, deactivate and reactivate routes.)
-    'app/api/admin/[...slug]/route.ts': 7,
+    // set parent; hierarchy commit (added and removed edges, one per edge); remove parent.
+    // (Status is never set here: that is the suspend, deactivate and reactivate routes.)
+    'app/api/admin/[...slug]/route.ts': 4,
     'app/api/tenant/[orgId]/owners/route.ts': 2, // add and remove a co-parent
     'app/api/tenant/[orgId]/site-design/route.ts': 1,
   };

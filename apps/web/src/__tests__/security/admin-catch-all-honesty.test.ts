@@ -48,6 +48,10 @@ describe('a mutation the catch-all does not implement', () => {
     ['POST', ['settings', 'data-retention', 'backup', 'manual'], POST],
     ['POST', ['monitoring', 'alerts', 'a1', 'acknowledge'], POST],
     ['POST', ['nothing', 'here'], POST],
+    // Status changes are their own routes (organizations/[orgId]/...), with the claim, status and ownership checks.
+    ['POST', ['organizations', 'o1', 'suspend'], POST],
+    ['POST', ['organizations', 'o1', 'deactivate'], POST],
+    ['POST', ['organizations', 'o1', 'reactivate'], POST],
     ['PATCH', ['settings', 'rate-limits'], PATCH],
     ['PATCH', ['settings', 'feature-flags', 'f1'], PATCH],
     ['PATCH', ['monitoring', 'alert-rules', 'rule_api_latency'], PATCH],
@@ -61,6 +65,7 @@ describe('a mutation the catch-all does not implement', () => {
     const body = await res.json();
     expect(body).toEqual({ error: expect.stringContaining(`${method} /api/admin/${slug.join('/')}`) });
     expect(body).not.toHaveProperty('success');
+    expect(db.organization.update).not.toHaveBeenCalled();
   });
 });
 
