@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAuthUserId, verifyOrgAccess } from '@/app/api/tenant/auth-utils';
+import { getAuthUserId, verifyOrgAccess, verifyOrgAdmin } from '@/app/api/tenant/auth-utils';
 import { buildOrgTree, getDescendants } from '@/lib/ancestry';
 import { prisma } from '@/lib/database';
+import { childStandings } from '@/lib/org-standing';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,6 +19,11 @@ export async function GET(_req: NextRequest, { params }: { params: { orgId: stri
   const allDescendants = await getDescendants(params.orgId);
   const directChildIds = allDescendants.filter((d) => d.depth === 1).map((d) => d.id);
 
+  // Held from above or not: the tree has worked it out already.
+  const effective = new Map(tree.children.map((c) => [c.id, c.effectiveStatus as 'ACTIVE' | 'SUSPENDED' | 'DEACTIVATED']));
+  // Who made a suspension, and whether this organization may act on it, are for its admins (who act).
+  const isAdmin = !!(await verifyOrgAdmin(userId, params.orgId));
+  const standings = isAdmin ? await childStandings(params.orgId, directChildIds, effective) : new Map();
   const childSummaries = await Promise.all(
     directChildIds.map(async (childId) => {
       // Its own children in the tree: by parent and by ownership alike.
@@ -36,7 +42,15 @@ export async function GET(_req: NextRequest, { params }: { params: { orgId: stri
           _count: { select: { members: true, websites: true } },
         },
       });
-      return { ...stats, grandchildCount };
+      const standing = standings.get(childId);
+      return {
+        ...stats,
+        grandchildCount,
+        effectiveStatus: effective.get(childId) ?? stats?.ownStatus,
+        isOwner: standing?.isOwner ?? false,
+        suspendedBy: standing?.suspendedBy ?? null,
+        reactivateRefusal: standing?.reactivateRefusal ?? null,
+      };
     })
   );
 

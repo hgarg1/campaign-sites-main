@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { TenantLayout } from '@/components/tenant/shared';
 import { PageLoading } from '@/components/ui/Skeleton';
 import { useDialogs } from '@/components/ui/Dialogs';
+import { SuspendedByNote } from '@/components/tenant/SuspendedByNote';
 import { POLICY_ACTION_HINTS, policyActionLabel } from '@/lib/policy-action-labels';
 
 interface PolicyRule {
@@ -38,6 +39,18 @@ interface ChildOrg {
   setupCompletedAt: string | null;
   memberCount?: number;
   websiteCount?: number;
+}
+
+/** From the access check: its status as this organization sees it, and what it may do (lib/org-standing). */
+interface Standing {
+  id: string;
+  name: string;
+  slug: string;
+  ownStatus: 'ACTIVE' | 'SUSPENDED' | 'DEACTIVATED';
+  effectiveStatus: 'ACTIVE' | 'SUSPENDED' | 'DEACTIVATED';
+  isOwner: boolean;
+  suspendedBy: 'you' | 'campaign-sites' | 'another-organization' | null;
+  reactivateRefusal: string | null;
 }
 
 interface OrgTreeNode {
@@ -90,6 +103,7 @@ export default function ChildOrgPage() {
   const [lostWhileOpen, setLostWhileOpen] = useState(false);
   const [accessLevel, setAccessLevel] = useState<string>('');
   const [childOrg, setChildOrg] = useState<ChildOrg | null>(null);
+  const [standing, setStanding] = useState<Standing | null>(null);
   const [childTree, setChildTree] = useState<OrgTreeNode | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [websites, setWebsites] = useState<Website[]>([]);
@@ -123,6 +137,7 @@ export default function ChildOrgPage() {
       }
       setAccessOk(true);
       setAccessLevel(accessData.accessLevel ?? 'Ancestor Admin');
+      setStanding(accessData.standing ?? null);
 
       const get = (u: string) => globalThis.fetch(u, { cache: 'no-store', signal });
       const [childRes, childHierarchyRes, membersRes, websitesRes] = await Promise.all([
@@ -194,7 +209,9 @@ export default function ChildOrgPage() {
     } finally { setActionLoading(null); }
   };
 
-  const title = childOrg ? `Managing: ${childOrg.name}` : 'Managing Child Org';
+  // An ancestor admin who isn't a member of the child is refused its own details: the access check names it.
+  const childName = childOrg?.name ?? standing?.name;
+  const title = childName ? `Managing: ${childName}` : 'Managing Child Org';
 
   // ── Policy management ──────────────────────────────────────────────────────
   const [policy, setPolicy] = useState<{ id: string; rules: PolicyRule[]; note: string | null } | null>(null);
@@ -323,8 +340,8 @@ export default function ChildOrgPage() {
       <div className="bg-white rounded-xl border border-gray-200 p-6 mb-6">
         <div className="flex items-start justify-between flex-wrap gap-4">
           <div>
-            <h2 className="text-2xl font-bold text-gray-900">{childOrg?.name}</h2>
-            <p className="text-sm text-gray-500">/{childOrg?.slug}</p>
+            <h2 className="text-2xl font-bold text-gray-900">{childName}</h2>
+            {(childOrg?.slug ?? standing?.slug) && <p className="text-sm text-gray-500">/{childOrg?.slug ?? standing?.slug}</p>}
             {childOrg?.partyAffiliation && (
               <span className="mt-2 inline-block bg-gray-100 text-gray-700 px-2 py-1 rounded-full text-xs font-medium">
                 {childOrg.partyAffiliation}
@@ -332,10 +349,11 @@ export default function ChildOrgPage() {
             )}
           </div>
           <div className="flex items-center gap-3 flex-wrap">
-            {childOrg && (
+            {standing && (
               <>
-                <OrgStatusBadge status={childOrg.effectiveStatus} />
-                {childOrg.ownStatus === 'ACTIVE' ? (
+                <OrgStatusBadge status={standing.effectiveStatus} />
+                {/* Only an active owner acts (governance refuses anyone else); Reactivate only what it suspended. */}
+                {!standing.isOwner ? null : standing.ownStatus === 'ACTIVE' ? (
                   <button type="button"
                     onClick={handleSuspend}
                     disabled={actionLoading === 'suspend'}
@@ -343,7 +361,7 @@ export default function ChildOrgPage() {
                   >
                     {actionLoading === 'suspend' ? 'Suspending...' : 'Suspend'}
                   </button>
-                ) : childOrg.ownStatus === 'SUSPENDED' ? (
+                ) : !standing.reactivateRefusal ? (
                   <button type="button"
                     onClick={handleReactivate}
                     disabled={actionLoading === 'reactivate'}
@@ -352,16 +370,24 @@ export default function ChildOrgPage() {
                     {actionLoading === 'reactivate' ? 'Reactivating...' : 'Reactivate'}
                   </button>
                 ) : null}
-                <Link
-                  href={`/tenant/${childId}`}
-                  className="bg-white border border-gray-300 text-gray-700 rounded-lg px-4 py-2 text-sm font-medium hover:bg-gray-50"
-                >
-                  Enter Child Portal →
-                </Link>
               </>
+            )}
+            {/* Its own portal is for its members (its pages refuse anyone else). */}
+            {childOrg && (
+              <Link
+                href={`/tenant/${childId}`}
+                className="bg-white border border-gray-300 text-gray-700 rounded-lg px-4 py-2 text-sm font-medium hover:bg-gray-50"
+              >
+                Enter Child Portal →
+              </Link>
             )}
           </div>
         </div>
+        {standing && (standing.reactivateRefusal || !standing.isOwner) && (
+          <div className="mt-4">
+            <SuspendedByNote isOwner={standing.isOwner} ownStatus={standing.ownStatus} suspendedBy={standing.suspendedBy} reactivateRefusal={standing.reactivateRefusal} explainViewOnly />
+          </div>
+        )}
       </div>
 
       {/* Members table */}

@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/database';
+import { reactivationRefusal } from '@/lib/org-standing';
 import { decryptConfig, encryptConfig, IntegrationSecretsDecryptError, mergeConfigUpdate, orgAadFor } from '@campaignsites/provisioning-core';
 import {
   insertAncestry,
@@ -460,22 +461,8 @@ async function notifyOwners(
 
 // ─── Create proposal ──────────────────────────────────────────────────────────
 
-/**
- * Why an owner may not propose reactivating an organization, or null when it
- * may. An owner lifts what it decided itself, nothing else: not a suspension or
- * deactivation by Campaign Sites (the platform's leaves `suspendedByOrgId`
- * empty, lib/admin-org-status), nor one another owner decided.
- */
-export function reactivationRefusal(
-  child: { ownStatus: string; suspendedByOrgId: string | null } | null,
-  initiatorOrgId: string,
-): string | null {
-  if (!child) return 'Organization not found';
-  if (child.ownStatus === 'ACTIVE') return 'This organization isn’t suspended';
-  if (child.suspendedByOrgId === null) return 'Campaign Sites suspended or deactivated this organization; only Campaign Sites can reactivate it';
-  if (child.suspendedByOrgId !== initiatorOrgId) return 'Another owner suspended this organization; only that owner can reactivate it';
-  return null;
-}
+// Why an owner may not propose reactivating (shared with the tenant portal, which offers only what this allows).
+export { reactivationRefusal };
 
 export async function createProposal(params: {
   childOrgId: string;

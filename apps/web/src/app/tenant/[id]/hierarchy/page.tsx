@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { TenantLayout } from '@/components/tenant/shared';
 import { PageLoading } from '@/components/ui/Skeleton';
 import { useDialogs } from '@/components/ui/Dialogs';
+import { SuspendedByNote } from '@/components/tenant/SuspendedByNote';
 
 // Types
 interface OrgTreeNode {
@@ -17,6 +18,10 @@ interface OrgTreeNode {
   canCreateChildren: boolean;
   setupCompletedAt: string | null;
   children: OrgTreeNode[];
+  /** From the hierarchy API, for a direct child: may this organization act on it, and who held it. */
+  isOwner?: boolean;
+  suspendedBy?: 'you' | 'campaign-sites' | 'another-organization' | null;
+  reactivateRefusal?: string | null;
 }
 
 interface AncestorNode {
@@ -443,11 +448,15 @@ export default function HierarchyPage() {
                 <OrgStatusBadge status={child.effectiveStatus} />
               </div>
 
-              {child.effectiveStatus !== child.ownStatus && (
+              {/* Active itself, but held by an organization above it. (Its own suspension is the note's to explain.) */}
+              {child.ownStatus === 'ACTIVE' && child.effectiveStatus && child.effectiveStatus !== 'ACTIVE' && (
                 <div className="bg-yellow-50 border border-yellow-200 rounded-lg px-3 py-2 text-xs text-yellow-700">
-                  ⚠️ Suspended by ancestor organization
+                  <span aria-hidden="true">⚠️ </span>
+                  {child.effectiveStatus === 'DEACTIVATED' ? 'Deactivated' : 'Suspended'} by an organization above it
                 </div>
               )}
+
+              <SuspendedByNote isOwner={child.isOwner} ownStatus={child.ownStatus} suspendedBy={child.suspendedBy} reactivateRefusal={child.reactivateRefusal} />
 
               {child.partyAffiliation && (
                 <span className="inline-block bg-gray-100 text-gray-700 px-2 py-1 rounded-full text-xs font-medium w-fit">
@@ -462,7 +471,8 @@ export default function HierarchyPage() {
                 >
                   Manage
                 </Link>
-                {child.ownStatus === 'ACTIVE' ? (
+                {/* Only an active owner acts (governance refuses anyone else); Reactivate only what it suspended. */}
+                {!child.isOwner ? null : child.ownStatus === 'ACTIVE' ? (
                   <button type="button"
                     onClick={() => handleSuspend(child.id)}
                     disabled={actionLoading === child.id + '-suspend'}
@@ -470,7 +480,7 @@ export default function HierarchyPage() {
                   >
                     {actionLoading === child.id + '-suspend' ? '...' : 'Suspend'}
                   </button>
-                ) : child.ownStatus === 'SUSPENDED' ? (
+                ) : !child.reactivateRefusal ? (
                   <button type="button"
                     onClick={() => handleReactivate(child.id)}
                     disabled={actionLoading === child.id + '-reactivate'}

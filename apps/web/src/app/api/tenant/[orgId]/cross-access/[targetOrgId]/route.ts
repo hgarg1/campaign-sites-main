@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAuthUserId, verifyOrgAccess } from '@/app/api/tenant/auth-utils';
 import { verifyAncestorAccess } from '@/lib/cross-org-auth';
 import { isAncestor } from '@/lib/ancestry';
+import { childStandings } from '@/lib/org-standing';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,11 +29,14 @@ export async function GET(
   if (isActingAncestor) {
     const adminAccess = await verifyAncestorAccess(userId, params.orgId, 'ADMIN');
     if (adminAccess.hasAccess) {
+      // What the child page offers: Suspend or Reactivate only as the server would allow them.
+      const standing = (await childStandings(params.orgId, [params.targetOrgId])).get(params.targetOrgId) ?? null;
       return NextResponse.json({
         hasAccess: true,
         accessLevel: adminAccess.role,
         relationship: 'ancestor',
         source: adminAccess.source,
+        standing,
       });
     }
   }
