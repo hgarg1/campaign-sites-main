@@ -101,6 +101,8 @@ export default function ChildOrgPage() {
   const [accessOk, setAccessOk] = useState<boolean | null>(null);
   // Access ended, or the child was deleted, while this page was open (not refused at first load).
   const [lostWhileOpen, setLostWhileOpen] = useState(false);
+  // Deleted (404), not only unlinked: refreshing has stopped, so the page will not come back.
+  const [deletedWhileOpen, setDeletedWhileOpen] = useState(false);
   const [accessLevel, setAccessLevel] = useState<string>('');
   const [childOrg, setChildOrg] = useState<ChildOrg | null>(null);
   const [standing, setStanding] = useState<Standing | null>(null);
@@ -126,7 +128,8 @@ export default function ChildOrgPage() {
       if (!accessRes.ok) { setAccessOk(false); setLoading(false); return; }
       const accessData = await accessRes.json();
       if (!accessData.hasAccess) {
-        // Access really ended (the child moved, was deleted or unlinked): say so, and stop refreshing.
+        // Access ended (the child moved, was deleted or unlinked): say so. Refreshing goes on, slowly
+        // (a refusal), and the page comes back if access does.
         setAccessOk(false);
         if (quiet) {
           setLostWhileOpen(true);
@@ -136,6 +139,8 @@ export default function ChildOrgPage() {
         return;
       }
       setAccessOk(true);
+      // Access came back while open (re-linked, say): the page again (LIVE-14).
+      setLostWhileOpen(false);
       setAccessLevel(accessData.accessLevel ?? 'Ancestor Admin');
       setStanding(accessData.standing ?? null);
 
@@ -163,6 +168,7 @@ export default function ChildOrgPage() {
       if (quiet) {
         if (childRes.status === 404) {
           setLostWhileOpen(true);
+          setDeletedWhileOpen(true);
           setAccessOk(false);
           throw new LiveGoneError();
         }
@@ -250,7 +256,7 @@ export default function ChildOrgPage() {
       assertLive(res);
       if (res.ok) setPolicy((await res.json()).policy);
     },
-    { enabled: !loading && accessOk === true, editing: policyEdit, paused: actionLoading !== null || policySaving, topics: [`org:${childId}`, `org:${orgId}:hierarchy`] },
+    { enabled: !loading && (accessOk === true || lostWhileOpen), editing: policyEdit, paused: actionLoading !== null || policySaving, topics: [`org:${childId}`, `org:${orgId}:hierarchy`] },
   );
 
   const savePolicy = async () => {
@@ -311,7 +317,7 @@ export default function ChildOrgPage() {
           <h2 className="text-xl font-bold text-red-700 mb-2">{lostWhileOpen ? 'This organization is no longer available' : 'Access Forbidden'}</h2>
           <p className="text-red-600 text-sm mb-4">
             {lostWhileOpen
-              ? 'It was deleted, moved or unlinked from your organization while you had it open.'
+              ? 'It was deleted, moved or unlinked from your organization while you had it open.' + (deletedWhileOpen ? '' : ' If it is linked to yours again, this page comes back on its own.')
               : 'You do not have ancestor access to this organization.'}
           </p>
           <Link href={`/tenant/${orgId}/hierarchy`} className="text-brand hover:text-brand-700 text-sm font-medium">← Back to Hierarchy</Link>

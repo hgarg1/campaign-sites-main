@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { hasSystemAdminPermission } from '@/lib/rbac';
-import { logSystemAdminAction, logSystemAdminViewOnce } from '@/lib/audit-log';
+import { logSystemAdminViewOnce } from '@/lib/audit-log';
 import { getRequestUserId } from '@/lib/request-session';
 
 export const dynamic = 'force-dynamic';
@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
       'system_admin_portal:analytics:view'
     );
     if (!hasPermission) {
-      await logSystemAdminAction({
+      await logSystemAdminViewOnce({
         action: 'VIEW_QUICK_STATS_DENIED',
         resourceType: 'Analytics',
         resourceId: 'quick-stats',

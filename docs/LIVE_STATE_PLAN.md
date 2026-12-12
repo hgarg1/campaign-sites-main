@@ -23,8 +23,9 @@ shows only after a reload.
   its own save and conflict handling.
 - **A failed background refresh keeps what is shown.** It does not replace the page with an error.
   The page's live indicator says "⚠️ Couldn't refresh — retrying", and the retries back off
-  (15 s, 30 s, 60 s). A 401 stops refreshing and says the session ended. A 403 stops it and says
-  access changed. Neither loops.
+  (15 s, 30 s, 60 s). A 401 stops refreshing and says the session ended. A 403 says access
+  changed and checks again once a minute, following again if access returns (LIVE-14); a loader
+  refused on its very first load does not keep asking. Neither loops faster than that.
 - **Only status changes are announced.** A screen reader hears "Now: Approved", not every
   refresh. Lists update quietly.
 - **Hidden tabs do not ask.** No request while the tab is hidden. Coming back to the tab, the
@@ -52,7 +53,8 @@ shows only after a reload.
   once on visibility, focus, `online`, or a matching broadcast. It never runs two at once, and it
   waits while `opts.paused` is true (a mutation in flight, a dialog open). Options: `cadence`
   (`'normal' | 'working' | 'slow'`), `topics` (broadcast topics to listen on), `paused`,
-  `enabled`. `refresh` returns or throws; a thrown 401/403 (`LiveAuthError`) stops it.
+  `enabled`. `refresh` returns or throws; a thrown 401 (`LiveAuthError`) stops it, a 403 slows it to once a
+  minute until access returns (LIVE-14), and a 404 (`LiveGoneError`) stops it and calls `onGone`.
 - `announceChange(topic)` is called after a successful mutation. It tells this tab's other
   listeners and the person's other tabs. Topics are strings like `addition:<id>`,
   `org:<id>:team`, `admin:additions`.
@@ -116,6 +118,31 @@ shows only after a reload.
 - **LIVE-12** RBAC (roles, permissions, overrides, admin hierarchy), policies and simulate,
   security and passkeys, email and templates, notifications, settings, profile (forms per rule 2).
 - **LIVE-13** The guard's `pending` list is empty.
+
+### Phase 4 — the gaps the audits left
+
+- **LIVE-14** Access that comes back. A 403 no longer stops a page for good: it checks again
+  every minute (at once on an announced change or on coming back to the tab), and follows again
+  when access returns, after a reactivation say. A 401 still stops: signing in again reloads.
+- **LIVE-15** The website page's identity and test-site controls follow changes made elsewhere;
+  saving either announces `site:<id>`. A half-typed note on how the candidate was checked stays.
+- **LIVE-16** Suspending, deactivating or reactivating an organization also tells the pages of
+  the organizations above it (its parent and every owner), whose hierarchy shows its status.
+- **LIVE-17** The admin organization, authority, user and website pages say when what they show
+  was deleted elsewhere, instead of showing it as it was. An organization or website detail is
+  read by id, not found in the admin snapshot (which holds the newest 500 and comes back empty
+  when its build fails), so "deleted" means deleted; a database that cannot answer is a 503 the
+  page retries.
+- **LIVE-18** A background refresh clears only an error from loading, never an action's error
+  (a refused save stays on screen until the person acts again).
+- **LIVE-19** The admin hierarchy graph takes a change made elsewhere in place: pan, zoom and
+  where the person dragged things stay. Saving no longer reloads it from scratch either.
+- **LIVE-20** Refreshing stays cheap: the Stripe status page asks Stripe for its tax setting at
+  most every five minutes per server once it is active, and `/api/auth/me` no longer writes a log
+  row on every check. A refused admin read is audited once per person and claim in ten minutes
+  (a refused change every time), and a resource refused on its very first load does not keep
+  asking. Organization and website detail pages no longer rebuild the 500-row snapshot to show
+  one row.
 
 ## Not in scope
 

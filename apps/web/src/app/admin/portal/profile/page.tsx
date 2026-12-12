@@ -1,6 +1,7 @@
 'use client';
 
 import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
+import { usePageError } from '@/lib/live/form';
 import { ChangedElsewhere } from '@/components/ui/ChangedElsewhere';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -41,7 +42,7 @@ function PasskeySection({ requirePasskey }: { requirePasskey: boolean }) {
   const [deviceName, setDeviceName] = useState('');
   const [registering, setRegistering] = useState(false);
   const [revoking, setRevoking] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { error, setLoadError, setActionError, clearLoadError } = usePageError();
   const [success, setSuccess] = useState<string | null>(null);
 
   const load = useCallback(() => {
@@ -49,7 +50,7 @@ function PasskeySection({ requirePasskey }: { requirePasskey: boolean }) {
     fetch('/api/admin/passkeys/me')
       .then((r) => r.json())
       .then((d) => setCredentials(d.data ?? []))
-      .catch(() => setError('Failed to load passkey credentials'))
+      .catch(() => setLoadError('Failed to load passkey credentials'))
       .finally(() => setLoading(false));
   }, []);
 
@@ -59,14 +60,14 @@ function PasskeySection({ requirePasskey }: { requirePasskey: boolean }) {
     async (signal) => {
       const d = await liveJson<{ data?: PasskeyCredential[] }>(await fetch('/api/admin/passkeys/me', { cache: 'no-store', signal }));
       setCredentials(d.data ?? []);
-      setError(null);
+      clearLoadError();
     },
     { enabled: !loading, paused: registering || revoking !== null, topics: ['admin:security'] },
   );
 
   async function handleRegister() {
     setRegistering(true);
-    setError(null);
+    setActionError(null);
     try {
       const optRes = await fetch('/api/auth/passkey/register');
       if (!optRes.ok) throw new Error('Failed to get registration options');
@@ -88,7 +89,7 @@ function PasskeySection({ requirePasskey }: { requirePasskey: boolean }) {
       load();
     } catch (err) {
       if (err instanceof Error && err.name === 'NotAllowedError') return;
-      setError(err instanceof Error ? err.message : 'Registration failed');
+      setActionError(err instanceof Error ? err.message : 'Registration failed');
     } finally {
       setRegistering(false);
     }
@@ -96,7 +97,7 @@ function PasskeySection({ requirePasskey }: { requirePasskey: boolean }) {
 
   async function handleRevoke(credId: string) {
     setRevoking(credId);
-    setError(null);
+    setActionError(null);
     try {
       const res = await fetch(`/api/admin/passkeys/me/${credId}`, { method: 'DELETE' });
       const d = await res.json();
@@ -106,7 +107,7 @@ function PasskeySection({ requirePasskey }: { requirePasskey: boolean }) {
       announceChange('admin:security');
       load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to revoke passkey');
+      setActionError(err instanceof Error ? err.message : 'Failed to revoke passkey');
     } finally {
       setRevoking(null);
     }
@@ -147,7 +148,7 @@ function PasskeySection({ requirePasskey }: { requirePasskey: boolean }) {
       {error && (
         <div className="flex items-center justify-between px-4 py-3 bg-red-50 border border-red-200 text-red-700 rounded-xl text-sm">
           <span>{error}</span>
-          <button type="button" onClick={() => setError(null)} className="ml-2 text-red-400 hover:text-red-600">×</button>
+          <button type="button" onClick={() => setActionError(null)} className="ml-2 text-red-400 hover:text-red-600">×</button>
         </div>
       )}
 

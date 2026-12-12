@@ -137,13 +137,51 @@ describe('useLiveRefresh', () => {
     expect(refresh).toHaveBeenCalledTimes(3);
   });
 
-  it('stops on a 401 or 403 and does not loop', async () => {
+  it('stops on a 401 and does not loop', async () => {
     const refresh = jest.fn().mockRejectedValue(new LiveAuthError(401));
     await render(<Probe refresh={refresh} opts={{ topics: ['x'] }} />);
     await advance(CADENCE_MS.normal);
     await advance(CADENCE_MS.maxBackoff * 3);
     await act(async () => announceChange('x'));
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('after a 403 checks once a minute, and follows again when access returns (LIVE-14)', async () => {
+    let refused = true;
+    const refresh = jest.fn(async () => {
+      if (refused) throw new LiveAuthError(403);
+    });
+    await render(<Probe refresh={refresh} />);
+    await advance(CADENCE_MS.normal);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    await advance(CADENCE_MS.maxBackoff - 1);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    await advance(1);
+    expect(refresh).toHaveBeenCalledTimes(2);
+    refused = false;
+    await advance(CADENCE_MS.maxBackoff);
+    expect(refresh).toHaveBeenCalledTimes(3);
+    // Access is back: the ordinary cadence again.
+    await advance(CADENCE_MS.normal);
+    expect(refresh).toHaveBeenCalledTimes(4);
+  });
+
+  it('while refused, an announced change or coming back asks at once; focus does not', async () => {
+    const refresh = jest.fn().mockRejectedValue(new LiveAuthError(403));
+    await render(<Probe refresh={refresh} opts={{ topics: ['org:1'] }} />);
+    await advance(CADENCE_MS.normal);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    await advance(MIN_GAP_MS);
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    await act(async () => announceChange('org:1'));
+    expect(refresh).toHaveBeenCalledTimes(2);
+    await advance(MIN_GAP_MS);
+    hidden = true;
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+    hidden = false;
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(refresh).toHaveBeenCalledTimes(3);
   });
 
   it('refreshes at once for a matching topic only', async () => {

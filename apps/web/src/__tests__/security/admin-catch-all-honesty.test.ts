@@ -12,7 +12,8 @@
 import { NextRequest } from 'next/server';
 
 const db = {
-  organization: { findUnique: jest.fn(), update: jest.fn() },
+  organization: { findUnique: jest.fn(), findFirst: jest.fn(), update: jest.fn() },
+  website: { findUnique: jest.fn() },
   organizationMember: { findMany: jest.fn(), findUnique: jest.fn(), count: jest.fn(), update: jest.fn(), delete: jest.fn() },
   $transaction: jest.fn(),
 };
@@ -21,7 +22,15 @@ jest.mock('@/lib/database', () => ({ prisma: db }));
 jest.mock('@/lib/runtime-config', () => ({ isDatabaseEnabled: () => true }));
 jest.mock('@/lib/require-admin', () => ({ requireAdminForSlug: jest.fn(async () => ({ ok: true, userId: 'admin1' })) }));
 jest.mock('@/lib/site-monitor', () => ({ monitoringAlerts: jest.fn(), monitoringHealth: jest.fn() }));
-jest.mock('@/lib/admin-live', () => ({ getAdminSnapshot: jest.fn(async () => ({ organizations: [], websites: [] })), getPaginatedWebsites: jest.fn(), getPaginatedOrganizations: jest.fn() }));
+const mockOrgById = jest.fn();
+const mockSiteById = jest.fn();
+jest.mock('@/lib/admin-live', () => ({
+  getAdminSnapshot: jest.fn(async () => ({ organizations: [], websites: [] })),
+  getPaginatedWebsites: jest.fn(),
+  getPaginatedOrganizations: jest.fn(),
+  getAdminOrganizationById: (...a: unknown[]) => mockOrgById(...a),
+  getAdminWebsiteById: (...a: unknown[]) => mockSiteById(...a),
+}));
 jest.mock('@/lib/audit-log', () => ({ logSystemAdminAction: (...a: unknown[]) => audit(...a) }));
 jest.mock('@/lib/notifications', () => ({ notifyAdmins: jest.fn(async () => {}), notifyOrgMembers: jest.fn(async () => {}) }));
 jest.mock('@/lib/domain-events', () => ({ emitDomainEvent: jest.fn(async () => {}) }));
@@ -203,5 +212,33 @@ describe('PATCH an organization', () => {
     expect(res.status).toBe(200);
     expect(db.organization.update).toHaveBeenCalledWith(expect.objectContaining({ data: { whiteLabel: true } }));
     expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: 'WHITE_LABEL_ENABLED', justification: 'contract signed', performedBy: 'admin1' }));
+  });
+});
+
+describe('an organization or website detail, read by id (LIVE-17, LIVE-20)', () => {
+  it('is not found when the database agrees', async () => {
+    mockOrgById.mockResolvedValue(null);
+    mockSiteById.mockResolvedValue(null);
+    expect((await get(['organizations', 'o9'])).status).toBe(404);
+    expect((await get(['websites', 'w9'])).status).toBe(404);
+  });
+
+  it('is read by id, not from the snapshot (which misses all but the newest 500)', async () => {
+    mockOrgById.mockResolvedValue({ id: 'o9', name: 'Old County' });
+    mockSiteById.mockResolvedValue({ id: 'w9', name: 'Old Site' });
+    db.website.findUnique.mockResolvedValue({ mode: 'NORMAL', archivedAt: null });
+    const org = await get(['organizations', 'o9']);
+    expect(org.status).toBe(200);
+    expect(await org.json()).toMatchObject({ id: 'o9', name: 'Old County' });
+    const site = await get(['websites', 'w9']);
+    expect(site.status).toBe(200);
+    expect(await site.json()).toMatchObject({ id: 'w9', name: 'Old Site', mode: 'NORMAL', archivedAt: null });
+    const { getAdminSnapshot } = jest.requireMock('@/lib/admin-live') as { getAdminSnapshot: jest.Mock };
+    expect(getAdminSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('is unavailable, not deleted, when the database cannot say', async () => {
+    mockOrgById.mockRejectedValue(new Error('pool timeout'));
+    expect((await get(['organizations', 'o9'])).status).toBe(503);
   });
 });

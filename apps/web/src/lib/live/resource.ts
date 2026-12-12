@@ -62,6 +62,9 @@ export function useLiveResource<T>(url: string | null, initial: T, pick: (json: 
   // Whether the first load for this URL has been tried: the live refresh starts then, so a failed
   // first load still recovers on the next tick, on focus or on coming back online.
   const [tried, setTried] = useState(false);
+  // The first load was refused (403): the person never had this, so nothing to follow. Refusal
+  // after something was shown is different (access changed): that one keeps checking (LIVE-14).
+  const [refusedFirst, setRefusedFirst] = useState(false);
   const shown = useRef<T>(initial);
   const hasShown = useRef(false);
   const generation = useRef(0);
@@ -77,6 +80,7 @@ export function useLiveResource<T>(url: string | null, initial: T, pick: (json: 
     hasShown.current = true;
     held.current = null;
     setChangedElsewhere(false);
+    setRefusedFirst(false);
     setError(null);
     setDataState(next);
   }, []);
@@ -125,11 +129,13 @@ export function useLiveResource<T>(url: string | null, initial: T, pick: (json: 
     const ctl = new AbortController();
     generation.current++;
     setTried(false);
+    setRefusedFirst(false);
     setLoading(true);
     setError(null);
     (async () => {
       try {
         const res = await fetch(url, { cache: 'no-store', signal: ctl.signal });
+        if (res.status === 403 && !hasShown.current && !ctl.signal.aborted) setRefusedFirst(true);
         if (!res.ok) {
           // The route's own message when it gives one (a refusal reads better than a status).
           const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
@@ -164,7 +170,7 @@ export function useLiveResource<T>(url: string | null, initial: T, pick: (json: 
     },
     paused: !!live.paused || loading,
     editing: live.editing,
-    enabled: (live.enabled ?? true) && !!url && tried,
+    enabled: (live.enabled ?? true) && !!url && tried && !refusedFirst,
   });
 
   const refetch = useCallback(async () => {
@@ -176,6 +182,8 @@ export function useLiveResource<T>(url: string | null, initial: T, pick: (json: 
       setLoading(true);
       try {
         const res = await fetch(url, { cache: 'no-store' });
+        // Refused again stays quiet; any other answer (a failure that passes) lets refreshing start.
+        if (startedAt === generation.current) setRefusedFirst(res.status === 403);
         if (!res.ok) {
           const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
           throw new Error(typeof body?.error === 'string' ? body.error : `HTTP ${res.status}`);

@@ -6,7 +6,7 @@
  * made elsewhere is held aside, not typed over). One render behind, which is
  * all a hold needs.
  */
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 const key = (v: unknown) => {
   try {
@@ -35,4 +35,18 @@ export function useReportDirty(report: (dirty: boolean) => void, form: unknown, 
   useEffect(() => {
     report(seed !== null && seed !== undefined && f !== s);
   }, [f, s]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/**
+ * LIVE-18: a page's error message, remembering where it came from. A quiet
+ * refresh that worked calls `clearLoadError()`, which clears an error from
+ * loading but never one from the person's own action (a refused save stays
+ * until they act again, when the action clears or replaces it).
+ */
+export function usePageError<E = string>() {
+  const [state, setState] = useState<{ value: E; from: 'load' | 'action' } | null>(null);
+  const setLoadError = useCallback((value: E | null) => setState(value === null ? null : { value, from: 'load' }), []);
+  const setActionError = useCallback((value: E | null) => setState(value === null ? null : { value, from: 'action' }), []);
+  const clearLoadError = useCallback(() => setState((s) => (s?.from === 'load' ? null : s)), []);
+  return { error: state ? state.value : null, setLoadError, setActionError, clearLoadError };
 }

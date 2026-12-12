@@ -1,5 +1,6 @@
 'use client';
 
+import { GonePanel } from '@/components/admin/shared/GonePanel';
 import { useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { AdminLayout } from '@/components/admin/shared';
@@ -33,7 +34,9 @@ export default function WebsiteDetailPage() {
   const [rebuildModal, setRebuildModal] = useState(false);
   const [deleteModal, setDeleteModal] = useState(false);
 
-  const { data: website, loading, triggerRebuild, deleteWebsite } = useWebsite(websiteId);
+  // LIVE-17: deleted elsewhere while open (archiving keeps it, so this is a real deletion).
+  const [gone, setGone] = useState(false);
+  const { data: website, loading, error: websiteError, triggerRebuild, deleteWebsite } = useWebsite(websiteId, { onGone: () => setGone(true) });
   const { data: pages, loading: pagesLoading } = useWebsitePages(websiteId);
   const { data: integrations, loading: integrationsLoading } = useWebsiteIntegrations(websiteId);
   const { data: buildJobs, loading: jobsLoading } = useBuildJobs({ websiteId, pageSize: 50 });
@@ -91,11 +94,22 @@ export default function WebsiteDetailPage() {
     );
   }
 
+  if (gone) {
+    return (
+      <AdminLayout title="Website deleted" subtitle="">
+        <GonePanel what="website" backHref="/admin/portal/websites" backLabel="Back to Websites" />
+      </AdminLayout>
+    );
+  }
+
   if (!website) {
     return (
       <AdminLayout title="Not Found" subtitle="">
         <div className="bg-white rounded-xl border border-gray-200 p-8 text-center">
-          <p className="text-gray-600">Website not found</p>
+          {/* A 503 (the database could not say) is not "not found": its message says to try again, and the page retries. */}
+          <p className="text-gray-600" role="status">
+            {websiteError && !/not found/i.test(websiteError.message) ? websiteError.message : 'Website not found'}
+          </p>
           <button type="button"
             onClick={() => router.push('/admin/portal/websites')}
             className="mt-4 text-blue-600 hover:text-blue-700 font-medium"

@@ -1,6 +1,8 @@
 ﻿'use client';
 
+import { GonePanel } from '@/components/admin/shared/GonePanel';
 import { announceChange, assertAllOk, assertLive, liveJson, useLiveRefresh } from '@/lib/live';
+import { usePageError } from '@/lib/live/form';
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { AdminLayout } from '@/components/admin/shared';
@@ -412,7 +414,7 @@ function PoliciesTab({ orgId }: { orgId: string }) {
   const [selectedPolicyId, setSelectedPolicyId] = useState('');
   const [assigning, setAssigning] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { error, setLoadError, setActionError, clearLoadError } = usePageError();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -434,7 +436,7 @@ function PoliciesTab({ orgId }: { orgId: string }) {
       setEffectivePolicy(effectiveData ?? null);
       setInheritedPolicies(inheritedData.data ?? []);
     } catch {
-      setError('Failed to load policy data');
+      setLoadError('Failed to load policy data');
     } finally {
       setLoading(false);
     }
@@ -460,7 +462,7 @@ function PoliciesTab({ orgId }: { orgId: string }) {
       setAvailablePolicies(allData.data ?? []);
       if (effectiveRes.ok) setEffectivePolicy((await effectiveRes.json()) ?? null);
       if (inheritedRes.ok) setInheritedPolicies((await inheritedRes.json()).data ?? []);
-      setError(null);
+      clearLoadError();
     },
     { enabled: !loading, cadence: 'slow', paused: assigning || removing !== null, topics: [`org:${orgId}:policies`, 'admin:policies'] },
   );
@@ -473,7 +475,7 @@ function PoliciesTab({ orgId }: { orgId: string }) {
   async function assign() {
     if (!selectedPolicyId) return;
     setAssigning(true);
-    setError(null);
+    setActionError(null);
     try {
       const res = await globalThis.fetch(`/api/admin/organizations/${orgId}/policies`, {
         method: 'POST',
@@ -482,7 +484,7 @@ function PoliciesTab({ orgId }: { orgId: string }) {
       });
       if (!res.ok) {
         const d = await res.json();
-        setError(d.error ?? 'Failed to assign policy');
+        setActionError(d.error ?? 'Failed to assign policy');
       } else {
         setSelectedPolicyId('');
         // The tenant's restrictions page (any tab, this browser) shows it at once.
@@ -496,12 +498,13 @@ function PoliciesTab({ orgId }: { orgId: string }) {
 
   async function unassign(policyId: string) {
     setRemoving(policyId);
+    setActionError(null);
     try {
       const res = await globalThis.fetch(`/api/admin/organizations/${orgId}/policies/${policyId}`, {
         method: 'DELETE',
       });
       if (res.ok) announceChange(`org:${orgId}:policies`, 'admin:policies');
-      else setError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? 'Failed to remove policy');
+      else setActionError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? 'Failed to remove policy');
       load();
     } finally {
       setRemoving(null);
@@ -708,7 +711,9 @@ export default function OrganizationDetailPage() {
     if (canSeeBilling && new URLSearchParams(window.location.search).get('tab') === 'billing') setActiveTab('billing');
   }, [canSeeBilling]);
 
-  const { data: organization, loading, updateOrganization, refetch: refetchOrganization } = useOrganization(organizationId);
+  // LIVE-17: deleted elsewhere while open.
+  const [gone, setGone] = useState(false);
+  const { data: organization, loading, error: organizationError, updateOrganization, refetch: refetchOrganization } = useOrganization(organizationId, { onGone: () => setGone(true) });
   const {
     data: members,
     loading: membersLoading,
@@ -726,11 +731,22 @@ export default function OrganizationDetailPage() {
     );
   }
 
+  if (gone) {
+    return (
+      <AdminLayout title="Organization deleted" subtitle="">
+        <GonePanel what="organization" backHref="/admin/portal/organizations" backLabel="Back to Organizations" />
+      </AdminLayout>
+    );
+  }
+
   if (!organization) {
     return (
       <AdminLayout title="Not Found" subtitle="">
         <div className="bg-white rounded-xl border border-gray-200 p-8 text-center">
-          <p className="text-gray-600">Organization not found</p>
+          {/* A 503 (the database could not say) is not "not found": its message says to try again, and the page retries. */}
+          <p className="text-gray-600" role="status">
+            {organizationError && !/not found/i.test(organizationError.message) ? organizationError.message : 'Organization not found'}
+          </p>
           <button
             type="button"
             onClick={() => router.push('/admin/portal/organizations')}

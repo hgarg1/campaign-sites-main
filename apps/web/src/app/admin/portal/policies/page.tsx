@@ -1,6 +1,7 @@
 'use client';
 
 import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
+import { usePageError } from '@/lib/live/form';
 import { useState, useEffect, useCallback } from 'react';
 import { AdminLayout } from '@/components/admin/shared';
 import { useDialogs } from '@/components/ui/Dialogs';
@@ -300,7 +301,7 @@ export default function PoliciesPage() {
   const dialogs = useDialogs();
   const [policies, setPolicies] = useState<Policy[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { error, setLoadError, setActionError, clearLoadError } = usePageError();
   const [modal, setModal] = useState<'create' | Policy | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -310,7 +311,7 @@ export default function PoliciesPage() {
     fetch('/api/admin/policies')
       .then((r) => r.json())
       .then((d) => setPolicies(d.data ?? []))
-      .catch(() => setError('Failed to load policies'))
+      .catch(() => setLoadError('Failed to load policies'))
       .finally(() => setLoading(false));
   }, []);
 
@@ -320,7 +321,7 @@ export default function PoliciesPage() {
     async (signal) => {
       const d = await liveJson<{ data?: Policy[] }>(await fetch('/api/admin/policies', { cache: 'no-store', signal }));
       setPolicies(d.data ?? []);
-      setError(null);
+      clearLoadError();
     },
     { enabled: !loading, editing: modal !== null, paused: deleting !== null, topics: ['admin:policies'] },
   );
@@ -328,6 +329,7 @@ export default function PoliciesPage() {
   async function handleDelete(policyId: string) {
     if (!(await dialogs.confirm({ title: 'Delete this policy?', body: 'It stops applying at once, and it cannot be restored.', emoji: '📜', tone: 'danger', confirmLabel: 'Delete policy' }))) return;
     setDeleting(policyId);
+    setActionError(null);
     try {
       const res = await fetch(`/api/admin/policies/${policyId}`, { method: 'DELETE' });
       if (!res.ok) {
@@ -339,7 +341,7 @@ export default function PoliciesPage() {
       setTimeout(() => setSuccess(null), 3000);
       load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Delete failed');
+      setActionError(err instanceof Error ? err.message : 'Delete failed');
     } finally {
       setDeleting(null);
     }
@@ -369,7 +371,7 @@ export default function PoliciesPage() {
         {error && (
           <div className="mb-4 px-4 py-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm flex justify-between">
             <span>{error}</span>
-            <button type="button" onClick={() => setError(null)}>×</button>
+            <button type="button" onClick={() => setActionError(null)}>×</button>
           </div>
         )}
 

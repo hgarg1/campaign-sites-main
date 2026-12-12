@@ -1,5 +1,6 @@
 ﻿import { NextRequest, NextResponse } from 'next/server';
 import type { AdminSnapshot } from '@/lib/admin-live';
+import { getAdminOrganizationById, getAdminWebsiteById } from '@/lib/admin-live';
 import { prisma } from '@/lib/database';
 import { isDatabaseEnabled } from '@/lib/runtime-config';
 import {
@@ -325,8 +326,9 @@ export async function GET(request: NextRequest, { params }: { params: { slug: st
   }
 
   if (first === 'websites' && second && !third) {
-    const website = (await loadSnapshot()).websites.find((w) => w.id === second);
-    if (!website) return NextResponse.json({ error: 'Website not found' }, { status: 404 });
+    const found = await adminDetail('website', second, loadSnapshot);
+    if (found instanceof NextResponse) return found;
+    const website = found;
     // Mode and archive time are read live: the snapshot is cached, and a site archived a
     // moment ago must not still offer "Archive" or look like it is serving normally.
     const live = isDatabaseEnabled()
@@ -350,8 +352,8 @@ export async function GET(request: NextRequest, { params }: { params: { slug: st
   }
 
   if (first === 'organizations' && second && !third) {
-    const org = (await loadSnapshot()).organizations.find((o) => o.id === second);
-    if (!org) return NextResponse.json({ error: 'Organization not found' }, { status: 404 });
+    const org = await adminDetail('organization', second, loadSnapshot);
+    if (org instanceof NextResponse) return org;
     return NextResponse.json(org);
   }
 
@@ -1061,4 +1063,32 @@ export async function DELETE(request: NextRequest, { params }: { params: { slug:
   }
 
   return unsupported('DELETE', path);
+}
+
+/**
+ * LIVE-17/LIVE-20: one organization or website for its admin detail page, read by id: the page
+ * refreshes it every 30 s, and the admin snapshot (the newest 500 of each, rebuilt per request
+ * without Redis) is far heavier and misses older ones. Same fields as the snapshot's rows. 404
+ * (which an open page takes as deleted) only when the database says it does not exist; 503 when
+ * the database cannot say, so the page keeps what it shows and tries again. Without a database
+ * (fixtures), the snapshot answers.
+ */
+async function adminDetail(kind: 'website', id: string, snapshot: () => Promise<AdminSnapshot>): Promise<AdminSnapshot['websites'][number] | NextResponse>;
+async function adminDetail(kind: 'organization', id: string, snapshot: () => Promise<AdminSnapshot>): Promise<AdminSnapshot['organizations'][number] | NextResponse>;
+async function adminDetail(
+  kind: 'website' | 'organization',
+  id: string,
+  snapshot: () => Promise<AdminSnapshot>,
+): Promise<AdminSnapshot['websites'][number] | AdminSnapshot['organizations'][number] | NextResponse> {
+  const notFound = () => NextResponse.json({ error: kind === 'website' ? 'Website not found' : 'Organization not found' }, { status: 404 });
+  if (!isDatabaseEnabled()) {
+    const snap = await snapshot();
+    return (kind === 'website' ? snap.websites.find((w) => w.id === id) : snap.organizations.find((o) => o.id === id)) ?? notFound();
+  }
+  try {
+    const row = kind === 'website' ? await getAdminWebsiteById(id) : await getAdminOrganizationById(id);
+    return row ?? notFound();
+  } catch {
+    return NextResponse.json({ error: `The ${kind}'s details aren't available right now. Try again in a moment.` }, { status: 503 });
+  }
 }

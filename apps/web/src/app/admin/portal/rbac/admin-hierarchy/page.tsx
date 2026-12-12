@@ -8,8 +8,9 @@
 'use client';
 
 import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
+import { usePageError } from '@/lib/live/form';
 import { ChangedElsewhere } from '@/components/ui/ChangedElsewhere';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { AdminLayout } from '@/components/admin/shared/AdminLayout';
 import { ReactFlowProvider } from 'reactflow';
@@ -47,37 +48,56 @@ function sameHierarchy(a: HierarchyData | null, b: HierarchyData | null): boolea
 export default function AdminHierarchyPage() {
   const [hierarchyData, setHierarchyData] = useState<HierarchyData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  // LIVE-13: the graph is an editor that reads its nodes once. A change made elsewhere is held
-  // here and offered (✏️), never swapped in under an edit; taking it remounts the graph.
+  // LIVE-18: a good refresh clears a failed load's error, never a refused save's.
+  const { error, setLoadError, setActionError, clearLoadError } = usePageError();
+  // LIVE-13: a change made elsewhere is held here and offered (✏️), never swapped in under an
+  // edit. LIVE-19: without edits the graph takes it in place (pan and zoom stay); only choosing
+  // "Discard my edits and load the latest" remounts it, which drops the edits.
   const [newer, setNewer] = useState<HierarchyData | null>(null);
   const [graphKey, setGraphKey] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [graphDirty, setGraphDirty] = useState(false);
+  // Read when an answer lands, not when its request started: an edge drawn while a refresh was
+  // under way must make that answer an offer, not a swap the graph then silently skips.
+  const graphDirtyRef = useRef(false);
+  graphDirtyRef.current = graphDirty;
+  const shownRef = useRef<HierarchyData | null>(null);
+  shownRef.current = hierarchyData;
+  // Every load (first, 🔄, after a save, live) takes a number; only the newest one's answer is
+  // applied, so a slow older answer never lands over a save's.
+  const seq = useRef(0);
 
   useEffect(() => {
-    fetchHierarchy();
+    fetchHierarchy('load');
   }, []);
 
   useLiveRefresh(
     async (signal) => {
+      const mine = ++seq.current;
       const next = await liveJson<HierarchyData>(await fetch('/api/admin/rbac/admin-hierarchy', { cache: 'no-store', signal }));
-      if (sameHierarchy(next, hierarchyData)) {
+      if (mine !== seq.current) return;
+      clearLoadError();
+      if (sameHierarchy(next, shownRef.current)) {
         setNewer(null);
-      } else if (!graphDirty) {
-        // Nothing edited here: show it at once.
+      } else if (!graphDirtyRef.current) {
+        // Nothing edited here: show it at once, in place.
         setHierarchyData(next);
         setNewer(null);
-        setGraphKey((k) => k + 1);
       } else setNewer(next);
     },
-    { enabled: !loading && hierarchyData !== null, paused: saving, topics: ['admin:rbac'] },
+    // Paused while a save or 🔄 is under way: their answer is the newest, and a background one must not drop it.
+    { enabled: !loading && hierarchyData !== null, paused: saving || refreshing, topics: ['admin:rbac'] },
   );
   // Edits discarded (or saved) with a newer version waiting: show it now, there is nothing to keep.
   useEffect(() => {
-    if (!graphDirty && newer) takeNewer();
+    if (graphDirty || !newer) return;
+    // In place: the graph is clean, so it takes the new hierarchy itself.
+    setHierarchyData(newer);
+    setNewer(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [graphDirty]);
+  /** "Discard my edits and load the latest": a fresh graph, without the edits. */
   const takeNewer = () => {
     if (!newer) return;
     setHierarchyData(newer);
@@ -85,23 +105,44 @@ export default function AdminHierarchyPage() {
     setGraphKey((k) => k + 1);
   };
 
-  const fetchHierarchy = async () => {
-    setLoading(true);
+  /**
+   * `load`: with the loading state. `quiet` (🔄 with the graph shown): no loading state, so the
+   * graph stays mounted, and a change under edits is offered. `saved` (after this person's own
+   * save): shown as it is, never offered as someone else's change; the graph takes it in place
+   * once its edits are cleared.
+   */
+  const fetchHierarchy = async (mode: 'load' | 'quiet' | 'saved' = 'load') => {
+    const quiet = mode !== 'load';
+    const mine = ++seq.current;
+    if (!quiet) setLoading(true);
+    if (mode === 'quiet') setRefreshing(true);
     try {
       const response = await fetch('/api/admin/rbac/admin-hierarchy');
       if (!response.ok) {
         throw new Error('Failed to fetch admin hierarchy');
       }
-      const data = await response.json();
-      setHierarchyData(data);
-      setNewer(null);
-      setGraphKey((k) => k + 1);
-      setError(null);
+      const data = (await response.json()) as HierarchyData;
+      if (mine !== seq.current) return;
+      if (mode === 'quiet' && graphDirtyRef.current && !sameHierarchy(data, shownRef.current)) {
+        // Edits on the graph (a save just under way counts until it lands): offered, not swapped in.
+        setNewer(data);
+      } else {
+        setHierarchyData(data);
+        setNewer(null);
+      }
+      setLoadError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error');
-      setHierarchyData(null);
+      // An older request failing after a newer one answered says nothing about now.
+      if (mine !== seq.current) return;
+      setLoadError(err instanceof Error ? err.message : 'Unknown error');
+      // A quiet reload that fails keeps the graph shown.
+      if (!quiet) setHierarchyData(null);
     } finally {
-      setLoading(false);
+      // Only the newest request ends the loading or 🔄 state: an older one ending says nothing.
+      if (mine === seq.current) {
+        if (!quiet) setLoading(false);
+        setRefreshing(false);
+      }
     }
   };
 
@@ -124,9 +165,9 @@ export default function AdminHierarchyPage() {
 
       // Refetch hierarchy after successful save
       announceChange('admin:rbac');
-      await fetchHierarchy();
+      await fetchHierarchy('saved');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error');
+      setActionError(err instanceof Error ? err.message : 'Unknown error');
       throw err;
     } finally {
       setSaving(false);
@@ -154,10 +195,12 @@ export default function AdminHierarchyPage() {
               </p>
             </div>
             <button type="button"
-              onClick={fetchHierarchy}
-              className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 text-sm font-medium rounded-lg transition-colors"
+              onClick={() => fetchHierarchy(hierarchyData !== null ? 'quiet' : 'load')}
+              disabled={refreshing}
+              aria-busy={refreshing}
+              className="px-4 py-2 bg-gray-100 hover:bg-gray-200 disabled:opacity-60 text-gray-700 text-sm font-medium rounded-lg transition-colors"
             >
-              🔄 Refresh
+              {refreshing ? '🔄 Refreshing…' : '🔄 Refresh'}
             </button>
           </div>
 
@@ -182,7 +225,7 @@ export default function AdminHierarchyPage() {
               <strong>Error:</strong> {error}
             </p>
             <button type="button"
-              onClick={fetchHierarchy}
+              onClick={() => fetchHierarchy(hierarchyData !== null ? 'quiet' : 'load')}
               className="mt-2 px-4 py-2 bg-red-100 hover:bg-red-200 text-red-700 text-sm font-medium rounded transition-colors"
             >
               Try Again

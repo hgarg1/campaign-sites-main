@@ -1,6 +1,7 @@
 'use client';
 
 import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
+import { usePageError } from '@/lib/live/form';
 import { useState, useEffect, useCallback } from 'react';
 import { AdminLayout } from '@/components/admin/shared';
 import { startRegistration } from '@simplewebauthn/browser';
@@ -22,7 +23,7 @@ function formatDate(s: string | null) {
 export default function PasskeysPage() {
   const [credentials, setCredentials] = useState<PasskeyCredential[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { error, setLoadError, setActionError, clearLoadError } = usePageError();
   const [registering, setRegistering] = useState(false);
   const [registerError, setRegisterError] = useState<string | null>(null);
   const [deviceName, setDeviceName] = useState('');
@@ -31,7 +32,7 @@ export default function PasskeysPage() {
 
   const load = useCallback(() => {
     setLoading(true);
-    setError(null);
+    setLoadError(null);
     fetch('/api/auth/passkey/register')
       .then((r) => r.json())
       // The GET returns registration options, not a list — get the list from admin endpoint instead
@@ -42,7 +43,7 @@ export default function PasskeysPage() {
     fetch('/api/admin/passkeys/me')
       .then((r) => r.json())
       .then((d) => setCredentials(d.data ?? []))
-      .catch(() => setError('Failed to load credentials'))
+      .catch(() => setLoadError('Failed to load credentials'))
       .finally(() => setLoading(false));
   }, []);
 
@@ -53,7 +54,7 @@ export default function PasskeysPage() {
     async (signal) => {
       const d = await liveJson<{ data?: typeof credentials }>(await fetch('/api/admin/passkeys/me', { cache: 'no-store', signal }));
       setCredentials(d.data ?? []);
-      setError(null);
+      clearLoadError();
     },
     { enabled: !loading, paused: registering || revoking !== null, topics: ['admin:security'] },
   );
@@ -100,7 +101,7 @@ export default function PasskeysPage() {
       announceChange('admin:security');
       load();
     } catch {
-      setError('Failed to revoke passkey');
+      setActionError('Failed to revoke passkey');
     } finally {
       setRevoking(null);
     }
@@ -125,7 +126,7 @@ export default function PasskeysPage() {
         {error && (
           <div className="mb-4 px-4 py-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm flex items-center justify-between">
             <span>{error}</span>
-            <button type="button" onClick={() => setError(null)} className="ml-2 text-red-400 hover:text-red-600">×</button>
+            <button type="button" onClick={() => setActionError(null)} className="ml-2 text-red-400 hover:text-red-600">×</button>
           </div>
         )}
 

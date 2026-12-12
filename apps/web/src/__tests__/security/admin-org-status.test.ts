@@ -11,8 +11,9 @@ jest.mock('next/server', () => ({
   NextResponse: { json: (body: unknown, init?: { status?: number }) => ({ status: init?.status ?? 200, body, json: async () => body }) },
 }));
 const db = {
-  organization: { findFirst: jest.fn(), updateMany: jest.fn(), findMany: jest.fn() },
+  organization: { findFirst: jest.fn(), updateMany: jest.fn(), findMany: jest.fn(), findUnique: jest.fn() },
   organizationAncestry: { findMany: jest.fn() },
+  organizationOwnership: { findMany: jest.fn() },
 };
 jest.mock('@/lib/database', () => ({ prisma: db }));
 jest.mock('@campaignsites/provisioning-core', () => ({ revalidateSite: jest.fn() }));
@@ -230,5 +231,20 @@ describe('the web’s routes', () => {
     expect(mockCan).toHaveBeenLastCalledWith('admin1', 'system_admin_portal:organizations:reactivate');
     db.organization.findFirst.mockResolvedValue({ ...ORG, ownStatus: 'DEACTIVATED' });
     expect(((await DEACTIVATE(post({ justification: 'Closed down' }), { params: { orgId: 'o1' } })) as unknown as Res).status).toBe(409);
+  });
+
+  it('name the organizations above, so their open hierarchy pages follow (LIVE-16)', async () => {
+    db.organization.findUnique.mockResolvedValue({ parentId: 'p1' });
+    db.organizationOwnership.findMany.mockResolvedValue([{ parentOrgId: 'p1' }, { parentOrgId: 'p2' }]);
+    const res = (await SUSPEND(post({ justification: 'Fraud report' }), { params: { orgId: 'o1' } })) as unknown as Res;
+    expect(res).toMatchObject({ status: 200, body: { id: 'o1', aboveOrgIds: ['p1', 'p2'] } });
+    expect(db.organizationOwnership.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { childOrgId: 'o1', status: 'ACTIVE' } }));
+  });
+
+  it('a failed lookup of those never fails the change that was made', async () => {
+    db.organization.findUnique.mockRejectedValue(new Error('pool timeout'));
+    db.organizationOwnership.findMany.mockResolvedValue([]);
+    const res = (await SUSPEND(post({ justification: 'Fraud report' }), { params: { orgId: 'o1' } })) as unknown as Res;
+    expect(res).toMatchObject({ status: 200, body: { id: 'o1', aboveOrgIds: [] } });
   });
 });

@@ -1,6 +1,7 @@
 'use client';
 
 import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
+import { usePageError } from '@/lib/live/form';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -87,7 +88,7 @@ export default function ActivityPage() {
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState<Entry[] | null>(null);
   const [total, setTotal] = useState(0);
-  const [error, setError] = useState<string | null>(null);
+  const { error, setLoadError, setActionError, clearLoadError } = usePageError();
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [replies, setReplies] = useState<Record<string, string>>({});
@@ -100,13 +101,13 @@ export default function ActivityPage() {
           if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
           setFeatures(d.features);
         })
-        .catch((e) => setError(e instanceof Error ? e.message : 'Could not load activity')),
+        .catch((e) => setLoadError(e instanceof Error ? e.message : 'Could not load activity')),
     [api],
   );
 
   const load = useCallback(() => {
     if (!feature) return Promise.resolve();
-    setError(null);
+    setLoadError(null);
     return fetch(`${api}?feature=${feature}&status=${status}&page=${page}`)
       .then(async (r) => {
         const d = await r.json().catch(() => ({}));
@@ -116,7 +117,7 @@ export default function ActivityPage() {
       })
       .catch((e) => {
         setRows([]);
-        setError(e instanceof Error ? e.message : 'Could not load entries');
+        setLoadError(e instanceof Error ? e.message : 'Could not load entries');
       });
   }, [api, feature, status, page]);
 
@@ -140,7 +141,7 @@ export default function ActivityPage() {
         setRows(list.data);
         setTotal(list.pagination.total);
       }
-      setError(null);
+      clearLoadError();
     },
     { enabled: rows !== null, paused: busy !== null, editing: Object.values(replies).some((v) => v.trim() !== ''), topics: [`site:${websiteId}:activity`] },
   );
@@ -155,7 +156,7 @@ export default function ActivityPage() {
   async function patch(e: Entry, body: Record<string, unknown>) {
     setBusy(e.id);
     setNotice(null);
-    setError(null);
+    setActionError(null);
     try {
       const r = await fetch(`${api}/${e.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
       const d = await r.json().catch(() => ({}));
@@ -164,7 +165,7 @@ export default function ActivityPage() {
       announceChange(`site:${websiteId}:activity`);
       await Promise.all([load(), loadSummary()]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save that');
+      setActionError(err instanceof Error ? err.message : 'Could not save that');
     } finally {
       setBusy(null);
     }
@@ -176,7 +177,7 @@ export default function ActivityPage() {
     const form = ev.currentTarget;
     const data = Object.fromEntries(new FormData(form).entries());
     setBusy('new');
-    setError(null);
+    setActionError(null);
     setNotice(null);
     try {
       const r = await fetch(api, {
@@ -191,7 +192,7 @@ export default function ActivityPage() {
       announceChange(`site:${websiteId}:activity`);
       await Promise.all([load(), loadSummary()]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not post that');
+      setActionError(err instanceof Error ? err.message : 'Could not post that');
     } finally {
       setBusy(null);
     }

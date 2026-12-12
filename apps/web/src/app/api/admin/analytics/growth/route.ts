@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { hasSystemAdminPermission } from '@/lib/rbac';
-import { logSystemAdminAction, logSystemAdminViewOnce } from '@/lib/audit-log';
+import { logSystemAdminViewOnce } from '@/lib/audit-log';
 import { analyticsGrowth } from '@/lib/admin-analytics';
 import { getRequestUserId } from '@/lib/request-session';
 
@@ -18,7 +18,7 @@ export async function GET(_request: NextRequest) {
       'system_admin_portal:analytics:view'
     );
     if (!hasPermission) {
-      await logSystemAdminAction({
+      await logSystemAdminViewOnce({
         action: 'VIEW_GROWTH_STATS_DENIED',
         resourceType: 'Analytics',
         resourceId: 'growth',

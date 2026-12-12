@@ -24,7 +24,10 @@ export const MIN_GAP_MS = 2_000;
 
 export const CADENCE_MS = { fast: 3_000, working: 4_000, normal: 15_000, slow: 30_000, maxBackoff: 60_000, jitter: 2_000 } as const;
 
-/** Thrown by a loader (or `liveJson`) when the session ended (401) or access changed (403): refreshing stops. */
+/**
+ * Thrown by a loader (or `liveJson`) when the session ended (401: refreshing stops) or access
+ * changed (403: it checks again once a minute, and follows again when access returns).
+ */
 export class LiveAuthError extends Error {
   constructor(readonly status: 401 | 403, message?: string) {
     super(message || (status === 401 ? 'Signed out' : 'Access changed'));
@@ -235,10 +238,14 @@ export function useLiveRefresh(refresh: (signal: AbortSignal) => unknown, opts: 
     let stopped = false;
     let owed = false; // a refresh was skipped while paused, hidden or another ran
     let errors = 0;
+    // Refused (403): access may come back (a reactivation, a role given back), so it keeps
+    // checking, slowly, and at once for an announced change or on coming back to the tab.
+    let forbidden = false;
     let working: number = CADENCE_MS.working;
     let attempted = Date.now(); // the page's own load just ran
 
     const delay = () => {
+      if (forbidden) return CADENCE_MS.maxBackoff;
       if (errors) return Math.min(CADENCE_MS.maxBackoff, CADENCE_MS.normal * 2 ** (errors - 1));
       if (cadence === 'fast') return CADENCE_MS.fast;
       if (cadence === 'working') {
@@ -272,6 +279,7 @@ export function useLiveRefresh(refresh: (signal: AbortSignal) => unknown, opts: 
           return;
         }
         errors = 0;
+        forbidden = false;
         set('live', Date.now());
       } catch (e) {
         if (stopped) return;
@@ -280,9 +288,16 @@ export function useLiveRefresh(refresh: (signal: AbortSignal) => unknown, opts: 
           return;
         }
         if (e instanceof LiveAuthError) {
+          if (e.status === 403) {
+            // A refusal is an answer, not a failure: the back-off ends, and a later miss counts afresh.
+            errors = 0;
+            forbidden = true;
+            set('forbidden');
+            return;
+          }
           stopped = true;
           clearTimeout(timer);
-          set(e.status === 401 ? 'signed-out' : 'forbidden');
+          set('signed-out');
           return;
         }
         if (e instanceof LiveGoneError) {
@@ -317,6 +332,8 @@ export function useLiveRefresh(refresh: (signal: AbortSignal) => unknown, opts: 
      */
     function now(glance = false) {
       if (stopped || errors > 0) return;
+      // Refused: a glance (focus) is not worth asking again; an announced change or coming back is.
+      if (glance && forbidden) return;
       const wait = attempted + MIN_GAP_MS - Date.now();
       if (glance && (controller || wait > 0)) return;
       if (wait > 0) {
@@ -327,7 +344,7 @@ export function useLiveRefresh(refresh: (signal: AbortSignal) => unknown, opts: 
     }
     onPause.current = () => {
       if (stopped) return;
-      if (editingRef.current !== (entry.state === 'paused') && entry.state !== 'retrying') set(editingRef.current ? 'paused' : 'live');
+      if (editingRef.current !== (entry.state === 'paused') && entry.state !== 'retrying' && entry.state !== 'forbidden') set(editingRef.current ? 'paused' : 'live');
       if (pausedRef.current) {
         controller?.abort();
         return;
@@ -338,7 +355,7 @@ export function useLiveRefresh(refresh: (signal: AbortSignal) => unknown, opts: 
     // Back in view or back online: the back-off is over, try now.
     const fresh = () => {
       errors = 0;
-      now(true);
+      now(!forbidden);
     };
     const onVisible = () => visible() && fresh();
     const onFocus = () => now(true);

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect, useMemo, useRef } from 'react';
 import ReactFlow, {
   Node,
   Edge,
@@ -66,6 +66,31 @@ export function AdminHierarchyGraph({
   useEffect(() => {
     fitView();
   }, [fitView]);
+
+  // LIVE-19: a change made elsewhere (the page passes the new hierarchy) is taken in place while
+  // nothing is edited here: no remount, so pan, zoom, focus and where nodes were dragged stay. A
+  // new admin appears where the server placed it. Under edits it waits (the page offers it).
+  const seed = useMemo(
+    () =>
+      JSON.stringify({
+        n: initialNodes.map((n) => [n.id, n.type ?? null, n.data ?? null]),
+        e: initialEdges.map((e) => [e.id, e.source, e.target]),
+      }),
+    [initialNodes, initialEdges],
+  );
+  const applied = useRef(seed);
+  useEffect(() => {
+    if (hasChanges || applied.current === seed) return;
+    applied.current = seed;
+    setNodes((current) => {
+      const placed = new Map(current.map((n) => [n.id, n.position]));
+      return initialNodes.map((n) => {
+        const at = placed.get(n.id);
+        return at ? { ...n, position: at } : n;
+      });
+    });
+    setEdges(initialEdges);
+  }, [seed, hasChanges, initialNodes, initialEdges, setNodes, setEdges]);
 
   const handleSave = async (justif?: string) => {
     if (!justif || !onSave) return;

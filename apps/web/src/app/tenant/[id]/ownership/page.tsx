@@ -10,6 +10,7 @@
  */
 
 import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
+import { usePageError } from '@/lib/live/form';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { TenantLayout } from '@/components/tenant/shared';
@@ -53,21 +54,21 @@ export default function OwnershipPage() {
   const [owners, setOwners] = useState<Ownership[]>([]);
   const [proxies, setProxies] = useState<Proxy[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const { error, setLoadError, setActionError, clearLoadError } = usePageError();
 
   const load = useCallback(async () => {
     setLoading(true);
-    setError('');
+    setLoadError(null);
     try {
       const [ownersRes, proxiesRes] = await Promise.all([
         fetch(`/api/tenant/${orgId}/owners`),
         fetch(`/api/tenant/${orgId}/proxies`),
       ]);
       if (ownersRes.ok) setOwners((await ownersRes.json()).data ?? []);
-      else setError('Could not load co-owners');
+      else setLoadError('Could not load co-owners');
       if (proxiesRes.ok) setProxies((await proxiesRes.json()).data ?? []);
     } catch {
-      setError('Network error');
+      setLoadError('Network error');
     } finally {
       setLoading(false);
     }
@@ -85,7 +86,7 @@ export default function OwnershipPage() {
       ]);
       setOwners(o.data ?? []);
       setProxies(p.data ?? []);
-      setError('');
+      clearLoadError();
     },
     { enabled: !loading, topics: [`org:${orgId}:ownership`] },
   );
@@ -102,7 +103,7 @@ export default function OwnershipPage() {
       announceChange(`org:${orgId}:ownership`);
       load();
     }
-    else setError((await res.json()).error ?? 'Could not revoke that proxy');
+    else setActionError((await res.json()).error ?? 'Could not revoke that proxy');
   }
 
   return (

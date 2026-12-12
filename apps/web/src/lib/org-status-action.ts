@@ -27,6 +27,9 @@ export async function changeOrgStatus(orgId: string, action: OrgStatusAction, ju
     const body = (await res.json().catch(() => null)) as { error?: string } | null;
     throw new Error(body?.error ?? `The change failed (HTTP ${res.status}).`);
   }
-  // Every page showing the organization (both portals, every tab) refreshes at once.
-  announceChange(`org:${orgId}`, 'admin:organizations', 'admin:hierarchy');
+  // Every page showing the organization (both portals, every tab) refreshes at once, and so do
+  // the hierarchy pages of the organizations above it, which show its status (LIVE-16).
+  const body = (await res.json().catch(() => null)) as { aboveOrgIds?: unknown } | null;
+  const above = Array.isArray(body?.aboveOrgIds) ? body.aboveOrgIds.filter((id): id is string => typeof id === 'string') : [];
+  announceChange(`org:${orgId}`, 'admin:organizations', 'admin:hierarchy', ...above.map((id) => `org:${id}:hierarchy`));
 }

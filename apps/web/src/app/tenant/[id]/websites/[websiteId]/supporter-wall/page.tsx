@@ -1,6 +1,7 @@
 'use client';
 
 import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
+import { usePageError } from '@/lib/live/form';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -41,12 +42,12 @@ export default function SupporterWallPage() {
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState<Message[] | null>(null);
   const [counts, setCounts] = useState<Record<Status, number>>({ PENDING: 0, APPROVED: 0, REJECTED: 0 });
-  const [error, setError] = useState<string | null>(null);
+  const { error, setLoadError, setActionError, clearLoadError } = usePageError();
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    setError(null);
+    setLoadError(null);
     return fetch(`${api}?status=${status}&page=${page}`)
       .then(async (r) => {
         const d = await r.json().catch(() => ({}));
@@ -54,7 +55,7 @@ export default function SupporterWallPage() {
         setRows(d.data);
         setCounts(d.counts);
       })
-      .catch((e) => setError(e instanceof Error ? e.message : 'Could not load messages'));
+      .catch((e) => setLoadError(e instanceof Error ? e.message : 'Could not load messages'));
   }, [api, status, page]);
 
   useEffect(() => {
@@ -72,7 +73,7 @@ export default function SupporterWallPage() {
       if (asked !== askingNow.current) return;
       setRows(d.data);
       setCounts(d.counts);
-      setError(null);
+      clearLoadError();
     },
     { enabled: rows !== null || error !== null, paused: busy !== null, topics: [`site:${websiteId}:wall`] },
   );
@@ -80,7 +81,7 @@ export default function SupporterWallPage() {
   async function decide(m: Message, to: 'APPROVED' | 'REJECTED') {
     setBusy(m.id);
     setNotice(null);
-    setError(null);
+    setActionError(null);
     try {
       const r = await fetch(`${api}/${m.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status: to }) });
       const d = await r.json().catch(() => ({}));
@@ -89,7 +90,7 @@ export default function SupporterWallPage() {
       announceChange(`site:${websiteId}:wall`);
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save that decision');
+      setActionError(e instanceof Error ? e.message : 'Could not save that decision');
     } finally {
       setBusy(null);
     }

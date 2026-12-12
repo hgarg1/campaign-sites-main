@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { hasSystemAdminPermission } from '@/lib/rbac';
-import { logSystemAdminAction } from '@/lib/audit-log';
+import { logSystemAdminViewOnce } from '@/lib/audit-log';
 import { monitoringHealth } from '@/lib/site-monitor';
 import { getRequestUserId } from '@/lib/request-session';
 
@@ -19,7 +19,7 @@ export async function GET() {
 
   const hasPermission = await hasSystemAdminPermission(userId, 'system_admin_portal:monitoring:view');
   if (!hasPermission) {
-    await logSystemAdminAction({
+    await logSystemAdminViewOnce({
       action: 'VIEW_HEALTH_STATUS_DENIED',
       resourceType: 'Monitoring',
       resourceId: 'health',

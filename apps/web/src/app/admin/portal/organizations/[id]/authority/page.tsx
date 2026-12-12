@@ -7,6 +7,7 @@
  * source: most people with authority over an org have no membership row in it.
  */
 
+import { GonePanel } from '@/components/admin/shared/GonePanel';
 import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
@@ -45,6 +46,8 @@ export default function AuthorityPage() {
 
   const [data, setData] = useState<AuthorityMap | null>(null);
   const [loading, setLoading] = useState(true);
+  // LIVE-17: the organization was deleted while open.
+  const [gone, setGone] = useState(false);
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
@@ -69,7 +72,8 @@ export default function AuthorityPage() {
       setData(await liveJson<AuthorityMap>(await fetch(`/api/admin/organizations/${orgId}/authority`, { cache: 'no-store', signal })));
       setError('');
     },
-    { enabled: !loading, topics: [`org:${orgId}`] },
+    // Gone only once it was shown: a link that never worked stays an error, not "deleted".
+    { enabled: !loading, topics: [`org:${orgId}`], onGone: () => data && setGone(true) },
   );
 
   return (
@@ -83,7 +87,9 @@ export default function AuthorityPage() {
         </div>
       )}
 
-      {loading ? (
+      {gone ? (
+        <GonePanel what="organization" backHref="/admin/portal/organizations" backLabel="Back to Organizations" />
+      ) : loading ? (
         <div className="space-y-2">
           {[1, 2, 3, 4].map((i) => (
             <div key={i} className="skeleton h-12 rounded" />

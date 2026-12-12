@@ -75,11 +75,8 @@ export async function GET() {
         slug: om.organization.slug,
       }));
 
-    logger.info('User session verified', 'auth', {
-      userId: user.id,
-      email: user.email.split('@')[0] + '@***',
-      organizationCount: activeOrganizations.length,
-    });
+    // LIVE-20: no log row for a session that checks out. Portal pages ask this on their live
+    // cadence, so one per answer would fill server_logs; refusals and errors above still log.
 
     const response = NextResponse.json({
         id: user.id,

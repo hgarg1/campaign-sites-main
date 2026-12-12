@@ -47,6 +47,28 @@ afterEach(() => {
 });
 
 describe('useLiveResource', () => {
+  it('refused on its first load: does not keep asking (nothing to follow, and each refusal costs the server)', async () => {
+    answer = { status: 403, body: { error: 'Insufficient permissions' } };
+    await render(<Probe />);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 6; i++) await act(async () => void jest.advanceTimersByTime(CADENCE_MS.maxBackoff));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(seen.error?.message).toBe('Insufficient permissions');
+  });
+
+  it('refused after it was shown (access changed): keeps checking each minute, and follows again when access returns (LIVE-14)', async () => {
+    await render(<Probe />);
+    answer = { status: 403, body: { error: 'Insufficient permissions' } };
+    await tick();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await act(async () => void jest.advanceTimersByTime(CADENCE_MS.maxBackoff));
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(seen.data).toEqual({ name: 'first' });
+    answer = { status: 200, body: { name: 'back' } };
+    await act(async () => void jest.advanceTimersByTime(CADENCE_MS.maxBackoff));
+    expect(seen.data).toEqual({ name: 'back' });
+  });
+
   it('loads, then shows a change made elsewhere on the next refresh', async () => {
     await render(<Probe />);
     expect(seen.data).toEqual({ name: 'first' });

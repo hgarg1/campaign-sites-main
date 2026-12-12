@@ -10,6 +10,7 @@ import { hasSystemAdminPermission } from './rbac';
 import { logSystemAdminAction } from './audit-log';
 import { getRequestUserId } from './request-session';
 import { changeOrganizationStatus, type OrgStatusChange } from './admin-org-status';
+import { prisma } from './database';
 
 const SPEC: Record<OrgStatusChange, { claim: string; denied: string; failed: string }> = {
   suspend: { claim: 'system_admin_portal:organizations:suspend', denied: 'ORGANIZATION_SUSPEND_DENIED', failed: 'Failed to suspend organization' },
@@ -44,6 +45,24 @@ export async function requireAdminForOrgStatus(orgId: string, action: OrgStatusC
   }
 }
 
+/**
+ * LIVE-16: the organizations directly above this one (its parent and every owner), whose
+ * hierarchy pages show its status: the portal tells their open pages. Ids only, to a system
+ * admin who may already read them; a failed lookup only means those pages catch up on their
+ * own cadence, so it never fails the change that was made.
+ */
+async function orgsAbove(orgId: string): Promise<string[]> {
+  try {
+    const [org, owners] = await Promise.all([
+      prisma.organization.findUnique({ where: { id: orgId }, select: { parentId: true } }),
+      prisma.organizationOwnership.findMany({ where: { childOrgId: orgId, status: 'ACTIVE' }, select: { parentOrgId: true } }),
+    ]);
+    return [...new Set([org?.parentId, ...owners.map((o) => o.parentOrgId)].filter((id): id is string => !!id))];
+  } catch {
+    return [];
+  }
+}
+
 /** After the guard: the justification, then the change. */
 export async function runOrgStatusRoute(request: NextRequest, orgId: string, action: OrgStatusChange, userId: string): Promise<NextResponse> {
   const spec = SPEC[action];
@@ -54,7 +73,7 @@ export async function runOrgStatusRoute(request: NextRequest, orgId: string, act
 
     const result = await changeOrganizationStatus({ action, orgId, actorId: userId, justification });
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
-    return NextResponse.json(result.organization, { status: 200 });
+    return NextResponse.json({ ...result.organization, aboveOrgIds: await orgsAbove(orgId) }, { status: 200 });
   } catch (error) {
     console.error(`${spec.failed}:`, error);
     return NextResponse.json({ error: spec.failed }, { status: 500 });

@@ -6,6 +6,7 @@ import { logSystemAdminAction } from '@/lib/audit-log';
 import { toPlanInfo } from '@/lib/billing/entitlements';
 import { keyMode, stripeClient, stripeKeyStatus, stripeSecretKey, stripeWebhookSecret } from '@/lib/billing/stripe';
 import { syncCatalog } from '@/lib/billing/stripe-catalog';
+import { stripeTaxStatus } from '@/lib/billing/stripe-tax-status';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,7 +20,7 @@ export async function GET() {
   if (!auth.ok) return auth.error;
   const { key, problem } = stripeKeyStatus();
   const stripe = key ? stripeClient() : null;
-  const tax = stripe ? await stripe.tax.settings.retrieve().then((t) => t.status, () => null) : null;
+  const tax = stripe && key ? await stripeTaxStatus(stripe, key) : null;
   return NextResponse.json({
     connected: !!key,
     mode: key ? keyMode(key) : null,

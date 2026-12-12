@@ -12,7 +12,7 @@ const SHOWN: Record<LiveState, { emoji: string; label: string; short: string; de
   live: { emoji: '🟢', label: 'Live', short: 'Live', detail: 'This page updates on its own.', tone: 'bg-emerald-50 text-emerald-800 ring-emerald-200' },
   paused: { emoji: '⏸️', label: 'Paused while you edit', short: 'Paused', detail: 'Updates resume when you save or cancel.', tone: 'bg-gray-100 text-gray-700 ring-gray-200' },
   retrying: { emoji: '⚠️', label: 'Couldn’t refresh — retrying', short: 'Retrying', detail: 'What is shown may be out of date. It will try again shortly.', tone: 'bg-amber-50 text-amber-900 ring-amber-200' },
-  forbidden: { emoji: '🔒', label: 'Access changed', short: 'Access changed', detail: 'Your access to this page changed. Reload to see what you can still open.', tone: 'bg-red-50 text-red-800 ring-red-200' },
+  forbidden: { emoji: '🔒', label: 'Access changed', short: 'Access changed', detail: 'Your access to this page changed, so what it shows may be out of date. It checks again every minute and updates if your access comes back. Reload to see what you can still open.', tone: 'bg-red-50 text-red-800 ring-red-200' },
   'signed-out': { emoji: '🔒', label: 'Signed out', short: 'Signed out', detail: 'Your session ended. Sign in again to keep this page current.', tone: 'bg-red-50 text-red-800 ring-red-200' },
 };
 

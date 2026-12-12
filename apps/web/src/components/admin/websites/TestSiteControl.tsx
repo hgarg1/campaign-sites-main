@@ -3,9 +3,12 @@
 /**
  * PW-415: mark a website as a test site. Its pages then carry a test-site
  * banner and notice, stay out of search engines, and its forms collect nothing.
+ * LIVE-15: follows a change made elsewhere; saving tells the site's other pages.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSystemAdminPermissions } from '@/hooks/use-system-admin-permissions';
+import { announceChange } from '@/lib/live';
+import { useLiveResource } from '@/lib/live/resource';
 
 interface State {
   testSite: boolean;
@@ -15,18 +18,21 @@ interface State {
 export function TestSiteControl({ websiteId }: { websiteId: string }) {
   const { hasPermission } = useSystemAdminPermissions();
   const canEdit = hasPermission('system_admin_portal:websites:write');
-  const [state, setState] = useState<State | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    const res = await fetch(`/api/admin/websites/${websiteId}/test-site`);
-    if (res.ok) setState(await res.json());
-  }, [websiteId]);
-
+  const { data: state, setData: setState } = useLiveResource<State | null>(`/api/admin/websites/${websiteId}/test-site`, null, undefined, {
+    cadence: 'slow',
+    topics: [`site:${websiteId}`],
+    paused: saving,
+  });
+  // "Saved." belongs to what this person saved: once a change made elsewhere is shown, it goes.
+  // Compared on what this control shows (the GET answers with more fields than the save does).
+  const shows = (s: State | null) => JSON.stringify([s?.testSite]);
+  const savedRef = useRef<string | null>(null);
+  const showing = shows(state);
   useEffect(() => {
-    load();
-  }, [load]);
+    if (showing !== savedRef.current) setMessage(null);
+  }, [showing]);
 
   const toggle = async () => {
     if (!state) return;
@@ -40,7 +46,10 @@ export function TestSiteControl({ websiteId }: { websiteId: string }) {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? 'Could not save');
-      setState({ testSite: json.testSite, live: json.live });
+      const next: State = { testSite: json.testSite, live: json.live };
+      savedRef.current = shows(next);
+      setState(next);
+      announceChange(`site:${websiteId}`);
       setMessage(json.purged === false ? 'Saved. The live site could not be refreshed; the change shows within the hour.' : 'Saved.');
     } catch (e) {
       setMessage(e instanceof Error ? e.message : 'Could not save');

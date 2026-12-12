@@ -12,7 +12,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { getRequestSession } from '@/lib/request-session';
 import { resolveSystemAdminPermissions, checkResolved } from '@/lib/rbac';
-import { logSystemAdminAction } from '@/lib/audit-log';
+import { logSystemAdminAction, logSystemAdminViewOnce } from '@/lib/audit-log';
 
 export type AdminAuth =
   | { ok: true; userId: string; error?: undefined }
@@ -45,13 +45,17 @@ async function authenticate(): Promise<{ userId: string } | { error: NextRespons
  *   if (!auth.ok) return auth.error;
  *   // auth.userId is safe to use
  */
-export async function requireAdmin(claim: string): Promise<AdminAuth> {
+export async function requireAdmin(claim: string, opts: { read?: boolean } = {}): Promise<AdminAuth> {
   const authed = await authenticate();
   if ('error' in authed) return { ok: false, error: authed.error };
 
   const permissions = await resolveSystemAdminPermissions(authed.userId);
   if (!checkResolved(permissions, claim)) {
-    await logSystemAdminAction({
+    // A refused read is recorded once per person and claim in ten minutes: an open portal page
+    // asks again every minute while refused (LIVE-14), and each ask is not a new attempt. A
+    // refused change is recorded every time.
+    const read = opts.read ?? /:(read|view)$/.test(claim);
+    await (read ? logSystemAdminViewOnce : logSystemAdminAction)({
       action: 'ACCESS_DENIED',
       resourceType: 'Claim',
       resourceId: claim,
@@ -136,5 +140,5 @@ export async function requireAdminForSlug(slug: string[], method: string): Promi
       ),
     };
   }
-  return requireAdmin(claim);
+  return requireAdmin(claim, { read: method === 'GET' || method === 'HEAD' });
 }

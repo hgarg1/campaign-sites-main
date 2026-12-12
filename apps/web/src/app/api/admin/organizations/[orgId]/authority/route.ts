@@ -18,8 +18,9 @@ export async function GET(_req: NextRequest, { params }: { params: { orgId: stri
   const auth = await requireAdmin('system_admin_portal:organizations:read');
   if (!auth.ok) return auth.error;
 
-  const org = await prisma.organization.findUnique({
-    where: { id: params.orgId },
+  // A deleted organization is gone here too (its open page says so, LIVE-17).
+  const org = await prisma.organization.findFirst({
+    where: { id: params.orgId, deletedAt: null },
     select: { id: true, name: true },
   });
   if (!org) return NextResponse.json({ error: 'Organization not found' }, { status: 404 });

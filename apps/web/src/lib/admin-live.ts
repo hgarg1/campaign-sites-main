@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import { prisma } from './database';
 import { cacheGet, cacheSet } from './redis';
 
@@ -111,6 +112,93 @@ function paginate<T>(items: T[], page: number, pageSize: number, unfilteredTotal
   };
 }
 
+// The row an admin list and detail page show (the snapshot's rows, and one read by id).
+const ORG_SELECT = {
+  id: true,
+  name: true,
+  slug: true,
+  whiteLabel: true,
+  customDomain: true,
+  ownStatus: true,
+  createdAt: true,
+  members: {
+    take: 1,
+    where: { role: 'OWNER' },
+    select: {
+      user: {
+        select: { id: true, name: true, email: true },
+      },
+    },
+  },
+  _count: {
+    select: {
+      members: true,
+      websites: true,
+    },
+  },
+} satisfies Prisma.OrganizationSelect;
+
+const WEBSITE_SELECT = {
+  id: true,
+  name: true,
+  slug: true,
+  domain: true,
+  status: true,
+  publishedAt: true,
+  createdAt: true,
+  updatedAt: true,
+  organization: {
+    select: { id: true, name: true, slug: true },
+  },
+  user: {
+    select: { id: true, name: true, email: true },
+  },
+} satisfies Prisma.WebsiteSelect;
+
+function toAdminOrganization(org: Prisma.OrganizationGetPayload<{ select: typeof ORG_SELECT }>) {
+  return {
+    id: org.id,
+    name: org.name,
+    slug: org.slug,
+    whiteLabel: org.whiteLabel,
+    customDomain: org.customDomain,
+    memberCount: org._count.members,
+    websiteCount: org._count.websites,
+    status: ORG_STATUS[org.ownStatus],
+    createdAt: org.createdAt.toISOString(),
+    owner: org.members[0]?.user,
+  };
+}
+
+function toAdminWebsite(site: Prisma.WebsiteGetPayload<{ select: typeof WEBSITE_SELECT }>) {
+  return {
+    id: site.id,
+    name: site.name,
+    slug: site.slug,
+    domain: site.domain,
+    status: site.status,
+    publishedAt: site.publishedAt?.toISOString() ?? null,
+    createdAt: site.createdAt.toISOString(),
+    updatedAt: site.updatedAt.toISOString(),
+    organization: site.organization,
+    owner: site.user,
+  };
+}
+
+/**
+ * LIVE-17: one organization or website as its admin detail page shows it, read by id, for one the
+ * snapshot does not hold (it keeps the newest 500 of each). Null when there is none (deleted).
+ */
+export async function getAdminOrganizationById(id: string) {
+  const org = await prisma.organization.findFirst({ where: { id, deletedAt: null }, select: ORG_SELECT });
+  return org ? toAdminOrganization(org) : null;
+}
+
+export async function getAdminWebsiteById(id: string) {
+  const site = await prisma.website.findUnique({ where: { id }, select: WEBSITE_SELECT });
+  return site ? toAdminWebsite(site) : null;
+}
+
 async function buildSnapshotFromDatabase(): Promise<AdminSnapshot> {
   // Counts are queried separately from the row windows below, which are capped
   // at 500 for payload size. Four cheap COUNT queries, run in the same batch.
@@ -146,50 +234,12 @@ async function buildSnapshotFromDatabase(): Promise<AdminSnapshot> {
       orderBy: { createdAt: 'desc' },
       take: 500,
       where: { deletedAt: null },
-      select: {
-        id: true,
-        name: true,
-        slug: true,
-        whiteLabel: true,
-        customDomain: true,
-        ownStatus: true,
-        createdAt: true,
-        members: {
-          take: 1,
-          where: { role: 'OWNER' },
-          select: {
-            user: {
-              select: { id: true, name: true, email: true },
-            },
-          },
-        },
-        _count: {
-          select: {
-            members: true,
-            websites: true,
-          },
-        },
-      },
+      select: ORG_SELECT,
     }),
     prisma.website.findMany({
       orderBy: { createdAt: 'desc' },
       take: 500,
-      select: {
-        id: true,
-        name: true,
-        slug: true,
-        domain: true,
-        status: true,
-        publishedAt: true,
-        createdAt: true,
-        updatedAt: true,
-        organization: {
-          select: { id: true, name: true, slug: true },
-        },
-        user: {
-          select: { id: true, name: true, email: true },
-        },
-      },
+      select: WEBSITE_SELECT,
     }),
     prisma.buildJob.findMany({
       orderBy: { createdAt: 'desc' },
@@ -225,30 +275,8 @@ async function buildSnapshotFromDatabase(): Promise<AdminSnapshot> {
       createdAt: user.createdAt.toISOString(),
       lastLogin: user.lastLoginAt?.toISOString(),
     })),
-    organizations: organizations.map((org: (typeof organizations)[number]) => ({
-      id: org.id,
-      name: org.name,
-      slug: org.slug,
-      whiteLabel: org.whiteLabel,
-      customDomain: org.customDomain,
-      memberCount: org._count.members,
-      websiteCount: org._count.websites,
-      status: ORG_STATUS[org.ownStatus],
-      createdAt: org.createdAt.toISOString(),
-      owner: org.members[0]?.user,
-    })),
-    websites: websites.map((site: (typeof websites)[number]) => ({
-      id: site.id,
-      name: site.name,
-      slug: site.slug,
-      domain: site.domain,
-      status: site.status,
-      publishedAt: site.publishedAt?.toISOString() ?? null,
-      createdAt: site.createdAt.toISOString(),
-      updatedAt: site.updatedAt.toISOString(),
-      organization: site.organization,
-      owner: site.user,
-    })),
+    organizations: organizations.map(toAdminOrganization),
+    websites: websites.map(toAdminWebsite),
     jobs: jobs.map((job: (typeof jobs)[number]) => ({
       id: job.id,
       websiteId: job.websiteId,

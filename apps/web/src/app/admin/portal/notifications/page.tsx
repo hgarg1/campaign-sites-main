@@ -1,6 +1,7 @@
 'use client';
 
 import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
+import { usePageError } from '@/lib/live/form';
 import { useCallback, useEffect, useState } from 'react';
 import { AdminLayout } from '@/components/admin/shared';
 import { NotificationPreferences } from '@/components/admin/notifications/NotificationPreferences';
@@ -31,12 +32,12 @@ export default function NotificationsPage() {
   const [page, setPage] = useState(1);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { error, setLoadError, setActionError, clearLoadError } = usePageError();
   const [marking, setMarking] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
-    setError(null);
+    setLoadError(null);
     try {
       const qs = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) });
       if (unreadOnly) qs.set('unread', 'true');
@@ -47,7 +48,7 @@ export default function NotificationsPage() {
       setTotal(d.total ?? 0);
       setUnreadCount(d.unreadCount ?? 0);
     } catch {
-      setError('Failed to load notifications');
+      setLoadError('Failed to load notifications');
     } finally {
       setLoading(false);
     }
@@ -63,13 +64,14 @@ export default function NotificationsPage() {
       setItems(d.data ?? []);
       setTotal(d.total ?? 0);
       setUnreadCount(d.unreadCount ?? 0);
-      setError(null);
+      clearLoadError();
     },
     { enabled: !loading, paused: marking, topics: ['notifications'] },
   );
 
   async function markRead(body: { ids: string[] } | { all: true }) {
     setMarking(true);
+    setActionError(null);
     try {
       const r = await fetch('/api/notifications', {
         method: 'PATCH',
@@ -81,7 +83,7 @@ export default function NotificationsPage() {
       announceChange('notifications');
       await load();
     } catch {
-      setError('Failed to mark notifications as read');
+      setActionError('Failed to mark notifications as read');
     } finally {
       setMarking(false);
     }
@@ -121,7 +123,16 @@ export default function NotificationsPage() {
           {error && (
             <div className="px-5 py-3 bg-red-50 text-sm text-red-700 flex justify-between">
               <span>{error}</span>
-              <button type="button" onClick={load} className="underline">Retry</button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActionError(null);
+                  void load();
+                }}
+                className="underline"
+              >
+                Reload
+              </button>
             </div>
           )}
 

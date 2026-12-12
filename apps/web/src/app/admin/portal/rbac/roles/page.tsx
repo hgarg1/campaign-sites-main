@@ -1,6 +1,7 @@
 'use client';
 
 import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
+import { usePageError } from '@/lib/live/form';
 import { AdminLayout, ProtectedAdminLayout } from '@/components/admin/shared';
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -101,7 +102,7 @@ export default function RolesPage() {
   const [roles, setRoles] = useState<Role[]>([]);
   const [permissions, setPermissions] = useState<Permission[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { error, setLoadError, setActionError, clearLoadError } = usePageError();
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showPermissionsModal, setShowPermissionsModal] = useState(false);
@@ -130,7 +131,7 @@ export default function RolesPage() {
         setPermissions(permsData);
       } catch (error) {
         console.error('Failed to load roles/permissions:', error);
-        setError('Failed to load roles and permissions');
+        setLoadError('Failed to load roles and permissions');
       } finally {
         setLoading(false);
       }
@@ -147,7 +148,7 @@ export default function RolesPage() {
       ]);
       setRoles(rolesData);
       setPermissions(permsData);
-      setError(null);
+      clearLoadError();
     },
     { enabled: !loading, editing: showCreateModal || showEditModal || showPermissionsModal, paused: isSubmitting, topics: ['admin:rbac'] },
   );
@@ -179,7 +180,7 @@ export default function RolesPage() {
 
   const handleCreateRole = async () => {
     if (!formData.name.trim()) {
-      setError('Role name is required');
+      setActionError('Role name is required');
       return;
     }
 
@@ -201,9 +202,9 @@ export default function RolesPage() {
       announceChange('admin:rbac');
       setShowCreateModal(false);
       setFormData({ name: '', description: '' });
-      setError(null);
+      setActionError(null);
     } catch (error) {
-      setError(error instanceof Error ? error.message : 'Failed to create role');
+      setActionError(error instanceof Error ? error.message : 'Failed to create role');
     } finally {
       setIsSubmitting(false);
     }
@@ -211,7 +212,7 @@ export default function RolesPage() {
 
   const handleUpdateRole = async () => {
     if (!selectedRole || !formData.name.trim()) {
-      setError('Role name is required');
+      setActionError('Role name is required');
       return;
     }
 
@@ -233,9 +234,9 @@ export default function RolesPage() {
       announceChange('admin:rbac');
       setShowEditModal(false);
       setSelectedRole(null);
-      setError(null);
+      setActionError(null);
     } catch (error) {
-      setError(error instanceof Error ? error.message : 'Failed to update role');
+      setActionError(error instanceof Error ? error.message : 'Failed to update role');
     } finally {
       setIsSubmitting(false);
     }
@@ -258,9 +259,9 @@ export default function RolesPage() {
       }
 
       setShowPermissionsModal(false);
-      setError(null);
+      setActionError(null);
     } catch (error) {
-      setError(error instanceof Error ? error.message : 'Failed to update permissions');
+      setActionError(error instanceof Error ? error.message : 'Failed to update permissions');
     } finally {
       setIsSubmitting(false);
     }
@@ -268,7 +269,7 @@ export default function RolesPage() {
 
   const handleDeleteRole = async (role: Role) => {
     if (role.isBuiltIn) {
-      setError('Cannot delete built-in roles');
+      setActionError('Cannot delete built-in roles');
       return;
     }
 
@@ -286,9 +287,9 @@ export default function RolesPage() {
 
       setRoles(roles.filter(r => r.id !== role.id));
       announceChange('admin:rbac');
-      setError(null);
+      setActionError(null);
     } catch (error) {
-      setError(error instanceof Error ? error.message : 'Failed to delete role');
+      setActionError(error instanceof Error ? error.message : 'Failed to delete role');
     }
   };
 
@@ -313,7 +314,7 @@ export default function RolesPage() {
           <div className="flex items-start justify-between">
             <p className="text-red-700">{error}</p>
             <button type="button"
-              onClick={() => setError(null)}
+              onClick={() => setActionError(null)}
               className="text-red-600 hover:text-red-800 font-medium text-sm"
             >
               Dismiss

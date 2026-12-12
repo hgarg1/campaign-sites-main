@@ -1,5 +1,7 @@
 'use client';
 
+import { GonePanel } from '@/components/admin/shared/GonePanel';
+import { useState } from 'react';
 import { AdminLayout } from '@/components/admin/shared';
 import {
   UserProfile,
@@ -21,7 +23,9 @@ interface PageProps {
 
 export default function UserDetailPage({ params }: PageProps) {
   const userId = params.id;
-  const { data: user, loading, error, refetch } = useUser(userId);
+  // LIVE-17: deleted elsewhere while open.
+  const [gone, setGone] = useState(false);
+  const { data: user, loading, error, refetch } = useUser(userId, { onGone: () => setGone(true) });
   const { hasPermission } = useSystemAdminPermissions();
   // A Global Admin by role, as the server decides (lib/admin-user-lifecycle isGlobalAdmin): not the
   // account type every portal account has.
@@ -31,6 +35,14 @@ export default function UserDetailPage({ params }: PageProps) {
     return (
       <AdminLayout title="Loading user..." subtitle="Fetching user details">
         <SectionLoading />
+      </AdminLayout>
+    );
+  }
+
+  if (gone) {
+    return (
+      <AdminLayout title="User deleted" subtitle="">
+        <GonePanel what="user" backHref="/admin/portal/users" backLabel="Back to Users" />
       </AdminLayout>
     );
   }
