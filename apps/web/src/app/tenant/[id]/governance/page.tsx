@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { useParams, useSearchParams, useRouter } from 'next/navigation';
 import { TenantLayout } from '@/components/tenant/shared';
 import { QuorumProgress, type ProposalProgress } from '@/components/governance/QuorumProgress';
@@ -176,6 +177,11 @@ function ProposalDetailSlideOver({
   useEffect(() => {
     fetchProposal();
   }, [fetchProposal]);
+  // LIVE-8: votes cast by others, and the outcome, show while it is open; not under a vote being written.
+  useLiveRefresh(
+    async (signal) => setProposal(await liveJson<Proposal>(await fetch(`/api/tenant/${orgId}/governance/${proposalId}`, { cache: 'no-store', signal }))),
+    { enabled: !loading, editing: voteState.decision !== null || voteState.comment.trim() !== '', paused: voteState.submitting, topics: [`org:${orgId}:governance`] },
+  );
 
   async function submitVote() {
     if (!voteState.decision) return;
@@ -196,6 +202,7 @@ function ProposalDetailSlideOver({
         return;
       }
       setVoteState({ decision: null, comment: '', submitting: false, error: '', success: true });
+      announceChange(`org:${orgId}:governance`);
       fetchProposal();
       onVoted?.();
       setTimeout(() => setVoteState((s) => ({ ...s, success: false })), 3000);
@@ -303,6 +310,7 @@ function ProposalDetailSlideOver({
                 proposalId={proposal.id}
                 tieBreakExpiresAt={proposal.progress?.tieBreak.expiresAt ?? null}
                 onResolved={() => {
+                  announceChange(`org:${orgId}:governance`);
                   fetchProposal();
                   onVoted?.();
                 }}
@@ -904,6 +912,10 @@ function PendingVoteTab({
   useEffect(() => {
     load();
   }, [load]);
+  useLiveRefresh(
+    async (signal) => setProposals(await liveJson<Proposal[]>(await fetch(`/api/tenant/${orgId}/governance?tab=pending`, { cache: 'no-store', signal }))),
+    { enabled: !loading, editing: Object.values(voting).some((v) => v.decision !== null || v.comment.trim() !== ''), paused: Object.values(voting).some((v) => v.submitting), topics: [`org:${orgId}:governance`] },
+  );
 
   function startVote(id: string, decision: 'APPROVE' | 'REJECT') {
     setVoting((v) => ({
@@ -937,6 +949,7 @@ function PendingVoteTab({
         ...prev,
         [p.id]: { decision: null, comment: '', submitting: false, error: '', voteSuccess: true },
       }));
+      announceChange(`org:${orgId}:governance`);
       load();
       onRefresh();
       setTimeout(
@@ -1151,6 +1164,10 @@ function MyProposalsTab({
   useEffect(() => {
     load();
   }, [load]);
+  useLiveRefresh(
+    async (signal) => setProposals(await liveJson<Proposal[]>(await fetch(`/api/tenant/${orgId}/governance?tab=mine`, { cache: 'no-store', signal }))),
+    { enabled: !loading, paused: cancelling !== null, topics: [`org:${orgId}:governance`] },
+  );
 
   async function cancelProp(p: Proposal) {
     const votesCast = p.votes?.length ?? 0;
@@ -1190,6 +1207,7 @@ function MyProposalsTab({
       return;
     }
     setCancelling(null);
+    announceChange(`org:${orgId}:governance`);
     load();
     onRefresh();
   }
@@ -1336,6 +1354,10 @@ function IncomingTab({
   useEffect(() => {
     load();
   }, [load]);
+  useLiveRefresh(
+    async (signal) => setProposals(await liveJson<Proposal[]>(await fetch(`/api/tenant/${orgId}/governance?tab=incoming`, { cache: 'no-store', signal }))),
+    { enabled: !loading, topics: [`org:${orgId}:governance`] },
+  );
 
   if (loading)
     return (
@@ -1465,6 +1487,10 @@ function HistoryTab({
   useEffect(() => {
     load();
   }, [load]);
+  useLiveRefresh(
+    async (signal) => setProposals(await liveJson<Proposal[]>(await fetch(`/api/tenant/${orgId}/governance?tab=history`, { cache: 'no-store', signal }))),
+    { enabled: !loading, cadence: 'slow', topics: [`org:${orgId}:governance`] },
+  );
 
   if (loading)
     return (
@@ -1605,6 +1631,11 @@ export default function GovernancePage() {
   useEffect(() => {
     loadCounts();
   }, [loadCounts]);
+  // The tab counts; the open tab and proposal keep themselves current.
+  useLiveRefresh(
+    async (signal) => setCounts(await liveJson<TabCounts>(await fetch(`/api/tenant/${orgId}/governance`, { cache: 'no-store', signal }))),
+    { topics: [`org:${orgId}:governance`] },
+  );
 
   function switchTab(tab: TabKey) {
     setActiveTab(tab);
@@ -1614,6 +1645,7 @@ export default function GovernancePage() {
   function handleNewProposalSuccess(msg: string) {
     setShowNewProposal(false);
     setSuccessMessage(msg);
+    announceChange(`org:${orgId}:governance`);
     loadCounts();
     setTimeout(() => setSuccessMessage(''), 5000);
   }

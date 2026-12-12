@@ -55,6 +55,24 @@ export async function liveJson<T>(res: Response): Promise<T> {
   return (await res.json()) as T;
 }
 
+/**
+ * For a loader that reads several answers and uses the ones that worked: a
+ * 401 or 403 among them still stops the live refresh.
+ */
+export function assertLive(...responses: Response[]): void {
+  for (const r of responses) if (r.status === 401 || r.status === 403) throw new LiveAuthError(r.status);
+}
+
+/**
+ * After applying the answers that worked: any that failed is still a failed
+ * refresh (the indicator says so and it backs off), not a quiet success.
+ */
+export function assertAllOk(...responses: Response[]): void {
+  assertLive(...responses);
+  const bad = responses.find((r) => !r.ok);
+  if (bad) throw new Error(`HTTP ${bad.status}`);
+}
+
 // ---------------------------------------------------------------------------
 // Topics: a change made here tells this tab's other listeners and the
 // person's other tabs. Only the topic travels, never data.

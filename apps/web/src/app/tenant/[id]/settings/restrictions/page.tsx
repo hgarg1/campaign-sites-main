@@ -8,6 +8,7 @@
  * every restriction surfaced as an unexplained 403.
  */
 
+import { liveJson, useLiveRefresh } from '@/lib/live';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { TenantLayout } from '@/components/tenant/shared';
@@ -66,6 +67,14 @@ export default function RestrictionsPage() {
   useEffect(() => {
     load();
   }, [load]);
+  // LIVE-8: a policy assigned or lifted above this organization shows here.
+  useLiveRefresh(
+    async (signal) => {
+      setData(await liveJson(await fetch(`/api/tenant/${orgId}/policy-explain`, { cache: 'no-store', signal })));
+      setError('');
+    },
+    { enabled: !loading, topics: [`org:${orgId}:policies`] },
+  );
 
   return (
     <TenantLayout

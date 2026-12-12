@@ -1,5 +1,6 @@
 'use client';
 
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
@@ -86,7 +87,6 @@ export default function TeamPage() {
   const params = useParams();
   const orgId = params.id as string;
 
-  const { data, loading, error, updateMemberRole, removeMember, refetch } = useTenantMembers(orgId);
   const { isBlocked, restrictions } = useEffectiveRestrictions(orgId);
   const inviteBlocked = isBlocked('members', 'invite');
   const removeBlocked = isBlocked('members', 'remove');
@@ -124,6 +124,9 @@ export default function TeamPage() {
   } | null>(null);
   const [permData, setPermData] = useState<PermEntry[]>([]);
   const [permLoading, setPermLoading] = useState(false);
+  // LIVE-8: members follow changes made elsewhere; not while an action or a dialog of this page is open.
+  const holding = bulkConfirm || bulkRemoving || roleConfirm !== null || updatingRole || assignModal !== null || assigning || inviteAction !== null;
+  const { data, loading, error, updateMemberRole, removeMember, refetch } = useTenantMembers(orgId, { paused: holding });
 
   const showMsg = (text: string, isError = false) => {
     setMsg(text);
@@ -173,6 +176,32 @@ export default function TeamPage() {
       .catch(() => setCustomRoles([]));
   }, [orgId]);
 
+  // LIVE-8: the open tab's invites or activity, and the custom roles, follow changes made elsewhere.
+  // The invites and activity tabs are for admins: a member's 403 there skips that tab, it does not stop the page.
+  useLiveRefresh(
+    async (signal) => {
+      const roles = await liveJson<{ data: CustomRoleSummary[] } | CustomRoleSummary[]>(await fetch(`/api/tenant/${orgId}/roles`, { cache: 'no-store', signal }));
+      setCustomRoles(Array.isArray(roles) ? roles : (roles.data ?? []));
+      const tabUrl = activeTab === 'invites' ? `/api/tenant/${orgId}/invites` : activeTab === 'activity' ? `/api/tenant/${orgId}/audit-log` : null;
+      if (!tabUrl) return;
+      const res = await fetch(tabUrl, { cache: 'no-store', signal });
+      if (res.status === 403) return;
+      const tab = await liveJson<{ data?: unknown[] }>(res);
+      if (activeTab === 'invites') setInvites((tab.data ?? []) as OrgInvite[]);
+      else setAuditLogs((tab.data ?? []) as AuditEntry[]);
+    },
+    { paused: holding || invitesLoading || auditLoading, topics: [`org:${orgId}:team`, `org:${orgId}:roles`] },
+  );
+
+  // A member removed elsewhere leaves the selection, so the bulk bar and its dialog agree.
+  useEffect(() => {
+    setSelected((prev) => {
+      const ids = new Set(data.map((m) => m.id));
+      const kept = Array.from(prev).filter((id) => ids.has(id));
+      return kept.length === prev.size ? prev : new Set(kept);
+    });
+  }, [data]);
+
   const getCustomRole = (member: TenantMember): { id: string; name: string; color: string } | null => {
     if (member.customRole) return member.customRole;
     if (member.customRoleId) {
@@ -195,6 +224,7 @@ export default function TeamPage() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       showMsg('Custom role updated.');
       setAssignModal(null);
+      announceChange(`org:${orgId}:team`);
       refetch();
     } catch (e) {
       showMsg(e instanceof Error ? e.message : 'Failed to assign role', true);
@@ -279,6 +309,7 @@ export default function TeamPage() {
       const res = await fetch(`/api/tenant/${orgId}/invites/${inviteId}`, { method: 'DELETE' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       showMsg('Invite revoked.');
+      announceChange(`org:${orgId}:team`);
       fetchInvites();
     } catch (e) {
       showMsg(e instanceof Error ? e.message : 'Failed to revoke', true);
@@ -293,6 +324,7 @@ export default function TeamPage() {
       const res = await fetch(`/api/tenant/${orgId}/invites/${inviteId}/resend`, { method: 'POST' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       showMsg('Invite resent. New expiry: 7 days from now.');
+      announceChange(`org:${orgId}:team`);
       fetchInvites();
     } catch (e) {
       showMsg(e instanceof Error ? e.message : 'Failed to resend', true);

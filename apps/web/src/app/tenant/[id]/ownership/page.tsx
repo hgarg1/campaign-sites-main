@@ -9,6 +9,7 @@
  * being co-owned, which is the party most affected by it.
  */
 
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { TenantLayout } from '@/components/tenant/shared';
@@ -75,6 +76,19 @@ export default function OwnershipPage() {
   useEffect(() => {
     load();
   }, [load]);
+  // LIVE-8: co-owners and proxies changed elsewhere (another owner) show here.
+  useLiveRefresh(
+    async (signal) => {
+      const [o, p] = await Promise.all([
+        fetch(`/api/tenant/${orgId}/owners`, { cache: 'no-store', signal }).then((r) => liveJson<{ data?: Ownership[] }>(r)),
+        fetch(`/api/tenant/${orgId}/proxies`, { cache: 'no-store', signal }).then((r) => liveJson<{ data?: Proxy[] }>(r)),
+      ]);
+      setOwners(o.data ?? []);
+      setProxies(p.data ?? []);
+      setError('');
+    },
+    { enabled: !loading, topics: [`org:${orgId}:ownership`] },
+  );
 
   const active = owners.filter((o) => o.status === 'ACTIVE');
   const totalStake = active.reduce((sum, o) => sum + o.stakeBps, 0);
@@ -84,7 +98,10 @@ export default function OwnershipPage() {
     const res = await fetch(`/api/tenant/${orgId}/proxies?proxyId=${proxyId}`, {
       method: 'DELETE',
     });
-    if (res.ok) load();
+    if (res.ok) {
+      announceChange(`org:${orgId}:ownership`);
+      load();
+    }
     else setError((await res.json()).error ?? 'Could not revoke that proxy');
   }
 

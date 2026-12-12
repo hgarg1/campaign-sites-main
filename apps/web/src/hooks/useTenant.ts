@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useCallback } from 'react';
+import { announceChange } from '@/lib/live';
+import { useLiveResource, type ResourceLive } from '@/lib/live/resource';
 import { responseError } from '@/lib/billing/refusal-client';
 import type { PlanUsage } from '@/lib/billing/plan-usage';
 
@@ -148,321 +150,112 @@ export interface TenantSettings {
   };
 }
 
-export function useTenantOrg(orgId: string) {
-  const [data, setData] = useState<TenantOrg | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
+/*
+ * LIVE-9: each hook keeps its data current (lib/live/resource): loaded once,
+ * then refreshed quietly while the page is visible. A form built on the data
+ * passes `{ hold: dirty }` so a change made elsewhere is held aside, not typed
+ * over. A change made here is announced, so the person's other tabs follow.
+ */
+const list = <T,>(json: unknown): T[] => {
+  const j = json as { data?: T[] } | T[];
+  return (Array.isArray(j) ? j : j?.data ?? []) as T[];
+};
 
-  const fetchOrg = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const response = await globalThis.fetch(`/api/tenant/${orgId}`);
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result = await response.json();
-      setData(result);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, [orgId]);
-
-  useEffect(() => {
-    fetchOrg();
-  }, [fetchOrg]);
-
-  return { data, loading, error, refetch: fetchOrg };
+export function useTenantOrg(orgId: string, live: ResourceLive = {}) {
+  const r = useLiveResource<TenantOrg | null>(`/api/tenant/${orgId}`, null, undefined, { topics: [`org:${orgId}:profile`], ...live });
+  return { data: r.data, loading: r.loading, error: r.error, refetch: r.refetch, changedElsewhere: r.changedElsewhere, takeLatest: r.takeLatest };
 }
 
-export function useTenantMembers(orgId: string) {
-  const [data, setData] = useState<TenantMember[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  const fetchMembers = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const response = await globalThis.fetch(`/api/tenant/${orgId}/members`);
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result = await response.json();
-      setData(result.data || result);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, [orgId]);
+export function useTenantMembers(orgId: string, live: ResourceLive = {}) {
+  const r = useLiveResource<TenantMember[]>(`/api/tenant/${orgId}/members`, [], list, { topics: [`org:${orgId}:team`], ...live });
+  const { refetch } = r;
 
   const updateMemberRole = useCallback(
     async (memberId: string, role: 'OWNER' | 'ADMIN' | 'MEMBER') => {
-      try {
-        const response = await globalThis.fetch(`/api/tenant/${orgId}/members/${memberId}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ role }),
-        });
-
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
-
-        await fetchMembers();
-      } catch (err) {
-        throw err instanceof Error ? err : new Error('Unknown error');
-      }
+      const response = await globalThis.fetch(`/api/tenant/${orgId}/members/${memberId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role }),
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      announceChange(`org:${orgId}:team`);
+      await refetch();
     },
-    [orgId, fetchMembers]
+    [orgId, refetch],
   );
 
   const removeMember = useCallback(
     async (memberId: string) => {
-      try {
-        const response = await globalThis.fetch(`/api/tenant/${orgId}/members/${memberId}`, {
-          method: 'DELETE',
-        });
-
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
-
-        await fetchMembers();
-      } catch (err) {
-        throw err instanceof Error ? err : new Error('Unknown error');
-      }
+      const response = await globalThis.fetch(`/api/tenant/${orgId}/members/${memberId}`, { method: 'DELETE' });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      announceChange(`org:${orgId}:team`);
+      await refetch();
     },
-    [orgId, fetchMembers]
+    [orgId, refetch],
   );
 
-  useEffect(() => {
-    fetchMembers();
-  }, [fetchMembers]);
-
-  return { data, loading, error, refetch: fetchMembers, updateMemberRole, removeMember };
+  return { data: r.data, loading: r.loading, error: r.error, refetch, updateMemberRole, removeMember };
 }
 
-export function useTenantUsage(orgId: string) {
-  const [data, setData] = useState<TenantUsage | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  const fetchUsage = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const response = await globalThis.fetch(`/api/tenant/${orgId}/usage`);
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result = await response.json();
-      setData(result);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, [orgId]);
-
-  useEffect(() => {
-    fetchUsage();
-  }, [fetchUsage]);
-
-  return { data, loading, error, refetch: fetchUsage };
+export function useTenantUsage(orgId: string, live: ResourceLive = {}) {
+  // Slow: the usage report measures storage and counts (LIVE-12).
+  const r = useLiveResource<TenantUsage | null>(`/api/tenant/${orgId}/usage`, null, undefined, { cadence: 'slow', topics: [`org:${orgId}:usage`], ...live });
+  return { data: r.data, loading: r.loading, error: r.error, refetch: r.refetch };
 }
 
-export function useTenantIntegrations(orgId: string) {
-  const [data, setData] = useState<TenantIntegration[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
+export function useTenantIntegrations(orgId: string, live: ResourceLive = {}) {
+  const r = useLiveResource<TenantIntegration[]>(`/api/tenant/${orgId}/integrations`, [], list, { topics: [`org:${orgId}:integrations`], ...live });
+  const { refetch } = r;
 
-  const fetchIntegrations = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const response = await globalThis.fetch(`/api/tenant/${orgId}/integrations`);
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result = await response.json();
-      setData(result.data || result);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, [orgId]);
+  /** BILL-8: keeps the server's message, and a plan refusal for the upgrade prompt. */
+  const send = useCallback(
+    async (url: string, init: RequestInit) => {
+      const response = await globalThis.fetch(url, init);
+      if (!response.ok) throw responseError(await response.json().catch(() => ({})), response.status);
+      announceChange(`org:${orgId}:integrations`);
+      await refetch();
+    },
+    [orgId, refetch],
+  );
 
   const createIntegration = useCallback(
-    async (payload: Omit<TenantIntegration, 'id' | 'createdAt' | 'updatedAt'>) => {
-      try {
-        const response = await globalThis.fetch(`/api/tenant/${orgId}/integrations`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-
-        // BILL-8: keep the server's message, and a plan refusal for the upgrade prompt.
-        if (!response.ok) throw responseError(await response.json().catch(() => ({})), response.status);
-
-        await fetchIntegrations();
-      } catch (err) {
-        throw err instanceof Error ? err : new Error('Unknown error');
-      }
-    },
-    [orgId, fetchIntegrations]
+    (payload: Omit<TenantIntegration, 'id' | 'createdAt' | 'updatedAt'>) =>
+      send(`/api/tenant/${orgId}/integrations`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }),
+    [orgId, send],
   );
-
-  const deleteIntegration = useCallback(
-    async (integrationId: string) => {
-      try {
-        const response = await globalThis.fetch(`/api/tenant/${orgId}/integrations/${integrationId}`, {
-          method: 'DELETE',
-        });
-
-        if (!response.ok) throw responseError(await response.json().catch(() => ({})), response.status);
-
-        await fetchIntegrations();
-      } catch (err) {
-        throw err instanceof Error ? err : new Error('Unknown error');
-      }
-    },
-    [orgId, fetchIntegrations]
-  );
-
+  const deleteIntegration = useCallback((integrationId: string) => send(`/api/tenant/${orgId}/integrations/${integrationId}`, { method: 'DELETE' }), [orgId, send]);
   const toggleIntegration = useCallback(
-    async (integrationId: string, isActive: boolean) => {
-      try {
-        const response = await globalThis.fetch(`/api/tenant/${orgId}/integrations/${integrationId}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ isActive }),
-        });
-
-        // BILL-8: keep the server's message, and a plan refusal for the upgrade prompt.
-        if (!response.ok) throw responseError(await response.json().catch(() => ({})), response.status);
-
-        await fetchIntegrations();
-      } catch (err) {
-        throw err instanceof Error ? err : new Error('Unknown error');
-      }
-    },
-    [orgId, fetchIntegrations]
+    (integrationId: string, isActive: boolean) =>
+      send(`/api/tenant/${orgId}/integrations/${integrationId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ isActive }) }),
+    [orgId, send],
   );
 
-  useEffect(() => {
-    fetchIntegrations();
-  }, [fetchIntegrations]);
-
-  return {
-    data,
-    loading,
-    error,
-    refetch: fetchIntegrations,
-    createIntegration,
-    deleteIntegration,
-    toggleIntegration,
-  };
+  return { data: r.data, loading: r.loading, error: r.error, refetch, createIntegration, deleteIntegration, toggleIntegration };
 }
 
-export function useTenantAnalytics(orgId: string) {
-  const [data, setData] = useState<TenantAnalytics | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  const fetchAnalytics = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const response = await globalThis.fetch(`/api/tenant/${orgId}/analytics`);
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result = await response.json();
-      setData(result);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, [orgId]);
-
-  useEffect(() => {
-    fetchAnalytics();
-  }, [fetchAnalytics]);
-
-  return { data, loading, error, refetch: fetchAnalytics };
+export function useTenantAnalytics(orgId: string, live: ResourceLive = {}) {
+  // Aggregates: the slow cadence (plan, L1).
+  const r = useLiveResource<TenantAnalytics | null>(`/api/tenant/${orgId}/analytics`, null, undefined, { cadence: 'slow', ...live });
+  return { data: r.data, loading: r.loading, error: r.error, refetch: r.refetch };
 }
 
-export function useTenantSettings(orgId: string) {
-  const [data, setData] = useState<TenantSettings | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  const fetchSettings = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const response = await globalThis.fetch(`/api/tenant/${orgId}/settings`);
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result = await response.json();
-      setData(result);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, [orgId]);
+export function useTenantSettings(orgId: string, live: ResourceLive = {}) {
+  const r = useLiveResource<TenantSettings | null>(`/api/tenant/${orgId}/settings`, null, undefined, { topics: [`org:${orgId}:settings`], ...live });
+  const { setData } = r;
 
   const updateSettings = useCallback(
     async (updates: Partial<TenantSettings>) => {
-      try {
-        const response = await globalThis.fetch(`/api/tenant/${orgId}/settings`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(updates),
-        });
-
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
-
-        const result = await response.json();
-        setData(result);
-      } catch (err) {
-        throw err instanceof Error ? err : new Error('Unknown error');
-      }
+      const response = await globalThis.fetch(`/api/tenant/${orgId}/settings`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updates),
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      setData(await response.json());
+      announceChange(`org:${orgId}:settings`, `org:${orgId}:profile`);
     },
-    [orgId]
+    [orgId, setData],
   );
 
-  useEffect(() => {
-    fetchSettings();
-  }, [fetchSettings]);
-
-  return { data, loading, error, refetch: fetchSettings, updateSettings };
+  return { data: r.data, loading: r.loading, error: r.error, refetch: r.refetch, updateSettings, changedElsewhere: r.changedElsewhere, takeLatest: r.takeLatest };
 }

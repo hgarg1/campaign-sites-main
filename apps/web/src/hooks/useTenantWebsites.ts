@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useCallback, useState } from 'react';
+import { announceChange } from '@/lib/live';
+import { useLiveResource, type ResourceLive } from '@/lib/live/resource';
 import { responseError } from '@/lib/billing/refusal-client';
 
 export interface TenantWebsite {
@@ -69,164 +71,94 @@ interface UseTenantWebsitesOptions {
   search?: string;
 }
 
-export function useTenantWebsites(orgId: string, options: UseTenantWebsitesOptions = {}) {
-  const pollingIntervalMs = 15000;
+/*
+ * LIVE-9: each hook keeps its data current (lib/live/resource), quietly: no
+ * loading flash on a refresh (the list used to poll with one). Changes made
+ * here are announced so the person's other tabs follow.
+ */
+const list = <T,>(json: unknown): T[] => {
+  const j = json as { data?: T[] } | T[];
+  return (Array.isArray(j) ? j : j?.data ?? []) as T[];
+};
+
+export function useTenantWebsites(orgId: string, options: UseTenantWebsitesOptions = {}, live: ResourceLive = {}) {
   const { page: initialPage, pageSize: initialPageSize, status, search } = options;
-
-  const [data, setData] = useState<TenantWebsite[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-  const [pagination, setPagination] = useState({
-    page: initialPage ?? 1,
-    pageSize: initialPageSize ?? 20,
-    total: 0,
+  const [page, setPage] = useState(initialPage ?? 1);
+  const pageSize = initialPageSize ?? 20;
+  const params = new URLSearchParams({
+    page: String(initialPage ?? page),
+    pageSize: String(pageSize),
+    ...(status && { status }),
+    ...(search && { search }),
   });
-
-  const fetchWebsites = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const params = new URLSearchParams({
-        page: String(initialPage ?? pagination.page),
-        pageSize: String(initialPageSize ?? pagination.pageSize),
-        ...(status && { status }),
-        ...(search && { search }),
-      });
-
-      const response = await globalThis.fetch(`/api/tenant/${orgId}/websites?${params}`);
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result: TenantWebsitesResponse = await response.json();
-      setData(result.data);
-      setPagination(result.pagination);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, [orgId, initialPage, initialPageSize, status, search, pagination.page, pagination.pageSize]);
+  const r = useLiveResource<TenantWebsitesResponse | null>(`/api/tenant/${orgId}/websites?${params}`, null, undefined, { topics: [`org:${orgId}:websites`], ...live });
+  const { refetch } = r;
 
   const createWebsite = useCallback(
     async (payload: { name: string; slug: string; domain?: string }) => {
-      try {
-        const response = await globalThis.fetch(`/api/tenant/${orgId}/websites`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
-
-        const result = await response.json();
-        await fetchWebsites();
-        return result;
-      } catch (err) {
-        throw err instanceof Error ? err : new Error('Unknown error');
-      }
+      const response = await globalThis.fetch(`/api/tenant/${orgId}/websites`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const result = await response.json();
+      announceChange(`org:${orgId}:websites`, `org:${orgId}:usage`);
+      await refetch();
+      return result;
     },
-    [orgId, fetchWebsites]
+    [orgId, refetch],
   );
 
-  useEffect(() => {
-    fetchWebsites();
-  }, [fetchWebsites]);
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      fetchWebsites();
-    }, pollingIntervalMs);
-
-    return () => clearInterval(interval);
-  }, [fetchWebsites]);
-
   return {
-    data,
-    loading,
-    error,
-    pagination,
-    refetch: fetchWebsites,
+    data: r.data?.data ?? [],
+    loading: r.loading,
+    error: r.error,
+    pagination: r.data?.pagination ?? { page, pageSize, total: 0 },
+    refetch,
     createWebsite,
-    setPage: (page: number) => {
-      setPagination((prev) => ({ ...prev, page }));
-    },
+    setPage,
   };
 }
 
-export function useTenantWebsite(orgId: string, websiteId: string) {
-  const [data, setData] = useState<TenantWebsite | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
+export function useTenantWebsite(orgId: string, websiteId: string, live: ResourceLive = {}) {
+  const base = `/api/tenant/${orgId}/websites/${websiteId}`;
+  const topic = `site:${websiteId}`;
+  const r = useLiveResource<TenantWebsite | null>(base, null, undefined, { topics: [topic], ...live });
+  const { refetch, setData } = r;
 
-  const fetchWebsite = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const response = await globalThis.fetch(`/api/tenant/${orgId}/websites/${websiteId}`);
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result = await response.json();
-      setData(result);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, [orgId, websiteId]);
-
-  const triggerRebuild = useCallback(async () => {
-    try {
-      const response = await globalThis.fetch(`/api/tenant/${orgId}/websites/${websiteId}/rebuild`, {
-        method: 'POST',
-      });
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      await fetchWebsite();
-    } catch (err) {
-      throw err instanceof Error ? err : new Error('Unknown error');
-    }
-  }, [orgId, websiteId, fetchWebsite]);
+  /** A POST that changes the site, then the site again. */
+  const act = useCallback(
+    async (path: string) => {
+      const response = await globalThis.fetch(`${base}${path}`, { method: 'POST' });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      announceChange(topic, `org:${orgId}:websites`);
+      await refetch();
+    },
+    [base, topic, orgId, refetch],
+  );
+  const triggerRebuild = useCallback(() => act('/rebuild'), [act]);
+  const publish = useCallback(() => act('/publish'), [act]);
+  const unpublish = useCallback(() => act('/unpublish'), [act]);
 
   const updateWebsite = useCallback(
     async (updates: Partial<TenantWebsite>) => {
-      try {
-        const response = await globalThis.fetch(`/api/tenant/${orgId}/websites/${websiteId}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(updates),
-        });
-
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
-
-        const result = await response.json();
-        setData(result);
-      } catch (err) {
-        throw err instanceof Error ? err : new Error('Unknown error');
-      }
+      const response = await globalThis.fetch(base, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updates),
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      setData(await response.json());
+      announceChange(topic, `org:${orgId}:websites`);
     },
-    [orgId, websiteId]
+    [base, topic, orgId, setData],
   );
 
   const deleteWebsite = useCallback(async () => {
     let response: Response;
     try {
-      response = await globalThis.fetch(`/api/tenant/${orgId}/websites/${websiteId}`, {
-        method: 'DELETE',
-      });
+      response = await globalThis.fetch(base, { method: 'DELETE' });
     } catch {
       throw new Error('Check your connection and try again.');
     }
@@ -235,217 +167,74 @@ export function useTenantWebsite(orgId: string, websiteId: string) {
       const body = (await response.json().catch(() => ({}))) as { error?: string };
       throw new Error(body.error ?? 'Something went wrong. Try again.');
     }
-  }, [orgId, websiteId]);
-
-  const publish = useCallback(async () => {
-    try {
-      const response = await globalThis.fetch(`/api/tenant/${orgId}/websites/${websiteId}/publish`, {
-        method: 'POST',
-      });
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      await fetchWebsite();
-    } catch (err) {
-      throw err instanceof Error ? err : new Error('Unknown error');
-    }
-  }, [orgId, websiteId, fetchWebsite]);
-
-  const unpublish = useCallback(async () => {
-    try {
-      const response = await globalThis.fetch(`/api/tenant/${orgId}/websites/${websiteId}/unpublish`, {
-        method: 'POST',
-      });
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      await fetchWebsite();
-    } catch (err) {
-      throw err instanceof Error ? err : new Error('Unknown error');
-    }
-  }, [orgId, websiteId, fetchWebsite]);
-
-  useEffect(() => {
-    fetchWebsite();
-  }, [fetchWebsite]);
+    announceChange(topic, `org:${orgId}:websites`, `org:${orgId}:usage`);
+  }, [base, topic, orgId]);
 
   return {
-    data,
-    loading,
-    error,
-    refetch: fetchWebsite,
+    data: r.data,
+    loading: r.loading,
+    error: r.error,
+    refetch,
+    reload: r.reload,
     triggerRebuild,
     updateWebsite,
     deleteWebsite,
     publish,
     unpublish,
+    changedElsewhere: r.changedElsewhere,
+    takeLatest: r.takeLatest,
   };
 }
 
-export function useTenantWebsitePages(orgId: string, websiteId: string) {
-  const [data, setData] = useState<TenantWebsitePage[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  const fetchPages = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const response = await globalThis.fetch(`/api/tenant/${orgId}/websites/${websiteId}/pages`);
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result = await response.json();
-      setData(result.data || result);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, [orgId, websiteId]);
+export function useTenantWebsitePages(orgId: string, websiteId: string, live: ResourceLive = {}) {
+  const base = `/api/tenant/${orgId}/websites/${websiteId}/pages`;
+  const r = useLiveResource<TenantWebsitePage[]>(base, [], list, { topics: [`site:${websiteId}:pages`], ...live });
+  const { refetch } = r;
 
   const updatePage = useCallback(
     async (pageId: string, updates: Partial<TenantWebsitePage>) => {
-      try {
-        const response = await globalThis.fetch(
-          `/api/tenant/${orgId}/websites/${websiteId}/pages/${pageId}`,
-          {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(updates),
-          }
-        );
-
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
-
-        await fetchPages();
-      } catch (err) {
-        throw err instanceof Error ? err : new Error('Unknown error');
-      }
+      const response = await globalThis.fetch(`${base}/${pageId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updates),
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      announceChange(`site:${websiteId}:pages`);
+      await refetch();
     },
-    [orgId, websiteId, fetchPages]
+    [base, websiteId, refetch],
   );
 
-  useEffect(() => {
-    fetchPages();
-  }, [fetchPages]);
-
-  return { data, loading, error, refetch: fetchPages, updatePage };
+  return { data: r.data, loading: r.loading, error: r.error, refetch, updatePage };
 }
 
-export function useTenantWebsiteIntegrations(orgId: string, websiteId: string) {
-  const [data, setData] = useState<TenantWebsiteIntegration[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
+export function useTenantWebsiteIntegrations(orgId: string, websiteId: string, live: ResourceLive = {}) {
+  const base = `/api/tenant/${orgId}/websites/${websiteId}/integrations`;
+  const r = useLiveResource<TenantWebsiteIntegration[]>(base, [], list, { topics: [`site:${websiteId}:integrations`], ...live });
+  const { refetch } = r;
 
-  const fetchIntegrations = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const response = await globalThis.fetch(
-        `/api/tenant/${orgId}/websites/${websiteId}/integrations`
-      );
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result = await response.json();
-      setData(result.data || result);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, [orgId, websiteId]);
+  /** BILL-8: keeps the server's message, and a plan refusal for the upgrade prompt. */
+  const send = useCallback(
+    async (url: string, init: RequestInit) => {
+      const response = await globalThis.fetch(url, init);
+      if (!response.ok) throw responseError(await response.json().catch(() => ({})), response.status);
+      announceChange(`site:${websiteId}:integrations`);
+      await refetch();
+    },
+    [websiteId, refetch],
+  );
 
   const createIntegration = useCallback(
-    async (payload: Omit<TenantWebsiteIntegration, 'id' | 'createdAt' | 'updatedAt'>) => {
-      try {
-        const response = await globalThis.fetch(
-          `/api/tenant/${orgId}/websites/${websiteId}/integrations`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-          }
-        );
-
-        // BILL-8: keep the server's message, and a plan refusal for the upgrade prompt.
-        if (!response.ok) throw responseError(await response.json().catch(() => ({})), response.status);
-
-        await fetchIntegrations();
-      } catch (err) {
-        throw err instanceof Error ? err : new Error('Unknown error');
-      }
-    },
-    [orgId, websiteId, fetchIntegrations]
+    (payload: Omit<TenantWebsiteIntegration, 'id' | 'createdAt' | 'updatedAt'>) =>
+      send(base, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }),
+    [base, send],
   );
-
   const updateIntegration = useCallback(
-    async (integrationId: string, updates: Partial<TenantWebsiteIntegration>) => {
-      try {
-        const response = await globalThis.fetch(
-          `/api/tenant/${orgId}/websites/${websiteId}/integrations/${integrationId}`,
-          {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(updates),
-          }
-        );
-
-        // BILL-8: keep the server's message, and a plan refusal for the upgrade prompt.
-        if (!response.ok) throw responseError(await response.json().catch(() => ({})), response.status);
-
-        await fetchIntegrations();
-      } catch (err) {
-        throw err instanceof Error ? err : new Error('Unknown error');
-      }
-    },
-    [orgId, websiteId, fetchIntegrations]
+    (integrationId: string, updates: Partial<TenantWebsiteIntegration>) =>
+      send(`${base}/${integrationId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updates) }),
+    [base, send],
   );
+  const deleteIntegration = useCallback((integrationId: string) => send(`${base}/${integrationId}`, { method: 'DELETE' }), [base, send]);
 
-  const deleteIntegration = useCallback(
-    async (integrationId: string) => {
-      try {
-        const response = await globalThis.fetch(
-          `/api/tenant/${orgId}/websites/${websiteId}/integrations/${integrationId}`,
-          {
-            method: 'DELETE',
-          }
-        );
-
-        if (!response.ok) throw responseError(await response.json().catch(() => ({})), response.status);
-
-        await fetchIntegrations();
-      } catch (err) {
-        throw err instanceof Error ? err : new Error('Unknown error');
-      }
-    },
-    [orgId, websiteId, fetchIntegrations]
-  );
-
-  useEffect(() => {
-    fetchIntegrations();
-  }, [fetchIntegrations]);
-
-  return {
-    data,
-    loading,
-    error,
-    refetch: fetchIntegrations,
-    createIntegration,
-    updateIntegration,
-    deleteIntegration,
-  };
+  return { data: r.data, loading: r.loading, error: r.error, refetch, createIntegration, updateIntegration, deleteIntegration };
 }

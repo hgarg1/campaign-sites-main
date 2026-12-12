@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
-import { writeAuditLog } from '@/app/api/tenant/auth-utils';
+import { writeViewAudit } from '@/app/api/tenant/auth-utils';
 import { isFormKind } from '@/lib/form-submissions';
 
 export const dynamic = 'force-dynamic';
@@ -25,7 +25,7 @@ export async function GET(req: NextRequest, { params }: Params) {
       prisma.formSubmission.findMany({ where, select: SELECT, orderBy: { createdAt: 'desc' }, skip: (page - 1) * pageSize, take: pageSize }),
       prisma.formSubmission.count({ where }),
     ]);
-    await writeAuditLog({ orgId: params.orgId, actorUserId: access.userId, action: 'website.submissions.view', extra: { websiteId: access.website!.id, kind: where.kind ?? 'all', page } });
+    await writeViewAudit({ orgId: params.orgId, actorUserId: access.userId, action: 'website.submissions.view', extra: { websiteId: access.website!.id, kind: where.kind ?? 'all', page } });
     return NextResponse.json({ data: rows, pagination: { page, pageSize, total } }, { headers: { 'cache-control': 'no-store' } });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

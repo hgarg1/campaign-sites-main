@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
+import { useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -62,26 +63,28 @@ export default function NewWebsitePage() {
   const [refusal, setRefusal] = useState<PlanRefusal | null>(null);
   const [atLimit, setAtLimit] = useState<PlanRefusal | null>(null);
 
-  useEffect(() => {
-    let live = true;
-    fetch(`/api/tenant/${orgId}/usage`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        const u = d?.limits;
-        const max = u?.limits?.sites;
-        if (!live || typeof max !== 'number' || typeof u?.used?.sites !== 'number' || u.used.sites < max) return;
-        setAtLimit({
-          reason: 'plan_limit',
-          error: max === 0
-            ? `Your ${u.plan?.name ?? ''} plan doesn’t include campaign websites`
-            : `Your ${u.plan?.name ?? ''} plan allows ${max} campaign website${max === 1 ? '' : 's'}, and your organization has ${u.used.sites}`,
-        });
-      })
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
+  // LIVE-8: the plan's room for another site, checked again as sites are made elsewhere or the plan changes.
+  const checkRoom = useCallback(async (signal?: AbortSignal) => {
+    const d = await liveJson<{ limits?: { limits?: { sites?: number }; used?: { sites?: number }; plan?: { name?: string } } }>(
+      await fetch(`/api/tenant/${orgId}/usage`, { cache: 'no-store', signal }),
+    );
+    const u = d?.limits;
+    const max = u?.limits?.sites;
+    const used = u?.used?.sites;
+    if (typeof max !== 'number' || typeof used !== 'number' || used < max) return setAtLimit(null);
+    setAtLimit({
+      reason: 'plan_limit',
+      error: max === 0
+        ? `Your ${u?.plan?.name ?? ''} plan doesn’t include campaign websites`
+        : `Your ${u?.plan?.name ?? ''} plan allows ${max} campaign website${max === 1 ? '' : 's'}, and your organization has ${used}`,
+    });
   }, [orgId]);
+  useEffect(() => {
+    const ctl = new AbortController();
+    checkRoom(ctl.signal).catch(() => {});
+    return () => ctl.abort();
+  }, [checkRoom]);
+  useLiveRefresh((signal) => checkRoom(signal), { cadence: 'slow', paused: submitting, topics: [`org:${orgId}:websites`, `org:${orgId}:usage`] });
 
   useEffect(() => {
     fetch(`/api/tenant/${orgId}/templates`)
@@ -126,6 +129,7 @@ export default function NewWebsitePage() {
       });
       if (!res.ok) throw responseError(await res.json().catch(() => ({})), res.status, 'The website wasn’t created. Try again.');
       const result = await res.json();
+      announceChange(`org:${orgId}:websites`, `org:${orgId}:usage`);
       router.push(`/tenant/${orgId}/websites/${result.id || result.data?.id}`);
     } catch (err) {
       const refused = refusalOf(err);

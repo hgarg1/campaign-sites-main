@@ -1,5 +1,7 @@
 'use client';
 
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
+import { ChangedElsewhere } from '@/components/ui/ChangedElsewhere';
 import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import { TenantLayout } from '@/components/tenant/shared';
@@ -64,8 +66,11 @@ export default function ProfilePage() {
       setUser(updated);
       setName(updated.name || '');
       setEmail(updated.email || '');
+      // Saved over any change held aside: it is not offered again.
+      setHeld(null);
       setProfileMsg('Profile updated successfully.');
       window.dispatchEvent(new Event('user-profile-updated'));
+      announceChange('profile');
       setTimeout(() => setProfileMsg(null), 3000);
     } catch (err) {
       setProfileMsg(err instanceof Error ? err.message : 'Failed to update profile');
@@ -109,6 +114,27 @@ export default function ProfilePage() {
     }
   };
 
+  // LIVE-8: the account changed elsewhere (another tab, a phone) shows here; while the form has edits it is held aside.
+  const [held, setHeld] = useState<UserProfile | null>(null);
+  const profileDirty = !!user && (name !== (user.name || '') || email !== (user.email || ''));
+  const takeProfile = (next: UserProfile) => {
+    setUser(next);
+    setName(next.name || '');
+    setEmail(next.email || '');
+    setHeld(null);
+  };
+  useLiveRefresh(
+    async (signal) => {
+      const next = await liveJson<UserProfile>(await fetch('/api/auth/me', { credentials: 'include', cache: 'no-store', signal }));
+      const changed = !user || next.name !== user.name || next.email !== user.email;
+      if (!profileDirty) {
+        if (changed) takeProfile(next);
+        else setHeld(null);
+      } else setHeld(changed ? next : null);
+    },
+    { enabled: !loading, paused: savingProfile || savingPassword, cadence: 'slow', topics: ['profile'] },
+  );
+
   const inputClass = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand';
   const avatarLetter = (name || email || 'U').charAt(0).toUpperCase();
 
@@ -137,6 +163,7 @@ export default function ProfilePage() {
         {/* Profile form */}
         <div className="bg-white rounded-xl border border-gray-200 p-6">
           <h2 className="text-lg font-bold text-gray-900 mb-4">Personal Information</h2>
+          <ChangedElsewhere show={!!held && profileDirty} onLoad={() => held && takeProfile(held)} what="your profile" by="You (in another tab or device)" />
           <form onSubmit={handleSaveProfile} className="space-y-4">
             <div>
               <label htmlFor="f4df7143" className="block text-sm font-medium text-gray-700 mb-1">Full Name</label>

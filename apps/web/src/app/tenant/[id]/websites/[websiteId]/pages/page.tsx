@@ -12,12 +12,13 @@ export default function WebsitePagesPage() {
   const orgId = params.id as string;
   const websiteId = params.websiteId as string;
 
-  const { data, loading, updatePage } = useTenantWebsitePages(orgId, websiteId);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editPath, setEditPath] = useState('');
   const [saving, setSaving] = useState(false);
+  // LIVE-7: pages follow changes made elsewhere; not under a page being renamed.
+  const { data, loading, updatePage } = useTenantWebsitePages(orgId, websiteId, { editing: editingId !== null, paused: saving });
   const [msg, setMsg] = useState<string | null>(null);
 
   const startEdit = (page: TenantWebsitePage) => {

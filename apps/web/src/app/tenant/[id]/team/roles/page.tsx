@@ -1,5 +1,6 @@
 'use client';
 
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
@@ -98,6 +99,14 @@ export default function RolesPage() {
   useEffect(() => {
     fetchRoles();
   }, [fetchRoles]);
+  // LIVE-8: roles made or changed by another admin show here; not under an open role form.
+  useLiveRefresh(
+    async (signal) => {
+      const json = await liveJson<{ data: OrgCustomRole[] } | OrgCustomRole[]>(await fetch(`/api/tenant/${orgId}/roles`, { cache: 'no-store', signal }));
+      setRoles(Array.isArray(json) ? json : (json.data ?? []));
+    },
+    { enabled: !loading, editing: modalOpen, paused: saving || deleting || deleteTarget !== null, topics: [`org:${orgId}:roles`] },
+  );
 
   const openCreate = () => {
     setEditingRole(null);
@@ -155,6 +164,7 @@ export default function RolesPage() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       showMsg(editingRole ? 'Role updated.' : 'Role created.');
       setModalOpen(false);
+      announceChange(`org:${orgId}:roles`, `org:${orgId}:team`);
       fetchRoles();
     } catch (e) {
       showMsg(e instanceof Error ? e.message : 'Failed to save role', true);
@@ -174,6 +184,7 @@ export default function RolesPage() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       showMsg('Role deleted.');
       setDeleteTarget(null);
+      announceChange(`org:${orgId}:roles`, `org:${orgId}:team`);
       fetchRoles();
     } catch (e) {
       showMsg(e instanceof Error ? e.message : 'Failed to delete role', true);

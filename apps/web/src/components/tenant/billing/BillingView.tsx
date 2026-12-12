@@ -9,6 +9,7 @@
  * Who sees what (B7): every member sees the plan and usage; owners and admins of an org that
  * pays for itself see the account and invoices; only an owner gets the buttons that change it.
  */
+import { liveJson, useLiveRefresh } from '@/lib/live';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useToast } from '@/components/ui/toast';
@@ -327,6 +328,15 @@ export function BillingView({ orgId }: { orgId: string }) {
   useEffect(() => {
     load();
   }, [load]);
+  // LIVE-8: a plan change, payment or invoice made elsewhere (another owner, the billing provider) shows here.
+  useLiveRefresh(
+    async (signal) => {
+      setSummary(await liveJson<BillingSummary>(await fetch(`/api/tenant/${orgId}/billing`, { cache: 'no-store', signal })));
+      setFailed(false);
+    },
+    // Slow: the summary asks the payment provider for invoices (LIVE-12).
+    { enabled: summary !== null || failed, paused: busy !== null, cadence: 'slow', topics: [`org:${orgId}:billing`, `org:${orgId}:usage`] },
+  );
   const returnNote = useCheckoutReturn(orgId, load);
 
   const go = async (key: string, url: string, body: unknown, failTitle: string) => {

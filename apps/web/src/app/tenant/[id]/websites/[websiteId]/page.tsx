@@ -1,6 +1,8 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { seedKey, useDirtyFlag, useReportDirty } from '@/lib/live/form';
+import { ChangedElsewhere } from '@/components/ui/ChangedElsewhere';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { TenantLayout } from '@/components/tenant/shared';
@@ -29,6 +31,9 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
+/** What the site's form edits: only a change to these is held while it has edits. */
+const seedOfSite = (w: { name: string; domain?: string | null }) => ({ name: w.name, domain: w.domain || '' });
+
 export default function WebsiteDetailPage() {
   const dialogs = useDialogs();
   const params = useParams();
@@ -36,22 +41,40 @@ export default function WebsiteDetailPage() {
   const orgId = params.id as string;
   const websiteId = params.websiteId as string;
 
-  const { data: website, loading, updateWebsite, deleteWebsite, refetch } = useTenantWebsite(orgId, websiteId);
+  // LIVE-7/8: the site follows changes made elsewhere; while its form has edits, a change is held aside.
+  // Only the name and domain are held: the status, badges and the rest keep following the site.
+  const [dirty, setDirty] = useDirtyFlag();
+  const [saving, setSaving] = useState(false);
+  const [gone, setGone] = useState(false);
+  // This person deleting it is not "deleted elsewhere": the page moves on instead.
+  const [deleting, setDeleting] = useState(false);
+  const deletingRef = useRef(false);
+  const { data: website, loading, updateWebsite, deleteWebsite, reload, changedElsewhere, takeLatest } = useTenantWebsite(orgId, websiteId, {
+    hold: dirty,
+    holdOn: seedOfSite,
+    paused: saving || deleting,
+    onGone: () => {
+      if (!deletingRef.current) setGone(true);
+    },
+  });
+  // The deleted card replaces the form, perhaps mid-typing: focus moves to it, not to the page's top.
+  useEffect(() => {
+    if (gone) document.getElementById('website-gone-heading')?.focus();
+  }, [gone]);
 
   const [name, setName] = useState('');
   const [domain, setDomain] = useState('');
-  const [saving, setSaving] = useState(false);
   // Bumped when a build ends, so the release history reloads with the new release.
   const [releasesVersion, setReleasesVersion] = useState(0);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [initialized, setInitialized] = useState(false);
-
-  if (website && !initialized) {
-    setName(website.name);
-    setDomain(website.domain || '');
-    setInitialized(true);
-  }
+  const seed = website ? seedOfSite(website) : null;
+  useEffect(() => {
+    if (!seed) return;
+    setName(seed.name);
+    setDomain(seed.domain);
+  }, [seedKey(seed)]); // eslint-disable-line react-hooks/exhaustive-deps
+  useReportDirty(setDirty, { name, domain }, seed);
 
   const handleSave = async () => {
     setSaving(true); setMsg(null); setErr(null);
@@ -66,16 +89,21 @@ export default function WebsiteDetailPage() {
     }
   };
 
+  // A build ending is a change made elsewhere: quiet, and the form's edits stay held.
   const handleBuildFinished = useCallback(() => {
-    void refetch();
+    void reload();
     setReleasesVersion((v) => v + 1);
-  }, [refetch]);
+  }, [reload]);
 
   const handleDelete = async () => {
     if (!(await dialogs.confirm({ title: 'Delete this website?', body: 'Its pages, releases and form entries are deleted, and its address stops working. This cannot be undone.', emoji: '🗑️', tone: 'danger', confirmLabel: 'Delete website', requireText: 'DELETE' }))) return;
+    deletingRef.current = true;
+    setDeleting(true);
     try {
       await deleteWebsite();
     } catch (err) {
+      deletingRef.current = false;
+      setDeleting(false);
       const why = err instanceof Error ? err.message : 'Something went wrong. Try again.';
       void dialogs.alert({ title: "The website wasn't deleted", body: why, emoji: '🗑️', tone: 'danger', okLabel: 'OK' });
       return;
@@ -85,7 +113,22 @@ export default function WebsiteDetailPage() {
 
   const inputClass = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand';
 
-  if (loading) {
+  if (gone) {
+    return (
+      <TenantLayout title="Website deleted" orgId={orgId}>
+        <div className="bg-white rounded-xl border border-gray-200 p-8 text-center" role="status">
+          <p className="text-2xl" aria-hidden="true">🗑️</p>
+          <h2 id="website-gone-heading" tabIndex={-1} className="mt-2 font-medium text-gray-900 focus:outline-none">This website was deleted</h2>
+          <p className="mt-1 text-sm text-gray-600">Someone deleted it while you had it open, so nothing here can be saved.</p>
+          <button type="button" onClick={() => router.push(`/tenant/${orgId}/websites`)} className="mt-4 text-brand hover:text-brand-700 font-medium">
+            ← Back to Websites
+          </button>
+        </div>
+      </TenantLayout>
+    );
+  }
+
+  if (loading && !website) {
     return (
       <TenantLayout title="Loading..." orgId={orgId}>
         <PageLoading />
@@ -125,12 +168,13 @@ export default function WebsiteDetailPage() {
             </div>
           </div>
 
-          <ReleasesPanel key={releasesVersion} orgId={orgId} websiteId={websiteId} slug={website.slug} onChanged={refetch} />
+          <ReleasesPanel key={releasesVersion} orgId={orgId} websiteId={websiteId} slug={website.slug} onChanged={reload} />
 
           <CompliancePanel orgId={orgId} websiteId={websiteId} />
 
           <div className="bg-white rounded-xl border border-gray-200 p-6">
             <h3 className="text-lg font-semibold text-gray-900 mb-4">Edit Website</h3>
+            <ChangedElsewhere show={changedElsewhere} onLoad={takeLatest} what="this website" />
             <div className="space-y-4">
               <div>
                 <label htmlFor="f4df7135" className="block text-sm font-medium text-gray-700 mb-1">Name</label>

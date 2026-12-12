@@ -1,5 +1,7 @@
 'use client';
 
+import { seedKey, useDirtyFlag, useReportDirty } from '@/lib/live/form';
+import { ChangedElsewhere } from '@/components/ui/ChangedElsewhere';
 import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
@@ -14,12 +16,22 @@ interface TestWebhookResult {
   durationMs: number;
 }
 
+/** What this form edits: only a change to these is held while it has edits (the delivery log keeps following). */
+const seedOfNotify = (data: { notifyOnBuildComplete?: boolean | null; notifyOnBuildFailed?: boolean | null; notifyOnTeamChanges?: boolean | null; webhookUrl?: string | null }) => ({
+  notifyOnBuildComplete: data.notifyOnBuildComplete ?? true,
+  notifyOnBuildFailed: data.notifyOnBuildFailed ?? true,
+  notifyOnTeamChanges: data.notifyOnTeamChanges ?? false,
+  webhookUrl: data.webhookUrl || '',
+});
+
 export default function NotificationsPage() {
   const params = useParams();
   const orgId = params.id as string;
 
-  const { data, loading, updateSettings, refetch } = useTenantSettings(orgId);
+  // LIVE-8: while the form has unsaved edits, a change made elsewhere is held aside (and said), not typed over.
+  const [dirty, setDirty] = useDirtyFlag();
   const [saving, setSaving] = useState(false);
+  const { data, loading, updateSettings, refetch, changedElsewhere, takeLatest } = useTenantSettings(orgId, { hold: dirty, holdOn: seedOfNotify, paused: saving });
 
   const [notifyOnBuildComplete, setNotifyOnBuildComplete] = useState(true);
   const [notifyOnBuildFailed, setNotifyOnBuildFailed] = useState(true);
@@ -34,15 +46,20 @@ export default function NotificationsPage() {
 
   const [webhookLog, setWebhookLog] = useState<WebhookLogEntry[]>([]);
 
+  const seed = data ? seedOfNotify(data) : null;
   useEffect(() => {
-    if (data) {
-      setNotifyOnBuildComplete(data.notifyOnBuildComplete ?? true);
-      setNotifyOnBuildFailed(data.notifyOnBuildFailed ?? true);
-      setNotifyOnTeamChanges(data.notifyOnTeamChanges ?? false);
-      setWebhookUrl(data.webhookUrl || '');
-      setWebhookLog(data.webhookLog ?? []);
+    if (seed) {
+      setNotifyOnBuildComplete(seed.notifyOnBuildComplete);
+      setNotifyOnBuildFailed(seed.notifyOnBuildFailed);
+      setNotifyOnTeamChanges(seed.notifyOnTeamChanges);
+      setWebhookUrl(seed.webhookUrl);
     }
+  }, [seedKey(seed)]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The delivery log is shown, not edited: it follows every refresh.
+  useEffect(() => {
+    if (data) setWebhookLog(data.webhookLog ?? []);
   }, [data]);
+  useReportDirty(setDirty, { notifyOnBuildComplete, notifyOnBuildFailed, notifyOnTeamChanges, webhookUrl }, seed);
 
   const validateWebhookUrl = (url: string) => {
     if (url && !url.startsWith('https://')) {
@@ -110,6 +127,7 @@ export default function NotificationsPage() {
 
   return (
     <TenantLayout title="Notifications" subtitle="Configure your notification preferences" orgId={orgId}>
+      <ChangedElsewhere show={changedElsewhere} onLoad={takeLatest} what="these notification settings" />
       <Link href={`/tenant/${orgId}/settings`} className="text-brand hover:text-brand-700 font-medium text-sm mb-6 inline-block">
         ← Back to Settings
       </Link>

@@ -1,5 +1,6 @@
 'use client';
 
+import { announceChange } from '@/lib/live';
 import { useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
@@ -43,6 +44,7 @@ export default function InviteMemberPage() {
       }
       const invite = await res.json() as InviteResult;
       setResult(invite);
+      announceChange(`org:${orgId}:team`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to send invitation');
     } finally {

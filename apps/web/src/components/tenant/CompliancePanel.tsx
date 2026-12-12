@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
+import { ChangedElsewhere } from '@/components/ui/ChangedElsewhere';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { US_STATES as STATES } from '@/lib/us-states';
 
 /**
@@ -42,18 +44,37 @@ export function CompliancePanel({ orgId, websiteId }: { orgId: string; websiteId
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const apply = (data: { compliance: Partial<Form> | null; disclaimer: string | null; issues: Issue[] }) => {
-    setForm({ ...EMPTY, ...(data.compliance ?? {}) });
+  type Answer = { compliance: Partial<Form> | null; disclaimer: string | null; issues: Issue[] };
+  // LIVE-8: what the form was seeded with, and a change made elsewhere held aside while it has edits.
+  const seeded = useRef<Form>(EMPTY);
+  const [held, setHeld] = useState<Answer | null>(null);
+  const apply = useCallback((data: Answer) => {
+    const next = { ...EMPTY, ...(data.compliance ?? {}) };
+    seeded.current = next;
+    setForm(next);
     setDisclaimer(data.disclaimer);
     setIssues(data.issues);
-  };
+    setHeld(null);
+  }, []);
+  const dirty = JSON.stringify(form) !== JSON.stringify(seeded.current);
 
   useEffect(() => {
     fetch(url)
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => data && apply(data))
       .catch(() => undefined);
-  }, [url]);
+  }, [url, apply]);
+  useLiveRefresh(
+    async (signal) => {
+      const data = await liveJson<Answer>(await fetch(url, { cache: 'no-store', signal }));
+      const next = { ...EMPTY, ...(data.compliance ?? {}) };
+      const changed = JSON.stringify(next) !== JSON.stringify(seeded.current);
+      if (!dirty) {
+        if (changed || data.disclaimer !== disclaimer || JSON.stringify(data.issues) !== JSON.stringify(issues)) apply(data);
+      } else setHeld(changed ? data : null);
+    },
+    { paused: saving, cadence: 'slow', topics: [`site:${websiteId}:compliance`] },
+  );
 
   const save = async () => {
     setSaving(true);
@@ -67,6 +88,7 @@ export function CompliancePanel({ orgId, websiteId }: { orgId: string; websiteId
         throw new Error(data.error || `HTTP ${res.status}`);
       }
       apply(data);
+      announceChange(`site:${websiteId}:compliance`);
       setSaved(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save');
@@ -94,6 +116,7 @@ export function CompliancePanel({ orgId, websiteId }: { orgId: string; websiteId
         <h3 className="text-lg font-semibold text-gray-900">Compliance</h3>
         <p className="text-sm text-gray-500">Who pays for the site. The site cannot be published until the required details are here.</p>
       </div>
+      <ChangedElsewhere show={!!held && dirty} onLoad={() => held && apply(held)} what="the compliance details" />
 
       <div>
         <label htmlFor="compliance-jurisdiction" className="block text-sm font-medium text-gray-700 mb-1">Race</label>

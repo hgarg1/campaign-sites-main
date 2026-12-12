@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 
 /**
  * SEO-27: whether the campaign shows its site as our work. Both choices start
@@ -10,13 +11,20 @@ export function ShowcaseSettings({ api }: { api: string }) {
   const [state, setState] = useState<{ gallery: boolean; credit: boolean; testSite: boolean } | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [tried, setTried] = useState(false);
 
   useEffect(() => {
     fetch(api)
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => d && setState(d))
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => setTried(true));
   }, [api]);
+  // LIVE-7: a choice changed by a teammate shows here; each toggle saves at once, so nothing is held.
+  useLiveRefresh(
+    async (signal) => setState(await liveJson<{ gallery: boolean; credit: boolean; testSite: boolean }>(await fetch(api, { cache: 'no-store', signal }))),
+    { enabled: tried, paused: saving, cadence: 'slow', topics: [api] },
+  );
 
   async function save(next: { gallery: boolean; credit: boolean }) {
     setSaving(true);
@@ -26,6 +34,7 @@ export function ShowcaseSettings({ api }: { api: string }) {
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
       setState(d);
+      announceChange(api);
       setMessage('Saved.');
     } catch (e) {
       setMessage(e instanceof Error ? e.message : 'Could not save');

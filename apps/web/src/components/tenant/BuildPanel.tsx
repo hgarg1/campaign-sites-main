@@ -112,8 +112,7 @@ export function BuildPanel({ orgId, websiteId, onFinished }: { orgId: string; we
   }, [load]);
 
   // LIVE-4: a run started elsewhere (another teammate, the phone) shows here; a running one is followed closely.
-  // Not in the indicator until the rest of the website page is live (LIVE-7).
-  useLiveRefresh((signal) => load(true, signal), { indicator: false, cadence: run?.active ? 'fast' : 'slow', paused: busy !== null, topics: [`site:${websiteId}:build`] });
+  useLiveRefresh((signal) => load(true, signal), { cadence: run?.active ? 'fast' : 'slow', paused: busy !== null, topics: [`site:${websiteId}:build`] });
 
   const start = async () => {
     setBusy('start');

@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { TenantLayout } from '@/components/tenant/shared';
@@ -60,6 +61,21 @@ export default function SupporterWallPage() {
     setRows(null);
     load();
   }, [load]);
+  // LIVE-7: new messages, and ones another moderator approved or hid, show here.
+  // The list asked for now, for a refresh that started under another one (its rows are not shown).
+  const askingNow = useRef('');
+  askingNow.current = `${api}?status=${status}&page=${page}`;
+  useLiveRefresh(
+    async (signal) => {
+      const asked = `${api}?status=${status}&page=${page}`;
+      const d = await liveJson<{ data: NonNullable<typeof rows>; counts: typeof counts }>(await fetch(asked, { cache: 'no-store', signal }));
+      if (asked !== askingNow.current) return;
+      setRows(d.data);
+      setCounts(d.counts);
+      setError(null);
+    },
+    { enabled: rows !== null || error !== null, paused: busy !== null, topics: [`site:${websiteId}:wall`] },
+  );
 
   async function decide(m: Message, to: 'APPROVED' | 'REJECTED') {
     setBusy(m.id);
@@ -70,6 +86,7 @@ export default function SupporterWallPage() {
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
       if (d.refreshed === false) setNotice('Saved. The live site could not be told to refresh, so the change may take up to an hour to show.');
+      announceChange(`site:${websiteId}:wall`);
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save that decision');

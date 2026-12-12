@@ -1,5 +1,6 @@
 'use client';
 
+import { announceChange } from '@/lib/live';
 import { useState } from 'react';
 import { useParams } from 'next/navigation';
 import { TenantLayout } from '@/components/tenant/shared';
@@ -116,7 +117,6 @@ export default function OrgIntegrationsPage() {
   const params = useParams();
   const orgId = params.id as string;
 
-  const { data, loading, createIntegration, toggleIntegration, deleteIntegration, refetch } = useTenantIntegrations(orgId);
 
   // Modal state
   const [modalProvider, setModalProvider] = useState<ProviderDef | null>(null);
@@ -132,6 +132,11 @@ export default function OrgIntegrationsPage() {
   // Test connection state per integration id
   const [testing, setTesting] = useState<string | null>(null);
   const [testResults, setTestResults] = useState<Record<string, TestResult>>({});
+  // LIVE-8: integrations follow changes made elsewhere; not under the open set-up form or a running action.
+  const { data, loading, createIntegration, toggleIntegration, deleteIntegration, refetch } = useTenantIntegrations(orgId, {
+    editing: modalProvider !== null,
+    paused: saving || testing !== null,
+  });
 
   const getExisting = (providerId: string): TenantIntegration | undefined =>
     data.find(d => d.provider === providerId);
@@ -164,6 +169,7 @@ export default function OrgIntegrationsPage() {
           body: JSON.stringify({ config: modalConfig }),
         });
         if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? 'Failed to save');
+        announceChange(`org:${orgId}:integrations`);
         await refetch();
       } else {
         await createIntegration({

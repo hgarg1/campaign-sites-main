@@ -1,5 +1,6 @@
 'use client';
 
+import { announceChange } from '@/lib/live';
 import { useState, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -42,7 +43,7 @@ export default function TenantWebsitesPage() {
     pageSize: 20,
     search: search || undefined,
     status: statusFilter || undefined,
-  });
+  }, { paused: deletingId !== null });
 
   const handleRebuild = useCallback(async (websiteId: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -54,7 +55,7 @@ export default function TenantWebsitesPage() {
         const refused = planRefusal(body);
         if (refused) setRefusal(refused);
         else void dialogs.alert({ title: "The build didn't start", body: body.error ?? 'Something went wrong. Try again.', emoji: '🏗️', tone: 'warning', okLabel: 'OK' });
-      }
+      } else announceChange(`site:${websiteId}:build`, `org:${orgId}:websites`);
       refetch();
     } catch {
       void dialogs.alert({ title: "The build didn't start", body: 'Check your connection and try again.', emoji: '🏗️', tone: 'warning', okLabel: 'OK' });
@@ -71,7 +72,7 @@ export default function TenantWebsitesPage() {
         // The server says why (a build running, a domain still attached).
         const body = (await res.json().catch(() => ({}))) as { error?: string };
         void dialogs.alert({ title: "The website wasn't deleted", body: body.error ?? 'Something went wrong. Try again.', emoji: '🗑️', tone: 'danger', okLabel: 'OK' });
-      }
+      } else announceChange(`site:${websiteId}`, `org:${orgId}:websites`, `org:${orgId}:usage`);
       refetch();
     } catch {
       void dialogs.alert({ title: "The website wasn't deleted", body: 'Check your connection and try again.', emoji: '🗑️', tone: 'danger', okLabel: 'OK' });

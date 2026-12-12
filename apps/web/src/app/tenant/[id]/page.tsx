@@ -1,5 +1,6 @@
 'use client';
 
+import { assertAllOk, useLiveRefresh } from '@/lib/live';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -52,6 +53,17 @@ export default function TenantDashboardPage() {
     });
     return () => { active = false; };
   }, [orgId]);
+  // LIVE-8: the place in the hierarchy and the children's totals follow changes made elsewhere.
+  useLiveRefresh(
+    async (signal) => {
+      const get = (u: string) => globalThis.fetch(u, { cache: 'no-store', signal });
+      const [a, g] = await Promise.all([get(`/api/tenant/${orgId}/ancestry`), get(`/api/tenant/${orgId}/descendants/aggregate`)]);
+      if (a.ok) setAncestryData(await a.json());
+      if (g.ok) setAggregateData(await g.json());
+      assertAllOk(a, g);
+    },
+    { cadence: 'slow', topics: [`org:${orgId}:hierarchy`] },
+  );
 
   const loading = orgLoading;
 

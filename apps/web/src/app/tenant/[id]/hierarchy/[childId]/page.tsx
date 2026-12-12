@@ -1,5 +1,6 @@
 'use client';
 
+import { LiveAuthError, LiveGoneError, announceChange, assertLive, useLiveRefresh } from '@/lib/live';
 import { useEffect, useState, useCallback } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
@@ -83,6 +84,8 @@ export default function ChildOrgPage() {
   const childId = params.childId as string;
 
   const [accessOk, setAccessOk] = useState<boolean | null>(null);
+  // Access ended, or the child was deleted, while this page was open (not refused at first load).
+  const [lostWhileOpen, setLostWhileOpen] = useState(false);
   const [accessLevel, setAccessLevel] = useState<string>('');
   const [childOrg, setChildOrg] = useState<ChildOrg | null>(null);
   const [childTree, setChildTree] = useState<OrgTreeNode | null>(null);
@@ -92,23 +95,39 @@ export default function ChildOrgPage() {
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchAll = async () => {
-    setLoading(true);
-    setError(null);
+  /** Quiet: a live refresh (no loading state; a failure is thrown and keeps what is shown). */
+  const fetchAll = async (quiet = false, signal?: AbortSignal) => {
+    if (!quiet) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       // Check access first
-      const accessRes = await globalThis.fetch(`/api/tenant/${orgId}/cross-access/${childId}`);
+      const accessRes = await globalThis.fetch(`/api/tenant/${orgId}/cross-access/${childId}`, { cache: 'no-store', signal });
+      if (quiet) assertLive(accessRes);
+      // A refresh that fails is only a failed refresh: what is shown stays (LIVE-8).
+      if (!accessRes.ok && quiet) throw new Error(`HTTP ${accessRes.status}`);
       if (!accessRes.ok) { setAccessOk(false); setLoading(false); return; }
       const accessData = await accessRes.json();
-      if (!accessData.hasAccess) { setAccessOk(false); setLoading(false); return; }
+      if (!accessData.hasAccess) {
+        // Access really ended (the child moved, was deleted or unlinked): say so, and stop refreshing.
+        setAccessOk(false);
+        if (quiet) {
+          setLostWhileOpen(true);
+          throw new LiveAuthError(403);
+        }
+        setLoading(false);
+        return;
+      }
       setAccessOk(true);
       setAccessLevel(accessData.accessLevel ?? 'Ancestor Admin');
 
+      const get = (u: string) => globalThis.fetch(u, { cache: 'no-store', signal });
       const [childRes, childHierarchyRes, membersRes, websitesRes] = await Promise.all([
-        globalThis.fetch(`/api/tenant/${childId}`),
-        globalThis.fetch(`/api/tenant/${childId}/hierarchy`),
-        globalThis.fetch(`/api/tenant/${childId}/members`),
-        globalThis.fetch(`/api/tenant/${childId}/websites`),
+        get(`/api/tenant/${childId}`),
+        get(`/api/tenant/${childId}/hierarchy`),
+        get(`/api/tenant/${childId}/members`),
+        get(`/api/tenant/${childId}/websites`),
       ]);
 
       if (childRes.ok) setChildOrg(await childRes.json());
@@ -124,10 +143,23 @@ export default function ChildOrgPage() {
         const wData = await websitesRes.json();
         setWebsites(wData.data ?? wData ?? []);
       }
+      if (quiet) {
+        if (childRes.status === 404) {
+          setLostWhileOpen(true);
+          setAccessOk(false);
+          throw new LiveGoneError();
+        }
+        // Access is the cross-access check's to decide: an ancestor admin who is not a member of
+        // the child is refused some of these (403), as on the first load, and that is not a change.
+        const failed = [childRes, childHierarchyRes, membersRes, websitesRes].find((r) => !r.ok && r.status !== 403);
+        if (failed) throw new Error(`HTTP ${failed.status}`);
+        setError(null);
+      }
     } catch (e) {
+      if (quiet) throw e;
       setError(e instanceof Error ? e.message : 'Failed to load');
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   };
 
@@ -137,7 +169,8 @@ export default function ChildOrgPage() {
     setActionLoading('suspend');
     try {
       await globalThis.fetch(`/api/tenant/${orgId}/children/${childId}/suspend`, { method: 'POST' });
-      await fetchAll();
+      announceChange(`org:${orgId}:hierarchy`, `org:${childId}`);
+      await fetchAll(true).catch(() => undefined);
     } finally { setActionLoading(null); }
   };
 
@@ -145,7 +178,8 @@ export default function ChildOrgPage() {
     setActionLoading('reactivate');
     try {
       await globalThis.fetch(`/api/tenant/${orgId}/children/${childId}/reactivate`, { method: 'POST' });
-      await fetchAll();
+      announceChange(`org:${orgId}:hierarchy`, `org:${childId}`);
+      await fetchAll(true).catch(() => undefined);
     } finally { setActionLoading(null); }
   };
 
@@ -178,6 +212,19 @@ export default function ChildOrgPage() {
 
   useEffect(() => { if (accessOk) fetchPolicy(); }, [accessOk, fetchPolicy]);
 
+  // LIVE-8: the child (its status, members, sites) and its policy follow changes made elsewhere.
+  // Not while the policy is being edited: a refresh would reset the rules being written.
+  useLiveRefresh(
+    async (signal) => {
+      await fetchAll(true, signal);
+      if (!accessOk) return;
+      const res = await globalThis.fetch(`/api/tenant/${orgId}/children/${childId}/policy`, { cache: 'no-store', signal });
+      assertLive(res);
+      if (res.ok) setPolicy((await res.json()).policy);
+    },
+    { enabled: !loading && accessOk === true, editing: policyEdit, paused: actionLoading !== null || policySaving, topics: [`org:${childId}`, `org:${orgId}:hierarchy`] },
+  );
+
   const savePolicy = async () => {
     setPolicySaving(true);
     setPolicyMsg(null);
@@ -193,6 +240,7 @@ export default function ChildOrgPage() {
       } else {
         const d = await res.json();
         setPolicy(d.policy);
+        announceChange(`org:${childId}:policies`, `org:${orgId}:hierarchy`);
         setPolicyEdit(false);
         setPolicyMsg('Policy saved.');
         setTimeout(() => setPolicyMsg(null), 3000);
@@ -204,6 +252,7 @@ export default function ChildOrgPage() {
     setPolicySaving(true);
     try {
       await globalThis.fetch(`/api/tenant/${orgId}/children/${childId}/policy`, { method: 'DELETE' });
+      announceChange(`org:${childId}:policies`, `org:${orgId}:hierarchy`);
       setPolicy(null);
       setEditRules([]);
       setEditNote('');
@@ -228,11 +277,15 @@ export default function ChildOrgPage() {
 
   if (accessOk === false) {
     return (
-      <TenantLayout title="Access Forbidden" orgId={orgId}>
-        <div className="bg-red-50 border border-red-200 rounded-xl p-8 text-center">
-          <span className="text-4xl mb-3 block">🚫</span>
-          <h2 className="text-xl font-bold text-red-700 mb-2">Access Forbidden</h2>
-          <p className="text-red-600 text-sm mb-4">You do not have ancestor access to this organization.</p>
+      <TenantLayout title={lostWhileOpen ? 'No longer available' : 'Access Forbidden'} orgId={orgId}>
+        <div className="bg-red-50 border border-red-200 rounded-xl p-8 text-center" role={lostWhileOpen ? 'status' : undefined}>
+          <span className="text-4xl mb-3 block" aria-hidden="true">🚫</span>
+          <h2 className="text-xl font-bold text-red-700 mb-2">{lostWhileOpen ? 'This organization is no longer available' : 'Access Forbidden'}</h2>
+          <p className="text-red-600 text-sm mb-4">
+            {lostWhileOpen
+              ? 'It was deleted, moved or unlinked from your organization while you had it open.'
+              : 'You do not have ancestor access to this organization.'}
+          </p>
           <Link href={`/tenant/${orgId}/hierarchy`} className="text-brand hover:text-brand-700 text-sm font-medium">← Back to Hierarchy</Link>
         </div>
       </TenantLayout>

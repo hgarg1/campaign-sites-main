@@ -1,9 +1,10 @@
 /**
  * LIVE-6 (docs/LIVE_STATE_PLAN.md): every page of the system admin and tenant
  * portals shows the current state without a reload. A page passes when it
- * calls useLiveRefresh or renders <LiveServerRefresh /> itself, or when VIA
- * names the component that keeps it live (and that component does), or when
- * EXEMPT gives the reason it has nothing to keep current.
+ * calls useLiveRefresh or renders <LiveServerRefresh /> itself, or when it
+ * uses a hook or component LIVE_PARTS names (and that part is live: the test
+ * reads its body), or when EXEMPT gives the reason it has nothing to keep
+ * current.
  *
  * PENDING holds the pages a later phase makes live. It may only shrink: a
  * page on it that is live already fails, so the list stays true.
@@ -14,8 +15,22 @@ import path from 'path';
 const APP = path.join(__dirname, '..', '..', 'app');
 const SRC = path.join(__dirname, '..', '..');
 
-/** Page → the component (under src/) that keeps it live. */
-const VIA: Record<string, string> = {};
+/** Hook or component → the file (under src/) that defines it. Each must refresh itself. */
+const LIVE_PARTS: Record<string, string> = {
+  useTenantOrg: 'hooks/useTenant.ts',
+  useTenantMembers: 'hooks/useTenant.ts',
+  useTenantUsage: 'hooks/useTenant.ts',
+  useTenantIntegrations: 'hooks/useTenant.ts',
+  useTenantAnalytics: 'hooks/useTenant.ts',
+  useTenantSettings: 'hooks/useTenant.ts',
+  useTenantWebsites: 'hooks/useTenantWebsites.ts',
+  useTenantWebsite: 'hooks/useTenantWebsites.ts',
+  useTenantWebsitePages: 'hooks/useTenantWebsites.ts',
+  useTenantWebsiteIntegrations: 'hooks/useTenantWebsites.ts',
+  MobileDevicesCard: 'components/admin/devices/MobileDevicesCard.tsx',
+  BillingView: 'components/tenant/billing/BillingView.tsx',
+  ShowcaseSettings: 'components/tenant/ShowcaseSettings.tsx',
+};
 
 const EXEMPT: Record<string, string> = {
   'admin/organizations/page.tsx': 'Redirects to /admin/portal/organizations.',
@@ -23,40 +38,11 @@ const EXEMPT: Record<string, string> = {
   'admin/portal/password/page.tsx': 'A change-password form; nothing on it changes elsewhere.',
   'tenant/suspended/page.tsx': 'A notice with a sign-out button; nothing on it changes elsewhere.',
   'tenant/[id]/websites/[websiteId]/editor/page.tsx': 'The site editor has its own save and conflict handling (plan, L4).',
+  'tenant/[id]/team/invite/page.tsx': 'A form that sends an invite; it shows only the answer to its own request.',
 };
 
-/** Phase 2: the tenant portal. */
-const PENDING_TENANT: string[] = [
-  'tenant/[id]/analytics/page.tsx',
-  'tenant/[id]/contributions/page.tsx',
-  'tenant/[id]/governance/page.tsx',
-  'tenant/[id]/hierarchy/[childId]/page.tsx',
-  'tenant/[id]/hierarchy/new/page.tsx',
-  'tenant/[id]/hierarchy/page.tsx',
-  'tenant/[id]/integrations/page.tsx',
-  'tenant/[id]/mobile/page.tsx',
-  'tenant/[id]/ownership/page.tsx',
-  'tenant/[id]/page.tsx',
-  'tenant/[id]/profile/page.tsx',
-  'tenant/[id]/settings/billing/page.tsx',
-  'tenant/[id]/settings/branding/page.tsx',
-  'tenant/[id]/settings/notifications/page.tsx',
-  'tenant/[id]/settings/page.tsx',
-  'tenant/[id]/settings/restrictions/page.tsx',
-  'tenant/[id]/team/invite/page.tsx',
-  'tenant/[id]/team/page.tsx',
-  'tenant/[id]/team/roles/page.tsx',
-  'tenant/[id]/usage/page.tsx',
-  'tenant/[id]/websites/[websiteId]/activity/page.tsx',
-  'tenant/[id]/websites/[websiteId]/integrations/page.tsx',
-  'tenant/[id]/websites/[websiteId]/launch/page.tsx',
-  'tenant/[id]/websites/[websiteId]/page.tsx',
-  'tenant/[id]/websites/[websiteId]/pages/page.tsx',
-  'tenant/[id]/websites/[websiteId]/submissions/page.tsx',
-  'tenant/[id]/websites/[websiteId]/supporter-wall/page.tsx',
-  'tenant/[id]/websites/new/page.tsx',
-  'tenant/[id]/websites/page.tsx',
-];
+/** Phase 2 made the tenant portal live. */
+const PENDING_TENANT: string[] = [];
 /** Phase 3: the system admin portal. */
 const PENDING_ADMIN: string[] = [
   'admin/portal/analytics/page.tsx',
@@ -102,25 +88,36 @@ function pages(dir: string, rel = ''): string[] {
   });
 }
 const ALL = [...pages(path.join(APP, 'admin'), 'admin'), ...pages(path.join(APP, 'tenant'), 'tenant')].sort();
-const isLive = (file: string) => /useLiveRefresh\(|<LiveServerRefresh\b/.test(fs.readFileSync(file, 'utf8'));
+const LIVE = /useLiveRefresh\(|useLiveResource\b|<LiveServerRefresh\b/;
+
+/** The source of one exported hook or component: from its declaration to the next export. */
+function body(file: string, name: string): string {
+  const text = fs.readFileSync(path.join(SRC, file), 'utf8');
+  const start = text.search(new RegExp(`export (default )?function ${name}\\b`));
+  if (start < 0) return '';
+  const next = text.slice(start + 1).search(/\nexport /);
+  return next < 0 ? text.slice(start) : text.slice(start, start + 1 + next);
+}
+/** The live part a page uses, if any. */
+const partOf = (text: string) => Object.keys(LIVE_PARTS).find((n) => new RegExp(`\\b${n}\\(|<${n}\\b`).test(text));
 
 describe('every portal page shows the current state (LIVE-6)', () => {
   it.each(ALL)('%s', (page) => {
     if (EXEMPT[page]) return;
     if (PENDING.has(page)) {
-      expect({ page, liveAlready: isLive(path.join(APP, page)) }).toEqual({ page, liveAlready: false });
+      // Its own code only: a live part (the devices card, say) may be one panel of a page that is not live yet.
+      expect({ page, liveAlready: LIVE.test(fs.readFileSync(path.join(APP, page), 'utf8')) }).toEqual({ page, liveAlready: false });
       return;
     }
-    const via = VIA[page];
-    if (via) {
-      expect(fs.readFileSync(path.join(APP, page), 'utf8')).toContain(path.basename(via, '.tsx'));
-      expect({ via, live: isLive(path.join(SRC, via)) }).toEqual({ via, live: true });
-      return;
-    }
-    expect({ page, live: isLive(path.join(APP, page)) }).toEqual({ page, live: true });
+    const text = fs.readFileSync(path.join(APP, page), 'utf8');
+    expect({ page, live: LIVE.test(text) || !!partOf(text) }).toEqual({ page, live: true });
+  });
+
+  it.each(Object.entries(LIVE_PARTS))('%s refreshes itself', (name, file) => {
+    expect({ name, live: LIVE.test(body(file, name)) }).toEqual({ name, live: true });
   });
 
   it('lists no page that is gone', () => {
-    for (const p of [...Object.keys(EXEMPT), ...Object.keys(VIA), ...PENDING]) expect(ALL).toContain(p);
+    for (const p of [...Object.keys(EXEMPT), ...PENDING]) expect(ALL).toContain(p);
   });
 });

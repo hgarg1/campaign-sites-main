@@ -77,6 +77,31 @@ export async function billingOnline(stripe: Stripe | null = stripeClient()): Pro
   }
 }
 
+/**
+ * LIVE-12: an open billing page refreshes itself, and every refresh would list
+ * invoices from Stripe, whose rate limit checkout and webhooks share. A
+ * customer's list is kept for INVOICES_FRESH_MS per instance; a change to the
+ * account (the webhook updates its row) asks again at once.
+ */
+export const INVOICES_FRESH_MS = 60_000;
+const invoiceCache = new Map<string, { at: number; invoices: BillingInvoice[] }>();
+
+async function cachedInvoices(stripe: Stripe, customerId: string, version: string): Promise<BillingInvoice[]> {
+  const key = `${customerId}:${version}`;
+  const hit = invoiceCache.get(key);
+  if (hit && Date.now() - hit.at < INVOICES_FRESH_MS) return hit.invoices;
+  const invoices = await recentInvoices(stripe, customerId);
+  for (const k of invoiceCache.keys()) if (k.startsWith(`${customerId}:`)) invoiceCache.delete(k);
+  if (invoiceCache.size > 500) invoiceCache.clear();
+  invoiceCache.set(key, { at: Date.now(), invoices });
+  return invoices;
+}
+
+/** For tests. */
+export function clearInvoiceCacheForTests(): void {
+  invoiceCache.clear();
+}
+
 async function recentInvoices(stripe: Stripe, customerId: string): Promise<BillingInvoice[]> {
   const { data } = await stripe.invoices.list({ customer: customerId, limit: INVOICES_SHOWN });
   return data
@@ -100,7 +125,7 @@ export async function billingSummary(orgId: string, role: string): Promise<Billi
     billingOnline(stripe),
     prisma.billingAccount.findUnique({
       where: { organizationId: orgId },
-      select: { planKey: true, status: true, compReason: true, compedUntil: true, stripeCustomerId: true, stripeSubscriptionId: true },
+      select: { planKey: true, status: true, compReason: true, compedUntil: true, stripeCustomerId: true, stripeSubscriptionId: true, updatedAt: true },
     }),
   ]);
   const paying = !!row?.stripeSubscriptionId && row.status !== 'CANCELED';
@@ -130,7 +155,7 @@ export async function billingSummary(orgId: string, role: string): Promise<Billi
   let invoicesFailed = false;
   if (own && stripe && row?.stripeCustomerId) {
     try {
-      invoices = await recentInvoices(stripe, row.stripeCustomerId);
+      invoices = await cachedInvoices(stripe, row.stripeCustomerId, row.updatedAt instanceof Date ? String(row.updatedAt.getTime()) : '');
     } catch (e) {
       invoicesFailed = true;
       logger.warn('Could not list Stripe invoices', 'billing', { orgId, error: e instanceof Error ? e.message : String(e) });

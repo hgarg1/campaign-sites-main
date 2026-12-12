@@ -8,6 +8,8 @@ import { useTenantSettings } from '@/hooks/useTenant';
 import { useEffectiveRestrictions, RestrictionBanner } from '@/hooks/useRestrictions';
 import { PageLoading } from '@/components/ui/Skeleton';
 import { BillingLinkCard } from '@/components/tenant/billing/BillingLinkCard';
+import { seedKey, useDirtyFlag, useReportDirty } from '@/lib/live/form';
+import { ChangedElsewhere } from '@/components/ui/ChangedElsewhere';
 
 type Tab = 'general' | 'branding' | 'billing' | 'notifications';
 
@@ -18,16 +20,37 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'notifications', label: 'Notifications', icon: '🔔' },
 ];
 
+/** What the form starts from; also what "unsaved edits" are measured against. */
+function seedOf(data: NonNullable<ReturnType<typeof useTenantSettings>['data']>) {
+  return {
+    name: data.name || '',
+    slug: data.slug || '',
+    description: data.description || '',
+    customDomain: data.customDomain || '',
+    primaryColor: data.primaryColor || '#2563EB',
+    logoUrl: data.logoUrl || '',
+    faviconUrl: data.faviconUrl || '',
+    notifyOnBuildComplete: data.notifyOnBuildComplete ?? true,
+    notifyOnBuildFailed: data.notifyOnBuildFailed ?? true,
+    notifyOnTeamChanges: data.notifyOnTeamChanges ?? false,
+    autoPublishOnApproval: data.autoPublishOnApproval ?? true,
+    webhookUrl: data.webhookUrl || '',
+  };
+}
+
 export default function SettingsPage() {
   const params = useParams();
   const orgId = params.id as string;
   const [activeTab, setActiveTab] = useState<Tab>('general');
 
-  const { data, loading, updateSettings } = useTenantSettings(orgId);
+  // LIVE-8: while the form has unsaved edits, a change made elsewhere is held aside (and said), not typed over.
+  const [dirty, setDirty] = useDirtyFlag();
+  const [saving, setSaving] = useState(false);
+  // Only the fields this form edits are held; the rest (the webhook log, say) keeps following.
+  const { data, loading, updateSettings, changedElsewhere, takeLatest } = useTenantSettings(orgId, { hold: dirty, holdOn: seedOf, paused: saving });
   const { isBlocked, blockedReason, restrictions } = useEffectiveRestrictions(orgId);
   const settingsBlocked = isBlocked('settings', 'update');
   const brandingBlocked = isBlocked('branding', 'update');
-  const [saving, setSaving] = useState(false);
 
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
@@ -43,22 +66,28 @@ export default function SettingsPage() {
   const [webhookUrl, setWebhookUrl] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
 
+  const seed = data ? seedOf(data) : null;
   useEffect(() => {
-    if (data) {
-      setName(data.name || '');
-      setSlug(data.slug || '');
-      setDescription(data.description || '');
-      setCustomDomain(data.customDomain || '');
-      setPrimaryColor(data.primaryColor || '#2563EB');
-      setLogoUrl(data.logoUrl || '');
-      setFaviconUrl(data.faviconUrl || '');
-      setNotifyOnBuildComplete(data.notifyOnBuildComplete ?? true);
-      setNotifyOnBuildFailed(data.notifyOnBuildFailed ?? true);
-      setNotifyOnTeamChanges(data.notifyOnTeamChanges ?? false);
-      setAutoPublishOnApproval(data.autoPublishOnApproval ?? true);
-      setWebhookUrl(data.webhookUrl || '');
-    }
-  }, [data]);
+    if (!data) return;
+    const s = seedOf(data);
+    setName(s.name);
+    setSlug(s.slug);
+    setDescription(s.description);
+    setCustomDomain(s.customDomain);
+    setPrimaryColor(s.primaryColor);
+    setLogoUrl(s.logoUrl);
+    setFaviconUrl(s.faviconUrl);
+    setNotifyOnBuildComplete(s.notifyOnBuildComplete);
+    setNotifyOnBuildFailed(s.notifyOnBuildFailed);
+    setNotifyOnTeamChanges(s.notifyOnTeamChanges);
+    setAutoPublishOnApproval(s.autoPublishOnApproval);
+    setWebhookUrl(s.webhookUrl);
+  }, [seedKey(seed)]); // eslint-disable-line react-hooks/exhaustive-deps
+  useReportDirty(
+    setDirty,
+    { name, slug, description, customDomain, primaryColor, logoUrl, faviconUrl, notifyOnBuildComplete, notifyOnBuildFailed, notifyOnTeamChanges, autoPublishOnApproval, webhookUrl },
+    seed,
+  );
 
   const handleSave = async () => {
     setSaving(true);
@@ -105,6 +134,7 @@ export default function SettingsPage() {
           <RestrictionBanner sources={restrictions.sources} />
         </div>
       )}
+      <ChangedElsewhere show={changedElsewhere} onLoad={takeLatest} />
       <div className="flex flex-col gap-6 md:flex-row">
         <div className="w-full flex-shrink-0 md:w-48">
           <nav className="space-y-1">

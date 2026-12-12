@@ -229,3 +229,30 @@ export async function writeAuditLog(payload: {
     // Non-fatal
   }
 }
+
+/** How long one person's view of the same list counts as one view (LIVE-12). */
+export const VIEW_AUDIT_WINDOW_MS = 10 * 60 * 1000;
+
+/**
+ * Audits a view (who looked at supporters' details), once per person, list and
+ * page in VIEW_AUDIT_WINDOW_MS: a page left open refreshes itself every few
+ * seconds (docs/LIVE_STATE_PLAN.md), and each refresh is not a new look. The
+ * check is on the server's own record, so no client can opt out of the audit.
+ */
+export async function writeViewAudit(payload: Parameters<typeof writeAuditLog>[0]): Promise<void> {
+  try {
+    const seen = await prisma.serverLog.findFirst({
+      where: {
+        source: 'audit',
+        message: `[audit] ${payload.action} in org ${payload.orgId} by ${payload.actorUserId}`,
+        createdAt: { gte: new Date(Date.now() - VIEW_AUDIT_WINDOW_MS) },
+        metadata: { path: ['extra'], equals: (payload.extra ?? null) as never },
+      },
+      select: { id: true },
+    });
+    if (seen) return;
+  } catch {
+    // The check failing never skips the audit.
+  }
+  await writeAuditLog(payload);
+}

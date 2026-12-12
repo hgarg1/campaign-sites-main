@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { liveJson, useLiveRefresh } from '@/lib/live';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { FORM_DEFS, SUBMISSION_FORM_KINDS } from '@campaignsites/site-spec';
@@ -44,6 +45,22 @@ export default function SubmissionsPage() {
       })
       .catch((e) => setError(e instanceof Error ? e.message : 'Could not load submissions'));
   }, [api, kind, page]);
+  // LIVE-7: new sign-ups show as they arrive, on the same form and page.
+  // The list asked for now, for a refresh that started under another one (its rows are not shown).
+  const askingNow = useRef('');
+  askingNow.current = `${api}?kind=${kind}&page=${page}`;
+  useLiveRefresh(
+    async (signal) => {
+      const asked = `${api}?kind=${kind}&page=${page}`;
+      const d = await liveJson<{ data: NonNullable<typeof rows>; pagination: { total: number } }>(await fetch(asked, { cache: 'no-store', signal }));
+      if (asked !== askingNow.current) return;
+      setRows(d.data);
+      setTotal(d.pagination.total);
+      setError(null);
+    },
+    // From the first answer or failure on: a failed first load recovers on its own.
+    { enabled: rows !== null || error !== null },
+  );
 
   const columns = rows && rows.length ? [...new Set(rows.flatMap((r) => Object.keys(r.fields)))] : [];
 

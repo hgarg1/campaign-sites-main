@@ -26,7 +26,7 @@ const db = {
 jest.mock('@/lib/database', () => ({ prisma: db }));
 jest.mock('@/lib/logger', () => ({ logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn() } }));
 jest.mock('@/lib/website-access', () => ({ authorizeWebsiteRequest: jest.fn() }));
-jest.mock('@/app/api/tenant/auth-utils', () => ({ writeAuditLog: jest.fn() }));
+jest.mock('@/app/api/tenant/auth-utils', () => ({ writeAuditLog: jest.fn(), writeViewAudit: jest.fn() }));
 jest.mock('@campaignsites/provisioning-core', () => ({ ...jest.requireActual('@campaignsites/provisioning-core'), revalidateLiveFeed: jest.fn() }));
 
 import { NextRequest } from 'next/server';
@@ -37,7 +37,7 @@ import { sampleSections, sampleSite } from '@campaignsites/site-components/src/f
 import { POST as FORMS } from '@/app/api/render/forms/route';
 import { GET as LIST, POST as CREATE } from '@/app/api/tenant/[orgId]/websites/[websiteId]/entries/route';
 import { PATCH } from '@/app/api/tenant/[orgId]/websites/[websiteId]/entries/[entryId]/route';
-import { writeAuditLog } from '@/app/api/tenant/auth-utils';
+import { writeAuditLog, writeViewAudit } from '@/app/api/tenant/auth-utils';
 import { checkEntry, checkStaffEntry, planEntry, withOffset } from '@/lib/entries';
 import { FORM_HANDLERS } from '@/lib/form-handlers';
 import { LIVE_LOADERS, loadLiveFeed } from '@/lib/live-feeds';
@@ -245,7 +245,8 @@ describe('entries routes', () => {
     expect(q.where).toEqual({ websiteId: 'w1', feature: 'pressRequest', status: 'RECEIVED' });
     expect(q.select.ipHash).toBeUndefined();
     expect(q.select.dedupeKey).toBeUndefined();
-    expect(writeAuditLog).toHaveBeenCalledWith(expect.objectContaining({ action: 'website.entries.view' }));
+    // LIVE-12: a view is audited through the once-per-window writer (the page refreshes itself).
+    expect(writeViewAudit).toHaveBeenCalledWith(expect.objectContaining({ action: 'website.entries.view' }));
     expect((await list('?feature=nope')).status).toBe(404);
   });
 

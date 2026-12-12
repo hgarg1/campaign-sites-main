@@ -1,5 +1,6 @@
 'use client';
 
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { useCallback, useEffect, useState } from 'react';
 
 /**
@@ -48,6 +49,14 @@ export function LookOptionsPanel({ orgId, websiteId, refreshKey }: { orgId: stri
   useEffect(() => {
     void load();
   }, [load, refreshKey]);
+  // LIVE-7: a choice made elsewhere (a teammate, another tab), or a new build's options, show here.
+  useLiveRefresh(
+    async (signal) => {
+      const body = await liveJson<{ lookOptions: LookOptions | null }>(await fetch(url, { cache: 'no-store', signal }));
+      setData(body.lookOptions);
+    },
+    { paused: busy !== null, cadence: 'slow', topics: [`site:${websiteId}:build`, `site:${websiteId}:look`] },
+  );
 
   if (!data) return null;
 
@@ -59,6 +68,7 @@ export function LookOptionsPanel({ orgId, websiteId, refreshKey }: { orgId: stri
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : `HTTP ${res.status}`);
       setData({ ...data, chosen: index });
+      announceChange(`site:${websiteId}:look`);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'The look could not be changed');
     } finally {

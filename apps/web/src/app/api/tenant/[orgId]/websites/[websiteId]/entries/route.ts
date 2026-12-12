@@ -6,7 +6,7 @@ import { prisma } from '@/lib/database';
 import { checkStaffEntry, isOffset, isStaffFeature } from '@/lib/entries';
 import { logger } from '@/lib/logger';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
-import { writeAuditLog } from '@/app/api/tenant/auth-utils';
+import { writeAuditLog, writeViewAudit } from '@/app/api/tenant/auth-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -92,7 +92,7 @@ export async function GET(req: NextRequest, { params }: Params) {
     const nameOf = new Map(users.map((u) => [u.id, u.name || u.email]));
 
     if (def.access.resource === 'submissions') {
-      await writeAuditLog({ orgId: params.orgId, actorUserId: access.userId, action: 'website.entries.view', extra: { websiteId, feature, status, page } });
+      await writeViewAudit({ orgId: params.orgId, actorUserId: access.userId, action: 'website.entries.view', extra: { websiteId, feature, status, page } });
     }
     return NextResponse.json(
       {

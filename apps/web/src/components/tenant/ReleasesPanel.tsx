@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useDialogs } from '@/components/ui/Dialogs';
 
 /**
@@ -65,6 +66,22 @@ export function ReleasesPanel({
   onChanged?: () => void;
 }) {
   const dialogs = useDialogs();
+  // While a dialog asks about a release, the list under it stays put (LIVE-7).
+  const [asking, setAsking] = useState(false);
+  const ask = useMemo(() => {
+    const hold = async <R,>(p: Promise<R>) => {
+      setAsking(true);
+      try {
+        return await p;
+      } finally {
+        setAsking(false);
+      }
+    };
+    return {
+      confirm: (o: Parameters<typeof dialogs.confirm>[0]) => hold(dialogs.confirm(o)),
+      prompt: (o: Parameters<typeof dialogs.prompt>[0]) => hold(dialogs.prompt(o)),
+    };
+  }, [dialogs]);
   const base = `/api/tenant/${orgId}/websites/${websiteId}`;
   const [releases, setReleases] = useState<Release[]>([]);
   const [liveId, setLiveId] = useState<string | null>(null);
@@ -75,16 +92,20 @@ export function ReleasesPanel({
   const [error, setError] = useState<string | null>(null);
   const [issues, setIssues] = useState<Issue[]>([]);
 
-  const load = useCallback(async () => {
+  const LOAD_FAILED = 'Could not load releases';
+  /** Quiet: a live refresh, whose failure is thrown for the indicator and keeps the list shown. */
+  const load = useCallback(async (quiet = false, signal?: AbortSignal) => {
     try {
-      const res = await fetch(`${base}/releases`, { cache: 'no-store' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const body = (await res.json()) as { liveReleaseId: string | null; releases: Release[]; canApprove?: boolean };
+      const res = await fetch(`${base}/releases`, { cache: 'no-store', signal });
+      const body = await liveJson<{ liveReleaseId: string | null; releases: Release[]; canApprove?: boolean }>(res);
       setReleases(body.releases);
       setLiveId(body.liveReleaseId);
       setApprover(Boolean(body.canApprove));
-    } catch {
-      setError('Could not load releases');
+      // A load that works ends a load failure (an action's error stays until the next action).
+      setError((e) => (e === LOAD_FAILED ? null : e));
+    } catch (e) {
+      if (quiet) throw e;
+      setError(LOAD_FAILED);
     } finally {
       setLoading(false);
     }
@@ -93,6 +114,8 @@ export function ReleasesPanel({
   useEffect(() => {
     load();
   }, [load]);
+  // LIVE-7: a release built, approved, published or rolled back elsewhere shows here.
+  useLiveRefresh((signal) => load(true, signal), { paused: busy !== null || asking, topics: [`site:${websiteId}:releases`, `site:${websiteId}:build`] });
 
   async function run(key: string, url: string, body: unknown, done: (data: Record<string, unknown>) => string) {
     setBusy(key);
@@ -109,7 +132,7 @@ export function ReleasesPanel({
       // ADD-10: the draft leaves out a site addition that is live. Only on purpose.
       if (res.status === 409 && data.reason === 'drops_additions' && !(body as { dropAdditions?: boolean })?.dropAdditions) {
         setBusy(null);
-        const ok = await dialogs.confirm({
+        const ok = await ask.confirm({
           title: 'Take site additions off the site?',
           body: `${String(data.error ?? '')} Publish anyway to remove ${Array.isArray(data.additions) && data.additions.length > 1 ? 'them' : 'it'}, or cancel and add ${Array.isArray(data.additions) && data.additions.length > 1 ? 'them' : 'it'} back to the draft first.`,
           emoji: '⚠️',
@@ -127,6 +150,7 @@ export function ReleasesPanel({
       let text = done(data);
       if (data.cacheRefreshed === false) text += ' The live site may take up to an hour to show it.';
       setMessage(text);
+      announceChange(`site:${websiteId}:releases`);
       await load();
       onChanged?.();
     } catch {
@@ -196,7 +220,7 @@ export function ReleasesPanel({
               type="button"
               disabled={busy !== null}
               onClick={async () => {
-                if (!(await dialogs.confirm({ title: 'Take the site offline?', body: 'Visitors will see a “not found” page until you publish again. Your releases are kept.', emoji: '📴', tone: 'warning', confirmLabel: 'Take offline' }))) return;
+                if (!(await ask.confirm({ title: 'Take the site offline?', body: 'Visitors will see a “not found” page until you publish again. Your releases are kept.', emoji: '📴', tone: 'warning', confirmLabel: 'Take offline' }))) return;
                 run('unpublish', `${base}/unpublish`, {}, () => 'Unpublished. The site is offline.');
               }}
               className="bg-yellow-100 text-yellow-800 hover:bg-yellow-200 border border-yellow-200 rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50"
@@ -299,7 +323,7 @@ export function ReleasesPanel({
                         type="button"
                         disabled={busy !== null}
                         onClick={async () => {
-                          const note = await dialogs.prompt({ title: 'Reject this release?', body: 'It will not go live. The team sees your note.', emoji: '✋', tone: 'warning', label: 'Why is it rejected? (optional)', multiline: true, confirmLabel: 'Reject release' });
+                          const note = await ask.prompt({ title: 'Reject this release?', body: 'It will not go live. The team sees your note.', emoji: '✋', tone: 'warning', label: 'Why is it rejected? (optional)', multiline: true, confirmLabel: 'Reject release' });
                           if (note === null) return;
                           run(`reject:${r.id}`, `${base}/releases/${r.id}/approve`, { decision: 'reject', note }, () => 'Rejected.');
                         }}
@@ -314,7 +338,7 @@ export function ReleasesPanel({
                       type="button"
                       disabled={busy !== null}
                       onClick={async () => {
-                        if (older && !(await dialogs.confirm({ title: 'Roll back to this release?', body: 'It replaces what is live now. You can publish the newer release again later.', emoji: '⏪', tone: 'warning', confirmLabel: 'Roll back' }))) return;
+                        if (older && !(await ask.confirm({ title: 'Roll back to this release?', body: 'It replaces what is live now. You can publish the newer release again later.', emoji: '⏪', tone: 'warning', confirmLabel: 'Roll back' }))) return;
                         run(`release:${r.id}`, `${base}/publish`, { releaseId: r.id }, (d) =>
                           d.action === 'rollback' ? 'Rolled back. This release is live.' : 'Published. This release is live.',
                         );

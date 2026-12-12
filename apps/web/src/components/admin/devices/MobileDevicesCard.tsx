@@ -10,6 +10,7 @@
  *   needs security:manage_sessions and a reason, which the audit log records.
  */
 
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { useCallback, useEffect, useState } from 'react';
 import { useDialogs } from '@/components/ui/Dialogs';
 import { useToast } from '@/components/admin/shared/ToastContext';
@@ -82,6 +83,15 @@ export function MobileDevicesCard(props: Props) {
   useEffect(() => {
     void load();
   }, [load]);
+  // LIVE-8: a phone signed in or out elsewhere shows here.
+  useLiveRefresh(
+    async (signal) => {
+      const body = await liveJson<{ devices?: Device[] }>(await fetch(listUrl, { cache: 'no-store', signal }));
+      setDevices(body.devices ?? []);
+      setLoadError(null);
+    },
+    { enabled: devices !== null || loadError !== null, paused: busy !== null, cadence: 'slow', topics: ['devices'] },
+  );
 
   const signOut = async (device: Device) => {
     let justification: string | undefined;
@@ -129,6 +139,7 @@ export function MobileDevicesCard(props: Props) {
       if (!res.ok) throw new Error(body.error || 'The device could not be signed out.');
       toast.success('Phone signed out', `${deviceName(device)} is no longer signed in to the app.`);
       setDevices((list) => (list ?? []).filter((d) => d.id !== device.id));
+      announceChange('devices');
     } catch (err) {
       toast.error('Could not sign the phone out', err instanceof Error ? err.message : 'Try again.');
     } finally {

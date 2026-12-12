@@ -1,6 +1,9 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { seedKey, useDirtyFlag, useReportDirty } from '@/lib/live/form';
+import { ChangedElsewhere } from '@/components/ui/ChangedElsewhere';
+import { liveJson, useLiveRefresh } from '@/lib/live';
+import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { TenantLayout } from '@/components/tenant/shared';
@@ -50,12 +53,26 @@ function ColorField({
   );
 }
 
+/** What the branding form edits: only a change to these is held while it has edits. */
+const seedOf = (d: any) => ({
+  primaryColor: d.primaryColor || DEFAULT_THEME.primaryColor,
+  secondaryColor: d.secondaryColor || DEFAULT_THEME.secondaryColor,
+  accentColor: d.accentColor || DEFAULT_THEME.accentColor,
+  sidebarFrom: d.sidebarFrom || DEFAULT_THEME.sidebarFrom,
+  sidebarTo: d.sidebarTo || DEFAULT_THEME.sidebarTo,
+  topbarBg: d.topbarBg || DEFAULT_THEME.topbarBg,
+  logoUrl: d.logoUrl || '',
+  faviconUrl: d.faviconUrl || '',
+});
+
 export default function BrandingPage() {
   const params = useParams();
   const orgId = params.id as string;
 
-  const { data, loading, updateSettings } = useTenantSettings(orgId);
+  // LIVE-8: while the form has unsaved edits, a change made elsewhere is held aside (and said), not typed over.
+  const [dirty, setDirty] = useDirtyFlag();
   const [saving, setSaving] = useState(false);
+  const { data, loading, updateSettings, changedElsewhere, takeLatest } = useTenantSettings(orgId, { hold: dirty, holdOn: seedOf, paused: saving });
   const [msg, setMsg] = useState<string | null>(null);
 
   const [primaryColor, setPrimaryColor] = useState(DEFAULT_THEME.primaryColor);
@@ -75,37 +92,39 @@ export default function BrandingPage() {
   const painted = portalPrimary(primaryColor);
 
   // Populate from settings data
+  const seed = data ? seedOf(data) : null;
   useEffect(() => {
     if (data) {
-      const d = data as any;
-      setPrimaryColor(d.primaryColor || DEFAULT_THEME.primaryColor);
-      setSecondaryColor(d.secondaryColor || DEFAULT_THEME.secondaryColor);
-      setAccentColor(d.accentColor || DEFAULT_THEME.accentColor);
-      setSidebarFrom(d.sidebarFrom || DEFAULT_THEME.sidebarFrom);
-      setSidebarTo(d.sidebarTo || DEFAULT_THEME.sidebarTo);
-      setTopbarBg(d.topbarBg || DEFAULT_THEME.topbarBg);
-      setLogoUrl(d.logoUrl || '');
-      setFaviconUrl(d.faviconUrl || '');
+      const s = seedOf(data);
+      setPrimaryColor(s.primaryColor);
+      setSecondaryColor(s.secondaryColor);
+      setAccentColor(s.accentColor);
+      setSidebarFrom(s.sidebarFrom);
+      setSidebarTo(s.sidebarTo);
+      setTopbarBg(s.topbarBg);
+      setLogoUrl(s.logoUrl);
+      setFaviconUrl(s.faviconUrl);
     }
-  }, [data]);
+  }, [seedKey(seed)]); // eslint-disable-line react-hooks/exhaustive-deps
+  useReportDirty(setDirty, { primaryColor, secondaryColor, accentColor, sidebarFrom, sidebarTo, topbarBg, logoUrl, faviconUrl }, seed);
 
-  // Fetch effective theme + party affiliation
+  // Fetch effective theme + party affiliation; LIVE-8: a parent's change of theme shows here too.
+  const loadInherited = useCallback(
+    async (signal?: AbortSignal) => {
+      const [theme, org] = await Promise.all([
+        fetch(`/api/tenant/${orgId}/effective-theme`, { cache: 'no-store', signal }).then((r) => liveJson<{ theme?: TenantTheme; inheritedFrom?: string }>(r)),
+        fetch(`/api/tenant/${orgId}`, { cache: 'no-store', signal }).then((r) => liveJson<{ partyAffiliation?: string }>(r)),
+      ]);
+      if (theme?.theme) setInheritedTheme(theme.theme);
+      setInheritedFrom(theme?.inheritedFrom ?? null);
+      setPartyAffiliation(org?.partyAffiliation ?? null);
+    },
+    [orgId],
+  );
   useEffect(() => {
-    fetch(`/api/tenant/${orgId}/effective-theme`)
-      .then(r => r.ok ? r.json() : null)
-      .then(res => {
-        if (res?.theme) setInheritedTheme(res.theme);
-        if (res?.inheritedFrom) setInheritedFrom(res.inheritedFrom);
-      })
-      .catch(() => {});
-
-    fetch(`/api/tenant/${orgId}`)
-      .then(r => r.ok ? r.json() : null)
-      .then(res => {
-        if (res?.partyAffiliation) setPartyAffiliation(res.partyAffiliation);
-      })
-      .catch(() => {});
-  }, [orgId]);
+    loadInherited().catch(() => {});
+  }, [loadInherited]);
+  useLiveRefresh(loadInherited, { cadence: 'slow', topics: [`org:${orgId}:settings`] });
 
   const handleSave = async () => {
     setSaving(true);
@@ -165,6 +184,7 @@ export default function BrandingPage() {
       <div className="flex gap-8 items-start">
         {/* Left: form */}
         <div className="flex-1 max-w-2xl space-y-6">
+          <ChangedElsewhere show={changedElsewhere} onLoad={takeLatest} what="the branding" />
           {/* Palette */}
           <div className="bg-white rounded-xl border border-gray-200 p-6 space-y-6">
             <div className="flex items-center justify-between">

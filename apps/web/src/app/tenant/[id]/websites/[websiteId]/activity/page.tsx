@@ -1,5 +1,6 @@
 'use client';
 
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -126,6 +127,23 @@ export default function ActivityPage() {
     setRows(null);
     load();
   }, [load]);
+  // LIVE-7: new entries and ones a teammate handled show here, on the same tab and page.
+  // Not while a reply is being written: its entry could move out of the list under it.
+  useLiveRefresh(
+    async (signal) => {
+      const [summary, list] = await Promise.all([
+        fetch(api, { cache: 'no-store', signal }).then((r) => liveJson<{ features: typeof features }>(r)),
+        feature ? fetch(`${api}?feature=${feature}&status=${status}&page=${page}`, { cache: 'no-store', signal }).then((r) => liveJson<{ data: Entry[]; pagination: { total: number } }>(r)) : null,
+      ]);
+      setFeatures(summary.features);
+      if (list) {
+        setRows(list.data);
+        setTotal(list.pagination.total);
+      }
+      setError(null);
+    },
+    { enabled: rows !== null, paused: busy !== null, editing: Object.values(replies).some((v) => v.trim() !== ''), topics: [`site:${websiteId}:activity`] },
+  );
 
   function pick(f: EntryFeature) {
     setFeature(f);
@@ -143,6 +161,7 @@ export default function ActivityPage() {
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
       if (d.refreshed === false) setNotice('Saved. The live site could not be told to refresh, so the change may take a few minutes to show.');
+      announceChange(`site:${websiteId}:activity`);
       await Promise.all([load(), loadSummary()]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save that');
@@ -169,6 +188,7 @@ export default function ActivityPage() {
       if (!r.ok) throw new Error(d.issues?.map((i: { message: string }) => i.message).join(' ') || d.error || `HTTP ${r.status}`);
       form.reset();
       setNotice(d.refreshed === false ? 'Posted. The live site could not be told to refresh, so it may take a few minutes to show.' : 'Posted. It is on the live site now.');
+      announceChange(`site:${websiteId}:activity`);
       await Promise.all([load(), loadSummary()]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not post that');

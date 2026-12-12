@@ -1,5 +1,6 @@
 'use client';
 
+import { announceChange, assertAllOk, useLiveRefresh } from '@/lib/live';
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
@@ -236,15 +237,19 @@ export default function HierarchyPage() {
   const [error, setError] = useState<string | null>(null);
   const [governanceMessage, setGovernanceMessage] = useState<string | null>(null);
 
-  const fetchAll = async () => {
-    setLoading(true);
-    setError(null);
+  /** Quiet: a live refresh (no loading state; a failure is thrown and keeps what is shown). */
+  const fetchAll = async (quiet = false, signal?: AbortSignal) => {
+    if (!quiet) {
+      setLoading(true);
+      setError(null);
+    }
     try {
+      const get = (u: string) => globalThis.fetch(u, { cache: 'no-store', signal });
       const [hierarchyRes, ancestryRes, aggregateRes, ownersRes] = await Promise.all([
-        globalThis.fetch(`/api/tenant/${orgId}/hierarchy`),
-        globalThis.fetch(`/api/tenant/${orgId}/ancestry`),
-        globalThis.fetch(`/api/tenant/${orgId}/descendants/aggregate`),
-        globalThis.fetch(`/api/tenant/${orgId}/owners`),
+        get(`/api/tenant/${orgId}/hierarchy`),
+        get(`/api/tenant/${orgId}/ancestry`),
+        get(`/api/tenant/${orgId}/descendants/aggregate`),
+        get(`/api/tenant/${orgId}/owners`),
       ]);
 
       if (hierarchyRes.ok) {
@@ -265,14 +270,23 @@ export default function HierarchyPage() {
         const oData = await ownersRes.json();
         setOwnerships(oData.data ?? []);
       }
+      if (quiet) {
+        // Co-owners are for admins: a member's 403 there is how the first load went too, not a change.
+        assertAllOk(hierarchyRes, ancestryRes, aggregateRes);
+        if (!ownersRes.ok && ownersRes.status !== 403) throw new Error(`HTTP ${ownersRes.status}`);
+        setError(null);
+      }
     } catch (e) {
+      if (quiet) throw e;
       setError(e instanceof Error ? e.message : 'Failed to load hierarchy');
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   };
 
   useEffect(() => { fetchAll(); }, [orgId]);
+  // LIVE-8: a child created, suspended or moved elsewhere, and its counts, show here.
+  useLiveRefresh((signal) => fetchAll(true, signal), { enabled: !loading, paused: actionLoading !== null, topics: [`org:${orgId}:hierarchy`, `org:${orgId}:ownership`] });
 
   const handleSuspend = async (childId: string) => {
     setActionLoading(childId + '-suspend');
@@ -283,7 +297,8 @@ export default function HierarchyPage() {
         setGovernanceMessage('Governance proposal created — all co-owners must approve before the suspension takes effect.');
         setTimeout(() => setGovernanceMessage(null), 8000);
       }
-      await fetchAll();
+      announceChange(`org:${orgId}:hierarchy`, `org:${childId}`);
+      await fetchAll(true).catch(() => undefined);
     } finally {
       setActionLoading(null);
     }
@@ -298,7 +313,8 @@ export default function HierarchyPage() {
         setGovernanceMessage('Governance proposal created — all co-owners must approve before reactivation takes effect.');
         setTimeout(() => setGovernanceMessage(null), 8000);
       }
-      await fetchAll();
+      announceChange(`org:${orgId}:hierarchy`, `org:${childId}`);
+      await fetchAll(true).catch(() => undefined);
     } finally {
       setActionLoading(null);
     }
@@ -376,7 +392,7 @@ export default function HierarchyPage() {
       )}
 
       {/* Co-Parent Owners */}
-      <CoOwnersSection orgId={orgId} ownerships={ownerships} onRefresh={fetchAll} />
+      <CoOwnersSection orgId={orgId} ownerships={ownerships} onRefresh={() => { announceChange(`org:${orgId}:ownership`, `org:${orgId}:hierarchy`); void fetchAll(true).catch(() => undefined); }} />
 
       {/* Direct Children */}
       <div className="flex items-center justify-between mb-4">

@@ -37,12 +37,13 @@ jest.mock('@/lib/billing/entitlements', () => {
 });
 
 import { planUsage } from '@/lib/billing/plan-usage';
-import { billingStanding, billingSummary } from '@/lib/billing/summary';
+import { INVOICES_FRESH_MS, billingStanding, billingSummary, clearInvoiceCacheForTests } from '@/lib/billing/summary';
 
 const usage = (over: Row = {}) => ({ plan: { key: 'starter', name: 'Starter' }, standing: 'good', ended: false, billedThrough: false, pool: null, account: { status: 'ACTIVE' }, ...over });
 
 beforeEach(() => {
   jest.clearAllMocks();
+  clearInvoiceCacheForTests();
   state.account = { planKey: 'starter', status: 'ACTIVE', compReason: null, compedUntil: null, stripeCustomerId: 'cus_1', stripeSubscriptionId: 'sub_1' };
   state.usage = usage();
   state.stripe = { invoices: { list: invoicesList } };
@@ -121,6 +122,33 @@ describe('billingSummary', () => {
   it('a Stripe failure on invoices says so instead of failing the page', async () => {
     invoicesList.mockRejectedValueOnce(new Error('boom'));
     expect(await billingSummary('o1', 'OWNER')).toMatchObject({ invoices: null, invoicesFailed: true, account: { subscribed: true } });
+  });
+
+  it('LIVE-12: an open page refreshing does not ask Stripe each time; a change to the account asks at once', async () => {
+    const now = jest.spyOn(Date, 'now');
+    const at = (ms: number) => now.mockReturnValue(NOW.getTime() + ms);
+    state.account = { ...state.account, updatedAt: new Date(NOW.getTime() - DAY) };
+    at(0);
+    await billingSummary('o1', 'OWNER');
+    at(INVOICES_FRESH_MS - 1);
+    expect(await billingSummary('o1', 'OWNER')).toMatchObject({ invoices: [{ id: 'in_1' }] });
+    expect(invoicesList).toHaveBeenCalledTimes(1);
+    at(INVOICES_FRESH_MS + 1);
+    await billingSummary('o1', 'OWNER');
+    expect(invoicesList).toHaveBeenCalledTimes(2);
+    // The webhook updated the account (a payment, a plan change): the list is read again.
+    state.account = { ...state.account, updatedAt: new Date(NOW.getTime()) };
+    at(INVOICES_FRESH_MS + 2);
+    await billingSummary('o1', 'OWNER');
+    expect(invoicesList).toHaveBeenCalledTimes(3);
+    now.mockRestore();
+  });
+
+  it('a failed invoice list is not kept: the next refresh asks again', async () => {
+    invoicesList.mockRejectedValueOnce(new Error('boom'));
+    await billingSummary('o1', 'OWNER');
+    expect(await billingSummary('o1', 'OWNER')).toMatchObject({ invoicesFailed: false, invoices: [{ id: 'in_1' }] });
+    expect(invoicesList).toHaveBeenCalledTimes(2);
   });
 });
 

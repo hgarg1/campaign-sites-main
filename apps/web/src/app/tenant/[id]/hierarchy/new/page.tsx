@@ -1,5 +1,6 @@
 'use client';
 
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -33,6 +34,14 @@ export default function NewChildOrgPage() {
       .then(data => setCanCreate(data?.tree?.canCreateChildren ?? false))
       .catch(() => setCanCreate(false));
   }, [orgId]);
+  // LIVE-8: if creating children is allowed or stopped elsewhere, the form says so before it is sent.
+  useLiveRefresh(
+    async (signal) => {
+      const data = await liveJson<{ tree?: { canCreateChildren?: boolean } }>(await globalThis.fetch(`/api/tenant/${orgId}/hierarchy`, { cache: 'no-store', signal }));
+      setCanCreate(data?.tree?.canCreateChildren ?? false);
+    },
+    { cadence: 'slow', paused: submitting, topics: [`org:${orgId}:hierarchy`] },
+  );
 
   useEffect(() => {
     if (!slugManual) {
@@ -71,6 +80,7 @@ export default function NewChildOrgPage() {
         body: JSON.stringify({ name, slug }),
       });
       if (!res.ok) throw responseError(await res.json().catch(() => ({})), res.status, 'The organization wasn’t created. Try again.');
+      announceChange(`org:${orgId}:hierarchy`);
       router.push(`/tenant/${orgId}/hierarchy`);
     } catch (e) {
       // BILL-8: organizations under yours are a plan feature.
@@ -92,7 +102,9 @@ export default function NewChildOrgPage() {
     );
   }
 
-  if (canCreate === false) {
+  // Turned off elsewhere while the form is being filled in: the form stays, with the reason, and cannot be sent.
+  const stopped = canCreate === false && (name !== '' || slug !== '');
+  if (canCreate === false && !stopped) {
     return (
       <TenantLayout title="Create Child Organization" orgId={orgId}>
         <div className="bg-red-50 border border-red-200 rounded-xl p-8 text-center">
@@ -117,6 +129,13 @@ export default function NewChildOrgPage() {
         <div className="bg-white rounded-xl border border-gray-200 p-6">
           <h2 className="text-lg font-bold text-gray-900 mb-6">New Child Organization</h2>
 
+          <div role="status">
+            {stopped && (
+              <p className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800 ring-1 ring-inset ring-red-200">
+                <span aria-hidden="true">🚫 </span>Creating child organizations was just turned off for your organization, so this one can’t be created.
+              </p>
+            )}
+          </div>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label htmlFor="f4df7119" className="block text-sm font-medium text-gray-700 mb-1">Organization Name <span className="text-red-500">*</span></label>
@@ -165,7 +184,7 @@ export default function NewChildOrgPage() {
             <div className="flex gap-3 pt-2">
               <button
                 type="submit"
-                disabled={submitting || !name || !slug || !!slugError}
+                disabled={stopped || submitting || !name || !slug || !!slugError}
                 className="bg-brand text-white rounded-lg px-4 py-2 text-sm font-medium hover:bg-brand-700 disabled:opacity-50 flex items-center gap-2"
               >
                 {submitting && <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>}

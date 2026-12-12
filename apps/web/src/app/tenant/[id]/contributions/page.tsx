@@ -5,7 +5,8 @@
  * each reached the CRM. Events the sync gave up on show why and can be
  * retried once the cause is fixed.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { TenantLayout } from '@/components/tenant/shared';
@@ -85,6 +86,21 @@ export default function ContributionsPage() {
   useEffect(() => {
     load();
   }, [load]);
+  // LIVE-8: new contributions and sync results show as they arrive, keeping the filter.
+  // The filter now, for a refresh that started under another one (its rows are not shown).
+  const filterNow = useRef(filter);
+  filterNow.current = filter;
+  useLiveRefresh(
+    async (signal) => {
+      const asked = filter;
+      const json = await liveJson<{ data: typeof rows; counts?: typeof counts }>(await fetch(`/api/tenant/${orgId}/contributions${asked ? `?status=${asked}` : ''}`, { cache: 'no-store', signal }));
+      if (asked !== filterNow.current) return;
+      setRows(json.data);
+      setCounts(json.counts ?? {});
+      setError(null);
+    },
+    { enabled: !loading, paused: retrying !== null, topics: [`org:${orgId}:contributions`] },
+  );
 
   const retry = async (ids?: string[]) => {
     setRetrying(ids?.[0] ?? 'all');
@@ -92,8 +108,9 @@ export default function ContributionsPage() {
       const res = await fetch(`/api/tenant/${orgId}/contributions/retry`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ids ? { ids } : {}) });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? 'Could not retry');
-      setMsg(`${json.retried} sent again. Refresh in a minute to see the result.`);
+      setMsg(`${json.retried} sent again. The results show here as they come in.`);
       setTimeout(() => setMsg(null), 5000);
+      announceChange(`org:${orgId}:contributions`);
       await load();
     } catch (e) {
       setMsg(e instanceof Error ? e.message : 'Could not retry');

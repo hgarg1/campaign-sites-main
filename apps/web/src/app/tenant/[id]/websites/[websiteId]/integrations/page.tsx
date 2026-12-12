@@ -68,7 +68,6 @@ export default function WebsiteIntegrationsPage() {
   const orgId = params.id as string;
   const websiteId = params.websiteId as string;
 
-  const { data, loading, refetch, createIntegration, updateIntegration, deleteIntegration } = useTenantWebsiteIntegrations(orgId, websiteId);
 
   const [msg, setMsg] = useState<string | null>(null);
   const [msgError, setMsgError] = useState(false);
@@ -93,6 +92,11 @@ export default function WebsiteIntegrationsPage() {
   };
   const [editing, setEditing] = useState<{ provider: ProviderDef; integration: TenantWebsiteIntegration } | null>(null);
   const [editConfig, setEditConfig] = useState<Record<string, string>>({});
+  // LIVE-7: the site's integrations follow changes made elsewhere; not under an open settings form.
+  const { data, loading, refetch, createIntegration, updateIntegration, deleteIntegration } = useTenantWebsiteIntegrations(orgId, websiteId, {
+    editing: editing !== null,
+    paused: saving !== null,
+  });
 
   const saveEdit = async () => {
     if (!editing) return;
