@@ -9,6 +9,8 @@ import { thumbUrl } from '@/components/editor/MediaPicker';
 import { PreviewCard } from '@/components/tenant/additions/PreviewCard';
 import { ApprovalPanel, showsApproval, type ApprovalContext } from '@/components/tenant/additions/ApprovalPanel';
 import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
+import { UpgradePrompt } from '@/components/tenant/billing/UpgradePrompt';
+import type { PlanRefusal } from '@/lib/billing/refusal-client';
 import { Progress, STATUS, Skeleton, StatusBadge, WorkingBar, isWorking, nextStep, placementText, readJson, targetText, type Addition, type AdditionsIndex } from '@/components/tenant/additions/shared';
 
 const WITHDRAWABLE = new Set(['DRAFT', 'FITTING', 'FIT_FAILED', 'NEEDS_COMPONENT', 'COMPONENT_BUILDING', 'PREVIEW_READY', 'AWAITING_SIGNOFF', 'AWAITING_APPROVAL', 'APPROVED', 'STALE']);
@@ -25,7 +27,8 @@ export default function AdditionPage() {
 
   const [index, setIndex] = useState<AdditionsIndex | null>(null);
   const [addition, setAddition] = useState<Addition | null>(null);
-  const [ctx, setCtx] = useState<ApprovalContext | null>(null);
+  // BILL-20: the request also says whether the plan includes building a new component.
+  const [ctx, setCtx] = useState<(ApprovalContext & { componentRefusal?: PlanRefusal | null }) | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -194,6 +197,9 @@ export default function AdditionPage() {
               <p className="mt-4 text-sm text-gray-700">{nextStep(addition).lead}</p>
               {working && <WorkingBar label={STATUS[addition.status].label} />}
               {nextStep(addition).detail && <p className="mt-2 text-sm text-gray-600">{nextStep(addition).detail}</p>}
+              {addition.status === 'NEEDS_COMPONENT' && ctx?.componentRefusal && (
+                <UpgradePrompt refusal={ctx.componentRefusal} orgId={orgId} role="status" focusOnShow={false} className="mt-4" />
+              )}
               {addition.staffNote && (
                 <div className="mt-4 rounded-lg bg-gray-50 p-3">
                   <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">From platform staff</p>

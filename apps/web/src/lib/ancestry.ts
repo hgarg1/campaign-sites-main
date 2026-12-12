@@ -141,7 +141,8 @@ export async function getAncestorIds(
 export async function isAncestor(
   candidateAncestorId: string,
   descendantId: string,
-  db: PrismaClient = defaultPrisma
+  // A transaction's client too: with one connection per function, a read outside the transaction would wait on it.
+  db: Pick<PrismaClient, 'organizationAncestry'> = defaultPrisma
 ): Promise<boolean> {
   const row = await db.organizationAncestry.findFirst({
     where: { ancestorId: candidateAncestorId, descendantId, depth: { gt: 0 } },

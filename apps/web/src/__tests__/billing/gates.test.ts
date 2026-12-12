@@ -56,7 +56,7 @@ jest.mock('@/lib/site-media', () => ({
 
 import { NextRequest } from 'next/server';
 import { logger } from '@/lib/logger';
-import { effectiveWhiteLabel, featureGate, isCrmProvider, refusalResponse, withinLimit } from '@/lib/billing/gates';
+import { componentPlan, componentPlans, effectiveWhiteLabel, featureGate, isCrmProvider, refusalResponse, withinLimit } from '@/lib/billing/gates';
 import { requireLimit } from '@/lib/billing/entitlements';
 import { POST as addCoParent } from '@/app/api/tenant/[orgId]/owners/route';
 import { executeAction } from '@/lib/governance';
@@ -286,4 +286,36 @@ describe('never gated', () => {
       expect(src).not.toMatch(/billing|entitlements/);
     },
   );
+});
+
+describe('componentPlan (BILL-20, B12)', () => {
+  it('Legacy and Enterprise include a new component; nothing to show the tenant', async () => {
+    mockEntitlements.mockResolvedValue(fakeEntitlements());
+    expect(await componentPlan('o1')).toEqual({ included: true, planName: 'Legacy', ended: false, refusal: null });
+  });
+
+  it('on Starter the request still goes to staff; the tenant is told it is quoted, and which plan includes it', async () => {
+    mockEntitlements.mockResolvedValue(starterEntitlements());
+    const p = await componentPlan('o1');
+    expect(p).toMatchObject({ included: false, planName: 'Starter' });
+    expect(p.refusal).toEqual({
+      error: 'Building a new section isn’t included in your Starter plan. Platform staff will still look at your request and can quote a one-off build.',
+      reason: 'plan_feature',
+      upgrade: { feature: 'customComponents', needs: 'enterprise' },
+    });
+  });
+
+  it('a plan that ended says so; an org paid for by another says only that org can change it', async () => {
+    mockEntitlements.mockResolvedValue(fakeEntitlements({ ended: true, features: { ...fakeEntitlements().features, customComponents: false } }));
+    expect((await componentPlan('o1')).refusal?.error).toMatch(/^Your Legacy plan has ended, so building a new section isn’t included\./);
+    mockEntitlements.mockResolvedValue(starterEntitlements({ payerOrgId: 'p1' }));
+    expect((await componentPlan('o1')).refusal).toMatchObject({ billedThrough: true });
+  });
+
+  it('componentPlans answers for each org once, and leaves out one it could not read', async () => {
+    mockEntitlements.mockResolvedValueOnce(fakeEntitlements()).mockRejectedValueOnce(new Error('db down'));
+    const m = await componentPlans(['o1', 'o1', 'o2']);
+    expect(mockEntitlements).toHaveBeenCalledTimes(2);
+    expect([...m.values()]).toEqual([true]);
+  });
 });

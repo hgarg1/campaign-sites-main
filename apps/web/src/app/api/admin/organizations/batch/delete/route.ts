@@ -11,6 +11,8 @@ import { prisma } from '@/lib/database';
 import { hasSystemAdminPermission } from '@/lib/rbac';
 import { logSystemAdminAction } from '@/lib/audit-log';
 import { getRequestUserId } from '@/lib/request-session';
+import { lockBillingLinks } from '@/lib/billing/links';
+import { closeOrgSubscription, orgsPaidFor } from '@/lib/billing/lifecycle';
 
 export const dynamic = 'force-dynamic';
 
@@ -78,13 +80,25 @@ export async function POST(request: NextRequest) {
           continue;
         }
 
-        // Perform soft delete by setting deletedAt
-        await prisma.organization.update({
-          where: { id: orgId },
-          data: { deletedAt: new Date() },
+        // BILL-19: refused while it pays for other organizations (they would lose their plan without
+        // notice); checked under the payer-links lock, so no new link can slip in before the delete.
+        const paidFor = await prisma.$transaction(async (tx) => {
+          await lockBillingLinks(tx);
+          const n = await orgsPaidFor(tx, orgId);
+          if (n === 0) await tx.organization.update({ where: { id: orgId }, data: { deletedAt: new Date() } });
+          return n;
         });
+        if (paidFor > 0) {
+          failed.push({
+            orgId,
+            reason: `It pays for ${paidFor} other organization${paidFor === 1 ? '' : 's'}. Stop billing ${paidFor === 1 ? 'it' : 'them'} through this one first (their Billing tab).`,
+          });
+          continue;
+        }
 
         deleted.push(orgId);
+        // BILL-19: its subscription ends at the period end (the hourly sweep retries a failure).
+        await closeOrgSubscription(orgId, 'organization deleted');
 
         // Log each deletion separately with same justification
         await logSystemAdminAction({

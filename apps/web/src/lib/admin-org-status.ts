@@ -76,6 +76,15 @@ export async function changeOrganizationStatus(input: {
     status: 'success',
   });
   await emitDomainEvent(rule.event, { orgId: org.id, actorUserId: input.actorId, source: rule.source });
+  // BILL-19: a deactivated org stops being charged at the period end (orgs below it, by the hourly sweep).
+  if (rule.to === 'DEACTIVATED') {
+    const { closeOrgSubscription } = await import('@/lib/billing/lifecycle');
+    await closeOrgSubscription(org.id, 'organization deactivated');
+  } else if (rule.to === 'ACTIVE' && read === 'DEACTIVATED') {
+    // Charged again, with any downgrade the owner had scheduled (this org and those below it).
+    const { reopenClosedSubscriptions } = await import('@/lib/billing/lifecycle');
+    await reopenClosedSubscriptions(org.id);
+  }
   return { ok: true, organization: { id: org.id, name: org.name, ownStatus: rule.to } };
 }
 

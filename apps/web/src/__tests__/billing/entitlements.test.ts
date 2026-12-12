@@ -190,7 +190,7 @@ describe('failing closed', () => {
   it('a feature that is not exactly true is off', async () => {
     state.plans[1].features = { crmSync: 'true', photoCutouts: 1 };
     account('o1');
-    expect((await entitlements('o1', NOW)).features).toEqual({ crmSync: false, photoCutouts: false, whiteLabel: false, childOrgs: false });
+    expect((await entitlements('o1', NOW)).features).toEqual({ crmSync: false, photoCutouts: false, whiteLabel: false, childOrgs: false, customComponents: false });
   });
 
   it('an account on a plan that does not exist is allowed nothing', async () => {
@@ -346,7 +346,7 @@ describe('a plan that ended (B13, BILL-23)', () => {
     account('o1', { planKey: 'growth', status: 'CANCELED' });
     const e = await entitlements('o1', NOW);
     expect(e).toMatchObject({ plan: { key: 'growth' }, ended: true, standing: 'lapsed' });
-    expect(e.features).toEqual({ crmSync: false, photoCutouts: false, whiteLabel: false, childOrgs: false });
+    expect(e.features).toEqual({ crmSync: false, photoCutouts: false, whiteLabel: false, childOrgs: false, customComponents: false });
     expect(e.limits).toEqual(PLANS[1].limits);
   });
 

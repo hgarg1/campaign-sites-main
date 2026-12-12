@@ -25,6 +25,8 @@ interface Row {
   status: string;
   fitAttempts: number;
   componentKey: string | null;
+  /** BILL-20: for a request that needs a component, whether the org's plan includes building one. */
+  componentInPlan?: boolean | null;
   submittedAt: string | null;
   updatedAt: string;
   organization: { id: string; name: string };
@@ -66,6 +68,8 @@ interface Detail {
   previewIsCurrent: boolean;
   componentKey: string | null;
   component: { key: string; scope: 'SCOPED' | 'GLOBAL'; organizations: number } | null;
+  /** BILL-20: whether the org's plan includes building a new component (B12). */
+  componentPlan?: { included: boolean; planName: string; ended?: boolean } | null;
   staffNote: string | null;
   staff: Person | null;
   signedOffBy: Person | null;
@@ -845,6 +849,19 @@ function Drawer({
                 </Section>
               )}
 
+              {detail.componentPlan && (
+                <p
+                  className={`rounded-xl border p-3 text-sm ${detail.componentPlan.included ? 'border-green-200 bg-green-50 text-green-900' : 'border-amber-200 bg-amber-50 text-amber-900'}`}
+                >
+                  <span aria-hidden="true">{detail.componentPlan.included ? '✅' : '🔒'}</span>{' '}
+                  {detail.componentPlan.included
+                    ? `Their ${detail.componentPlan.planName} plan includes new components.`
+                    : detail.status === 'COMPONENT_BUILDING'
+                      ? 'Building outside their plan: make sure a one-off build was quoted through sales.'
+                      : `Not in their plan: ${detail.componentPlan.ended ? `their ${detail.componentPlan.planName} plan has ended, so it doesn’t` : `${detail.componentPlan.planName} doesn’t`} include new components. Quote a one-off build through sales before starting one; the tenant has been told.`}
+                </p>
+              )}
+
               <Section title="The fit" emoji="🧠">
                 <FitPanel fit={detail.fit} title={detail.title} />
               </Section>
@@ -1237,6 +1254,11 @@ function AdditionsQueue() {
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 sm:shrink-0">
+                      {r.componentInPlan === false && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-800 ring-1 ring-inset ring-amber-200">
+                          <span aria-hidden="true">🔒</span> Not in plan
+                        </span>
+                      )}
                       {r.fitAttempts > 1 && (
                         <span title="Fit attempts">
                           <span aria-hidden>🔁</span> {r.fitAttempts}

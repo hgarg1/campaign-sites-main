@@ -19,7 +19,7 @@ import { isAncestor } from '@/lib/ancestry';
 import { monthKey, monthStart } from '@/lib/billing/budget';
 
 export const LIMIT_KEYS = ['sites', 'customDomains', 'buildsPerMonth', 'llmBudgetUsdPerMonth', 'storageBytes'] as const;
-export const FEATURE_KEYS = ['crmSync', 'photoCutouts', 'whiteLabel', 'childOrgs'] as const;
+export const FEATURE_KEYS = ['crmSync', 'photoCutouts', 'whiteLabel', 'childOrgs', 'customComponents'] as const;
 export type LimitKey = (typeof LIMIT_KEYS)[number];
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 /** A number, or null for unlimited. */
@@ -43,6 +43,8 @@ export const FEATURE_LABELS: Record<FeatureKey, string> = {
   photoCutouts: 'photo cut-outs',
   whiteLabel: 'white label',
   childOrgs: 'organizations under yours',
+  // B12 / BILL-20: platform staff building a new section a site addition needs.
+  customComponents: 'new sections built for your site',
 };
 
 export interface PlanInfo {
@@ -264,13 +266,14 @@ export function planEnded(a: Pick<AccountFields, 'status' | 'compedUntil' | 'gra
 
 /**
  * The payer named on an account counts only while it is a live ancestor of the
- * org and is not itself billed through someone else (one hop, no chains).
+ * org and is not itself billed through someone else (one hop, no chains). Inside a
+ * transaction, pass its client (`db`): one connection per function means a read outside it waits on it.
  */
-export async function validPayer(orgId: string, payerOrgId: string): Promise<boolean> {
+export async function validPayer(orgId: string, payerOrgId: string, db: Pick<typeof prisma, 'organization' | 'organizationAncestry'> = prisma): Promise<boolean> {
   if (payerOrgId === orgId) return false;
   const [ancestor, payer] = await Promise.all([
-    isAncestor(payerOrgId, orgId),
-    prisma.organization.findUnique({
+    isAncestor(payerOrgId, orgId, db),
+    db.organization.findUnique({
       where: { id: payerOrgId },
       select: { deletedAt: true, billingAccount: { select: { billedByOrgId: true } } },
     }),
@@ -330,7 +333,7 @@ function applyOverrides(
 }
 
 const NO_LIMITS: Limits = { sites: 0, customDomains: 0, buildsPerMonth: 0, llmBudgetUsdPerMonth: 0, storageBytes: 0 };
-const NO_FEATURES: Features = { crmSync: false, photoCutouts: false, whiteLabel: false, childOrgs: false };
+const NO_FEATURES: Features = { crmSync: false, photoCutouts: false, whiteLabel: false, childOrgs: false, customComponents: false };
 
 export async function entitlements(organizationId: string, now = new Date()): Promise<Entitlements> {
   const [own, cfg, plans, overrideRows] = await Promise.all([

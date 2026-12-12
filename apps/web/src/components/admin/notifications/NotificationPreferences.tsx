@@ -69,6 +69,7 @@ const NOTIFICATION_CATEGORIES = [
       { key: 'SITE_PROBLEM', label: 'Site Problem' },
       { key: 'SITE_RECOVERED', label: 'Site Recovered' },
       { key: 'CONTRIBUTION_SYNC_FAILED', label: 'Contributions Not Sent to CRM' },
+      { key: 'BILLING_NOTICE', label: 'Plan and Billing' },
     ],
   },
   {

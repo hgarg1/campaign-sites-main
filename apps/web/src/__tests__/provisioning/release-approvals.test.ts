@@ -61,7 +61,8 @@ const PENDING = {
   runId: 'run_1',
   token: 'release-approval:rel_1:run_1',
   status: 'PENDING',
-  expiresAt: new Date('2026-12-12T00:00:00Z'),
+  // The approve route reads the real clock: an expiry far ahead, so the fixture never goes stale.
+  expiresAt: new Date('2099-12-12T00:00:00Z'),
   decidedBy: null,
   note: null,
 };

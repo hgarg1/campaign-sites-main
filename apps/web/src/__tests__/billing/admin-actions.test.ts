@@ -97,7 +97,7 @@ import { clearPlanCache } from '@/lib/billing/entitlements';
 
 const act = (org: string, body: Row) => applyAdminBillingAction(org, body, 'admin_1', NOW);
 const LIMITS = { sites: 1, customDomains: 0, buildsPerMonth: 20, llmBudgetUsdPerMonth: 100, storageBytes: 2 };
-const FEATURES = { crmSync: false, photoCutouts: false, whiteLabel: false, childOrgs: false };
+const FEATURES = { crmSync: false, photoCutouts: false, whiteLabel: false, childOrgs: false, customComponents: false };
 
 beforeEach(() => {
   state.orgs = new Map(['party', 'county', 'city', 'other'].map((id) => [id, { id }]));

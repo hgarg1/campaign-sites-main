@@ -123,3 +123,36 @@ export async function effectiveWhiteLabel(organizationId: string, column: boolea
   if (!column) return false;
   return (await entitlements(organizationId)).features.whiteLabel;
 }
+
+/**
+ * BILL-20 / B12: whether the org's plan includes building a new component for a site addition.
+ * Never a refusal of the request itself: it still reaches platform staff (admin actions are never
+ * gated), and a build outside the plan is quoted through sales (B8). `refusal` is what the tenant's
+ * request page shows (the 🔒 prompt), with the server's wording.
+ */
+export async function componentPlan(
+  organizationId: string,
+): Promise<{ included: boolean; planName: string; ended: boolean; refusal: ReturnType<typeof billingRefusalBody> | null }> {
+  const ent = await entitlements(organizationId);
+  const refused = await requireFeature(ent, 'customComponents');
+  if (!refused) return { included: true, planName: ent.plan.name, ended: ent.ended, refusal: null };
+  const error = ent.ended
+    ? `Your ${ent.plan.name} plan has ended, so building a new section isn’t included. Platform staff will still look at your request and can quote a one-off build.`
+    : `Building a new section isn’t included in your ${ent.plan.name} plan. Platform staff will still look at your request and can quote a one-off build.`;
+  return { included: false, planName: ent.plan.name, ended: ent.ended, refusal: billingRefusalBody({ ...refused, error }) };
+}
+
+/** BILL-20: componentPlan for many orgs at once (the staff queue), never throwing: unknown is left out. */
+export async function componentPlans(organizationIds: string[]): Promise<Map<string, boolean>> {
+  const out = new Map<string, boolean>();
+  await Promise.all(
+    [...new Set(organizationIds)].map(async (id) => {
+      try {
+        out.set(id, (await componentPlan(id)).included);
+      } catch {
+        // Shown without the chip; the detail view says.
+      }
+    }),
+  );
+  return out;
+}

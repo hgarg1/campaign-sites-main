@@ -25,6 +25,7 @@ import { writeAuditLog } from '@/app/api/tenant/auth-utils';
 import { ensureAccount } from '@/lib/billing/admin';
 import { validPayer } from '@/lib/billing/entitlements';
 import { ENDED_SUBSCRIPTION, idOf, STRIPE_APP_TAG } from '@/lib/billing/stripe';
+import { sendPlanNotices } from '@/lib/billing/notices';
 
 export const BILLING_ACCOUNT_LOCK = 7_310_003;
 
@@ -180,6 +181,8 @@ export async function syncSubscription(stripe: Stripe, subscriptionId: string, c
   const billedThrough = takeover && account.billedByOrgId ? await validPayer(orgId, account.billedByOrgId) : false;
 
   let endedComp: string | null = null;
+  // BILL-15: the grace this event started, told to the owners at once (the sweep tells the rest).
+  let graceStarted: BillingAccount | null = null;
   const outcome = await underLock(orgId, ctx, async (tx): Promise<SyncOutcome> => {
     const acct = await tx.billingAccount.findUniqueOrThrow({ where: { organizationId: orgId } });
     if (ctx.eventCreated && acct.stripeSyncedAt && ctx.eventCreated < acct.stripeSyncedAt) return 'stale';
@@ -207,7 +210,8 @@ export async function syncSubscription(stripe: Stripe, subscriptionId: string, c
     if (!isCurrent && acct.status === 'COMPED' && acct.compReason && acct.compReason !== 'LEGACY' && (!acct.compedUntil || acct.compedUntil > now)) {
       endedComp = acct.compReason;
     }
-    await tx.billingAccount.update({
+    const hadGrace = acct.graceEndsAt !== null;
+    const updated = await tx.billingAccount.update({
       where: { organizationId: orgId },
       data: {
         stripeSubscriptionId: sub.id,
@@ -222,6 +226,7 @@ export async function syncSubscription(stripe: Stripe, subscriptionId: string, c
         ...(isCurrent ? {} : { compReason: null, compedUntil: null, checkoutSessionId: null }),
       },
     });
+    if (OVERDUE.includes(status) && !hadGrace) graceStarted = updated;
     return 'applied';
   });
 
@@ -232,6 +237,7 @@ export async function syncSubscription(stripe: Stripe, subscriptionId: string, c
       action: 'billing.subscription',
       extra: { subscriptionId: sub.id, status: sub.status, planKey: plan?.planKey, eventId: ctx.eventId, eventType: ctx.eventType },
     });
+    if (graceStarted) await sendPlanNotices(graceStarted, now);
     if (endedComp) {
       await alert('A paid subscription replaced a plan our team arranged', `Subscription ${sub.id} now decides the organization's plan, ending its ${endedComp} comp. If the comp should stand, refund and cancel the subscription in Stripe, then comp the organization again.`, {
         organizationId: orgId,

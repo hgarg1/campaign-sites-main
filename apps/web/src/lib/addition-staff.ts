@@ -80,7 +80,17 @@ export async function tellStaff(requestId: string, event: Event): Promise<void> 
     if (!r) return;
     const e = EVENTS[event];
     const title = e.title(r.title);
-    const body = e.body(r.website.name, r.organization.name, r.fit);
+    let body = e.body(r.website.name, r.organization.name, r.fit);
+    if (event === 'needs_component') {
+      // BILL-20 / B12: outside the plan, a build is quoted through sales.
+      const { componentPlan } = await import('@/lib/billing/gates');
+      const plan = await componentPlan(r.organizationId).catch(() => null);
+      if (plan && !plan.included) {
+        body += plan.ended
+          ? ` Their ${plan.planName} plan has ended, so new components aren’t included: quote a one-off build before starting one.`
+          : ` Their ${plan.planName} plan doesn’t include new components: quote a one-off build before starting one.`;
+      }
+    }
     const told = await notifyStaffWithClaim(e.claim, `addition:${event}:${r.id}:${r.fitAttempts}:${r.buildJobId ?? ''}`, {
       type: e.type,
       title,

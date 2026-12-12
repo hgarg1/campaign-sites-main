@@ -5,6 +5,7 @@ import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { writeAuditLog } from '@/app/api/tenant/auth-utils';
 import { reconcileStale } from '@/lib/addition-stale';
 import { approvalContext } from '@/lib/addition-approval';
+import { componentPlan } from '@/lib/billing/gates';
 import { AdditionInputError, EDITABLE_STATUSES, additionView, checkAgainstSite, parseAdditionInput, requesters } from '@/lib/additions';
 
 export const dynamic = 'force-dynamic';
@@ -21,7 +22,9 @@ export async function GET(_req: NextRequest, { params }: Params) {
     if (!row) return NextResponse.json({ error: 'Not found' }, { status: 404 });
     const people = await requesters([row.requestedById], access.website!.organizationId);
     const context = await approvalContext({ orgId: params.orgId, websiteId: access.website!.id, userId: access.userId, request: row });
-    return NextResponse.json({ addition: additionView(row, people.get(row.requestedById)), ...context });
+    // BILL-20: a request that needs a new component says whether the plan includes building one.
+    const componentRefusal = row.status === 'NEEDS_COMPONENT' ? ((await componentPlan(access.website!.organizationId).catch(() => null))?.refusal ?? null) : null;
+    return NextResponse.json({ addition: additionView(row, people.get(row.requestedById)), ...context, componentRefusal });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }

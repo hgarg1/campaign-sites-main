@@ -82,7 +82,7 @@ export default function PricingPage() {
       subtitle: 'For parties, agencies, and white-label deployments',
       cta: 'Contact Sales',
       highlight: false,
-      features: ['White-label platform', 'Custom onboarding', 'Security review support', 'Dedicated success manager'],
+      features: ['White-label platform', 'New site sections built for you', 'Custom onboarding', 'Security review support', 'Dedicated success manager'],
       details: {
         description:
           'Fully customized solution for large organizations and agencies. White-label your deployment, unlock unlimited campaigns, and get dedicated support.',

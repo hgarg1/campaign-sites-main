@@ -208,6 +208,7 @@ export async function writeAuditLog(payload: {
     | 'billing.checkout'
     | 'billing.portal'
     | 'billing.subscription'
+    | 'billing.close'
     | 'file.download';
   targetUserId?: string;
   targetEmail?: string;

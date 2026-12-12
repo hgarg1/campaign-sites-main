@@ -102,6 +102,8 @@ const notifyAdmins = jest.fn(async (_n: Row) => undefined);
 jest.mock('@/lib/notifications', () => ({ notifyAdmins: (n: Row) => notifyAdmins(n) }));
 const writeAuditLog = jest.fn(async (_p: Row) => undefined);
 jest.mock('@/app/api/tenant/auth-utils', () => ({ writeAuditLog: (p: Row) => writeAuditLog(p) }));
+const sendPlanNotices = jest.fn(async (_a: Row, _now: Date) => 1);
+jest.mock('@/lib/billing/notices', () => ({ sendPlanNotices: (a: Row, now: Date) => sendPlanNotices(a, now) }));
 jest.mock('@/lib/billing/entitlements', () => ({
   ...jest.requireActual('@/lib/billing/entitlements'),
   billingConfig: jest.fn(async () => ({ enforce: false, defaultPlan: 'legacy' })),
@@ -396,10 +398,14 @@ describe('grace (B4)', () => {
     await handle(subEvent('customer.subscription.updated', 'sub_1', T(1)));
     const grace = new Date(NOW.getTime() + GRACE_DAYS * DAY);
     expect(state.accounts.get('org1')!.graceEndsAt).toEqual(grace);
+    // BILL-15: the owners hear at once, with the account as it now is; only when the grace starts.
+    expect(sendPlanNotices).toHaveBeenCalledTimes(1);
+    expect(sendPlanNotices.mock.calls[0][0]).toMatchObject({ organizationId: 'org1', status: 'PAST_DUE', graceEndsAt: grace });
 
     sub('sub_1', { status: 'unpaid' });
     await handleStripeEvent(stripe, subEvent('customer.subscription.updated', 'sub_1', T(2)), new Date(NOW.getTime() + 3 * DAY));
     expect(state.accounts.get('org1')).toMatchObject({ status: 'UNPAID', graceEndsAt: grace });
+    expect(sendPlanNotices).toHaveBeenCalledTimes(1);
 
     sub('sub_1', { status: 'active' });
     await handle(subEvent('customer.subscription.updated', 'sub_1', T(3)));

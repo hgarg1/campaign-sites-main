@@ -17,10 +17,12 @@ const notifyOrgAdmins = jest.fn().mockResolvedValue(undefined);
 jest.mock('@/lib/org-notices', () => ({ notifyOrgAdmins }));
 const effectiveIntegrations = jest.fn();
 jest.mock('@campaignsites/provisioning-core', () => ({ ...jest.requireActual('@campaignsites/provisioning-core'), effectiveIntegrations }));
+const crmSyncPaused = jest.fn().mockResolvedValue(false);
+jest.mock('@/lib/billing/crm-pause', () => ({ crmSyncPaused: (...a: unknown[]) => crmSyncPaused(...a) }));
 
 import { aadFor, encryptConfig } from '@campaignsites/provisioning-core';
 import { CrmError, crmClient, hubspotClient, salesforceClient, soql } from '@/lib/crm-clients';
-import { BACKOFF_MS, MAX_ATTEMPTS, syncContribution } from '@/lib/contribution-sync';
+import { BACKOFF_MS, MAX_ATTEMPTS, PAUSED_REASON, syncContribution } from '@/lib/contribution-sync';
 
 const TOKEN = 'pat-na1-supersecret-token';
 const EMAIL = "o'brien@example.com";
@@ -130,6 +132,18 @@ describe('syncContribution', () => {
   beforeEach(() => {
     db.contributionEvent.updateMany.mockResolvedValue({ count: 1 });
     db.contributionEvent.update.mockResolvedValue({});
+    crmSyncPaused.mockResolvedValue(false);
+  });
+
+  it('B11: held, not sent, 30 days after the plan stopped including CRM sync; no attempt is used', async () => {
+    db.contributionEvent.findUniqueOrThrow.mockResolvedValue(event());
+    hubspot();
+    crmSyncPaused.mockResolvedValue(true);
+    const f = jest.fn();
+    expect(await syncContribution('e1', { now: NOW, fetchFn: f as unknown as typeof fetch })).toBe('paused');
+    expect(crmSyncPaused).toHaveBeenCalledWith('org_1', NOW);
+    expect(f).not.toHaveBeenCalled();
+    expect(lastUpdate()).toEqual({ syncStatus: 'paused', syncError: PAUSED_REASON, nextAttemptAt: null, lockedUntil: null });
   });
 
   it('an event another run holds is left alone', async () => {

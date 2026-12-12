@@ -128,7 +128,7 @@ describe('an owner on Legacy', () => {
     confirm.mockResolvedValueOnce(null);
     await mount();
     await act(async () => button('Choose Growth')!.click());
-    expect(await dialogText()).toContain('Growth doesn’t include white label and organizations below yours, which turn off.');
+    expect(await dialogText()).toContain('Growth doesn’t include white label, organizations below yours and new sections built for your site, which turn off.');
   });
 
   it('a payer is sent to our team rather than leave the organizations it pays for on a plan without them', async () => {

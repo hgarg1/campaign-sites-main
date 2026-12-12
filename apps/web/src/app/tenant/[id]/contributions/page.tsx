@@ -39,11 +39,14 @@ const STATUS: Record<string, { label: string; cls: string }> = {
   failed: { label: 'Retrying', cls: 'bg-amber-100 text-amber-800' },
   dead: { label: 'Needs attention', cls: 'bg-red-100 text-red-800' },
   skipped: { label: 'Not sent', cls: 'bg-gray-100 text-gray-600' },
+  // B11: held while the plan does not include CRM sync.
+  paused: { label: 'Held', cls: 'bg-amber-100 text-amber-800' },
 };
 const FILTERS = [
   { key: '', label: 'All' },
   { key: 'dead', label: 'Needs attention' },
   { key: 'failed', label: 'Retrying' },
+  { key: 'paused', label: 'Held' },
   { key: 'synced', label: 'In CRM' },
   { key: 'skipped', label: 'Not sent' },
 ];
@@ -100,6 +103,7 @@ export default function ContributionsPage() {
   };
 
   const dead = counts.dead ?? 0;
+  const held = counts.paused ?? 0;
 
   return (
     <TenantLayout title="Contributions" subtitle="Received from your fundraising processors, and sent to your CRM" orgId={orgId}>
@@ -112,6 +116,14 @@ export default function ContributionsPage() {
           <button type="button" onClick={() => retry()} disabled={retrying !== null} className="rounded bg-red-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-800 disabled:opacity-50">
             {retrying === 'all' ? 'Retrying…' : 'Retry all'}
           </button>
+        </div>
+      )}
+
+      {held > 0 && (
+        <div className="mb-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
+          <span aria-hidden="true">⏸️</span> {held} contribution{held === 1 ? ' is' : 's are'} held here because your plan no longer includes Salesforce and HubSpot sync.
+          {held === 1 ? ' It is' : ' They are'} sent to your CRM once the plan includes it again; see{' '}
+          <Link href={`/tenant/${orgId}/settings/billing`} className="underline">Plans and billing</Link>.
         </div>
       )}
 

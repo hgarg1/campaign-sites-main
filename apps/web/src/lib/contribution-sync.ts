@@ -17,6 +17,8 @@
  *   event is dead-lettered: the org's owners and admins hear (once a day at
  *   most), the admin monitoring page lists it, and it can be retried by hand.
  * - Sync errors are scrubbed of credentials and the donor's email.
+ * - B11: 30 days after the org's plan stopped including CRM sync, events are held (`paused`)
+ *   rather than sent, and go out once the plan includes it again (lib/billing/lifecycle).
  */
 import { Prisma } from '@prisma/client';
 import { start } from 'workflow/api';
@@ -26,6 +28,7 @@ import { logger } from '@/lib/logger';
 import { notifyOrgAdmins } from '@/lib/org-notices';
 import { crmClient, CrmError } from '@/lib/crm-clients';
 import { contributionSyncRun } from '@/workflows/contribution-sync';
+import { crmSyncPaused } from '@/lib/billing/crm-pause';
 
 export const MAX_ATTEMPTS = 6;
 export const BACKOFF_MS = [60_000, 15 * 60_000, 60 * 60_000, 4 * 3_600_000, 12 * 3_600_000];
@@ -35,7 +38,10 @@ const CRM_PROVIDERS = new Set(['salesforce', 'hubspot']);
 const PROCESSOR: Record<string, string> = { actblue: 'ActBlue', anedot: 'Anedot', winred: 'WinRed' };
 const NEGATIVE = new Set(['refund', 'void', 'chargeback']);
 
-export type SyncOutcome = 'synced' | 'skipped' | 'failed' | 'dead' | 'busy' | 'waiting';
+export type SyncOutcome = 'synced' | 'skipped' | 'failed' | 'dead' | 'busy' | 'waiting' | 'paused';
+
+/** B11: what a held contribution says. */
+export const PAUSED_REASON = 'Held: your plan no longer includes Salesforce and HubSpot sync. It is sent once the plan includes it again.';
 type Deps = { now?: Date; fetchFn?: typeof fetch };
 
 type Crm = { provider: string; config: Record<string, string> } | { skip: string } | { wait: true };
@@ -93,6 +99,10 @@ export async function syncContribution(id: string, deps: Deps = {}): Promise<Syn
   if (event.kind === 'other' || event.amountCents === null) return skip('Not a contribution we could read.');
 
   try {
+    if (await crmSyncPaused(event.organizationId, now)) {
+      await settle({ syncStatus: 'paused', syncError: PAUSED_REASON, nextAttemptAt: null });
+      return 'paused';
+    }
     const crm = await crmFor(event);
     if ('wait' in crm) {
       // The platform cannot open credentials right now: not the event's fault, so no attempt is used.
@@ -155,7 +165,7 @@ export async function syncDue(opts: Deps & { limit?: number; organizationId?: st
     take: opts.limit ?? 50,
     select: { id: true },
   });
-  const out: Record<SyncOutcome, number> = { synced: 0, skipped: 0, failed: 0, dead: 0, busy: 0, waiting: 0 };
+  const out: Record<SyncOutcome, number> = { synced: 0, skipped: 0, failed: 0, dead: 0, busy: 0, waiting: 0, paused: 0 };
   for (const { id } of due) out[await syncContribution(id, { ...opts, now })] += 1;
   return out;
 }

@@ -1539,6 +1539,8 @@ enum NotificationEventType {
   ADDITION_ESCALATED
   // BILL-12: a Stripe event that needs a platform admin (platform admins)
   BILLING_ALERT
+  // BILL-15: a notice to an org's owners about its plan (org members)
+  BILLING_NOTICE
 }
 
 model Notification {
@@ -2226,6 +2228,7 @@ model BillingAccount {
   graceEndsAt          DateTime?
   billedByOrgId        String?
   stripeSyncedAt       DateTime?
+  crmSyncLostAt        DateTime? // B11: crmSync lost at; CRM sync pauses 30 days later
   createdAt            DateTime      @default(now())
   updatedAt            DateTime      @updatedAt
 

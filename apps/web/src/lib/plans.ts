@@ -48,7 +48,7 @@ export const PLAN_SUMMARIES: readonly PlanSummary[] = [
     price: 'Custom',
     cadence: '',
     tagline: 'For parties, agencies, and white-label deployments',
-    highlights: ['White-label platform', 'Custom onboarding', 'Security review support', 'Dedicated success manager'],
+    highlights: ['White-label platform', 'New site sections built for you', 'Custom onboarding', 'Security review support', 'Dedicated success manager'],
   },
 ];
 

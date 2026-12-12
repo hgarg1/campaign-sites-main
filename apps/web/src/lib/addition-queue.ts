@@ -71,8 +71,11 @@ export async function additionQueue(query: ReturnType<typeof parseQueueQuery>) {
   ]);
   const counts = Object.fromEntries(STAFF_STATUSES.map((s) => [s, 0])) as Record<string, number>;
   for (const g of grouped) counts[g.status] = g._count._all;
+  // BILL-20: whether each org's plan includes a new component, for the requests that need one.
+  const { componentPlans } = await import('@/lib/billing/gates');
+  const inPlan = await componentPlans(rows.filter((r) => r.status === 'NEEDS_COMPONENT').map((r) => r.organization.id));
   return {
-    items: rows.map((r) => ({ ...r, submittedAt: r.submittedAt?.toISOString() ?? null, updatedAt: r.updatedAt.toISOString(), createdAt: r.createdAt.toISOString() })),
+    items: rows.map((r) => ({ ...r, componentInPlan: inPlan.get(r.organization.id) ?? null, submittedAt: r.submittedAt?.toISOString() ?? null, updatedAt: r.updatedAt.toISOString(), createdAt: r.createdAt.toISOString() })),
     total,
     page: query.page,
     pageSize: query.pageSize,
@@ -122,6 +125,12 @@ export async function additionDetail(id: string, viewerId: string) {
     return u ? { id: u.id, name: u.name, email: u.email } : null;
   };
   const actors = await prisma.user.findMany({ where: { id: { in: [...new Set(history.map((h) => h.performedBy))] } }, select: { id: true, name: true, email: true } });
+  // BILL-20: whether the org's plan includes building a new component (a build outside it is quoted).
+  let componentPlan: { included: boolean; planName: string; ended: boolean } | null = null;
+  if (r.status === 'NEEDS_COMPONENT' || r.status === 'COMPONENT_BUILDING') {
+    const { componentPlan: planOf } = await import('@/lib/billing/gates');
+    componentPlan = await planOf(r.organizationId).then(({ included, planName, ended }) => ({ included, planName, ended })).catch(() => null);
+  }
   // In the order the requester chose.
   const photos = r.assetIds.map((aid) => assets.find((a) => a.id === aid)).filter((a): a is NonNullable<typeof a> => !!a);
   return {
@@ -166,6 +175,7 @@ export async function additionDetail(id: string, viewerId: string) {
     /** What this viewer may do to it, now. */
     can: abilities.actions.filter((a) => ACTION_FROM[a].includes(r.status)),
     canCatalog: abilities.catalog,
+    componentPlan,
   };
 }
 

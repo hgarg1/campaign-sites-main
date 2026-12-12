@@ -25,6 +25,9 @@ jest.mock('@/lib/request-session', () => ({ getRequestUserId: () => mockUser() }
 const mockCan = jest.fn();
 jest.mock('@/lib/rbac', () => ({ hasSystemAdminPermission: (...a: unknown[]) => mockCan(...a) }));
 
+const mockClose = jest.fn(async (..._a: unknown[]) => undefined);
+const mockReopen = jest.fn(async (..._a: unknown[]) => 0);
+jest.mock('@/lib/billing/lifecycle', () => ({ closeOrgSubscription: (...a: unknown[]) => mockClose(...a), reopenClosedSubscriptions: (...a: unknown[]) => mockReopen(...a) }));
 import { CHANGED_FIRST, cascadePreview, changeOrganizationStatus } from '@/lib/admin-org-status';
 import { POST as SUSPEND } from '@/app/api/admin/organizations/[orgId]/suspend/route';
 import { POST as DEACTIVATE } from '@/app/api/admin/organizations/[orgId]/deactivate/route';
@@ -65,6 +68,23 @@ describe('changeOrganizationStatus', () => {
       status: 'success',
     });
     expect(mockEmit).toHaveBeenCalledWith('org.suspended', { orgId: 'o1', actorUserId: 'admin1', source: 'admin.suspend' });
+  });
+
+  it('BILL-19: deactivating ends its subscription at the period end; suspending and reactivating do not', async () => {
+    db.organization.findFirst.mockResolvedValue({ ...ORG, ownStatus: 'ACTIVE' });
+    await changeOrganizationStatus({ action: 'suspend', orgId: 'o1', actorId: 'admin1', justification: 'x' });
+    expect(mockClose).not.toHaveBeenCalled();
+    db.organization.findFirst.mockResolvedValue({ ...ORG, ownStatus: 'SUSPENDED' });
+    await changeOrganizationStatus({ action: 'reactivate', orgId: 'o1', actorId: 'admin1', justification: 'x' });
+    expect(mockClose).not.toHaveBeenCalled();
+    db.organization.findFirst.mockResolvedValue({ ...ORG, ownStatus: 'ACTIVE' });
+    await changeOrganizationStatus({ action: 'deactivate', orgId: 'o1', actorId: 'admin1', justification: 'x' });
+    expect(mockClose).toHaveBeenCalledWith('o1', 'organization deactivated');
+    // Only reactivating a deactivated one renews (a suspension never ended anything).
+    expect(mockReopen).not.toHaveBeenCalled();
+    db.organization.findFirst.mockResolvedValue({ ...ORG, ownStatus: 'DEACTIVATED' });
+    await changeOrganizationStatus({ action: 'reactivate', orgId: 'o1', actorId: 'admin1', justification: 'x' });
+    expect(mockReopen).toHaveBeenCalledWith('o1');
   });
 
   it('reactivating clears the stamp and any organization’s claim on it, conditional on the status read', async () => {

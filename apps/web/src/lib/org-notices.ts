@@ -21,6 +21,8 @@ export interface OrgNotice {
   actionPath: string;
   actionText: string;
   data?: Record<string, unknown>;
+  /** Who hears: owners and admins unless given (BILL-15: billing notices go to owners, who can act on them). */
+  roles?: Array<'OWNER' | 'ADMIN'>;
 }
 
 export async function notifyOrgAdmins(notice: OrgNotice): Promise<{ sent: boolean; emailed: number }> {
@@ -31,7 +33,7 @@ export async function notifyOrgAdmins(notice: OrgNotice): Promise<{ sent: boolea
   if (already) return { sent: false, emailed: 0 };
 
   const members = await prisma.organizationMember.findMany({
-    where: { organizationId: notice.organizationId, role: { in: ['OWNER', 'ADMIN'] } },
+    where: { organizationId: notice.organizationId, role: { in: notice.roles ?? ['OWNER', 'ADMIN'] } },
     select: { userId: true, user: { select: { email: true, notificationSettings: { select: { disabledTypes: true } } } } },
   });
   const recipients = members.filter((m) => !(m.user.notificationSettings?.disabledTypes ?? []).includes(notice.type));

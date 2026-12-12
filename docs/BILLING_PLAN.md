@@ -193,6 +193,7 @@ which the UI turns into an upgrade prompt. The existing `build_quota_exceeded` a
 | Connect Salesforce or HubSpot | `POST /api/tenant/:org/integrations` | `crmSync` |
 | Create a child org | `POST /api/tenant/:org/children` | `childOrgs` |
 | White label | settings / branding | `whiteLabel` |
+| A site addition that needs a new component | staff queue, request page, staff notice (`componentPlan`) | `customComponents`: says "not in plan" and quoted; never refuses (B12) |
 
 Never gated: publishing, rollback, unpublish, reads, exports, team management, billing pages,
 live serving, domain serving, contribution webhooks, and CRM sync (except B11).
@@ -520,7 +521,10 @@ Sizes: S ≤ ½ day, M ≈ 1 day, L > 1 day.
 - /pricing says prices are in US dollars a month and exclude applicable tax; the upgrade
   prompt sends owners to See plans instead of our team.
 
-### Phase 5 — lifecycle and operations
+### Phase 5 — lifecycle
+
+(Split from the original Phase 5 on 2026-12-11: its seven stories were too many for one round of
+audits. The operations stories moved to Phase 6.)
 
 - **BILL-20 · Site additions that need a component — S.** B12 (decided 2026-12-10): a
   `customComponents` plan feature (Legacy and Enterprise). Without it, a request whose fit needs
@@ -536,6 +540,53 @@ Sizes: S ≤ ½ day, M ≈ 1 day, L > 1 day.
   BILL-23 in Phase 4.)
 - **BILL-16 · Downgrades and CRM sync — M.** A downgrade at the period end applies
   `pendingPlanKey`; B11 for CRM sync (30 days of notices, then paused, resumable).
+- **BILL-19 · Org deletion — S.** Deleting or deactivating an org with a live subscription cancels
+  it at the period end; deletion is refused while other orgs are billed through it.
+
+**Phase 5 as built (2026-12-11):**
+- Notices (`lib/billing/notices.ts`, type `BILLING_NOTICE`, in the app and by email, to OWNERs:
+  they are the ones who can act, B7): a grace when it starts, 7 days and 1 day before it ends,
+  and when the plan has ended (told for three days only, so a deploy does not tell old news); a
+  comp 14 and 3 days before `compedUntil` and when it has ended (arranged ones say to talk to our
+  team; Legacy ones only to choose a plan). Each is sent once per stage and date. The owners of
+  every live org billed through the payer hear the payer's news, in their words, linked to their
+  own billing page. The webhook tells a failed payment at once; the sweep sends the rest and any
+  it missed. So the owners of an org billed through a payer learn the payer's payment state and
+  dates (B6 has them told; the standing banner still shows them no dates). Graces and comps end by the clock (`standingOf`), so nothing is written for them.
+- The hourly hygiene sweep's `billing` part (`lib/billing/lifecycle.ts`), each piece bounded per
+  run, safe to repeat, and never stuck on the same rows (notices page through the window; CRM
+  checks every marked org and the rest in turns, by a cursor in `system_config`; closing and
+  re-reading take the least recently touched first, and put each try at the back): payer links that no longer hold (payer deleted, moved out from above,
+  itself billed through someone) end with the unlink grace (a deleted member's link stays: its
+  month counts against the pool); subscriptions of orgs deleted or deactivated (or under a
+  deactivated one) are cancelled at the period end, a scheduled downgrade released first;
+  subscriptions whose period ended with no Stripe event since are read again, so a missed webhook
+  cannot leave a renewal, a lapse or a scheduled downgrade unapplied (BILL-16: Stripe's schedule
+  applies the downgrade; the webhook records it).
+- B11 (`lib/billing/crm-pause.ts`, `crmSyncLostAt`): the sweep marks when an org with a
+  Salesforce or HubSpot integration stops having `crmSync`, tells owners and admins (then, 7 days
+  before, and at the pause; naming the payer when the plan is another organization's), and clears
+  the mark when the plan includes it again. Held contributions are queued again as soon as
+  contribution sync sees the plan includes it again (the hourly sweep also clears the mark). Contribution sync holds an event (`paused`, "Held" on Contributions, with a
+  banner) only past the 30 days and only while the plan, read afresh, still lacks it.
+- BILL-19: deleting an org that live orgs are billed through is refused (under the payer-links
+  lock, in the delete's transaction); deleting or deactivating one cancels its subscription at the
+  period end right away (the deactivate-tree path, for each org in the tree), and the sweep retries a
+  failure. A downgrade the owner had scheduled is kept in the subscription's metadata: reactivating
+  renews what a deactivation set to end (for the org and those below it no longer under a
+  deactivated one) and schedules that downgrade again; one an owner cancelled (even after renewing) stays cancelled
+  (Stripe's `canceled_at` must match the `closedAt` we stored), and what cannot be renewed, or a
+  downgrade that cannot be scheduled again, is told to the admins. A suspended org keeps its subscription: suspension
+  is temporary, and its sites keep serving.
+- BILL-20: `customComponents` (Legacy and Enterprise; the migration sets it on every plan). A
+  request needing a component shows 🔒 Not in plan in the staff queue and says so on the request
+  and in the staff notice; the tenant's request shows the 🔒 prompt (quoted, or the Enterprise
+  plan). Nothing is refused. /pricing lists it under Enterprise.
+- `validPayer` and `isAncestor` take a transaction's client: with one database connection per
+  function, the reads in `settleEndedLinks`'s transaction would have waited on themselves.
+
+### Phase 6 — operations
+
 - **BILL-17 · Admin billing overview — M.** Replaces the "not connected" panel: subscriptions by
   plan and status, MRR, past due and lapsed lists, comps and overrides ending soon, refunds and
   disputes, and per-org usage for each payer's billed-through orgs.
@@ -544,8 +595,6 @@ Sizes: S ≤ ½ day, M ≈ 1 day, L > 1 day.
   price carries `metadata.planKey=enterprise`, or the webhook would grant nothing. A
   subscription created in the dashboard on a customer that is not ours is recorded as unmatched
   with only a log line: alert the admins there too.
-- **BILL-19 · Org deletion — S.** Deleting or deactivating an org with a live subscription cancels
-  it at the period end; deletion is refused while other orgs are billed through it.
 - **BILL-22 · Launch switch — S.** (Numbered 20 until 2026-12-10, when BILL-20 went to site additions.) A checklist and a guarded admin control for `billing.enforce`
   and `billing.defaultPlan`, refusing to turn on while Stripe keys are test keys in production.
   Before the default changes, every org still without an account (created between Phase 1 and

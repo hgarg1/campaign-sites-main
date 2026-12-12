@@ -57,25 +57,32 @@ export async function settleEndedLinks(orgId: string, now = new Date()): Promise
   const ended: string[] = [];
   for (const link of linked) {
     if (await validPayer(link.organizationId, link.billedByOrgId!)) continue;
-    const done = await prisma.$transaction(async (tx) => {
-      await lockBillingLinks(tx);
-      const account = await tx.billingAccount.findUnique({ where: { organizationId: link.organizationId } });
-      // Changed since it was read (an admin moved it), or valid again (the closure rebuild that
-      // ended it has finished putting the payer back): nothing to settle.
-      if (!account || account.billedByOrgId !== link.billedByOrgId) return null;
-      if (await validPayer(link.organizationId, link.billedByOrgId!)) return null;
-      return moveLink(tx, account, null, { carry: true, now });
-    });
-    if (done) {
-      ended.push(link.organizationId);
-      // Recorded here and in the domain event's job result (the admin Jobs list).
-      logger.warn('A payer link ended with a hierarchy change; the org now uses its own account', 'billing', {
-        organizationId: link.organizationId,
-        payerOrgId: link.billedByOrgId,
-        carried: done.carried,
-        graceEndsAt: done.graceEndsAt?.toISOString() ?? null,
-      });
-    }
+    if (await endInvalidLink(link.organizationId, link.billedByOrgId!, now)) ended.push(link.organizationId);
   }
   return { ended };
+}
+
+/**
+ * Ends one org's link to a payer that no longer holds for it (deleted, no longer above it, or
+ * itself billed through someone): the month so far stays in the payer's pool and the org gets the
+ * unlink grace. Checked again under the lock, so a link an admin moved, or one valid again (a
+ * closure rebuild that had not finished), is left alone. True when it ended the link.
+ */
+export async function endInvalidLink(organizationId: string, payerOrgId: string, now = new Date()): Promise<boolean> {
+  const done = await prisma.$transaction(async (tx) => {
+    await lockBillingLinks(tx);
+    const account = await tx.billingAccount.findUnique({ where: { organizationId } });
+    if (!account || account.billedByOrgId !== payerOrgId) return null;
+    if (await validPayer(organizationId, payerOrgId, tx)) return null;
+    return moveLink(tx, account, null, { carry: true, now });
+  });
+  if (!done) return false;
+  // Recorded here and in the job's result (the admin Jobs list, or the hygiene report).
+  logger.warn('A payer link ended because the payer no longer holds; the org now uses its own account', 'billing', {
+    organizationId,
+    payerOrgId,
+    carried: done.carried,
+    graceEndsAt: done.graceEndsAt?.toISOString() ?? null,
+  });
+  return true;
 }

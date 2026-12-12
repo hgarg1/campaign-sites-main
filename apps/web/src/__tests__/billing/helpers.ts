@@ -13,7 +13,7 @@ export function fakeEntitlements(over: Partial<Entitlements> = {}): Entitlements
     standing: 'good',
     enforce: false,
     limits: { sites: null, customDomains: null, buildsPerMonth: 50, llmBudgetUsdPerMonth: 500, storageBytes: null },
-    features: { crmSync: true, photoCutouts: true, whiteLabel: true, childOrgs: true },
+    features: { crmSync: true, photoCutouts: true, whiteLabel: true, childOrgs: true, customComponents: true },
     pool: null,
     compedUntil: null,
     graceEndsAt: null,
@@ -31,22 +31,22 @@ export const SEEDED_PLAN_ROWS = [
   {
     key: 'legacy', name: 'Legacy', priceUsdMonthly: null, selfServe: false, active: true, sortOrder: 0,
     limits: { sites: null, customDomains: null, storageBytes: null, buildsPerMonth: 50, llmBudgetUsdPerMonth: 500 },
-    features: { crmSync: true, photoCutouts: true, whiteLabel: true, childOrgs: true },
+    features: { crmSync: true, photoCutouts: true, whiteLabel: true, childOrgs: true, customComponents: true },
   },
   {
     key: 'starter', name: 'Starter', priceUsdMonthly: 99, selfServe: true, active: true, sortOrder: 1,
     limits: { sites: 1, customDomains: 0, buildsPerMonth: 20, llmBudgetUsdPerMonth: 100, storageBytes: 2147483648 },
-    features: { crmSync: false, photoCutouts: false, whiteLabel: false, childOrgs: false },
+    features: { crmSync: false, photoCutouts: false, whiteLabel: false, childOrgs: false, customComponents: false },
   },
   {
     key: 'growth', name: 'Growth', priceUsdMonthly: 299, selfServe: true, active: true, sortOrder: 2,
     limits: { sites: 5, customDomains: 5, buildsPerMonth: 50, llmBudgetUsdPerMonth: 500, storageBytes: 10737418240 },
-    features: { crmSync: true, photoCutouts: true, whiteLabel: false, childOrgs: false },
+    features: { crmSync: true, photoCutouts: true, whiteLabel: false, childOrgs: false, customComponents: false },
   },
   {
     key: 'enterprise', name: 'Enterprise', priceUsdMonthly: null, selfServe: false, active: true, sortOrder: 3,
     limits: { sites: null, customDomains: null, buildsPerMonth: 200, llmBudgetUsdPerMonth: 2000, storageBytes: 107374182400 },
-    features: { crmSync: true, photoCutouts: true, whiteLabel: true, childOrgs: true },
+    features: { crmSync: true, photoCutouts: true, whiteLabel: true, childOrgs: true, customComponents: true },
   },
 ];
 

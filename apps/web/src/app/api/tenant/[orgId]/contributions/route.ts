@@ -10,7 +10,7 @@ import { orgAccess } from '@/lib/org-integrations';
 
 export const dynamic = 'force-dynamic';
 
-const STATUSES = new Set(['pending', 'synced', 'skipped', 'failed', 'dead']);
+const STATUSES = new Set(['pending', 'synced', 'skipped', 'failed', 'dead', 'paused']);
 
 export async function GET(req: NextRequest, { params }: { params: { orgId: string } }) {
   if (!isDatabaseEnabled()) return NextResponse.json({ error: 'Database unavailable' }, { status: 503 });

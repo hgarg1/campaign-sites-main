@@ -778,6 +778,9 @@ export async function POST(request: NextRequest, { params }: { params: { slug: s
       data: { ownStatus: 'DEACTIVATED', suspendedAt: now, suspendedByOrgId: null },
     });
     await emitDomainEvent('org.deactivated', { orgId: second, actorUserId: auth.userId, source: 'admin.deactivate_tree' });
+    // BILL-19: their subscriptions end at the period end (the hourly sweep retries any that fail).
+    const { closeOrgSubscription } = await import('@/lib/billing/lifecycle');
+    for (const id of [second, ...descendantIds]) await closeOrgSubscription(id, 'organization deactivated');
     return NextResponse.json({ ...updated, cascadedCount: descendantIds.length });
   }
 
@@ -798,6 +801,9 @@ export async function POST(request: NextRequest, { params }: { params: { slug: s
       data: { ownStatus: 'ACTIVE', suspendedAt: null, suspendedByOrgId: null },
     });
     await emitDomainEvent('org.reactivated', { orgId: second, actorUserId: auth.userId, source: 'admin.reactivate_tree' });
+    // BILL-19: what a deactivation set to end is renewed, for those no longer under a deactivated one.
+    const { reopenClosedSubscriptions } = await import('@/lib/billing/lifecycle');
+    await reopenClosedSubscriptions(second);
     return NextResponse.json({ ...updated, restoredCount: count });
   }
 

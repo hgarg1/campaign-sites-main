@@ -27,6 +27,7 @@ const FEATURES = [
   { key: 'photoCutouts', label: 'Photo cut-outs' },
   { key: 'whiteLabel', label: 'White label' },
   { key: 'childOrgs', label: 'Organizations under it' },
+  { key: 'customComponents', label: 'New components built' },
 ] as const;
 const COMP_REASONS = [
   { value: 'SALES_CONTRACT', label: 'Sales contract (invoiced directly)' },

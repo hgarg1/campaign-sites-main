@@ -126,6 +126,7 @@ const FEATURE_NAMES: Record<FeatureKey, string> = {
   photoCutouts: 'photo cut-outs',
   whiteLabel: 'white label',
   childOrgs: 'organizations below yours',
+  customComponents: 'new sections built for your site',
 };
 
 function PlanCards({ s, busy, onChoose }: { s: BillingSummary; busy: string | null; onChoose: (p: BillingPlanCard) => void }) {
