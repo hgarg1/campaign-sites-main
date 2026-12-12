@@ -1,5 +1,6 @@
 'use client';
 
+import { liveJson, useLiveRefresh } from '@/lib/live';
 import { AdminLayout } from '@/components/admin/shared';
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
@@ -44,6 +45,13 @@ export default function PermissionsPage() {
 
     loadPermissions();
   }, [dialogs]);
+  // LIVE-13: the permission catalogue is fixed in code; slow, for a deploy that adds permissions.
+  useLiveRefresh(
+    async (signal) => {
+      setPermissions(await liveJson<Permission[]>(await fetch('/api/admin/rbac/permissions-list', { cache: 'no-store', signal })));
+    },
+    { enabled: !loading, cadence: 'slow', topics: ['admin:rbac'] },
+  );
 
   const filteredPermissions = permissions.filter(p => {
     const matchesCategory = !filterCategory || p.category === filterCategory;

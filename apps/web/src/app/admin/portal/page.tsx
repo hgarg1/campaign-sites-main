@@ -67,10 +67,10 @@ function useAdminQuickStats() {
 export default function AdminPortalPage() {
   const { data: growthData } = useGrowthMetrics();
   const { data: healthServices } = useSystemHealth();
-  // pageSize: 1 — we want the totals from pagination, not the rows.
-  const { pagination: usersPage } = useUsers({ pageSize: 1 });
-  const { pagination: orgsPage } = useOrganizations({ pageSize: 1 });
-  const { data: websites, pagination: websitesPage } = useWebsites({ pageSize: 1 });
+  // pageSize: 1 — we want the totals from pagination, not the rows. Slow: each builds the admin snapshot.
+  const { pagination: usersPage } = useUsers({ pageSize: 1 }, { cadence: 'slow' });
+  const { pagination: orgsPage } = useOrganizations({ pageSize: 1 }, { cadence: 'slow' });
+  const { data: websites, pagination: websitesPage } = useWebsites({ pageSize: 1 }, { cadence: 'slow' });
   const quickStats = useAdminQuickStats();
   const [metrics, setMetrics] = useState<Metric[]>([]);
   const [recentActivities, setRecentActivities] = useState<Activity[]>([]);

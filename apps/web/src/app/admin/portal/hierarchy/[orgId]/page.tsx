@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { AdminLayout } from '@/components/admin/shared';
 import { HierarchyGraph, type HierarchyRelative } from '@/components/shared/HierarchyGraph';
@@ -112,6 +113,54 @@ export default function HierarchyOrgDetailPage() {
     fetchHierarchy();
   }, [fetchHierarchy]);
 
+  const settingsDirtyRef = useRef(false);
+  // After this page's own change: load again quietly (no skeleton) and reseed the settings form
+  // from what was saved. A failure keeps what is shown; the live refresh tries again.
+  // reseed: after a settings save; other actions leave unsaved settings edits alone.
+  const refreshQuietly = useCallback(async (reseed = false) => {
+    try {
+      const d = await liveJson<HierarchyData>(await globalThis.fetch(`/api/admin/organizations/${orgId}/hierarchy`, { cache: 'no-store' }));
+      setData(d);
+      if (reseed || !settingsDirtyRef.current) {
+        setSettingsCanCreateChildren(d.tree.canCreateChildren);
+        setSettingsMaxChildDepth(d.tree.maxChildDepth != null ? String(d.tree.maxChildDepth) : '');
+      }
+      setError(null);
+    } catch {
+      /* the live refresh tries again */
+    }
+  }, [orgId]);
+  // The parent's pages (both portals) list this organization as a child.
+  const parentTopic = () => (data?.ancestors[0]?.id ? [`org:${data.ancestors[0].id}`] : []);
+
+  // LIVE-13: the tree and settings follow changes made elsewhere. The settings form is reseeded only
+  // while it has no edits; nothing refreshes under an open dialog or a running action.
+  const settingsDirty =
+    !!data &&
+    (settingsCanCreateChildren !== data.tree.canCreateChildren ||
+      settingsMaxChildDepth !== (data.tree.maxChildDepth != null ? String(data.tree.maxChildDepth) : ''));
+  settingsDirtyRef.current = settingsDirty;
+  useLiveRefresh(
+    async (signal) => {
+      const d = await liveJson<HierarchyData>(await globalThis.fetch(`/api/admin/organizations/${orgId}/hierarchy`, { cache: 'no-store', signal }));
+      setData(d);
+      if (!settingsDirty) {
+        setSettingsCanCreateChildren(d.tree.canCreateChildren);
+        setSettingsMaxChildDepth(d.tree.maxChildDepth != null ? String(d.tree.maxChildDepth) : '');
+      }
+      setError(null);
+    },
+    {
+      enabled: !loading,
+      // Slow: the tree is built with a query per descendant.
+      cadence: 'slow',
+      editing: settingsDirty,
+      paused: showParentModal || showSuspendModal || showDeactivateModal || showReactivateModal || statusBusy || savingSettings || assigningParent || removingParent,
+      topics: [`org:${orgId}`, 'admin:hierarchy'],
+      onGone: () => setError('This organization was deleted.'),
+    },
+  );
+
   function openParentModal() {
     setShowParentModal(true);
     setParentSearch('');
@@ -140,7 +189,8 @@ export default function HierarchyOrgDetailPage() {
       }));
       setSettingsSaved(true);
       setTimeout(() => setSettingsSaved(false), 2000);
-      fetchHierarchy();
+      await refreshQuietly(true);
+      announceChange(`org:${orgId}`, 'admin:hierarchy');
     } catch (err) {
       showToast('error', 'Settings not saved', err instanceof Error ? err.message : String(err));
     } finally {
@@ -158,7 +208,9 @@ export default function HierarchyOrgDetailPage() {
         body: JSON.stringify({ parentId: selectedParentId }),
       }));
       setShowParentModal(false);
-      fetchHierarchy();
+      const before = parentTopic();
+      await refreshQuietly();
+      announceChange(`org:${orgId}`, `org:${selectedParentId}`, ...before, 'admin:hierarchy', 'admin:organizations');
     } catch (err) {
       showToast('error', 'Parent not assigned', err instanceof Error ? err.message : String(err));
     } finally {
@@ -170,7 +222,9 @@ export default function HierarchyOrgDetailPage() {
     setRemovingParent(true);
     try {
       await ensureOk(await globalThis.fetch(`/api/admin/organizations/${orgId}/parent`, { method: 'DELETE' }));
-      fetchHierarchy();
+      const before = parentTopic();
+      await refreshQuietly();
+      announceChange(`org:${orgId}`, ...before, 'admin:hierarchy', 'admin:organizations');
     } catch (err) {
       showToast('error', 'Parent not removed', err instanceof Error ? err.message : String(err));
     } finally {
@@ -185,7 +239,7 @@ export default function HierarchyOrgDetailPage() {
       await changeOrgStatus(orgId, action, justification);
       close();
       showToast('success', ORG_STATUS_DONE[action]);
-      fetchHierarchy();
+      await refreshQuietly();
     } catch (err) {
       showToast('error', 'Status not changed', err instanceof Error ? err.message : String(err));
     } finally {
@@ -432,7 +486,7 @@ export default function HierarchyOrgDetailPage() {
               owners={data.owners ?? []}
               onOpenRelative={(id) => router.push(`/admin/portal/hierarchy/${id}`)}
               editable={true}
-              onHierarchyChange={() => fetchHierarchy()}
+              onHierarchyChange={() => void refreshQuietly()}
             />
           </div>
         </div>

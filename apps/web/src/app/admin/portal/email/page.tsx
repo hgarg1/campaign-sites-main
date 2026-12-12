@@ -1,5 +1,6 @@
 'use client';
 
+import { liveJson, useLiveRefresh } from '@/lib/live';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { AdminLayout } from '@/components/admin/shared';
@@ -32,6 +33,14 @@ export default function EmailPortalPage() {
 
     fetchStats();
   }, []);
+  // LIVE-13: sends and failures as they happen.
+  useLiveRefresh(
+    async (signal) => {
+      setStats(await liveJson<NonNullable<typeof stats>>(await fetch('/api/admin/email/stats', { cache: 'no-store', signal })));
+      setError(null);
+    },
+    { enabled: !loading, cadence: 'slow', topics: ['admin:email'] },
+  );
 
   // There is no /email/send-test or /email/settings page (the settings card said
   // "Coming Soon"); test sends live on each template's page, so the card goes there.

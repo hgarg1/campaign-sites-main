@@ -5,6 +5,8 @@
  * into an Error carrying the route's message, so the page can show it rather
  * than carry on as if the change happened.
  */
+import { announceChange } from '@/lib/live';
+
 export type OrgStatusAction = 'suspend' | 'deactivate' | 'reactivate';
 
 export const ORG_STATUS_DONE: Record<OrgStatusAction, string> = {
@@ -25,4 +27,6 @@ export async function changeOrgStatus(orgId: string, action: OrgStatusAction, ju
     const body = (await res.json().catch(() => null)) as { error?: string } | null;
     throw new Error(body?.error ?? `The change failed (HTTP ${res.status}).`);
   }
+  // Every page showing the organization (both portals, every tab) refreshes at once.
+  announceChange(`org:${orgId}`, 'admin:organizations', 'admin:hierarchy');
 }

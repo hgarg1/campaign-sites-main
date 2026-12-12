@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { announceChange } from '@/lib/live';
+import { useLiveResource, type ResourceLive } from '@/lib/live/resource';
 
 export interface Website {
   id: string;
@@ -60,102 +62,44 @@ interface UseWebsitesOptions {
   search?: string;
 }
 
-export function useWebsites(options: UseWebsitesOptions = {}) {
-  const pollingIntervalMs = 15000;
-  const {
-    page: initialPage,
-    pageSize: initialPageSize,
-    status,
-    organizationId,
-    search,
-  } = options;
+/** LIVE-11: every admin website hook follows changes made elsewhere (a build, a tenant, another admin). */
+const listOf = <T,>(json: unknown): T[] => {
+  const j = json as { data?: T[] } | T[];
+  return (Array.isArray(j) ? j : j?.data ?? []) as T[];
+};
 
-  const [data, setData] = useState<Website[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-  const [pagination, setPagination] = useState({
-    page: initialPage ?? 1,
-    pageSize: initialPageSize ?? 20,
-    total: 0,
+// The lists and details read the admin snapshot (8 queries a build), so they refresh on the slow
+// cadence; an announced change still refreshes them at once.
+export function useWebsites(options: UseWebsitesOptions = {}, live: ResourceLive = {}) {
+  const { page: initialPage, pageSize: initialPageSize, status, organizationId, search } = options;
+  const [page, setPage] = useState(initialPage ?? 1);
+  const pageSize = initialPageSize ?? 20;
+  const params = new URLSearchParams({
+    page: String(initialPage ?? page),
+    pageSize: String(pageSize),
+    ...(status && { status }),
+    ...(organizationId && { organizationId }),
+    ...(search && { search }),
   });
-
-  const fetchWebsites = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const params = new URLSearchParams({
-        page: String(initialPage ?? pagination.page),
-        pageSize: String(initialPageSize ?? pagination.pageSize),
-        ...(status && { status }),
-        ...(organizationId && { organizationId }),
-        ...(search && { search }),
-      });
-
-      const response = await globalThis.fetch(`/api/admin/websites?${params}`);
-      
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result: WebsitesResponse = await response.json();
-      setData(result.data);
-      setPagination(result.pagination);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, [initialPage, initialPageSize, status, organizationId, search, pagination.page, pagination.pageSize]);
-
-  useEffect(() => {
-    fetchWebsites();
-  }, [fetchWebsites]);
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      fetchWebsites();
-    }, pollingIntervalMs);
-
-    return () => clearInterval(interval);
-  }, [fetchWebsites]);
-
+  const r = useLiveResource<WebsitesResponse | null>(`/api/admin/websites?${params}`, null, undefined, { cadence: 'slow', topics: ['admin:websites'], ...live });
   return {
-    data,
-    loading,
-    error,
-    pagination,
-    refetch: fetchWebsites,
-    setPage: (page: number) => {
-      setPagination((prev) => ({ ...prev, page }));
-    },
+    data: r.data?.data ?? [],
+    loading: r.loading,
+    error: r.error,
+    pagination: r.data?.pagination ?? { page, pageSize, total: 0 },
+    refetch: r.refetch,
+    setPage,
   };
 }
 
-export function useWebsite(websiteId: string) {
-  const [data, setData] = useState<Website | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  const fetchWebsite = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const response = await globalThis.fetch(`/api/admin/websites/${websiteId}`);
-      
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result = await response.json();
-      setData(result);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, [websiteId]);
+export function useWebsite(websiteId: string, live: ResourceLive = {}) {
+  // Fast while a build runs is the page's choice (live.cadence); the default follows it calmly.
+  const r = useLiveResource<Website | null>(`/api/admin/websites/${websiteId}`, null, undefined, { cadence: 'slow', topics: [`site:${websiteId}`, 'admin:websites'], ...live });
+  const { refetch } = r;
+  // The owning organization's tenant pages list the site (its websites list, usage).
+  const orgTopics = r.data?.organization?.id ? [`org:${r.data.organization.id}:websites`, `org:${r.data.organization.id}:usage`] : [];
+  const orgTopicsRef = useRef(orgTopics);
+  orgTopicsRef.current = orgTopics;
 
   /** Starts a provisioning run (PW-212). A refusal throws with the server's message (quota, budget, a run in progress). */
   const triggerRebuild = useCallback(
@@ -169,10 +113,11 @@ export function useWebsite(websiteId: string) {
       if (!response.ok) {
         throw new Error(typeof result?.error === 'string' ? result.error : `HTTP ${response.status}`);
       }
-      await fetchWebsite();
+      announceChange(`site:${websiteId}:build`, 'admin:websites', ...orgTopicsRef.current);
+      await refetch();
       return { runId: result.runId, publishes: result.publishes === true };
     },
-    [websiteId, fetchWebsite]
+    [websiteId, refetch]
   );
 
   /** Archives the website (DELETE is a soft delete): the justification goes into the audit log. */
@@ -187,96 +132,22 @@ export function useWebsite(websiteId: string) {
       if (!response.ok) {
         throw new Error(typeof result?.error === 'string' ? result.error : `HTTP ${response.status}`);
       }
-      await fetchWebsite();
+      announceChange(`site:${websiteId}`, 'admin:websites', ...orgTopicsRef.current);
+      await refetch();
       return { rendererPurged: result.rendererPurged !== false };
     },
-    [websiteId, fetchWebsite]
+    [websiteId, refetch]
   );
 
-  useEffect(() => {
-    fetchWebsite();
-  }, [fetchWebsite]);
-
-  return {
-    data,
-    loading,
-    error,
-    refetch: fetchWebsite,
-    triggerRebuild,
-    deleteWebsite,
-  };
+  return { data: r.data, loading: r.loading, error: r.error, refetch, triggerRebuild, deleteWebsite };
 }
 
-export function useWebsitePages(websiteId: string) {
-  const [data, setData] = useState<WebsitePage[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  const fetchPages = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const response = await globalThis.fetch(`/api/admin/websites/${websiteId}/pages`);
-      
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result = await response.json();
-      setData(result.data || result);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, [websiteId]);
-
-  useEffect(() => {
-    fetchPages();
-  }, [fetchPages]);
-
-  return {
-    data,
-    loading,
-    error,
-    refetch: fetchPages,
-  };
+export function useWebsitePages(websiteId: string, live: ResourceLive = {}) {
+  const r = useLiveResource<WebsitePage[]>(`/api/admin/websites/${websiteId}/pages`, [], listOf, { topics: [`site:${websiteId}:pages`], ...live });
+  return { data: r.data, loading: r.loading, error: r.error, refetch: r.refetch };
 }
 
-export function useWebsiteIntegrations(websiteId: string) {
-  const [data, setData] = useState<WebsiteIntegration[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  const fetchIntegrations = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const response = await globalThis.fetch(`/api/admin/websites/${websiteId}/integrations`);
-      
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result = await response.json();
-      setData(result.data || result);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, [websiteId]);
-
-  useEffect(() => {
-    fetchIntegrations();
-  }, [fetchIntegrations]);
-
-  return {
-    data,
-    loading,
-    error,
-    refetch: fetchIntegrations,
-  };
+export function useWebsiteIntegrations(websiteId: string, live: ResourceLive = {}) {
+  const r = useLiveResource<WebsiteIntegration[]>(`/api/admin/websites/${websiteId}/integrations`, [], listOf, { topics: [`site:${websiteId}:integrations`], ...live });
+  return { data: r.data, loading: r.loading, error: r.error, refetch: r.refetch };
 }

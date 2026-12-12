@@ -1,5 +1,6 @@
 'use client';
 
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { AdminLayout, ProtectedAdminLayout } from '@/components/admin/shared';
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -137,6 +138,19 @@ export default function RolesPage() {
 
     loadData();
   }, []);
+  // LIVE-13: roles made or changed by another admin show here; not under an open role dialog.
+  useLiveRefresh(
+    async (signal) => {
+      const [rolesData, permsData] = await Promise.all([
+        fetch('/api/admin/roles', { cache: 'no-store', signal }).then((r) => liveJson<Role[]>(r)),
+        fetch('/api/admin/rbac/permissions-list', { cache: 'no-store', signal }).then((r) => liveJson<Permission[]>(r)),
+      ]);
+      setRoles(rolesData);
+      setPermissions(permsData);
+      setError(null);
+    },
+    { enabled: !loading, editing: showCreateModal || showEditModal || showPermissionsModal, paused: isSubmitting, topics: ['admin:rbac'] },
+  );
 
   const openCreateModal = () => {
     setFormData({ name: '', description: '' });
@@ -184,6 +198,7 @@ export default function RolesPage() {
 
       const newRole = await res.json();
       setRoles([...roles, newRole]);
+      announceChange('admin:rbac');
       setShowCreateModal(false);
       setFormData({ name: '', description: '' });
       setError(null);
@@ -215,6 +230,7 @@ export default function RolesPage() {
 
       const updatedRole = await res.json();
       setRoles(roles.map(r => r.id === selectedRole.id ? updatedRole : r));
+      announceChange('admin:rbac');
       setShowEditModal(false);
       setSelectedRole(null);
       setError(null);
@@ -269,6 +285,7 @@ export default function RolesPage() {
       }
 
       setRoles(roles.filter(r => r.id !== role.id));
+      announceChange('admin:rbac');
       setError(null);
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Failed to delete role');

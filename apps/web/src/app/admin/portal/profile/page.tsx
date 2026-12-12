@@ -1,5 +1,7 @@
 'use client';
 
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
+import { ChangedElsewhere } from '@/components/ui/ChangedElsewhere';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AdminLayout } from '@/components/admin/shared';
@@ -52,6 +54,15 @@ function PasskeySection({ requirePasskey }: { requirePasskey: boolean }) {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+  // LIVE-13: keys added or revoked on another device show here; not while one is being added or revoked.
+  useLiveRefresh(
+    async (signal) => {
+      const d = await liveJson<{ data?: PasskeyCredential[] }>(await fetch('/api/admin/passkeys/me', { cache: 'no-store', signal }));
+      setCredentials(d.data ?? []);
+      setError(null);
+    },
+    { enabled: !loading, paused: registering || revoking !== null, topics: ['admin:security'] },
+  );
 
   async function handleRegister() {
     setRegistering(true);
@@ -73,6 +84,7 @@ function PasskeySection({ requirePasskey }: { requirePasskey: boolean }) {
       setSuccess('Passkey registered successfully!');
       setDeviceName('');
       setTimeout(() => setSuccess(null), 4000);
+      announceChange('admin:security');
       load();
     } catch (err) {
       if (err instanceof Error && err.name === 'NotAllowedError') return;
@@ -91,6 +103,7 @@ function PasskeySection({ requirePasskey }: { requirePasskey: boolean }) {
       if (!res.ok) throw new Error(d.error ?? 'Failed to revoke');
       setSuccess('Passkey revoked.');
       setTimeout(() => setSuccess(null), 3000);
+      announceChange('admin:security');
       load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to revoke passkey');
@@ -257,6 +270,25 @@ export default function ProfilePage() {
     loadUser();
   }, [router]);
 
+  // LIVE-13: the name follows a change made in another tab or device. Under an edit it is held
+  // and offered, never swapped in.
+  const nameDirty = !!user && name !== (user.name ?? '');
+  const [heldName, setHeldName] = useState<string | null>(null);
+  useLiveRefresh(
+    async (signal) => {
+      const data = await liveJson<SessionUser>(await fetch('/api/auth/me', { credentials: 'include', cache: 'no-store', signal }));
+      if (!nameDirty) {
+        setName(data.name ?? '');
+        setHeldName(null);
+      } else {
+        // Changed elsewhere: held and offered; changed back: nothing to offer.
+        setHeldName((data.name ?? '') !== (user?.name ?? '') ? data.name ?? '' : null);
+      }
+      setUser(nameDirty && user ? { ...data, name: user.name } : data);
+    },
+    { enabled: !loading && user !== null, paused: saving, topics: ['profile'] },
+  );
+
   const onSave = async (event: FormEvent) => {
     event.preventDefault();
     setSaving(true);
@@ -273,6 +305,8 @@ export default function ProfilePage() {
       if (!response.ok) throw new Error(data?.error ?? 'Failed to update profile');
       setUser(data);
       setName(data.name ?? '');
+      setHeldName(null);
+      announceChange('profile');
       setMessage('Profile updated successfully.');
       window.dispatchEvent(new Event('user-profile-updated'));
       setTimeout(() => setMessage(null), 3000);
@@ -344,6 +378,17 @@ export default function ProfilePage() {
                 {[1,2,3].map((i) => <div key={i} className="skeleton h-10 rounded-lg" />)}
               </div>
             ) : (
+              <>
+              <ChangedElsewhere
+                show={heldName !== null}
+                onLoad={() => {
+                  setName(heldName ?? '');
+                  setUser((u) => (u ? { ...u, name: heldName } : u));
+                  setHeldName(null);
+                }}
+                what="your name"
+                by="You (in another tab or device)"
+              />
               <form className="space-y-5" onSubmit={onSave}>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1.5">Email</label>
@@ -395,6 +440,7 @@ export default function ProfilePage() {
                   </button>
                 </div>
               </form>
+              </>
             )}
           </div>
         </div>

@@ -1,5 +1,6 @@
 'use client';
 
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { AdminLayout } from '@/components/admin/shared';
@@ -86,6 +87,15 @@ export default function MasterTenantsPage() {
   }
 
   useEffect(() => { fetchTenants(); }, []);
+  // LIVE-13: assignments changed by another admin show here; not under the open assignment dialog.
+  useLiveRefresh(
+    async (signal) => {
+      const d = await liveJson<{ data?: MasterTenant[] }>(await fetch('/api/admin/master-tenants', { cache: 'no-store', signal }));
+      setTenants(d.data ?? []);
+      setError(null);
+    },
+    { enabled: !loading, editing: editingParty !== null, paused: saving || clearing, topics: ['admin:master-tenants'] },
+  );
 
   function openEdit(party: PartyAffiliation) {
     setEditingParty(party);
@@ -114,6 +124,7 @@ export default function MasterTenantsPage() {
       });
       if (!res.ok) throw new Error('Failed to assign');
       setEditingParty(null);
+      announceChange('admin:master-tenants');
       fetchTenants();
       setActionMsg({ type: 'success', text: `Master tenant for ${editingParty} assigned.` });
       setTimeout(() => setActionMsg(null), 4000);
@@ -130,6 +141,7 @@ export default function MasterTenantsPage() {
     try {
       await fetch(`/api/admin/master-tenants/${party}`, { method: 'DELETE' });
       setEditingParty(null);
+      announceChange('admin:master-tenants');
       fetchTenants();
       setActionMsg({ type: 'success', text: `Master tenant for ${party} removed.` });
       setTimeout(() => setActionMsg(null), 4000);

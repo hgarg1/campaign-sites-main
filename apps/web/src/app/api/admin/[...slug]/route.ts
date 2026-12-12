@@ -308,13 +308,15 @@ export async function GET(request: NextRequest, { params }: { params: { slug: st
     return NextResponse.json({ data: integrations });
   }
 
-  let snapshot: Awaited<ReturnType<typeof getAdminSnapshot>>;
-  // getAdminSnapshot never throws — it returns an empty snapshot on DB failure
-  snapshot = await getAdminSnapshot(searchParams.get('refresh') === 'true');
+  // Built only by the branches that read it (websites and organizations lists and details): the
+  // other routes below are polled by live pages, and a build is 8 queries on one connection.
+  // getAdminSnapshot never throws — it returns an empty snapshot on DB failure.
+  let snapshotPromise: ReturnType<typeof getAdminSnapshot> | null = null;
+  const loadSnapshot = () => (snapshotPromise ??= getAdminSnapshot(searchParams.get('refresh') === 'true'));
 
   if (first === 'websites' && !second) {
     return NextResponse.json(
-      getPaginatedWebsites(snapshot, page, pageSize, {
+      getPaginatedWebsites(await loadSnapshot(), page, pageSize, {
         status: searchParams.get('status'),
         organizationId: searchParams.get('organizationId'),
         search: searchParams.get('search'),
@@ -323,7 +325,7 @@ export async function GET(request: NextRequest, { params }: { params: { slug: st
   }
 
   if (first === 'websites' && second && !third) {
-    const website = snapshot.websites.find((w) => w.id === second);
+    const website = (await loadSnapshot()).websites.find((w) => w.id === second);
     if (!website) return NextResponse.json({ error: 'Website not found' }, { status: 404 });
     // Mode and archive time are read live: the snapshot is cached, and a site archived a
     // moment ago must not still offer "Archive" or look like it is serving normally.
@@ -339,7 +341,7 @@ export async function GET(request: NextRequest, { params }: { params: { slug: st
 
   if (first === 'organizations' && !second) {
     return NextResponse.json(
-      getPaginatedOrganizations(snapshot, page, pageSize, {
+      getPaginatedOrganizations(await loadSnapshot(), page, pageSize, {
         whiteLabel: searchParams.get('whiteLabel'),
         status: searchParams.get('status'),
         search: searchParams.get('search'),
@@ -348,13 +350,13 @@ export async function GET(request: NextRequest, { params }: { params: { slug: st
   }
 
   if (first === 'organizations' && second && !third) {
-    const org = snapshot.organizations.find((o) => o.id === second);
+    const org = (await loadSnapshot()).organizations.find((o) => o.id === second);
     if (!org) return NextResponse.json({ error: 'Organization not found' }, { status: 404 });
     return NextResponse.json(org);
   }
 
   if (first === 'organizations' && second && third === 'websites') {
-    const orgWebsites = snapshot.websites.filter((w) => w.organization.id === second);
+    const orgWebsites = (await loadSnapshot()).websites.filter((w) => w.organization.id === second);
     return NextResponse.json({ data: orgWebsites });
   }
 
@@ -867,7 +869,8 @@ export async function POST(request: NextRequest, { params }: { params: { slug: s
       });
     }
 
-    return NextResponse.json(updated);
+    // The co-owners too, so the page can tell their open tenant pages (LIVE-13).
+    return NextResponse.json({ ...updated, ownerOrgIds: owners.map((o) => o.parentOrgId) });
   }
 
   return unsupported('POST', path);

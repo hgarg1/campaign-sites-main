@@ -7,6 +7,7 @@
  * an ancestor, extend grace and record the FEC committee id. Every change is
  * audited by the API. Nothing here touches Stripe.
  */
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { PlanMeters } from '@/components/tenant/billing/PlanMeters';
 import { useToast } from '@/components/admin/shared/ToastContext';
@@ -177,6 +178,16 @@ export function OrgBillingTab({ orgId }: { orgId: string }) {
     load();
   }, [load]);
 
+  // LIVE-13: the arrangement, overrides and meters follow changes made elsewhere (the tenant's own
+  // plan change, another admin). The forms keep what is typed: they read the data only when opened.
+  useLiveRefresh(
+    async (signal) => {
+      setData(await liveJson<BillingData>(await fetch(`/api/admin/organizations/${orgId}/billing`, { cache: 'no-store', signal })));
+      setError(null);
+    },
+    { enabled: data !== null || error !== null, paused: busy, cadence: 'slow', topics: [`org:${orgId}:billing`, `org:${orgId}:usage`, 'admin:billing'] },
+  );
+
   const post = async (payload: Record<string, unknown>, done: string): Promise<boolean> => {
     setBusy(true);
     try {
@@ -193,6 +204,8 @@ export function OrgBillingTab({ orgId }: { orgId: string }) {
         return false;
       }
       showToast('success', done);
+      // The tenant's billing page (any tab, this browser) shows the decision at once.
+      announceChange(`org:${orgId}:billing`, `org:${orgId}:usage`, 'admin:billing');
       await load();
       return true;
     } finally {

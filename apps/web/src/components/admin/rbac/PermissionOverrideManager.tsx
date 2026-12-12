@@ -1,5 +1,6 @@
 'use client';
 
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ConfirmationModal } from '@/components/shared/ConfirmationModal';
@@ -49,6 +50,17 @@ export function PermissionOverrideManager({
   useEffect(() => {
     fetchData();
   }, [systemAdminId]);
+  // LIVE-13: overrides granted, denied or expired elsewhere show here; not under an open dialog.
+  useLiveRefresh(
+    async (signal) => {
+      const data = await liveJson<{ allPermissions?: Permission[]; overrides?: Override[] }>(
+        await fetch(`/api/admin/system-admins/${systemAdminId}/permissions`, { cache: 'no-store', signal }),
+      );
+      setAllPermissions(data.allPermissions || []);
+      setOverrides(data.overrides || []);
+    },
+    { enabled: !loading, editing: showCreateModal || showDeleteModal, topics: ['admin:rbac'] },
+  );
 
   const fetchData = async () => {
     setLoading(true);
@@ -122,6 +134,7 @@ export function PermissionOverrideManager({
         setExpirationDays('');
         setJustification('');
         await fetchData();
+        announceChange('admin:rbac');
         onOverridesUpdated?.();
       }
     } catch (error) {
@@ -143,6 +156,7 @@ export function PermissionOverrideManager({
         setDeleteTargetId(null);
         setDeleteJustification('');
         await fetchData();
+        announceChange('admin:rbac');
         onOverridesUpdated?.();
       }
     } catch (error) {

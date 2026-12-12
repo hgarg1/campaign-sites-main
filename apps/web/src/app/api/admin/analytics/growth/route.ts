@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { hasSystemAdminPermission } from '@/lib/rbac';
-import { logSystemAdminAction } from '@/lib/audit-log';
+import { logSystemAdminAction, logSystemAdminViewOnce } from '@/lib/audit-log';
 import { analyticsGrowth } from '@/lib/admin-analytics';
 import { getRequestUserId } from '@/lib/request-session';
 
@@ -34,7 +34,7 @@ export async function GET(_request: NextRequest) {
     // "vs prior 30 days" says; deleted users and organizations are not counted.
     const figures = await analyticsGrowth();
 
-    await logSystemAdminAction({
+    await logSystemAdminViewOnce({
       action: 'VIEW_GROWTH_STATS',
       resourceType: 'Analytics',
       resourceId: 'growth',
@@ -48,7 +48,7 @@ export async function GET(_request: NextRequest) {
     console.error('Error fetching growth stats:', error);
     const userId = await getRequestUserId();
     if (userId) {
-      await logSystemAdminAction({
+      await logSystemAdminViewOnce({
         action: 'VIEW_GROWTH_STATS_ERROR',
         resourceType: 'Analytics',
         resourceId: 'growth',

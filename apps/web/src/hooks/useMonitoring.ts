@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useLiveResource, type ResourceLive } from '@/lib/live/resource';
 
 export interface ServiceStatus {
   name: string;
@@ -54,211 +54,54 @@ export interface Alert {
   metadata?: Record<string, any>;
 }
 
+/**
+ * LIVE-11: monitoring follows the platform without a reload. `autoRefresh:
+ * false` keeps a hook to its first load; the old refresh intervals are kept in
+ * the signatures for the callers, and the live cadence decides the timing.
+ */
+const listOf = <T,>(json: unknown): T[] => {
+  const j = json as { data?: T[] } | T[];
+  return (Array.isArray(j) ? j : j?.data ?? []) as T[];
+};
+
 // Hook for system health status
-export function useSystemHealth(autoRefresh = true, refreshInterval = 30000, enabled = true) {
-  const [data, setData] = useState<ServiceStatus[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  const fetchHealth = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const response = await globalThis.fetch('/api/admin/monitoring/health');
-      
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result = await response.json();
-      setData(result.data || result);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!enabled) {
-      return;
-    }
-
-    fetchHealth();
-
-    if (autoRefresh) {
-      const interval = setInterval(() => {
-        fetchHealth();
-      }, refreshInterval);
-
-      return () => clearInterval(interval);
-    }
-  }, [fetchHealth, autoRefresh, refreshInterval, enabled]);
-
-  return {
-    data,
-    loading,
-    error,
-    refetch: fetchHealth,
-  };
+export function useSystemHealth(autoRefresh = true, _refreshInterval = 30000, enabled = true, live: ResourceLive = {}) {
+  const r = useLiveResource<ServiceStatus[]>(enabled ? '/api/admin/monitoring/health' : null, [], listOf, { enabled: autoRefresh, topics: ['admin:monitoring'], ...live });
+  return { data: r.data, loading: r.loading, error: r.error, refetch: r.refetch };
 }
 
 // Hook for system metrics over time
-export function useSystemMetrics(timeRange: '1h' | '24h' | '7d' | '30d' = '24h', enabled = true) {
-  const [data, setData] = useState<SystemMetrics[]>([]);
-  /** Why there is no series, when the server says so (it collects none on serverless functions). */
-  const [note, setNote] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  const fetchMetrics = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const response = await globalThis.fetch(`/api/admin/monitoring/metrics?range=${timeRange}`);
-      
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result = await response.json();
-      setData(Array.isArray(result.data) ? result.data : []);
-      setNote(typeof result.note === 'string' ? result.note : null);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, [timeRange]);
-
-  useEffect(() => {
-    if (!enabled) {
-      return;
-    }
-
-    fetchMetrics();
-  }, [fetchMetrics, enabled]);
-
-  return {
-    data,
-    note,
-    loading,
-    error,
-    refetch: fetchMetrics,
-  };
+export function useSystemMetrics(timeRange: '1h' | '24h' | '7d' | '30d' = '24h', enabled = true, live: ResourceLive = {}) {
+  const r = useLiveResource<{ data: SystemMetrics[]; note: string | null }>(
+    enabled ? `/api/admin/monitoring/metrics?range=${timeRange}` : null,
+    { data: [], note: null },
+    (json) => {
+      const j = json as { data?: unknown; note?: unknown };
+      // Why there is no series, when the server says so (it collects none on serverless functions).
+      return { data: Array.isArray(j?.data) ? (j.data as SystemMetrics[]) : [], note: typeof j?.note === 'string' ? j.note : null };
+    },
+    { cadence: 'slow', topics: ['admin:monitoring'], ...live },
+  );
+  return { data: r.data.data, note: r.data.note, loading: r.loading, error: r.error, refetch: r.refetch };
 }
 
 // Hook for performance metrics
-export function usePerformanceMetrics(autoRefresh = true, refreshInterval = 60000, enabled = true) {
-  const [data, setData] = useState<PerformanceMetrics | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  const fetchPerformance = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const response = await globalThis.fetch('/api/admin/monitoring/performance');
-      
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result = await response.json();
-      setData(result);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!enabled) {
-      return;
-    }
-
-    fetchPerformance();
-
-    if (!autoRefresh) {
-      return;
-    }
-
-    const interval = setInterval(() => {
-      fetchPerformance();
-    }, refreshInterval);
-
-    return () => clearInterval(interval);
-  }, [fetchPerformance, autoRefresh, refreshInterval, enabled]);
-
-  return {
-    data,
-    loading,
-    error,
-    refetch: fetchPerformance,
-  };
+export function usePerformanceMetrics(autoRefresh = true, _refreshInterval = 60000, enabled = true, live: ResourceLive = {}) {
+  const r = useLiveResource<PerformanceMetrics | null>(enabled ? '/api/admin/monitoring/performance' : null, null, undefined, { cadence: 'slow', enabled: autoRefresh, topics: ['admin:monitoring'], ...live });
+  return { data: r.data, loading: r.loading, error: r.error, refetch: r.refetch };
 }
 
 // Hook for alerts
 export function useAlerts(
   filters?: { status?: Alert['status']; level?: Alert['level'] },
   autoRefresh = true,
-  refreshInterval = 30000,
-  enabled = true
+  _refreshInterval = 30000,
+  enabled = true,
+  live: ResourceLive = {},
 ) {
-  const [data, setData] = useState<Alert[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  const fetchAlerts = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const params = new URLSearchParams();
-      if (filters?.status) params.append('status', filters.status);
-      if (filters?.level) params.append('level', filters.level);
-
-      const response = await globalThis.fetch(`/api/admin/monitoring/alerts?${params.toString()}`);
-      
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result = await response.json();
-      setData(result.data || result);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, [filters]);
-
-  useEffect(() => {
-    if (!enabled) {
-      return;
-    }
-
-    fetchAlerts();
-
-    if (!autoRefresh) {
-      return;
-    }
-
-    const interval = setInterval(() => {
-      fetchAlerts();
-    }, refreshInterval);
-
-    return () => clearInterval(interval);
-  }, [fetchAlerts, autoRefresh, refreshInterval, enabled]);
-
-  return {
-    data,
-    loading,
-    error,
-    refetch: fetchAlerts,
-  };
+  const params = new URLSearchParams();
+  if (filters?.status) params.append('status', filters.status);
+  if (filters?.level) params.append('level', filters.level);
+  const r = useLiveResource<Alert[]>(enabled ? `/api/admin/monitoring/alerts?${params.toString()}` : null, [], listOf, { enabled: autoRefresh, topics: ['admin:monitoring'], ...live });
+  return { data: r.data, loading: r.loading, error: r.error, refetch: r.refetch };
 }

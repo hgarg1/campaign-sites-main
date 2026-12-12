@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useLiveResource, type ResourceLive } from '@/lib/live/resource';
 
 /**
  * Reads /api/admin/logs/{audit,server} (lib/admin-logs). The previous hook
@@ -44,39 +45,24 @@ export interface LogPagination {
 /** Filter values are sent as query parameters; empty ones are left out. */
 export type LogFilters = Record<string, string>;
 
-export function useLogs<K extends LogKind>(kind: K, filters: LogFilters, page: number) {
+/** LIVE-13: the logs follow new entries on the slow cadence (the queries are not small), on the same filters and page. */
+export function useLogs<K extends LogKind>(kind: K, filters: LogFilters, page: number, live: ResourceLive = {}) {
   type Row = K extends 'audit' ? AuditLogRow : ServerLogRow;
-  const [rows, setRows] = useState<Row[]>([]);
-  const [pagination, setPagination] = useState<LogPagination | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const query = new URLSearchParams(
     Object.entries({ ...filters, page: String(page) }).filter(([, v]) => v !== '')
   ).toString();
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/admin/logs/${kind}?${query}`);
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : `HTTP ${res.status}`);
-      setRows(body.data ?? []);
-      setPagination(body.pagination ?? null);
-    } catch (err) {
-      setRows([]);
-      setPagination(null);
-      setError(err instanceof Error ? err.message : 'Failed to load logs');
-    } finally {
-      setLoading(false);
-    }
-  }, [kind, query]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  return { rows, pagination, loading, error, reload: load };
+  const r = useLiveResource<{ data?: Row[]; pagination?: LogPagination | null } | null>(`/api/admin/logs/${kind}?${query}`, null, undefined, {
+    cadence: 'slow',
+    topics: ['admin:logs'],
+    ...live,
+  });
+  return {
+    rows: r.data?.data ?? [],
+    pagination: r.data?.pagination ?? null,
+    loading: r.loading,
+    error: r.error ? r.error.message : null,
+    reload: r.refetch,
+  };
 }
 
 export interface AuditActivityBucket {
@@ -109,32 +95,10 @@ export interface AuditEntryDetail {
 const queryOf = (filters: LogFilters) => new URLSearchParams(Object.entries(filters).filter(([, v]) => v !== '')).toString();
 
 /** The audit trail's totals, activity and filter choices, for the filters in force. */
-export function useAuditSummary(filters: LogFilters) {
-  const [data, setData] = useState<AuditSummary | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+export function useAuditSummary(filters: LogFilters, live: ResourceLive = {}) {
   const query = queryOf(filters);
-
-  useEffect(() => {
-    let live = true;
-    setLoading(true);
-    fetch(`/api/admin/logs/audit/summary?${query}`)
-      .then(async (res) => {
-        const body = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : `HTTP ${res.status}`);
-        if (live) {
-          setData(body as AuditSummary);
-          setError(null);
-        }
-      })
-      .catch((err) => live && setError(err instanceof Error ? err.message : 'Failed to load the summary'))
-      .finally(() => live && setLoading(false));
-    return () => {
-      live = false;
-    };
-  }, [query]);
-
-  return { data, error, loading };
+  const r = useLiveResource<AuditSummary | null>(`/api/admin/logs/audit/summary?${query}`, null, undefined, { cadence: 'slow', topics: ['admin:logs'], ...live });
+  return { data: r.data, error: r.error ? r.error.message : null, loading: r.loading };
 }
 
 /** One audit entry and what happened around it; null id loads nothing. */

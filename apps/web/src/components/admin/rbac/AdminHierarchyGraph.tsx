@@ -22,16 +22,22 @@ interface AdminHierarchyGraphProps {
   initialNodes: Node[];
   initialEdges: Edge[];
   onSave?: (edges: Edge[], justification: string) => Promise<void>;
+  /** Whether the graph has unsaved changes (the page holds changes made elsewhere meanwhile). */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 export function AdminHierarchyGraph({
   initialNodes,
   initialEdges,
   onSave,
+  onDirtyChange,
 }: AdminHierarchyGraphProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
   const [hasChanges, setHasChanges] = useState(false);
+  useEffect(() => {
+    onDirtyChange?.(hasChanges);
+  }, [hasChanges, onDirtyChange]);
   const [justification, setJustification] = useState('');
   const [showSaveModal, setShowSaveModal] = useState(false);
   const [isSaving, setIsSaving] = useState(false);

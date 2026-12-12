@@ -577,7 +577,7 @@ function Drawer({
         `Now: ${STATUS[out.status]?.label ?? out.status}`
       );
       setLinking(false);
-      announceChange(`addition:${detail.id}`, 'admin:additions');
+      announceChange(`addition:${detail.id}`, 'admin:additions', `site:${detail.website.id}:additions`);
       await load();
       onChanged();
     } catch (e) {

@@ -200,9 +200,10 @@ export async function websiteLlmLogs(websiteId: string, opts: { showContent: boo
     where: { buildJob: { websiteId } },
     orderBy: { createdAt: 'desc' },
     take: Math.min(opts.take ?? 200, 500),
-    select: LOG_SELECT,
+    // Without the logs permission the text is never sent, so it is not read either (it can be large).
+    select: opts.showContent ? LOG_SELECT : { ...LOG_SELECT, prompt: false, response: false },
   });
-  return { data: logs.map((l) => logView(l, opts.showContent)), contentRedacted: !opts.showContent };
+  return { data: (logs as LogRow[]).map((l) => logView(l, opts.showContent)), contentRedacted: !opts.showContent };
 }
 
 /**

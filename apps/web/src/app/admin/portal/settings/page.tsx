@@ -1,9 +1,10 @@
 'use client';
 
+import { ChangedElsewhere } from '@/components/ui/ChangedElsewhere';
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { AdminLayout } from '@/components/admin/shared';
 import { EmailDeliveryPanel, SecurityRulesPanel, NotConfigurableHere } from '@/components/admin/settings';
-import { useEmailSettings, useSecuritySettings } from '@/hooks/useSettings';
+import { useEmailSettings, useSecuritySettings, type SecuritySettingsView } from '@/hooks/useSettings';
 
 type TabType = 'email' | 'security';
 
@@ -22,7 +23,9 @@ export default function SettingsPage() {
 
   // Hooks
   const emailSettings = useEmailSettings();
-  const security = useSecuritySettings(activeTab === 'security');
+  // LIVE-13: a change another admin saves to the rules is held aside while this one has edits.
+  const [securityDirty, setSecurityDirty] = useState(false);
+  const security = useSecuritySettings(activeTab === 'security', { hold: securityDirty, holdOn: (d: SecuritySettingsView | null) => d?.config });
 
   const tabs = useMemo<{ id: TabType; label: string; icon: string }[]>(() => [
     { id: 'email', label: 'Email Configuration', icon: '📧' },
@@ -68,7 +71,8 @@ export default function SettingsPage() {
       {/* Security Tab: the rules in force, editable within bounds */}
       {activeTab === 'security' && (
         <div className="space-y-6">
-          <SecurityRulesPanel settings={security.data} loading={security.loading} error={security.error} onSave={security.save} />
+          <ChangedElsewhere show={security.changedElsewhere} onLoad={security.takeLatest} what="the security rules" />
+          <SecurityRulesPanel settings={security.data} loading={security.loading} error={security.error} onSave={security.save} onDirtyChange={setSecurityDirty} />
           <NotConfigurableHere />
         </div>
       )}

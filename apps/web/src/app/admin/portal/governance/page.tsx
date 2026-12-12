@@ -1,5 +1,6 @@
 'use client';
 
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 
 import { useState, useEffect, useCallback } from 'react';
@@ -133,6 +134,11 @@ function StatsPanel() {
   useEffect(() => {
     load();
   }, [load]);
+  // LIVE-13: counts follow votes and proposals as they happen.
+  useLiveRefresh(async (signal) => setStats(await liveJson<GovernanceStats>(await fetch('/api/admin/governance/stats', { cache: 'no-store', signal }))), {
+    enabled: !loading,
+    topics: ['admin:governance'],
+  });
 
   const cards = [
     {
@@ -207,6 +213,23 @@ function ConfigTab() {
   const [maxCoParents, setMaxCoParents] = useState(1);
   const [originalMaxCoParents, setOriginalMaxCoParents] = useState(1);
   const [ttlDays, setTtlDays] = useState(7);
+  const [originalTtlDays, setOriginalTtlDays] = useState(7);
+  const configDirty = maxCoParents !== originalMaxCoParents || ttlDays !== originalTtlDays;
+
+  // LIVE-13: a change another admin saves shows here, unless this form has edits (then it waits).
+  useLiveRefresh(
+    async (signal) => {
+      const json = await liveJson<{ data?: GovernanceConfig }>(await fetch('/api/admin/governance/config', { cache: 'no-store', signal }));
+      const data: GovernanceConfig = json.data ?? {};
+      const coParents = data.maxCoParentsPerOrg ? Number(data.maxCoParentsPerOrg) : 1;
+      const ttl = data.proposalDefaultTtlDays ? Number(data.proposalDefaultTtlDays) : 7;
+      setMaxCoParents(coParents);
+      setOriginalMaxCoParents(coParents);
+      setTtlDays(ttl);
+      setOriginalTtlDays(ttl);
+    },
+    { enabled: !loading, editing: configDirty, paused: saving, cadence: 'slow', topics: ['admin:governance'] },
+  );
 
   useEffect(() => {
     async function load() {
@@ -221,6 +244,7 @@ function ConfigTab() {
         setMaxCoParents(coParents);
         setOriginalMaxCoParents(coParents);
         setTtlDays(ttl);
+        setOriginalTtlDays(ttl);
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Failed to load config');
       } finally {
@@ -246,6 +270,8 @@ function ConfigTab() {
       if (!res.ok) throw new Error(`Failed to save: ${res.status}`);
       setSuccess(true);
       setOriginalMaxCoParents(maxCoParents);
+      setOriginalTtlDays(ttlDays);
+      announceChange('admin:governance');
       setTimeout(() => setSuccess(false), 3000);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to save config');
@@ -360,6 +386,14 @@ function RulesTab() {
   useEffect(() => {
     loadRules();
   }, [loadRules]);
+  // LIVE-13: rules changed by another admin show here; not under a rule being edited or a bulk change.
+  useLiveRefresh(
+    async (signal) => {
+      const json = await liveJson<{ data?: GovernanceRule[] }>(await fetch('/api/admin/governance/rules', { cache: 'no-store', signal }));
+      setRules(json.data ?? []);
+    },
+    { enabled: !loading, editing: editingId !== null, paused: saving || bulkApplying, topics: ['admin:governance'] },
+  );
 
   const startEdit = (rule: GovernanceRule) => {
     setEditingId(rule.id);
@@ -388,6 +422,7 @@ function RulesTab() {
       if (!res.ok) throw new Error(`Save failed: ${res.status}`);
       const updated: GovernanceRule = await res.json();
       setRules((prev) => prev.map((r) => (r.id === id ? updated : r)));
+      announceChange('admin:governance');
       setEditingId(null);
       setEditState({});
     } catch (e) {
@@ -416,6 +451,7 @@ function RulesTab() {
         )
       );
       const failed = results.filter((r) => r.status === 'rejected');
+      announceChange('admin:governance');
       await loadRules();
       if (failed.length > 0) {
         setError(`${failed.length} rule(s) failed to update. Reload to verify.`);
@@ -672,6 +708,15 @@ function ProposalSlideOver({ proposalId, onClose }: ProposalSlideOverProps) {
       .catch(() => setDetail(null))
       .finally(() => setLoading(false));
   }, [proposalId]);
+  // LIVE-13: the open proposal's votes and outcome follow as they happen.
+  useLiveRefresh(
+    async (signal) => {
+      if (!proposalId) return;
+      const d = await liveJson<{ data?: GovernanceProposalDetail }>(await fetch(`/api/admin/governance/proposals/${proposalId}`, { cache: 'no-store', signal }));
+      setDetail(d.data ?? null);
+    },
+    { enabled: !!proposalId && !loading, indicator: false, topics: ['admin:governance'] },
+  );
 
   if (!proposalId) return null;
 
@@ -852,11 +897,26 @@ function ProposalsTab() {
   useEffect(() => {
     loadProposals(statusFilter, page);
   }, [statusFilter, page, loadProposals]);
+  // LIVE-13: votes, new proposals and outcomes show as they happen, on the same filter and page.
+  const [asking, setAsking] = useState(false);
+  useLiveRefresh(
+    async (signal) => {
+      const params = new URLSearchParams();
+      if (statusFilter) params.set('status', statusFilter);
+      params.set('page', String(page));
+      params.set('pageSize', String(pageSize));
+      const json = await liveJson<{ data?: GovernanceProposal[]; total?: number }>(await fetch(`/api/admin/governance/proposals?${params.toString()}`, { cache: 'no-store', signal }));
+      setProposals(json.data ?? []);
+      setTotal(json.total ?? 0);
+    },
+    { enabled: !loading, paused: resolving !== null || asking, topics: ['admin:governance'] },
+  );
 
   const forceResolve = async (id: string, decision: 'APPROVED' | 'REJECTED') => {
     // Force-resolving overrides a tenant vote in progress, so the reason is
     // required rather than optional — it is recorded against the proposal and
     // visible to every co-owner.
+    setAsking(true);
     const reason = await confirm({
       title:
         decision === 'APPROVED' ? 'Force approve this proposal?' : 'Force reject this proposal?',
@@ -874,6 +934,7 @@ function ProposalsTab() {
         </>
       ),
     });
+    setAsking(false);
     if (reason === null) return;
     try {
       setResolving(id);
@@ -885,6 +946,12 @@ function ProposalsTab() {
         body: JSON.stringify({ decision, reason }),
       });
       if (!res.ok) throw new Error(`Force resolve failed: ${res.status}`);
+      // The organizations it touches (an approval can move or link them) and the co-owners who were
+      // voting: their tenant pages and notification bells refresh too.
+      const out = (await res.json().catch(() => ({}))) as { ownerOrgIds?: string[] };
+      const p = proposals.find((x) => x.id === id);
+      const orgs = new Set([p?.childOrg?.id, p?.initiatorOrg?.id, ...(out.ownerOrgIds ?? [])].filter((o): o is string => !!o));
+      announceChange('admin:governance', 'admin:hierarchy', 'notifications', ...[...orgs].map((o) => `org:${o}`));
       await loadProposals(statusFilter, page);
       setForceSuccess(`Proposal force-${decision.toLowerCase()} successfully.`);
       setTimeout(() => setForceSuccess(''), 4000);

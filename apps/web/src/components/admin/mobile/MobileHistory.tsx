@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { assertLive, useLiveRefresh } from '@/lib/live';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 /**
  * MOB-8: the mobile app's EAS builds and store submissions, as Expo's webhooks
@@ -83,12 +84,13 @@ export function MobileHistory() {
   const [loadingMore, setLoadingMore] = useState(false);
 
   const load = useCallback(
-    async (after?: string) => {
+    async (after?: string, signal?: AbortSignal) => {
       const q = new URLSearchParams({ kind });
       if (platform) q.set('platform', platform);
       if (profile && kind === 'builds') q.set('profile', profile);
       if (after) q.set('after', after);
-      const r = await fetch(`/api/admin/mobile/history?${q}`);
+      const r = await fetch(`/api/admin/mobile/history?${q}`, { cache: 'no-store', signal });
+      assertLive(r); // a 401/403 stops the live refresh
       const body = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(body.error ?? `Request failed (${r.status})`);
       return body as { items: (Build | Submission)[]; next: string | null };
@@ -112,12 +114,51 @@ export function MobileHistory() {
     };
   }, [load]);
 
+  // LIVE-13: new builds and submissions, and ones that move along, show here. Slow: each refresh asks
+  // the build service. Only the first page is asked for again; pages loaded with "more" stay.
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const loadNow = useRef(load);
+  loadNow.current = load;
+  useLiveRefresh(
+    async (signal) => {
+      const asked = load;
+      const b = await asked(undefined, signal);
+      if (asked !== loadNow.current) return; // the filters changed meanwhile
+      // The fresh first page, then every row already loaded that is not on it (in its order): a new
+      // build pushes the others down, none drops out.
+      const ids = new Set(b.items.map((i) => i.id));
+      const listed = itemsRef.current ?? [];
+      const kept = listed.filter((i) => !ids.has(i.id));
+      if (b.next && listed.length > 0 && kept.length === listed.length) {
+        // A whole page of new rows and more beyond it: the rows between them and what is listed are
+        // not known here, so start again from the fresh page rather than leave a hidden gap.
+        setItems(b.items);
+        setNext(b.next);
+        setError(null);
+        return;
+      }
+      setItems([...b.items, ...kept]);
+      // The cursor points past the last row shown. If rows beyond the fresh page are still listed
+      // (pushed down by new ones, or loaded with "more"), the old cursor is still the right one.
+      if (kept.length === 0) setNext(b.next);
+      setError(null);
+    },
+    { enabled: items !== null || error !== null, paused: loadingMore, cadence: 'slow', topics: ['admin:mobile'] },
+  );
+
   const more = async () => {
     if (!next) return;
     setLoadingMore(true);
     try {
-      const b = await load(next);
-      setItems((cur) => [...(cur ?? []), ...b.items]);
+      const asked = load;
+      const b = await asked(next);
+      if (asked !== loadNow.current) return; // the filters changed meanwhile: these rows belong to the old ones
+      // Rows already listed (a refresh can bring some forward) are not listed twice.
+      setItems((cur) => {
+        const have = new Set((cur ?? []).map((i) => i.id));
+        return [...(cur ?? []), ...b.items.filter((i) => !have.has(i.id))];
+      });
       setNext(b.next);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Could not load more');

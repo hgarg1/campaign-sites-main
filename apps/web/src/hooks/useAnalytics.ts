@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useEffect } from 'react';
+import { useLiveResource, type ResourceLive } from '@/lib/live/resource';
 import { useToast } from '@/components/admin/shared/ToastContext';
 
 // Types
@@ -58,126 +59,33 @@ export interface CostBreakdown {
   since?: string;
 }
 
-// Growth Metrics Hook
-export function useGrowthMetrics(enabled = true) {
-  const [data, setData] = useState<GrowthStats | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+/**
+ * LIVE-11: analytics follow new activity on the slow cadence. A first load that
+ * fails is a toast, as before; a quiet refresh that fails only shows in the
+ * indicator and keeps the figures shown.
+ */
+function useAnalytic<T>(url: string, initial: T, what: string, enabled: boolean, live: ResourceLive) {
   const { error: showError } = useToast();
-
+  const r = useLiveResource<T>(enabled ? url : null, initial, undefined, { cadence: 'slow', topics: ['admin:analytics'], ...live });
+  const message = r.error?.message ?? null;
   useEffect(() => {
-    if (enabled) fetchGrowthMetrics();
-  }, [enabled]);
-
-  const fetchGrowthMetrics = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await fetch('/api/admin/analytics/growth', { credentials: 'include' });
-      if (!response.ok) throw new Error('Failed to fetch growth metrics');
-      const result = await response.json();
-      setData(result);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unknown error';
-      setError(message);
-      showError('Error', `Failed to load growth metrics: ${message}`);
-    } finally {
-      setLoading(false);
-    }
-  }, [showError]);
-
-  return { data, loading, error, refetch: fetchGrowthMetrics };
+    if (message) showError('Error', `Failed to load ${what}: ${message}`);
+  }, [message, what, showError]);
+  return { data: r.data, loading: r.loading, error: message, refetch: r.refetch };
 }
 
-// Usage Analytics Hook
-export function useUsageAnalytics(enabled = true) {
-  const [data, setData] = useState<UsageStats | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const { error: showError } = useToast();
-
-  useEffect(() => {
-    if (enabled) fetchUsageAnalytics();
-  }, [enabled]);
-
-  const fetchUsageAnalytics = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await fetch('/api/admin/analytics/usage', { credentials: 'include' });
-      if (!response.ok) throw new Error('Failed to fetch usage analytics');
-      const result = await response.json();
-      setData(result);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unknown error';
-      setError(message);
-      showError('Error', `Failed to load usage analytics: ${message}`);
-    } finally {
-      setLoading(false);
-    }
-  }, [showError]);
-
-  return { data, loading, error, refetch: fetchUsageAnalytics };
+export function useGrowthMetrics(enabled = true, live: ResourceLive = {}) {
+  return useAnalytic<GrowthStats | null>('/api/admin/analytics/growth', null, 'growth metrics', enabled, live);
 }
 
-// Engagement Metrics Hook
-export function useEngagementMetrics(enabled = true) {
-  const [data, setData] = useState<EngagementMetric[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const { error: showError } = useToast();
-
-  useEffect(() => {
-    if (enabled) fetchEngagementMetrics();
-  }, [enabled]);
-
-  const fetchEngagementMetrics = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await fetch('/api/admin/analytics/engagement', { credentials: 'include' });
-      if (!response.ok) throw new Error('Failed to fetch engagement metrics');
-      const result = await response.json();
-      setData(result);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unknown error';
-      setError(message);
-      showError('Error', `Failed to load engagement metrics: ${message}`);
-    } finally {
-      setLoading(false);
-    }
-  }, [showError]);
-
-  return { data, loading, error, refetch: fetchEngagementMetrics };
+export function useUsageAnalytics(enabled = true, live: ResourceLive = {}) {
+  return useAnalytic<UsageStats | null>('/api/admin/analytics/usage', null, 'usage analytics', enabled, live);
 }
 
-// Cost Analytics Hook
-export function useCostAnalytics(period: 'day' | 'week' | 'month' | 'year' = 'month', enabled = true) {
-  const [data, setData] = useState<CostBreakdown | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const { error: showError } = useToast();
+export function useEngagementMetrics(enabled = true, live: ResourceLive = {}) {
+  return useAnalytic<EngagementMetric[]>('/api/admin/analytics/engagement', [], 'engagement metrics', enabled, live);
+}
 
-  useEffect(() => {
-    if (enabled) fetchCostAnalytics();
-  }, [period, enabled]);
-
-  const fetchCostAnalytics = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await fetch(`/api/admin/analytics/costs?period=${period}`, { credentials: 'include' });
-      if (!response.ok) throw new Error('Failed to fetch cost analytics');
-      const result = await response.json();
-      setData(result);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unknown error';
-      setError(message);
-      showError('Error', `Failed to load cost analytics: ${message}`);
-    } finally {
-      setLoading(false);
-    }
-  }, [period, showError]);
-
-  return { data, loading, error, refetch: fetchCostAnalytics };
+export function useCostAnalytics(period: 'day' | 'week' | 'month' | 'year' = 'month', enabled = true, live: ResourceLive = {}) {
+  return useAnalytic<CostBreakdown | null>(`/api/admin/analytics/costs?period=${period}`, null, 'cost analytics', enabled, live);
 }

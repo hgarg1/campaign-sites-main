@@ -231,11 +231,13 @@ describe('useLiveRefresh: edges', () => {
 });
 
 describe('topicMatches', () => {
-  it('matches the topic and what is under it, nothing else', () => {
+  it('matches the topic, what is under it and what it is under; nothing beside it', () => {
     expect(topicMatches('org:1', 'org:1')).toBe(true);
     expect(topicMatches('org:1', 'org:1:team')).toBe(true);
+    expect(topicMatches('org:1:team', 'org:1')).toBe(true);
     expect(topicMatches('org:1', 'org:10')).toBe(false);
-    expect(topicMatches('org:1:team', 'org:1')).toBe(false);
+    expect(topicMatches('org:10:team', 'org:1')).toBe(false);
+    expect(topicMatches('org:1:team', 'org:1:billing')).toBe(false);
   });
 });
 

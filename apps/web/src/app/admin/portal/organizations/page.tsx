@@ -1,5 +1,6 @@
 'use client';
 
+import { announceChange } from '@/lib/live';
 import { useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { AdminLayout } from '@/components/admin/shared';
@@ -46,6 +47,8 @@ export default function OrganizationsPage() {
       throw new Error(error.error || 'Failed to delete organizations');
     }
 
+    // Each organization's pages (both portals, every tab in this browser) refresh at once.
+    announceChange(...selectedIds.map((id) => `org:${id}`), 'admin:organizations', 'admin:hierarchy');
     setSelectedIds([]);
     await refetch();
   };
@@ -65,6 +68,8 @@ export default function OrganizationsPage() {
       throw new Error(error.error || 'Failed to suspend organizations');
     }
 
+    // Each organization's pages (both portals, every tab in this browser) refresh at once.
+    announceChange(...selectedIds.map((id) => `org:${id}`), 'admin:organizations', 'admin:hierarchy');
     setSelectedIds([]);
     await refetch();
   };

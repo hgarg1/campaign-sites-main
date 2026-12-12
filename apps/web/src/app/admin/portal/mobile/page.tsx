@@ -51,6 +51,8 @@ export default function MobileAppOperationsPage() {
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not load the configuration'));
   }, []);
+  // LIVE-13: the configuration comes from the deployment's environment and cannot change while
+  // it runs; the build and release history below follows the build service (MobileHistory).
 
   return (
     <AdminLayout title="Mobile App Operations" subtitle="Builds and releases of the CampaignSites app (campaign staff and platform admins), through Expo">

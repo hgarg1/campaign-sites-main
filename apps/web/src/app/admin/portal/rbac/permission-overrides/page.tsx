@@ -1,5 +1,6 @@
 'use client';
 
+import { liveJson, useLiveRefresh } from '@/lib/live';
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
@@ -47,6 +48,14 @@ export default function PermissionOverridesPage() {
 
     fetchAdmins();
   }, []);
+  // LIVE-13: admins added or removed elsewhere show in the picker; the chosen one stays chosen.
+  useLiveRefresh(
+    async (signal) => {
+      const data = await liveJson<{ admins?: SystemAdmin[] }>(await fetch('/api/admin/system-admins', { cache: 'no-store', signal }));
+      setAdmins(data.admins || []);
+    },
+    { enabled: !loading, cadence: 'slow', topics: ['admin:rbac', 'admin:users'] },
+  );
 
   const selectedAdmin = admins.find((a) => a.id === selectedAdminId);
 

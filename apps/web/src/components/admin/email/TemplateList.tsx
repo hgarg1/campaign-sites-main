@@ -1,5 +1,6 @@
 'use client';
 
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { motion } from 'framer-motion';
 import { useState, useEffect, useCallback } from 'react';
 import { useToast } from '../shared/ToastContext';
@@ -72,6 +73,15 @@ export function TemplateList({ onSelectTemplate, selectedKey }: TemplateListProp
 
     fetchTemplates();
   }, []);
+  // LIVE-13: a template turned on or off by another admin shows here.
+  useLiveRefresh(
+    async (signal) => {
+      const data = await liveJson<Template[] | { templates?: Template[] }>(await fetch('/api/admin/email/templates', { cache: 'no-store', signal }));
+      setTemplates(Array.isArray(data) ? data : data.templates || []);
+      setError(null);
+    },
+    { enabled: !loading, paused: updating !== null, cadence: 'slow', topics: ['admin:email'] },
+  );
 
   // POST /templates/{key}/active sets EmailTemplate.isActive. The email service
   // refuses to send an inactive template, so turning one off is confirmed first.
@@ -99,6 +109,7 @@ export function TemplateList({ onSelectTemplate, selectedKey }: TemplateListProp
           prev.map((t) => (t.key === template.key ? { ...t, isActive: result.isActive === true } : t)),
         );
         showToast('success', 'Updated', `“${template.name}” ${result.isActive ? 'activated' : 'deactivated'}`);
+        announceChange('admin:email');
       } catch (err) {
         showToast('error', 'Not changed', err instanceof Error ? err.message : 'Could not update template status');
       } finally {

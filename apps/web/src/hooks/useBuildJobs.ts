@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useCallback, useState } from 'react';
+import { announceChange } from '@/lib/live';
+import { useLiveResource, type ResourceLive } from '@/lib/live/resource';
 
 export interface BuildJob {
   id: string;
@@ -105,276 +107,69 @@ interface UseBuildJobsOptions {
   websiteId?: string;
 }
 
-export function useBuildJobs(options: UseBuildJobsOptions = {}) {
-  const pollingIntervalMs = 15000;
-  const {
-    page: initialPage,
-    pageSize: initialPageSize,
-    status,
-    websiteId,
-  } = options;
+/** LIVE-11: every admin job hook follows builds as they run, without a reload. */
+const listOf = <T,>(json: unknown): T[] => {
+  const j = json as { data?: T[] } | T[];
+  return (Array.isArray(j) ? j : j?.data ?? []) as T[];
+};
 
-  const [data, setData] = useState<BuildJob[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-  const [pagination, setPagination] = useState({
-    page: initialPage ?? 1,
-    pageSize: initialPageSize ?? 20,
-    total: 0,
+export function useBuildJobs(options: UseBuildJobsOptions = {}, live: ResourceLive = {}) {
+  const { page: initialPage, pageSize: initialPageSize, status, websiteId } = options;
+  const [page, setPage] = useState(initialPage ?? 1);
+  const pageSize = initialPageSize ?? 20;
+  const params = new URLSearchParams({
+    page: String(initialPage ?? page),
+    pageSize: String(pageSize),
+    ...(status && { status }),
+    ...(websiteId && { websiteId }),
   });
-
-  const fetchBuildJobs = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const params = new URLSearchParams({
-        page: String(initialPage ?? pagination.page),
-        pageSize: String(initialPageSize ?? pagination.pageSize),
-        ...(status && { status }),
-        ...(websiteId && { websiteId }),
-      });
-
-      const response = await globalThis.fetch(`/api/admin/jobs?${params}`);
-      
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result: BuildJobsResponse = await response.json();
-      setData(result.data);
-      setPagination(result.pagination);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, [initialPage, initialPageSize, status, websiteId, pagination.page, pagination.pageSize]);
-
-  useEffect(() => {
-    fetchBuildJobs();
-  }, [fetchBuildJobs]);
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      fetchBuildJobs();
-    }, pollingIntervalMs);
-
-    return () => clearInterval(interval);
-  }, [fetchBuildJobs]);
-
+  const r = useLiveResource<BuildJobsResponse | null>(`/api/admin/jobs?${params}`, null, undefined, {
+    topics: websiteId ? [`site:${websiteId}:build`, 'admin:jobs'] : ['admin:jobs'],
+    ...live,
+  });
   return {
-    data,
-    loading,
-    error,
-    pagination,
-    refetch: fetchBuildJobs,
-    setPage: (page: number) => {
-      setPagination((prev) => ({ ...prev, page }));
-    },
+    data: r.data?.data ?? [],
+    loading: r.loading,
+    error: r.error,
+    pagination: r.data?.pagination ?? { page, pageSize, total: 0 },
+    refetch: r.refetch,
+    setPage,
   };
 }
 
-export function useBuildJob(jobId: string) {
-  const [data, setData] = useState<BuildJob | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  const fetchBuildJob = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const response = await globalThis.fetch(`/api/admin/jobs/${jobId}`);
-      
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result = await response.json();
-      setData(result);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, [jobId]);
+export function useBuildJob(jobId: string, live: ResourceLive = {}) {
+  const r = useLiveResource<BuildJob | null>(`/api/admin/jobs/${jobId}`, null, undefined, { cadence: 'fast', topics: ['admin:jobs'], ...live });
+  const { refetch } = r;
 
   const cancelJob = useCallback(async () => {
-    try {
-      const response = await globalThis.fetch(`/api/admin/jobs/${jobId}/cancel`, {
-        method: 'POST',
-      });
+    const response = await globalThis.fetch(`/api/admin/jobs/${jobId}/cancel`, { method: 'POST' });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    // The site's build panels (both portals) show the cancelled run at once.
+    const site = r.data?.websiteId;
+    announceChange('admin:jobs', ...(site ? [`site:${site}:build`] : []));
+    await refetch();
+  }, [jobId, refetch, r.data?.websiteId]);
 
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      await fetchBuildJob();
-    } catch (err) {
-      throw err instanceof Error ? err : new Error('Unknown error');
-    }
-  }, [jobId, fetchBuildJob]);
-
-  useEffect(() => {
-    fetchBuildJob();
-  }, [fetchBuildJob]);
-
-  return {
-    data,
-    loading,
-    error,
-    refetch: fetchBuildJob,
-    cancelJob,
-  };
+  return { data: r.data, loading: r.loading, error: r.error, refetch, cancelJob };
 }
 
-export function useQueueStatus() {
-  const [data, setData] = useState<QueueStatus | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  const fetchQueueStatus = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const response = await globalThis.fetch('/api/admin/jobs/queue-status');
-      
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result = await response.json();
-      setData(result);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchQueueStatus();
-    const interval = setInterval(fetchQueueStatus, 30000); // Refresh every 30 seconds
-    return () => clearInterval(interval);
-  }, [fetchQueueStatus]);
-
-  return {
-    data,
-    loading,
-    error,
-    refetch: fetchQueueStatus,
-  };
+export function useQueueStatus(live: ResourceLive = {}) {
+  const r = useLiveResource<QueueStatus | null>('/api/admin/jobs/queue-status', null, undefined, { topics: ['admin:jobs'], ...live });
+  return { data: r.data, loading: r.loading, error: r.error, refetch: r.refetch };
 }
 
-export function useProviderStats() {
-  const [data, setData] = useState<ProviderStats[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  const fetchProviderStats = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const response = await globalThis.fetch('/api/admin/llm/providers');
-      
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result = await response.json();
-      setData(result.data || result);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchProviderStats();
-  }, [fetchProviderStats]);
-
-  return {
-    data,
-    loading,
-    error,
-    refetch: fetchProviderStats,
-  };
+export function useProviderStats(live: ResourceLive = {}) {
+  const r = useLiveResource<ProviderStats[]>('/api/admin/llm/providers', [], listOf, { cadence: 'slow', ...live });
+  return { data: r.data, loading: r.loading, error: r.error, refetch: r.refetch };
 }
 
-export function useCostAnalytics() {
-  const [data, setData] = useState<CostAnalytics | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  const fetchCostAnalytics = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const response = await globalThis.fetch('/api/admin/llm/costs');
-      
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result = await response.json();
-      setData(result);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchCostAnalytics();
-  }, [fetchCostAnalytics]);
-
-  return {
-    data,
-    loading,
-    error,
-    refetch: fetchCostAnalytics,
-  };
+export function useCostAnalytics(live: ResourceLive = {}) {
+  const r = useLiveResource<CostAnalytics | null>('/api/admin/llm/costs', null, undefined, { cadence: 'slow', ...live });
+  return { data: r.data, loading: r.loading, error: r.error, refetch: r.refetch };
 }
 
-export function useLLMLogs(websiteId: string) {
-  const [data, setData] = useState<LLMLog[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  const fetchLLMLogs = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const response = await globalThis.fetch(`/api/admin/websites/${websiteId}/llm-logs`);
-      
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result = await response.json();
-      setData(result.data || result);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, [websiteId]);
-
-  useEffect(() => {
-    fetchLLMLogs();
-  }, [fetchLLMLogs]);
-
-  return {
-    data,
-    loading,
-    error,
-    refetch: fetchLLMLogs,
-  };
+export function useLLMLogs(websiteId: string, live: ResourceLive = {}) {
+  // Slow: the list carries the calls' full text; a build started in this browser refreshes it at once.
+  const r = useLiveResource<LLMLog[]>(`/api/admin/websites/${websiteId}/llm-logs`, [], listOf, { cadence: 'slow', topics: [`site:${websiteId}:build`], ...live });
+  return { data: r.data, loading: r.loading, error: r.error, refetch: r.refetch };
 }

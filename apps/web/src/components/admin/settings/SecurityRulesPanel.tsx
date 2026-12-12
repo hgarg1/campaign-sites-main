@@ -12,6 +12,8 @@ interface SecurityRulesPanelProps {
   loading: boolean;
   error: Error | null;
   onSave: (config: SecurityConfigValues, justification: string) => Promise<string | null>;
+  /** Whether the draft differs from the saved rules. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 type Group = keyof SecurityConfigValues;
@@ -245,19 +247,28 @@ function Toggle({ checked, label, sample, disabled, changed, onChange }: { check
  * bounds and editable by an admin with the settings and security write
  * permissions. Saving asks why, and the change is audited.
  */
-export function SecurityRulesPanel({ settings, loading, error, onSave }: SecurityRulesPanelProps) {
+export function SecurityRulesPanel({ settings, loading, error, onSave, onDirtyChange }: SecurityRulesPanelProps) {
   const dialogs = useDialogs();
   const { showToast } = useToast();
   const [draft, setDraft] = useState<SecurityConfigValues | null>(null);
   const [saving, setSaving] = useState(false);
 
+  // Reseeded only when the rules themselves change (a save, or the latest taken), not when the
+  // live refresh brings back the same rules: edits under way are never replaced.
+  const configKey = settings ? JSON.stringify(settings.config) : '';
   useEffect(() => {
     if (settings) setDraft(clone(settings.config));
-  }, [settings]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [configKey]);
 
   const changed = useMemo(() => (settings && draft ? differences(draft, settings.config) : []), [draft, settings]);
   const differsFromDefaults = useMemo(() => (settings && draft ? differences(draft, settings.defaults).length > 0 : false), [draft, settings]);
   const requirements = useMemo(() => (draft ? [...passwordPolicyRequirementText(draft.password), ...(settings?.always.password ?? [])] : []), [draft, settings]);
+
+  // The page holds a change made elsewhere aside while there are edits (LIVE-13).
+  useEffect(() => {
+    onDirtyChange?.(changed.length > 0);
+  }, [changed.length, onDirtyChange]);
 
   // Leaving with unsaved changes asks first.
   useEffect(() => {

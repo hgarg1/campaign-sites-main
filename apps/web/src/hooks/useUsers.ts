@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { announceChange } from '@/lib/live';
+import { useLiveResource, type ResourceLive } from '@/lib/live/resource';
 
 export interface User {
   id: string;
@@ -77,52 +79,32 @@ async function ensureOk(response: Response): Promise<any> {
   return body;
 }
 
-export function useUsers(options: UseUsersOptions = {}) {
+export function useUsers(options: UseUsersOptions = {}, live: ResourceLive = {}) {
   const { pageSize = 20, ...filters } = options;
   const filterKey = JSON.stringify(
     Object.fromEntries(Object.entries(filters).filter(([, v]) => typeof v === 'string' && v !== ''))
   );
-
-  const [data, setData] = useState<User[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
   const [page, setPage] = useState(1);
-  const [pagination, setPagination] = useState({ page: 1, pageSize, total: 0 });
 
   // A new filter set starts again from the first page.
   useEffect(() => {
     setPage(1);
   }, [filterKey]);
 
-  const fetchUsers = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const params = new URLSearchParams({
-        page: String(page),
-        pageSize: String(pageSize),
-        ...(JSON.parse(filterKey) as Record<string, string>),
-      });
-      const result = (await ensureOk(await globalThis.fetch(`/api/admin/users?${params}`))) as UsersResponse;
-      setData(result.data);
-      setPagination(result.pagination);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, [page, pageSize, filterKey]);
-
-  useEffect(() => {
-    fetchUsers();
-  }, [fetchUsers]);
+  const params = new URLSearchParams({
+    page: String(page),
+    pageSize: String(pageSize),
+    ...(JSON.parse(filterKey) as Record<string, string>),
+  });
+  // LIVE-11: sign-ups, suspensions and deletions made elsewhere show here.
+  const r = useLiveResource<UsersResponse | null>(`/api/admin/users?${params}`, null, undefined, { topics: ['admin:users'], ...live });
 
   return {
-    data,
-    loading,
-    error,
-    pagination,
-    refetch: fetchUsers,
+    data: r.data?.data ?? [],
+    loading: r.loading,
+    error: r.error,
+    pagination: r.data?.pagination ?? { page, pageSize, total: 0 },
+    refetch: r.refetch,
     setPage,
   };
 }
@@ -132,39 +114,28 @@ export function useUsers(options: UseUsersOptions = {}) {
  * message on failure and leave the loaded user alone: call `refetch` after a
  * success to show the new state.
  */
-export function useUser(userId: string) {
-  const [data, setData] = useState<UserDetail | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  const fetchUser = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const result = await ensureOk(await globalThis.fetch(`/api/admin/users/${userId}`));
-      setData(result.data);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, [userId]);
-
-  useEffect(() => {
-    if (userId) {
-      fetchUser();
-    }
-  }, [userId, fetchUser]);
+export function useUser(userId: string, live: ResourceLive = {}) {
+  const r = useLiveResource<UserDetail | null>(userId ? `/api/admin/users/${userId}` : null, null, (j) => (j as { data: UserDetail }).data, {
+    topics: [`admin:user:${userId}`, 'admin:users'],
+    ...live,
+  });
+  const fetchUser = r.refetch;
+  const data = r.data;
+  const loading = r.loading;
+  const error = r.error;
 
   const post = useCallback(
-    async (path: string, body: unknown, method = 'POST') =>
-      ensureOk(
+    async (path: string, body: unknown, method = 'POST') => {
+      const result = await ensureOk(
         await globalThis.fetch(`/api/admin/users/${userId}${path}`, {
           method,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
         })
-      ),
+      );
+      announceChange(`admin:user:${userId}`, 'admin:users');
+      return result;
+    },
     [userId]
   );
 

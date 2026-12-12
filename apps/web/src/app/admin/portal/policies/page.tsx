@@ -1,5 +1,6 @@
 'use client';
 
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { useState, useEffect, useCallback } from 'react';
 import { AdminLayout } from '@/components/admin/shared';
 import { useDialogs } from '@/components/ui/Dialogs';
@@ -314,6 +315,15 @@ export default function PoliciesPage() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+  // LIVE-13: policies made or changed by another admin show here; not under the open policy form.
+  useLiveRefresh(
+    async (signal) => {
+      const d = await liveJson<{ data?: Policy[] }>(await fetch('/api/admin/policies', { cache: 'no-store', signal }));
+      setPolicies(d.data ?? []);
+      setError(null);
+    },
+    { enabled: !loading, editing: modal !== null, paused: deleting !== null, topics: ['admin:policies'] },
+  );
 
   async function handleDelete(policyId: string) {
     if (!(await dialogs.confirm({ title: 'Delete this policy?', body: 'It stops applying at once, and it cannot be restored.', emoji: '📜', tone: 'danger', confirmLabel: 'Delete policy' }))) return;
@@ -325,6 +335,7 @@ export default function PoliciesPage() {
         throw new Error(err.error ?? 'Delete failed');
       }
       setSuccess('Policy deleted.');
+      announceChange('admin:policies');
       setTimeout(() => setSuccess(null), 3000);
       load();
     } catch (err) {
@@ -436,7 +447,7 @@ export default function PoliciesPage() {
       {modal && (
         <PolicyModal
           initial={modal === 'create' ? undefined : (modal as Policy)}
-          onSave={() => { setModal(null); load(); setSuccess('Policy saved.'); setTimeout(() => setSuccess(null), 3000); }}
+          onSave={() => { setModal(null); announceChange('admin:policies'); load(); setSuccess('Policy saved.'); setTimeout(() => setSuccess(null), 3000); }}
           onClose={() => setModal(null)}
         />
       )}

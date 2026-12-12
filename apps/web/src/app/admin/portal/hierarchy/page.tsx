@@ -1,5 +1,6 @@
 'use client';
 
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { AdminLayout } from '@/components/admin/shared';
@@ -187,6 +188,16 @@ export default function HierarchyPage() {
       .catch(() => setError('Failed to load hierarchy'))
       .finally(() => setLoading(false));
   }, []);
+  // LIVE-13: organizations created, moved or suspended elsewhere show here; what is expanded stays expanded.
+  useLiveRefresh(
+    async (signal) => {
+      const data = await liveJson<{ data?: OrgTreeNode[] }>(await globalThis.fetch('/api/admin/hierarchy', { cache: 'no-store', signal }));
+      setTree(data.data ?? []);
+      setError(null);
+    },
+    // Slow: the whole tree is built with a query per organization.
+    { enabled: !loading, cadence: 'slow', topics: ['admin:organizations', 'admin:hierarchy'] },
+  );
 
   const filtersActive = !!(search || statusFilter !== 'ALL' || partyFilter !== 'ALL');
 

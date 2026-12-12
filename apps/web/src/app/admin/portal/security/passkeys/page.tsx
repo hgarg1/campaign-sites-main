@@ -1,5 +1,6 @@
 'use client';
 
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { useState, useEffect, useCallback } from 'react';
 import { AdminLayout } from '@/components/admin/shared';
 import { startRegistration } from '@simplewebauthn/browser';
@@ -46,6 +47,16 @@ export default function PasskeysPage() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+  // LIVE-13: keys added or revoked from another device or by another admin show here;
+  // not while a key is being registered or revoked.
+  useLiveRefresh(
+    async (signal) => {
+      const d = await liveJson<{ data?: typeof credentials }>(await fetch('/api/admin/passkeys/me', { cache: 'no-store', signal }));
+      setCredentials(d.data ?? []);
+      setError(null);
+    },
+    { enabled: !loading, paused: registering || revoking !== null, topics: ['admin:security'] },
+  );
 
   async function handleRegister() {
     setRegistering(true);
@@ -69,6 +80,7 @@ export default function PasskeysPage() {
       setSuccess('Passkey registered successfully!');
       setDeviceName('');
       setTimeout(() => setSuccess(null), 4000);
+      announceChange('admin:security');
       load();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Registration failed';
@@ -85,6 +97,7 @@ export default function PasskeysPage() {
       if (!res.ok) throw new Error('Failed to revoke');
       setSuccess('Passkey revoked.');
       setTimeout(() => setSuccess(null), 3000);
+      announceChange('admin:security');
       load();
     } catch {
       setError('Failed to revoke passkey');

@@ -7,6 +7,8 @@
 
 'use client';
 
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
+import { ChangedElsewhere } from '@/components/ui/ChangedElsewhere';
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { AdminLayout } from '@/components/admin/shared/AdminLayout';
@@ -26,14 +28,62 @@ interface HierarchyData {
   }>;
 }
 
+/** The same people and links, whatever order the database returned them in. */
+function sameHierarchy(a: HierarchyData | null, b: HierarchyData | null): boolean {
+  const key = (d: HierarchyData | null) =>
+    d
+      ? JSON.stringify(
+          Object.fromEntries(
+            Object.entries(d).map(([k, v]) => [
+              k,
+              Array.isArray(v) ? v.map((x) => JSON.stringify(x)).sort() : v,
+            ]),
+          ),
+        )
+      : '';
+  return key(a) === key(b);
+}
+
 export default function AdminHierarchyPage() {
   const [hierarchyData, setHierarchyData] = useState<HierarchyData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // LIVE-13: the graph is an editor that reads its nodes once. A change made elsewhere is held
+  // here and offered (✏️), never swapped in under an edit; taking it remounts the graph.
+  const [newer, setNewer] = useState<HierarchyData | null>(null);
+  const [graphKey, setGraphKey] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [graphDirty, setGraphDirty] = useState(false);
 
   useEffect(() => {
     fetchHierarchy();
   }, []);
+
+  useLiveRefresh(
+    async (signal) => {
+      const next = await liveJson<HierarchyData>(await fetch('/api/admin/rbac/admin-hierarchy', { cache: 'no-store', signal }));
+      if (sameHierarchy(next, hierarchyData)) {
+        setNewer(null);
+      } else if (!graphDirty) {
+        // Nothing edited here: show it at once.
+        setHierarchyData(next);
+        setNewer(null);
+        setGraphKey((k) => k + 1);
+      } else setNewer(next);
+    },
+    { enabled: !loading && hierarchyData !== null, paused: saving, topics: ['admin:rbac'] },
+  );
+  // Edits discarded (or saved) with a newer version waiting: show it now, there is nothing to keep.
+  useEffect(() => {
+    if (!graphDirty && newer) takeNewer();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [graphDirty]);
+  const takeNewer = () => {
+    if (!newer) return;
+    setHierarchyData(newer);
+    setNewer(null);
+    setGraphKey((k) => k + 1);
+  };
 
   const fetchHierarchy = async () => {
     setLoading(true);
@@ -44,6 +94,8 @@ export default function AdminHierarchyPage() {
       }
       const data = await response.json();
       setHierarchyData(data);
+      setNewer(null);
+      setGraphKey((k) => k + 1);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unknown error');
@@ -54,6 +106,7 @@ export default function AdminHierarchyPage() {
   };
 
   const handleSaveHierarchy = async (edges: any[], justification: string) => {
+    setSaving(true);
     try {
       const response = await fetch('/api/admin/rbac/admin-hierarchy/commit', {
         method: 'POST',
@@ -70,10 +123,13 @@ export default function AdminHierarchyPage() {
       }
 
       // Refetch hierarchy after successful save
+      announceChange('admin:rbac');
       await fetchHierarchy();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unknown error');
       throw err;
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -153,11 +209,16 @@ export default function AdminHierarchyPage() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.2, delay: 0.1 }}
           >
-            <ReactFlowProvider>
+            {/* Always mounted: its live region and its "Loaded the latest" note need it. */}
+            <div className={newer !== null ? 'px-4 pt-4' : 'px-4'}>
+              <ChangedElsewhere show={newer !== null} onLoad={takeNewer} what="the admin hierarchy" />
+            </div>
+            <ReactFlowProvider key={graphKey}>
               <AdminHierarchyGraph
                 initialNodes={hierarchyData.nodes}
                 initialEdges={hierarchyData.edges}
                 onSave={handleSaveHierarchy}
+                onDirtyChange={setGraphDirty}
               />
             </ReactFlowProvider>
           </motion.div>

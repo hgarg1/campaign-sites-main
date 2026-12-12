@@ -7,6 +7,7 @@
  * can be put on it. Prices are on /pricing and in Stripe, and change by deploy.
  * One organization's billing is on its page, under 💳 Billing.
  */
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { AdminLayout } from '@/components/admin/shared';
 import { PermissionGate } from '@/components/admin/rbac/PermissionGate';
@@ -108,6 +109,7 @@ function PlanEditor({ plan, onSaved }: { plan: Plan; onSaved: () => void }) {
         return;
       }
       showToast('success', `${plan.name} saved`);
+      announceChange('admin:billing');
       setReason('');
       onSaved();
     } finally {
@@ -210,6 +212,14 @@ function StripeCard({ canEdit, planName }: { canEdit: boolean; planName: (key: s
   useEffect(() => {
     check();
   }, [check]);
+  // LIVE-13: the connection and catalogue sync follow changes made elsewhere (another admin, the webhook). Slow: it asks Stripe.
+  useLiveRefresh(
+    async (signal) => {
+      setState(await liveJson<NonNullable<typeof state>>(await fetch('/api/admin/billing/stripe', { cache: 'no-store', signal })));
+      setFailed(false);
+    },
+    { enabled: state !== null || failed, paused: syncing, cadence: 'slow', topics: ['admin:billing'] },
+  );
 
   const sync = async () => {
     if (syncing || !state) return;
@@ -230,6 +240,7 @@ function StripeCard({ canEdit, planName }: { canEdit: boolean; planName: (key: s
         showToast('error', 'Not synced', body.error ?? 'Stripe refused the plans');
         return;
       }
+      announceChange('admin:billing');
       const made = (body.plans as { planKey: string; created: string[] }[]).filter((p) => p.created.length).map((p) => planName(p.planKey));
       showToast('success', 'Plans synced to Stripe', made.length ? `New or changed in Stripe: ${made.join(', ')}.` : 'Stripe already matched every plan.');
     } catch {
@@ -318,6 +329,14 @@ function PlansView() {
   useEffect(() => {
     load();
   }, [load]);
+  // LIVE-13: plans changed by another admin show here; not under a plan being edited.
+  useLiveRefresh(
+    async (signal) => {
+      setData(await liveJson<PlansData>(await fetch('/api/admin/billing/plans', { cache: 'no-store', signal })));
+      setError(null);
+    },
+    { enabled: data !== null || error !== null, editing: editing !== null, topics: ['admin:billing'] },
+  );
 
   if (error) {
     return (

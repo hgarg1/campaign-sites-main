@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useCallback } from 'react';
+import { announceChange } from '@/lib/live';
+import { useLiveResource, type ResourceLive } from '@/lib/live/resource';
 
 // Email Configuration Types
 /** GET /api/admin/settings/email: Resend delivery status (read-only; set by environment variables). */
@@ -38,31 +40,9 @@ export interface SecuritySettingsView {
   canEdit: boolean;
 }
 
-// Hook for email configuration
-export function useEmailSettings() {
-  const [data, setData] = useState<EmailDeliverySettings | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  const fetchSettings = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const response = await globalThis.fetch('/api/admin/settings/email');
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result = await response.json();
-      setData(result);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+// Hook for email configuration. LIVE-11: follows changes made elsewhere (shown, not edited here).
+export function useEmailSettings(live: ResourceLive = {}) {
+  const r = useLiveResource<EmailDeliverySettings | null>('/api/admin/settings/email', null, undefined, { cadence: 'slow', topics: ['admin:settings'], ...live });
 
   const testEmail = useCallback(async (recipientEmail: string) => {
     const response = await globalThis.fetch('/api/admin/settings/email/test', {
@@ -79,38 +59,14 @@ export function useEmailSettings() {
     return response.json();
   }, []);
 
-  useEffect(() => {
-    fetchSettings();
-  }, [fetchSettings]);
-
-  return { data, loading, error, testEmail, refetch: fetchSettings };
+  return { data: r.data, loading: r.loading, error: r.error, testEmail, refetch: r.refetch };
 }
 
 // Hook for the sign-in and password rules: read them, and save a change with a reason.
-export function useSecuritySettings(enabled = true) {
-  const [data, setData] = useState<SecuritySettingsView | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  const fetchSettings = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const response = await globalThis.fetch('/api/admin/settings/security');
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-      setData(await response.json());
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (enabled) fetchSettings();
-  }, [fetchSettings, enabled]);
+// LIVE-11: a change another admin saves shows here; under edits (live.hold) it is held aside.
+export function useSecuritySettings(enabled = true, live: ResourceLive = {}) {
+  const r = useLiveResource<SecuritySettingsView | null>(enabled ? '/api/admin/settings/security' : null, null, undefined, { cadence: 'slow', topics: ['admin:settings'], ...live });
+  const { setData } = r;
 
   /** Saves; resolves to null, or the server's message when it refused. */
   const save = useCallback(async (config: SecurityConfigValues, justification: string): Promise<string | null> => {
@@ -122,8 +78,9 @@ export function useSecuritySettings(enabled = true) {
     const body = await response.json().catch(() => ({}));
     if (!response.ok) return (body as { error?: string }).error ?? `HTTP ${response.status}`;
     setData(body as SecuritySettingsView);
+    announceChange('admin:settings');
     return null;
-  }, []);
+  }, [setData]);
 
-  return { data, loading, error, refetch: fetchSettings, save };
+  return { data: r.data, loading: r.loading, error: r.error, refetch: r.refetch, save, changedElsewhere: r.changedElsewhere, takeLatest: r.takeLatest };
 }

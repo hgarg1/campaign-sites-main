@@ -1,5 +1,6 @@
 ﻿'use client';
 
+import { announceChange, assertAllOk, assertLive, liveJson, useLiveRefresh } from '@/lib/live';
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { AdminLayout } from '@/components/admin/shared';
@@ -86,6 +87,19 @@ function HierarchyTab({ orgId }: { orgId: string }) {
   useEffect(() => {
     fetchHierarchy();
   }, [fetchHierarchy]);
+  // LIVE-13: parent, children and status follow changes made elsewhere; not under an open dialog.
+  useLiveRefresh(
+    async (signal) => {
+      setHierarchyData(await liveJson<HierarchyData>(await globalThis.fetch(`/api/admin/organizations/${orgId}/hierarchy`, { cache: 'no-store', signal })));
+      setHierarchyError(null);
+    },
+    {
+      enabled: !hierarchyLoading,
+      cadence: 'slow', // the tree is built with a query per descendant
+      paused: showSuspendModal || showDeactivateModal || showReactivateModal || actionLoading,
+      topics: [`org:${orgId}`, 'admin:hierarchy'],
+    },
+  );
 
   // The routes require a justification and write the audit entry; a refusal is shown, not ignored.
   async function runStatusChange(action: OrgStatusAction, justification: string | undefined, close: () => void) {
@@ -429,6 +443,27 @@ function PoliciesTab({ orgId }: { orgId: string }) {
   useEffect(() => {
     load();
   }, [load]);
+  // LIVE-13: assignments, the policy list and what applies follow changes made elsewhere.
+  useLiveRefresh(
+    async (signal) => {
+      const opts = { cache: 'no-store' as const, signal };
+      const [assignRes, allRes, effectiveRes, inheritedRes] = await Promise.all([
+        globalThis.fetch(`/api/admin/organizations/${orgId}/policies`, opts),
+        globalThis.fetch('/api/admin/policies', opts),
+        globalThis.fetch(`/api/admin/organizations/${orgId}/effective-policy`, opts),
+        globalThis.fetch(`/api/admin/organizations/${orgId}/inherited-policies`, opts),
+      ]);
+      assertAllOk(assignRes, allRes);
+      assertLive(effectiveRes, inheritedRes);
+      const [assignData, allData] = await Promise.all([assignRes.json(), allRes.json()]);
+      setAssignments(assignData.assignments ?? []);
+      setAvailablePolicies(allData.data ?? []);
+      if (effectiveRes.ok) setEffectivePolicy((await effectiveRes.json()) ?? null);
+      if (inheritedRes.ok) setInheritedPolicies((await inheritedRes.json()).data ?? []);
+      setError(null);
+    },
+    { enabled: !loading, cadence: 'slow', paused: assigning || removing !== null, topics: [`org:${orgId}:policies`, 'admin:policies'] },
+  );
 
   const assignedIds = new Set(assignments.map((p) => p.id));
   const unassignedPolicies = availablePolicies.filter(
@@ -450,6 +485,8 @@ function PoliciesTab({ orgId }: { orgId: string }) {
         setError(d.error ?? 'Failed to assign policy');
       } else {
         setSelectedPolicyId('');
+        // The tenant's restrictions page (any tab, this browser) shows it at once.
+        announceChange(`org:${orgId}:policies`, 'admin:policies');
         load();
       }
     } finally {
@@ -460,9 +497,11 @@ function PoliciesTab({ orgId }: { orgId: string }) {
   async function unassign(policyId: string) {
     setRemoving(policyId);
     try {
-      await globalThis.fetch(`/api/admin/organizations/${orgId}/policies/${policyId}`, {
+      const res = await globalThis.fetch(`/api/admin/organizations/${orgId}/policies/${policyId}`, {
         method: 'DELETE',
       });
+      if (res.ok) announceChange(`org:${orgId}:policies`, 'admin:policies');
+      else setError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? 'Failed to remove policy');
       load();
     } finally {
       setRemoving(null);

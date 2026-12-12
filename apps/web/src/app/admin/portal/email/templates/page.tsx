@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { liveJson, useLiveRefresh } from '@/lib/live';
+import { useState, useEffect, useRef } from 'react';
 import { AdminLayout } from '@/components/admin/shared';
 import { TemplateList } from '@/components/admin/email';
 import { TemplatePreview } from '@/components/admin/email';
@@ -48,6 +49,20 @@ export default function EmailTemplatesPage() {
 
     fetchTemplateDetails();
   }, [selectedTemplate]);
+  const selectedRef = useRef(selectedTemplate);
+  selectedRef.current = selectedTemplate;
+  // LIVE-13: the open template follows changes made elsewhere (turned off, edited by a deploy).
+  useLiveRefresh(
+    async (signal) => {
+      const asked = selectedTemplate;
+      if (!asked) return;
+      const next = await liveJson<TemplateDetails>(await fetch(`/api/admin/email/templates/${asked}`, { cache: 'no-store', signal }));
+      if (asked !== selectedRef.current) return; // another template was opened meanwhile
+      setCurrentTemplate(next);
+      setError(null);
+    },
+    { enabled: !!selectedTemplate && !loading, cadence: 'slow', topics: ['admin:email'] },
+  );
 
   return (
     <AdminLayout title="Email Templates" subtitle="Manage, preview, and test email templates">

@@ -7,6 +7,7 @@
  * source: most people with authority over an org have no membership row in it.
  */
 
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { AdminLayout } from '@/components/admin/shared';
@@ -62,6 +63,14 @@ export default function AuthorityPage() {
   useEffect(() => {
     load();
   }, [load]);
+  // LIVE-13: who holds authority over the organization follows changes made elsewhere.
+  useLiveRefresh(
+    async (signal) => {
+      setData(await liveJson<AuthorityMap>(await fetch(`/api/admin/organizations/${orgId}/authority`, { cache: 'no-store', signal })));
+      setError('');
+    },
+    { enabled: !loading, topics: [`org:${orgId}`] },
+  );
 
   return (
     <AdminLayout

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Organization } from '@/hooks/useOrganizations';
 import { useToast } from '../shared/ToastContext';
@@ -30,17 +30,25 @@ const STATUS_TEXT: Record<Organization['status'], string> = {
 export function OrganizationSettings({ organization, onUpdate, onChanged }: OrganizationSettingsProps) {
   const { showToast } = useToast();
   const [updating, setUpdating] = useState(false);
-  const [showStatusModal, setShowStatusModal] = useState(false);
-  const [showWhiteLabelModal, setShowWhiteLabelModal] = useState(false);
+  // What the person chose when the dialog opened: a live refresh (another admin's change) must not
+  // turn an open "Suspend?" into "Reactivate?" under them.
+  const [statusIntent, setStatusIntent] = useState<'suspend' | 'reactivate' | null>(null);
+  const [whiteLabelIntent, setWhiteLabelIntent] = useState<boolean | null>(null);
+  // The wording stays the chosen action's while the dialog animates out (the intent is null by then).
+  const lastStatus = useRef<'suspend' | 'reactivate'>('suspend');
+  if (statusIntent) lastStatus.current = statusIntent;
+  const lastWhiteLabel = useRef(true);
+  if (whiteLabelIntent !== null) lastWhiteLabel.current = whiteLabelIntent;
   const active = organization.status === 'active';
 
   const confirmStatusChange = async (justification?: string) => {
-    const action = active ? 'suspend' : 'reactivate';
+    const action = statusIntent;
+    if (!action) return;
     try {
       setUpdating(true);
       await changeOrgStatus(organization.id, action, justification);
       showToast('success', ORG_STATUS_DONE[action]);
-      setShowStatusModal(false);
+      setStatusIntent(null);
       await onChanged();
     } catch (error) {
       showToast('error', 'Status not changed', error instanceof Error ? error.message : String(error));
@@ -50,7 +58,8 @@ export function OrganizationSettings({ organization, onUpdate, onChanged }: Orga
   };
 
   const confirmWhiteLabelChange = async (justification?: string) => {
-    const newValue = !organization.whiteLabel;
+    const newValue = whiteLabelIntent;
+    if (newValue === null) return;
     const reason = justification?.trim();
     if (!reason) {
       showToast('error', 'White label not changed', 'Give a justification: it is recorded in the audit log.');
@@ -60,7 +69,7 @@ export function OrganizationSettings({ organization, onUpdate, onChanged }: Orga
       setUpdating(true);
       await onUpdate({ whiteLabel: newValue }, reason);
       showToast('success', newValue ? 'White label enabled' : 'White label disabled');
-      setShowWhiteLabelModal(false);
+      setWhiteLabelIntent(null);
     } catch (error) {
       showToast('error', 'White label not changed', error instanceof Error ? error.message : String(error));
     } finally {
@@ -85,7 +94,7 @@ export function OrganizationSettings({ organization, onUpdate, onChanged }: Orga
             <p className="text-sm text-gray-600">{STATUS_TEXT[organization.status] ?? organization.status}</p>
           </div>
           <button type="button"
-            onClick={() => setShowStatusModal(true)}
+            onClick={() => setStatusIntent(active ? 'suspend' : 'reactivate')}
             disabled={updating}
             className={`px-4 py-2 rounded-lg font-medium transition-colors ${
               active
@@ -108,7 +117,7 @@ export function OrganizationSettings({ organization, onUpdate, onChanged }: Orga
             </p>
           </div>
           <button type="button"
-            onClick={() => setShowWhiteLabelModal(true)}
+            onClick={() => setWhiteLabelIntent(!organization.whiteLabel)}
             disabled={updating}
             className={`px-4 py-2 rounded-lg font-medium transition-colors ${
               organization.whiteLabel
@@ -130,39 +139,39 @@ export function OrganizationSettings({ organization, onUpdate, onChanged }: Orga
       </div>
 
       <ConfirmationModal
-        isOpen={showStatusModal}
-        title={active ? 'Suspend Organization?' : 'Reactivate Organization?'}
+        isOpen={statusIntent !== null}
+        title={(lastStatus.current === 'suspend') ? 'Suspend Organization?' : 'Reactivate Organization?'}
         message={
-          active
+          (lastStatus.current === 'suspend')
             ? 'This suspends the organization. Its users lose access until it is reactivated. Give a justification for the audit log.'
             : 'This reactivates the organization and restores access to its users. Give a justification for the audit log.'
         }
-        confirmText={active ? 'Suspend' : 'Reactivate'}
+        confirmText={(lastStatus.current === 'suspend') ? 'Suspend' : 'Reactivate'}
         cancelText="Cancel"
-        isDangerous={active}
+        isDangerous={(lastStatus.current === 'suspend')}
         isLoading={updating}
         showJustification={true}
-        icon={active ? 'warning' : 'info'}
+        icon={(lastStatus.current === 'suspend') ? 'warning' : 'info'}
         onConfirm={confirmStatusChange}
-        onCancel={() => setShowStatusModal(false)}
+        onCancel={() => setStatusIntent(null)}
       />
 
       <ConfirmationModal
-        isOpen={showWhiteLabelModal}
-        title={organization.whiteLabel ? 'Disable White Label?' : 'Enable White Label?'}
+        isOpen={whiteLabelIntent !== null}
+        title={(lastWhiteLabel.current === false) ? 'Disable White Label?' : 'Enable White Label?'}
         message={
-          organization.whiteLabel
+          (lastWhiteLabel.current === false)
             ? 'This will disable white label features. The default CampaignSites branding will be used.'
             : 'This will enable white label features. Custom branding and domains will be available.'
         }
-        confirmText={organization.whiteLabel ? 'Disable' : 'Enable'}
+        confirmText={(lastWhiteLabel.current === false) ? 'Disable' : 'Enable'}
         cancelText="Cancel"
         isDangerous={false}
         isLoading={updating}
         showJustification={true}
         icon="info"
         onConfirm={confirmWhiteLabelChange}
-        onCancel={() => setShowWhiteLabelModal(false)}
+        onCancel={() => setWhiteLabelIntent(null)}
       />
     </motion.div>
   );

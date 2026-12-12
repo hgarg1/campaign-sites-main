@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useCallback, useState } from 'react';
+import { announceChange } from '@/lib/live';
+import { useLiveResource, type ResourceLive } from '@/lib/live/resource';
 
 export interface Organization {
   id: string;
@@ -71,95 +73,39 @@ interface UseOrganizationsOptions {
   search?: string;
 }
 
-export function useOrganizations(options: UseOrganizationsOptions = {}) {
-  // Polling disabled - only refetch on demand or filter changes
-  // const pollingIntervalMs = 15000;
-  const {
-    page: initialPage,
-    pageSize: initialPageSize,
-    whiteLabel,
-    status,
-    search,
-  } = options;
+/** LIVE-11: every admin organization hook follows changes made elsewhere (a tenant, another admin, another tab). */
+const listOf = <T,>(json: unknown): T[] => {
+  const j = json as { data?: T[] } | T[];
+  return (Array.isArray(j) ? j : j?.data ?? []) as T[];
+};
 
-  const [data, setData] = useState<Organization[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-  const [pagination, setPagination] = useState({
-    page: initialPage ?? 1,
-    pageSize: initialPageSize ?? 20,
-    total: 0,
+// The lists and details read the admin snapshot (8 queries a build), so they refresh on the slow
+// cadence; an announced change still refreshes them at once.
+export function useOrganizations(options: UseOrganizationsOptions = {}, live: ResourceLive = {}) {
+  const { page: initialPage, pageSize: initialPageSize, whiteLabel, status, search } = options;
+  const [page, setPage] = useState(initialPage ?? 1);
+  const pageSize = initialPageSize ?? 20;
+  const params = new URLSearchParams({
+    page: String(initialPage ?? page),
+    pageSize: String(pageSize),
+    ...(whiteLabel !== undefined && { whiteLabel: String(whiteLabel) }),
+    ...(status && { status }),
+    ...(search && { search }),
   });
-
-  const fetchOrganizations = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const params = new URLSearchParams({
-        page: String(initialPage ?? pagination.page),
-        pageSize: String(initialPageSize ?? pagination.pageSize),
-        ...(whiteLabel !== undefined && { whiteLabel: String(whiteLabel) }),
-        ...(status && { status }),
-        ...(search && { search }),
-      });
-
-      const response = await globalThis.fetch(`/api/admin/organizations?${params}`);
-      
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result: OrganizationsResponse = await response.json();
-      setData(result.data);
-      setPagination(result.pagination);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, [initialPage, initialPageSize, whiteLabel, status, search, pagination.page, pagination.pageSize]);
-
-  useEffect(() => {
-    fetchOrganizations();
-  }, [fetchOrganizations]);
-
+  const r = useLiveResource<OrganizationsResponse | null>(`/api/admin/organizations?${params}`, null, undefined, { cadence: 'slow', topics: ['admin:organizations'], ...live });
   return {
-    data,
-    loading,
-    error,
-    pagination,
-    refetch: fetchOrganizations,
-    setPage: (page: number) => {
-      setPagination((prev) => ({ ...prev, page }));
-    },
+    data: r.data?.data ?? [],
+    loading: r.loading,
+    error: r.error,
+    pagination: r.data?.pagination ?? { page, pageSize, total: 0 },
+    refetch: r.refetch,
+    setPage,
   };
 }
 
-export function useOrganization(organizationId: string) {
-  const [data, setData] = useState<Organization | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  const fetchOrganization = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const response = await globalThis.fetch(`/api/admin/organizations/${organizationId}`);
-      
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result = await response.json();
-      setData(result);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, [organizationId]);
+export function useOrganization(organizationId: string, live: ResourceLive = {}) {
+  const r = useLiveResource<Organization | null>(`/api/admin/organizations/${organizationId}`, null, undefined, { cadence: 'slow', topics: [`org:${organizationId}`, 'admin:organizations'], ...live });
+  const { refetch } = r;
 
   /** White label only: status changes go through the suspend and reactivate routes (lib/org-status-action). */
   const updateOrganization = useCallback(async (updates: { whiteLabel: boolean }, justification: string) => {
@@ -169,46 +115,16 @@ export function useOrganization(organizationId: string) {
       body: JSON.stringify({ ...updates, justification }),
     });
     if (!response.ok) throw await failure(response);
-    await fetchOrganization();
-  }, [organizationId, fetchOrganization]);
+    announceChange(`org:${organizationId}`, 'admin:organizations');
+    await refetch();
+  }, [organizationId, refetch]);
 
-  useEffect(() => {
-    fetchOrganization();
-  }, [fetchOrganization]);
-
-  return {
-    data,
-    loading,
-    error,
-    refetch: fetchOrganization,
-    updateOrganization,
-  };
+  return { data: r.data, loading: r.loading, error: r.error, refetch, updateOrganization };
 }
 
-export function useOrganizationMembers(organizationId: string) {
-  const [data, setData] = useState<OrganizationMember[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  const fetchMembers = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const response = await globalThis.fetch(`/api/admin/organizations/${organizationId}/members`);
-      
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result = await response.json();
-      setData(result.data || result);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, [organizationId]);
+export function useOrganizationMembers(organizationId: string, live: ResourceLive = {}) {
+  const r = useLiveResource<OrganizationMember[]>(`/api/admin/organizations/${organizationId}/members`, [], listOf, { topics: [`org:${organizationId}:team`], ...live });
+  const { refetch } = r;
 
   // Both require a justification (it goes in the audit log) and surface the route's refusal,
   // such as removing or demoting the last owner.
@@ -219,8 +135,9 @@ export function useOrganizationMembers(organizationId: string) {
       body: JSON.stringify({ role, justification }),
     });
     if (!response.ok) throw await failure(response);
-    await fetchMembers();
-  }, [organizationId, fetchMembers]);
+    announceChange(`org:${organizationId}:team`);
+    await refetch();
+  }, [organizationId, refetch]);
 
   const removeMember = useCallback(async (memberId: string, justification: string) => {
     const response = await globalThis.fetch(`/api/admin/organizations/${organizationId}/members/${memberId}`, {
@@ -229,93 +146,19 @@ export function useOrganizationMembers(organizationId: string) {
       body: JSON.stringify({ justification }),
     });
     if (!response.ok) throw await failure(response);
-    await fetchMembers();
-  }, [organizationId, fetchMembers]);
+    announceChange(`org:${organizationId}:team`);
+    await refetch();
+  }, [organizationId, refetch]);
 
-  useEffect(() => {
-    fetchMembers();
-  }, [fetchMembers]);
-
-  return {
-    data,
-    loading,
-    error,
-    refetch: fetchMembers,
-    updateMemberRole,
-    removeMember,
-  };
+  return { data: r.data, loading: r.loading, error: r.error, refetch, updateMemberRole, removeMember };
 }
 
-export function useOrganizationWebsites(organizationId: string) {
-  const [data, setData] = useState<OrganizationWebsite[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  const fetchWebsites = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const response = await globalThis.fetch(`/api/admin/organizations/${organizationId}/websites`);
-      
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result = await response.json();
-      setData(result.data || result);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, [organizationId]);
-
-  useEffect(() => {
-    fetchWebsites();
-  }, [fetchWebsites]);
-
-  return {
-    data,
-    loading,
-    error,
-    refetch: fetchWebsites,
-  };
+export function useOrganizationWebsites(organizationId: string, live: ResourceLive = {}) {
+  const r = useLiveResource<OrganizationWebsite[]>(`/api/admin/organizations/${organizationId}/websites`, [], listOf, { cadence: 'slow', topics: [`org:${organizationId}:websites`], ...live });
+  return { data: r.data, loading: r.loading, error: r.error, refetch: r.refetch };
 }
 
-export function useOrganizationUsage(organizationId: string) {
-  const [data, setData] = useState<OrganizationUsage | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  const fetchUsage = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const response = await globalThis.fetch(`/api/admin/organizations/${organizationId}/usage`);
-      
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const result = await response.json();
-      setData(result);
-    } catch (err) {
-      setError(err instanceof Error ? err : new Error('Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  }, [organizationId]);
-
-  useEffect(() => {
-    fetchUsage();
-  }, [fetchUsage]);
-
-  return {
-    data,
-    loading,
-    error,
-    refetch: fetchUsage,
-  };
+export function useOrganizationUsage(organizationId: string, live: ResourceLive = {}) {
+  const r = useLiveResource<OrganizationUsage | null>(`/api/admin/organizations/${organizationId}/usage`, null, undefined, { cadence: 'slow', topics: [`org:${organizationId}:usage`], ...live });
+  return { data: r.data, loading: r.loading, error: r.error, refetch: r.refetch };
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { useState, useEffect, useCallback } from 'react';
 import { AdminLayout } from '@/components/admin/shared';
 import { useSystemAdminPermissions } from '@/hooks/use-system-admin-permissions';
@@ -77,6 +78,20 @@ export default function AdminPasskeyManagementPage() {
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [justification, setJustification] = useState('');
   const [dialogError, setDialogError] = useState<string | null>(null);
+  // LIVE-13: admins and their passkeys follow changes made elsewhere, the open person's keys too;
+  // not while a change is being confirmed or made.
+  useLiveRefresh(
+    async (signal) => {
+      const d = await liveJson<{ data?: AdminUser[] }>(await fetch('/api/admin/passkeys', { cache: 'no-store', signal }));
+      setUsers(d.data ?? []);
+      if (expanded) {
+        // Thrown like the list's own failure: shown by the indicator, and a 401/403 stops the refresh.
+        const keys = await liveJson<{ data?: PasskeyCredential[] }>(await fetch(`/api/admin/passkeys/${expanded}`, { cache: 'no-store', signal }));
+        setCredentials((prev) => ({ ...prev, [expanded]: keys.data ?? [] }));
+      }
+    },
+    { enabled: !loading, paused: pending !== null || toggling !== null || revoking !== null, topics: ['admin:security'] },
+  );
 
   function openAction(action: PendingAction) {
     setPending(action);
@@ -127,6 +142,7 @@ export default function AdminPasskeyManagementPage() {
       );
       setTimeout(() => setSuccess(null), 4000);
       setPending(null);
+      announceChange('admin:security');
       load();
       if (pending.kind === 'revoke') await reloadCredentials(user.id);
     } catch {

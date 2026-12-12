@@ -91,8 +91,13 @@ function getChannel(): BroadcastChannel | null {
   return channel;
 }
 
-/** A listener on `org:1` hears `org:1` and `org:1:team`; one on `org:1:team` does not hear `org:1`. */
-export const topicMatches = (listening: string, announced: string) => announced === listening || announced.startsWith(`${listening}:`);
+/**
+ * A listener on `org:1` hears `org:1` and `org:1:team`; one on `org:1:team` hears `org:1:team` and
+ * `org:1` too (a change to the whole organization, a suspension say, touches its team), but not
+ * `org:1:billing` or `org:10`.
+ */
+export const topicMatches = (listening: string, announced: string) =>
+  announced === listening || announced.startsWith(`${listening}:`) || listening.startsWith(`${announced}:`);
 
 /** Call after a change succeeds, with the topics it touched (e.g. `addition:<id>`, `admin:additions`). */
 export function announceChange(...topics: string[]): void {

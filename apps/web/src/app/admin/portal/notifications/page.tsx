@@ -1,5 +1,6 @@
 'use client';
 
+import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { useCallback, useEffect, useState } from 'react';
 import { AdminLayout } from '@/components/admin/shared';
 import { NotificationPreferences } from '@/components/admin/notifications/NotificationPreferences';
@@ -53,6 +54,19 @@ export default function NotificationsPage() {
   }, [page, unreadOnly]);
 
   useEffect(() => { load(); }, [load]);
+  // LIVE-13: new notifications, and ones read in another tab, show here on the same page and filter.
+  useLiveRefresh(
+    async (signal) => {
+      const qs = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) });
+      if (unreadOnly) qs.set('unread', 'true');
+      const d = await liveJson<{ data?: typeof items; total?: number; unreadCount?: number }>(await fetch(`/api/notifications?${qs}`, { credentials: 'include', cache: 'no-store', signal }));
+      setItems(d.data ?? []);
+      setTotal(d.total ?? 0);
+      setUnreadCount(d.unreadCount ?? 0);
+      setError(null);
+    },
+    { enabled: !loading, paused: marking, topics: ['notifications'] },
+  );
 
   async function markRead(body: { ids: string[] } | { all: true }) {
     setMarking(true);
@@ -64,6 +78,7 @@ export default function NotificationsPage() {
         body: JSON.stringify(body),
       });
       if (!r.ok) throw new Error();
+      announceChange('notifications');
       await load();
     } catch {
       setError('Failed to mark notifications as read');

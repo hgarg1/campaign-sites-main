@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { hasSystemAdminPermission } from '@/lib/rbac';
-import { logSystemAdminAction } from '@/lib/audit-log';
+import { logSystemAdminAction, logSystemAdminViewOnce } from '@/lib/audit-log';
 import { getRequestUserId } from '@/lib/request-session';
 
 export const dynamic = 'force-dynamic';
@@ -76,7 +76,7 @@ export async function GET(request: NextRequest) {
       },
     });
 
-    await logSystemAdminAction({
+    await logSystemAdminViewOnce({
       action: 'VIEW_QUICK_STATS',
       resourceType: 'Analytics',
       resourceId: 'quick-stats',
@@ -97,7 +97,7 @@ export async function GET(request: NextRequest) {
     console.error('Error fetching quick stats:', error);
     const userId = await getRequestUserId();
     if (userId) {
-      await logSystemAdminAction({
+      await logSystemAdminViewOnce({
         action: 'VIEW_QUICK_STATS_ERROR',
         resourceType: 'Analytics',
         resourceId: 'quick-stats',
