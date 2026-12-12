@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/database';
 import { logSystemAdminAction } from '@/lib/audit-log';
+import { isGlobalAdmin } from '@/lib/admin-user-lifecycle';
 
 /**
  * Platform admins managing other admins' passkeys (/admin/portal/security).
@@ -37,12 +38,13 @@ export async function setRequirePasskey(input: {
 }): Promise<PasskeyActionResult> {
   const target = await prisma.user.findUnique({
     where: { id: input.userId },
-    select: { id: true, role: true, email: true, name: true, requirePasskey: true, deletedAt: true },
+    select: { id: true, email: true, name: true, requirePasskey: true, deletedAt: true },
   });
   if (!target || target.deletedAt) return { ok: false, status: 404, error: 'User not found' };
   const label = `${target.name ?? target.email} (${target.email})`;
 
-  if (target.role === 'GLOBAL_ADMIN' && target.id !== input.actorId) {
+  // A global admin by role (RBAC), not by account type: every portal account has GLOBAL_ADMIN as its type.
+  if (target.id !== input.actorId && (await isGlobalAdmin(target.id))) {
     await logSystemAdminAction({
       action: 'PASSKEY_REQUIREMENT_DENIED',
       resourceType: 'User',
@@ -87,6 +89,23 @@ export async function revokePasskey(input: {
   if (!cred) return { ok: false, status: 404, error: 'Passkey not found' };
   if (cred.revokedAt) return { ok: false, status: 409, error: 'This passkey is already revoked' };
   const label = `${cred.deviceName || 'Passkey'} for ${cred.user.name ?? cred.user.email}`;
+
+  // As with the requirement: revoking another Global Admin's passkeys would undo it (with none left,
+  // a password signs in again), so only they revoke theirs.
+  if (input.userId !== input.actorId && (await isGlobalAdmin(input.userId))) {
+    await logSystemAdminAction({
+      action: 'PASSKEY_REVOKE_DENIED',
+      resourceType: 'PasskeyCredential',
+      resourceId: cred.id,
+      resourceName: label,
+      performedBy: input.actorId,
+      justification: input.justification,
+      status: 'failure',
+      errorMessage: 'Cannot revoke another Global Admin’s passkey',
+      changes: { userId: input.userId },
+    });
+    return { ok: false, status: 403, error: 'Another Global Admin’s passkeys can only be revoked by them.' };
+  }
 
   if (input.userId === input.actorId && cred.user.requirePasskey) {
     const active = await prisma.passkeyCredential.count({ where: { userId: input.userId, revokedAt: null } });

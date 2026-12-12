@@ -14,6 +14,7 @@ function matches(row: Row, where: Row = {}): boolean {
   return Object.entries(where).every(([k, cond]) => {
     if (cond && typeof cond === 'object' && !(cond instanceof Date)) {
       if ('in' in cond) return cond.in.includes(row[k]);
+      if ('notIn' in cond) return !cond.notIn.includes(row[k]);
       if ('not' in cond) return row[k] !== cond.not;
       return true; // relation filters are not modelled
     }
@@ -173,7 +174,7 @@ beforeEach(() => {
   state.websites.clear();
   state.jobs.clear();
   workflowRuns.clear();
-  state.websites.set('w1', { id: 'w1', organizationId: 'o1', status: 'DRAFT', activeRunId: null, liveReleaseId: null });
+  state.websites.set('w1', { id: 'w1', organizationId: 'o1', status: 'DRAFT', mode: 'NORMAL', activeRunId: null, liveReleaseId: null });
   (isOrgAccessible as jest.Mock).mockResolvedValue(true);
   (checkMemberPermission as jest.Mock).mockResolvedValue(true);
   startMock.mockImplementation(async () => ({ runId: `wrun_${++runSeq}` }));
@@ -224,6 +225,29 @@ describe('PW-203 admission', () => {
     state.websites.get('w1')!.activeRunId = `pending:${Date.now() - STALE_RESERVATION_MS - 1000}:x`;
     const r = await admit();
     expect(r.ok).toBe(true);
+  });
+
+  it('never builds an archived site, or one Campaign Sites (or its organization) has suspended, from any caller', async () => {
+    for (const [mode, reason] of [['ARCHIVED', 'site_archived'], ['SUSPENDED', 'site_suspended']] as const) {
+      state.websites.get('w1')!.mode = mode;
+      for (const source of ['tenant', 'admin'] as const) {
+        expect(await admit({ source })).toMatchObject({ ok: false, status: 409, reason });
+      }
+      expect(state.websites.get('w1')!.activeRunId).toBeNull();
+    }
+    expect(startMock).not.toHaveBeenCalled();
+    // In maintenance it builds: the renderer shows the notice, the draft can still be worked on.
+    state.websites.get('w1')!.mode = 'MAINTENANCE';
+    expect((await admit()).ok).toBe(true);
+  });
+
+  it('archived between the check and the reservation: refused as archived, no slot taken', async () => {
+    const site = state.websites.get('w1')!;
+    const db = jest.requireMock('@/lib/database').prisma;
+    db.website.findFirst.mockImplementationOnce(async () => ({ ...site }));
+    site.mode = 'ARCHIVED';
+    expect(await admit()).toMatchObject({ ok: false, status: 409, reason: 'site_archived' });
+    expect(site.activeRunId).toBeNull();
   });
 
   it('refuses a suspended org', async () => {

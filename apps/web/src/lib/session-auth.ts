@@ -122,7 +122,9 @@ function readSignedToken(token: string): SignedToken | null {
  * change: changing or resetting a password signs out every other session. The
  * change-password route hands the device that made the change a fresh token.
  * A suspended or deleted account has no valid sessions: suspending or deleting
- * someone signs them out everywhere at once.
+ * someone signs them out everywhere at once. Suspending also marks the moment
+ * (User.sessionsRevokedAt), so reinstating the account doesn't bring back a
+ * sign-in from before: they sign in again.
  *
  * An account that requires a passkey (User.requirePasskey) and has an active one
  * accepts passkey sessions only: a password session, including one from before
@@ -160,10 +162,11 @@ export async function parseAndVerifySessionToken(
   try {
     const user = await prisma.user.findUnique({
       where: { id: signed.userId },
-      select: { passwordChangedAt: true, deletedAt: true, suspendedAt: true, requirePasskey: true },
+      select: { passwordChangedAt: true, sessionsRevokedAt: true, deletedAt: true, suspendedAt: true, requirePasskey: true },
     });
     if (!user || user.deletedAt || user.suspendedAt) return null;
     if (user.passwordChangedAt && signed.issuedAt < user.passwordChangedAt.getTime()) return null;
+    if (user.sessionsRevokedAt && signed.issuedAt <= user.sessionsRevokedAt.getTime()) return null;
     if (user.requirePasskey && signed.method !== 'passkey' && (await activePasskeyCount(signed.userId)) > 0) return null;
     if (signed.deviceId && !(await deviceIsActive(signed.userId, signed.deviceId, now))) return null;
     return session;

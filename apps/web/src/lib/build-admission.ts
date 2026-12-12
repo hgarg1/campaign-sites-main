@@ -49,6 +49,8 @@ export type AdmissionRefusal =
   | 'llm_budget_exceeded'
   | 'run_active'
   | 'not_found'
+  | 'site_archived'
+  | 'site_suspended'
   | 'start_failed';
 
 export type AdmissionResult =
@@ -85,10 +87,11 @@ async function reserveSlot(
   websiteId: string,
   organizationId: string,
   reservation: string,
-): Promise<{ ok: true } | { ok: false; current: string | null }> {
+): Promise<{ ok: true } | { ok: false; current: string | null; mode?: string }> {
+  // Never on an archived or suspended site: checked in the write too, so archiving it meanwhile can't race in.
   const take = (activeRunId: string | null) =>
     prisma.website.updateMany({
-      where: { id: websiteId, organizationId, activeRunId },
+      where: { id: websiteId, organizationId, activeRunId, mode: { notIn: [...UNBUILT_MODES] } },
       data: { activeRunId: reservation, status: 'BUILDING' },
     });
 
@@ -96,8 +99,10 @@ async function reserveSlot(
 
   const site = await prisma.website.findFirst({
     where: { id: websiteId, organizationId },
-    select: { activeRunId: true },
+    select: { activeRunId: true, mode: true },
   });
+  // Archived or suspended since it was read: that, not a run, is why.
+  if (site && (UNBUILT_MODES as readonly string[]).includes(site.mode)) return { ok: false, current: null, mode: site.mode };
   const current = site?.activeRunId ?? null;
   const age = current ? reservationAge(current, Date.now()) : null;
   if (current && age !== null && age > STALE_RESERVATION_MS && (await take(current)).count === 1) {
@@ -115,6 +120,15 @@ async function reserveSlot(
   return { ok: false, current };
 }
 
+/** Sites that are never built: archived (a soft delete), or suspended by Campaign Sites or with their organization. */
+const UNBUILT_MODES = ['ARCHIVED', 'SUSPENDED'] as const;
+
+function unbuilt(mode: string): AdmissionResult | null {
+  if (mode === 'ARCHIVED') return refuse(409, 'site_archived', 'This website is archived, so it isn’t built');
+  if (mode === 'SUSPENDED') return refuse(409, 'site_suspended', 'This website is suspended, so it can’t be built');
+  return null;
+}
+
 export async function admitRun(input: AdmitRunInput): Promise<AdmissionResult> {
   const { websiteId, organizationId, actorUserId } = input;
 
@@ -124,9 +138,11 @@ export async function admitRun(input: AdmitRunInput): Promise<AdmissionResult> {
 
   const site = await prisma.website.findFirst({
     where: { id: websiteId, organizationId },
-    select: { id: true, status: true },
+    select: { id: true, status: true, mode: true },
   });
   if (!site) return refuse(404, 'not_found', 'Not found');
+  const blocked = unbuilt(site.mode);
+  if (blocked) return blocked;
 
   // BILL-5: the quota and budget are the org's plan's, pooled when a payer bills it.
   const [limits, ent, usage] = await Promise.all([getProvisioningLimits(), entitlements(organizationId), monthlyUsage(organizationId)]);
@@ -145,6 +161,7 @@ export async function admitRun(input: AdmitRunInput): Promise<AdmissionResult> {
 
   const slot = await reserveSlot(websiteId, organizationId, reservation);
   if (!slot.ok) {
+    if (slot.mode) return unbuilt(slot.mode)!;
     const runId = slot.current && !slot.current.startsWith(RESERVATION_PREFIX) ? slot.current : null;
     return refuse(409, 'run_active', 'A build is already running for this site', runId);
   }

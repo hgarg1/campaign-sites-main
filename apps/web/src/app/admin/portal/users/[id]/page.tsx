@@ -23,6 +23,9 @@ export default function UserDetailPage({ params }: PageProps) {
   const userId = params.id;
   const { data: user, loading, error, refetch } = useUser(userId);
   const { hasPermission } = useSystemAdminPermissions();
+  // A Global Admin by role, as the server decides (lib/admin-user-lifecycle isGlobalAdmin): not the
+  // account type every portal account has.
+  const globalAdmin = !!user?.systemAdmin?.isActive && user.systemAdmin.roles.some((r) => r.name === 'Global_Admin');
 
   if (loading) {
     return (
@@ -84,9 +87,9 @@ export default function UserDetailPage({ params }: PageProps) {
             mode="admin"
             userId={user.id}
             userName={user.name || user.email}
-            canSignOut={user.role !== 'GLOBAL_ADMIN' && hasPermission('system_admin_portal:security:manage_sessions')}
+            canSignOut={!globalAdmin && hasPermission('system_admin_portal:security:manage_sessions')}
             signOutNote={
-              user.role === 'GLOBAL_ADMIN'
+              globalAdmin
                 ? 'Global Admins sign out their own phones, from their profile.'
                 : undefined
             }

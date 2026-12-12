@@ -51,6 +51,16 @@ export async function DELETE(request: NextRequest, { params }: { params: { id: s
     return NextResponse.json({ archived: true, archivedAt: result.archivedAt, rendererPurged: result.purged });
   } catch (error) {
     logger.error('Failed to archive website', 'admin-website-archive', error, { websiteId: params.id });
+    // Recorded like every other outcome (refusals are, in lib/admin-website-archive), as the rebuild route does.
+    await logSystemAdminAction({
+      action: 'WEBSITE_ARCHIVE_ERROR',
+      resourceType: 'Website',
+      resourceId: params.id,
+      resourceName: `Website ${params.id}`,
+      performedBy: session.userId,
+      status: 'failure',
+      errorMessage: error instanceof Error ? error.message : 'Unknown error',
+    }).catch(() => undefined);
     return NextResponse.json({ error: 'Failed to archive website' }, { status: 500 });
   }
 }

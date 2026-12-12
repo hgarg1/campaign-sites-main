@@ -1,34 +1,40 @@
 /**
  * Batch suspend organizations endpoint
  * POST /api/admin/organizations/batch/suspend
- * 
- * Requires: system_admin_portal:organizations:write
+ *
+ * Requires: system_admin_portal:organizations:suspend (the single suspend route's claim)
  * Body: { orgIds: string[], justification: string }
+ *
+ * Each organization goes through changeOrganizationStatus, as the single
+ * route does: only an active one is suspended (a deactivated one is never
+ * turned into a suspended one, a deleted one isn't touched), the write is
+ * conditional on what was read, the suspension is the platform's (an owner's
+ * REACTIVATE can't lift it), each is audited, and its websites follow
+ * (org.suspended). Each refusal is listed with its reason.
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/database';
 import { hasSystemAdminPermission } from '@/lib/rbac';
 import { logSystemAdminAction } from '@/lib/audit-log';
-import { emitDomainEvent } from '@/lib/domain-events';
+import { changeOrganizationStatus } from '@/lib/admin-org-status';
 import { getRequestUserId } from '@/lib/request-session';
 
 export const dynamic = 'force-dynamic';
 
+const CLAIM = 'system_admin_portal:organizations:suspend';
+/** As many as the portal's list selects at once, with room to spare. */
+const MAX_ORGS = 100;
+const MAX_JUSTIFICATION = 1000;
+const ID = /^[A-Za-z0-9_-]{1,64}$/;
+
 export async function POST(request: NextRequest) {
+  const userId = await getRequestUserId();
+  if (!userId) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
   try {
-    const userId = await getRequestUserId();
-    if (!userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    // Check permission
-    const hasPermission = await hasSystemAdminPermission(
-      userId,
-      'system_admin_portal:organizations:write'
-    );
-
-    if (!hasPermission) {
+    if (!(await hasSystemAdminPermission(userId, CLAIM))) {
       await logSystemAdminAction({
         action: 'BATCH_SUSPEND_ORGANIZATIONS_DENIED',
         resourceType: 'Organizations',
@@ -38,91 +44,40 @@ export async function POST(request: NextRequest) {
         status: 'failure',
         errorMessage: 'Insufficient permissions',
       });
-
-      return NextResponse.json(
-        { error: 'Insufficient permissions for system_admin_portal:organizations:write' },
-        { status: 403 }
-      );
+      return NextResponse.json({ error: `Insufficient permissions for ${CLAIM}` }, { status: 403 });
     }
 
-    const body = await request.json();
-    const { orgIds, justification } = body;
-
-    if (!Array.isArray(orgIds) || orgIds.length === 0) {
-      return NextResponse.json(
-        { error: 'orgIds must be a non-empty array' },
-        { status: 400 }
-      );
+    const body = await request.json().catch(() => null);
+    const asked: unknown = body?.orgIds;
+    if (!Array.isArray(asked) || asked.length === 0) {
+      return NextResponse.json({ error: 'orgIds must be a non-empty array' }, { status: 400 });
+    }
+    if (asked.length > MAX_ORGS || !asked.every((id) => typeof id === 'string' && ID.test(id))) {
+      return NextResponse.json({ error: `orgIds must be up to ${MAX_ORGS} organization ids` }, { status: 400 });
+    }
+    const orgIds = [...new Set(asked as string[])];
+    const justification = typeof body?.justification === 'string' ? body.justification.trim() : '';
+    if (!justification) {
+      return NextResponse.json({ error: 'justification is required' }, { status: 400 });
+    }
+    if (justification.length > MAX_JUSTIFICATION) {
+      return NextResponse.json({ error: `justification is limited to ${MAX_JUSTIFICATION} characters` }, { status: 400 });
     }
 
-    if (!justification || typeof justification !== 'string') {
-      return NextResponse.json(
-        { error: 'justification is required' },
-        { status: 400 }
-      );
-    }
-
-    const suspended = [];
-    const failed = [];
-
-    // Suspend each organization and log separately
+    const suspended: string[] = [];
+    const failed: { orgId: string; reason: string }[] = [];
     for (const orgId of orgIds) {
       try {
-        // Verify organization exists
-        const org = await prisma.organization.findUnique({
-          where: { id: orgId },
-          select: { id: true, name: true, ownStatus: true },
-        });
-
-        if (!org) {
-          failed.push({ orgId, reason: 'Organization not found' });
-          continue;
-        }
-
-        if (org.ownStatus === 'SUSPENDED') {
-          failed.push({ orgId, reason: 'Organization already suspended' });
-          continue;
-        }
-
-        // Update organization status to suspended
-        const updated = await prisma.organization.update({
-          where: { id: orgId },
-          data: { 
-            ownStatus: 'SUSPENDED',
-            suspendedAt: new Date(),
-          },
-          select: { id: true, name: true, ownStatus: true },
-        });
-
-        suspended.push(orgId);
-        await emitDomainEvent('org.suspended', { orgId, actorUserId: userId, source: 'admin.batch_suspend' });
-
-        // Log each suspension separately with same justification
-        await logSystemAdminAction({
-          action: 'BATCH_SUSPEND_ORGANIZATIONS_ITEM',
-          resourceType: 'Organization',
-          resourceId: orgId,
-          resourceName: org.name,
-          performedBy: userId,
-          justification,
-          status: 'success',
-          changes: {
-            previousStatus: org.ownStatus,
-            newStatus: updated.ownStatus,
-          },
-        });
+        const result = await changeOrganizationStatus({ action: 'suspend', orgId, actorId: userId, justification, changes: { batch: true } });
+        if (result.ok) suspended.push(orgId);
+        else failed.push({ orgId, reason: result.error });
       } catch (err) {
-        failed.push({
-          orgId,
-          reason: err instanceof Error ? err.message : 'Unknown error',
-        });
-
-        // Log failure for this item
+        failed.push({ orgId, reason: 'Unexpected error' });
         await logSystemAdminAction({
           action: 'BATCH_SUSPEND_ORGANIZATIONS_ITEM_FAILED',
           resourceType: 'Organization',
           resourceId: orgId,
-          resourceName: `Unknown org ${orgId}`,
+          resourceName: `Organization ${orgId}`,
           performedBy: userId,
           justification,
           status: 'failure',
@@ -131,7 +86,6 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Log batch summary
     await logSystemAdminAction({
       action: 'BATCH_SUSPEND_ORGANIZATIONS',
       resourceType: 'Organizations',
@@ -140,11 +94,7 @@ export async function POST(request: NextRequest) {
       performedBy: userId,
       justification,
       status: suspended.length > 0 ? 'success' : 'failure',
-      changes: {
-        suspendedCount: suspended.length,
-        failedCount: failed.length,
-        suspendedIds: suspended,
-      },
+      changes: { suspendedCount: suspended.length, failedCount: failed.length, suspendedIds: suspended },
     });
 
     return NextResponse.json({
@@ -156,23 +106,15 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     console.error('Failed to batch suspend organizations:', error);
-
-    const userId = await getRequestUserId();
-    if (userId) {
-      await logSystemAdminAction({
-        action: 'BATCH_SUSPEND_ORGANIZATIONS_ERROR',
-        resourceType: 'Organizations',
-        resourceId: 'batch',
-        resourceName: 'Batch suspend organizations - server error',
-        performedBy: userId,
-        status: 'failure',
-        errorMessage: error instanceof Error ? error.message : 'Unknown error',
-      });
-    }
-
-    return NextResponse.json(
-      { error: 'Internal server error' },
-      { status: 500 }
-    );
+    await logSystemAdminAction({
+      action: 'BATCH_SUSPEND_ORGANIZATIONS_ERROR',
+      resourceType: 'Organizations',
+      resourceId: 'batch',
+      resourceName: 'Batch suspend organizations - server error',
+      performedBy: userId,
+      status: 'failure',
+      errorMessage: error instanceof Error ? error.message : 'Unknown error',
+    }).catch(() => undefined);
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

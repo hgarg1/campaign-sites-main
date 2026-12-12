@@ -36,6 +36,18 @@ type Tx = Prisma.TransactionClient;
 const VERB: Record<LifecycleAction, string> = { suspend: 'suspend', unsuspend: 'unsuspend', delete: 'delete' };
 
 /**
+ * Whether `userId` is a global admin, by the test globalAdminStanding uses: the Global_Admin RBAC
+ * role through an active SystemAdmin record. For the rules that protect one
+ * global admin from another (their phones, their passkeys and passkey requirement).
+ */
+export async function isGlobalAdmin(userId: string): Promise<boolean> {
+  const n = await prisma.systemAdmin.count({
+    where: { userId, isActive: true, roleAssignments: { some: { role: { name: GLOBAL_ADMIN_ROLE_NAME } } } },
+  });
+  return n > 0;
+}
+
+/**
  * Is `userId` a global admin, and is anyone else an active one? A global admin
  * holds the Global_Admin RBAC role through an active SystemAdmin record, the
  * same test role changes use (admin-role-assignment). The GLOBAL_ADMIN account
@@ -97,12 +109,15 @@ async function apply(tx: Tx, action: LifecycleAction, targetId: string, actorId:
     action === 'suspend'
       ? await tx.user.updateMany({
           where: { id: target.id, deletedAt: null, suspendedAt: null },
-          data: { suspendedAt: now, suspendedBy: actorId },
+          // Sessions from before stay ended once reinstated (lib/session-auth).
+          data: { suspendedAt: now, suspendedBy: actorId, sessionsRevokedAt: now },
         })
       : action === 'unsuspend'
         ? await tx.user.updateMany({
             where: { id: target.id, deletedAt: null, suspendedAt: { not: null } },
-            data: { suspendedAt: null, suspendedBy: null },
+            // Stamped again: a sign-in that passed its suspension check just before the suspension
+            // landed got its session afterwards; reinstating mustn't bring that one back either.
+            data: { suspendedAt: null, suspendedBy: null, sessionsRevokedAt: now },
           })
         : await tx.user.updateMany({
             where: { id: target.id, deletedAt: null },
@@ -115,12 +130,12 @@ async function apply(tx: Tx, action: LifecycleAction, targetId: string, actorId:
   // Suspending or deleting signs the person's phones out for good (MOB-31's
   // security audit): otherwise lifting a suspension would bring back a
   // phone's token, and its notifications, even one taken while suspended.
-  if (action !== 'unsuspend') {
-    await tx.mobileDevice.updateMany({
-      where: { userId: target.id, revokedAt: null },
-      data: { revokedAt: now, revokedByUserId: actorId, pushToken: null },
-    });
-  }
+  // Reinstating does too: any phone still signed in then was signed in during the suspension (a sign-in
+  // that raced it), as suspending signed out all the others.
+  await tx.mobileDevice.updateMany({
+    where: { userId: target.id, revokedAt: null },
+    data: { revokedAt: now, revokedByUserId: actorId, pushToken: null },
+  });
   return { ok: true, user };
 }
 

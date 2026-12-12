@@ -9,7 +9,8 @@ import { useSystemAdminPermissions } from '@/hooks/use-system-admin-permissions'
 interface BatchActionsToolbarProps {
   selectedCount: number;
   onDelete?: (justification: string) => Promise<void>;
-  onSuspend?: (justification: string) => Promise<void>;
+  /** Resolves with a note when only some were suspended: shown as a warning, not a failure. */
+  onSuspend?: (justification: string) => Promise<void | { partial: string }>;
   onRefresh: () => Promise<void>;
 }
 
@@ -27,7 +28,8 @@ export function BatchActionsToolbar({
   }>({ action: null });
 
   const canDelete = hasPermission('system_admin_portal:organizations:delete');
-  const canSuspend = hasPermission('system_admin_portal:organizations:write');
+  // The claim the batch suspend route checks (as the single suspend does).
+  const canSuspend = hasPermission('system_admin_portal:organizations:suspend');
 
   const handleActionConfirm = async (justification?: string) => {
     if (!justification || !modalState.action) return;
@@ -38,8 +40,9 @@ export function BatchActionsToolbar({
         await onDelete(justification);
         showToast('success', `${selectedCount} item(s) deleted successfully`);
       } else if (modalState.action === 'suspend' && onSuspend) {
-        await onSuspend(justification);
-        showToast('success', `${selectedCount} item(s) suspended successfully`);
+        const result = await onSuspend(justification);
+        if (result && 'partial' in result) showToast('warning', '⚠️ Some weren’t suspended', result.partial, 10000);
+        else showToast('success', `${selectedCount} item(s) suspended successfully`);
       }
       setModalState({ action: null });
       await onRefresh();

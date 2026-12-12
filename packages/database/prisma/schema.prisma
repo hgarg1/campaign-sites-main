@@ -21,6 +21,7 @@ model User {
   passwordChangedAt DateTime? // null means user must change password on first login
   suspendedAt     DateTime? // non-null means the account is suspended and cannot authenticate
   suspendedBy     String?   // userId of the system admin who suspended the account
+  sessionsRevokedAt DateTime? // sessions issued before are invalid (set on suspension), so reinstating doesn't revive them
   lastLoginAt     DateTime? // last successful sign-in (password, passkey or invite signup)
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
@@ -1892,6 +1893,7 @@ model MobileSubmission {
 
   @@index([expoCreatedAt])
   @@index([platform, expoCreatedAt])
+  @@index([buildId, expoCreatedAt])
   @@map("mobile_submissions")
 }
 

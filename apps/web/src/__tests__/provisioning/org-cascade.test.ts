@@ -95,6 +95,20 @@ describe('applyOrgStatus', () => {
     });
   });
 
+  it('counts what was written: a site whose mode changed after the read is skipped, yet still purged', async () => {
+    tree();
+    db.website.findMany
+      .mockResolvedValueOnce([{ id: 's1', mode: 'NORMAL' }, { id: 's2', mode: 'MAINTENANCE' }])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        { id: 's1', slug: 'jordan', domains: [] },
+        { id: 's2', slug: 'casey', domains: [] },
+      ]);
+    db.website.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+    expect(await applyOrgStatus(['down', 'up'])).toEqual({ suspended: 1, restored: 0, purgeFailed: 0 });
+    expect(revalidate).toHaveBeenCalledTimes(2);
+  });
+
   it('counts sites the renderer could not be told about, without failing', async () => {
     tree();
     revalidate.mockResolvedValue(false);

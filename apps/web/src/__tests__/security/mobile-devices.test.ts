@@ -8,6 +8,8 @@ import { NextRequest } from 'next/server';
 
 const db: any = {
   mobileDevice: { findMany: jest.fn(), findFirst: jest.fn(), updateMany: jest.fn() },
+  // Who is a Global Admin: the RBAC role on an active SystemAdmin (lib/admin-user-lifecycle).
+  systemAdmin: { count: jest.fn() },
 };
 const audit = jest.fn(async () => undefined);
 const requireAdmin = jest.fn();
@@ -42,6 +44,7 @@ beforeEach(() => {
   db.mobileDevice.findMany.mockResolvedValue([row]);
   db.mobileDevice.updateMany.mockResolvedValue({ count: 1 });
   requireAdmin.mockResolvedValue({ ok: true, userId: 'admin1' });
+  db.systemAdmin.count.mockResolvedValue(0);
 });
 
 describe('listing signed-in phones', () => {
@@ -155,7 +158,8 @@ describe('an admin and a user’s phones', () => {
   });
 
   it('refuses, and audits the attempt, to sign out another Global Admin’s phone', async () => {
-    db.mobileDevice.findFirst.mockResolvedValue({ ...row, revokedAt: null, user: { email: 'g@example.com', name: 'Gia', role: 'GLOBAL_ADMIN' } });
+    db.mobileDevice.findFirst.mockResolvedValue({ ...row, revokedAt: null, user: { email: 'g@example.com', name: 'Gia' } });
+    db.systemAdmin.count.mockResolvedValue(1);
     const res = await adminSignOut(del('/api/admin/users/u2/devices/dev1', { justification: 'Reported lost on a support call' }), {
       params: { id: 'u2', deviceId: 'dev1' },
     });
@@ -166,6 +170,15 @@ describe('an admin and a user’s phones', () => {
     expect(
       await signOutDeviceAsAdmin({ actorId: 'u2', userId: 'u2', deviceId: 'dev1', justification: 'Lost it on the train' })
     ).toEqual({ ok: true });
+    expect(db.systemAdmin.count).toHaveBeenCalledWith({ where: { userId: 'u2', isActive: true, roleAssignments: { some: { role: { name: 'Global_Admin' } } } } });
+  });
+
+  it('a portal account’s type alone (GLOBAL_ADMIN) protects nothing: the RBAC role does', async () => {
+    db.mobileDevice.findFirst.mockResolvedValue({ ...row, revokedAt: null, user: { email: 'p@example.com', name: 'Pat' } });
+    const res = await adminSignOut(del('/api/admin/users/u2/devices/dev1', { justification: 'Reported lost on a support call' }), {
+      params: { id: 'u2', deviceId: 'dev1' },
+    });
+    expect(res.status).toBe(200);
   });
 
   it('from the app, adds its channel to the audit, never in place of whose phone it was (MOB-31)', async () => {

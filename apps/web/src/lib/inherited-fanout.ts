@@ -43,7 +43,9 @@ export async function inheritingSiteIds(orgId: string): Promise<string[]> {
   const below = await prisma.organizationAncestry.findMany({ where: { ancestorId: orgId, depth: { gt: 0 } }, select: { descendantId: true } });
   if (!below.length) return [];
   const sites = await prisma.website.findMany({
-    where: { organizationId: { in: below.map((b) => b.descendantId) }, liveReleaseId: { not: null } },
+    // Not archived ones: they're never built again. A suspended one is kept current, so it comes
+    // back with the design its organization now has.
+    where: { organizationId: { in: below.map((b) => b.descendantId) }, liveReleaseId: { not: null }, mode: { not: 'ARCHIVED' } },
     select: { id: true },
     orderBy: { id: 'asc' },
   });
@@ -53,9 +55,9 @@ export async function inheritingSiteIds(orgId: string): Promise<string[]> {
 export async function refreshInherited(websiteId: string, actorUserId: string | null, deps: FanOutDeps = defaultDeps): Promise<RefreshOutcome> {
   const site = await prisma.website.findUnique({
     where: { id: websiteId },
-    select: { id: true, name: true, organizationId: true, activeRunId: true, liveRelease: { select: { id: true, spec: true } } },
+    select: { id: true, name: true, organizationId: true, activeRunId: true, mode: true, liveRelease: { select: { id: true, spec: true } } },
   });
-  if (!site?.liveRelease) return 'not_live';
+  if (!site?.liveRelease || site.mode === 'ARCHIVED') return 'not_live';
   if (site.activeRunId) return 'building';
 
   const spec = upgradeStoredSpec(site.liveRelease.spec) as { theme?: Record<string, unknown> } & Record<string, unknown>;

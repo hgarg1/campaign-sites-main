@@ -16,6 +16,7 @@ const db = {
   serverLog: { findMany: jest.fn(), count: jest.fn() },
   emailTemplate: { count: jest.fn(), findMany: jest.fn() },
   emailSendLog: { count: jest.fn() },
+  systemAdmin: { count: jest.fn(async () => 0) },
 };
 jest.mock('@/lib/database', () => ({ prisma: db }));
 // The archive checks its organization afterwards (MOB-33): active here, so the cascade isn't run.
@@ -103,7 +104,8 @@ describe('passkeys', () => {
   });
 
   it("refuses to change another Global Admin's requirement, and audits the denial", async () => {
-    db.user.findUnique.mockResolvedValue({ ...target, role: 'GLOBAL_ADMIN' });
+    db.user.findUnique.mockResolvedValue(target);
+    db.systemAdmin.count.mockResolvedValueOnce(1);
     const res = await patchRequirement(req('/api/admin/passkeys/u2', 'PATCH', { requirePasskey: false, justification: 'x' }), { params: { userId: 'u2' } });
     expect(res.status).toBe(403);
     expect(db.user.update).not.toHaveBeenCalled();
@@ -134,6 +136,15 @@ describe('passkeys', () => {
     const res = await revokeRoute(req('/api/admin/passkeys/u2/c1', 'DELETE', { justification: 'x' }), { params: { userId: 'u2', credId: 'c1' } });
     expect(res.status).toBe(200);
     expect(db.passkeyCredential.count).not.toHaveBeenCalled();
+  });
+
+  it('won’t revoke another Global Admin’s passkey (that would undo their passkey requirement), and audits the attempt', async () => {
+    db.passkeyCredential.findFirst.mockResolvedValue(cred());
+    db.systemAdmin.count.mockResolvedValueOnce(1);
+    const res = await revokeRoute(req('/api/admin/passkeys/u2/c1', 'DELETE', { justification: 'x' }), { params: { userId: 'u2', credId: 'c1' } });
+    expect(res.status).toBe(403);
+    expect(db.passkeyCredential.update).not.toHaveBeenCalled();
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: 'PASSKEY_REVOKE_DENIED', status: 'failure' }));
   });
 
   it('will not let an admin revoke their own last passkey while their account requires one', async () => {
@@ -207,6 +218,17 @@ describe('website archive (the delete route)', () => {
     const raced = await archiveRoute(req('/api/admin/websites/w1', 'DELETE', { justification: 'x' }), { params: { id: 'w1' } });
     expect([archived.status, suspended.status, building.status, raced.status]).toEqual([409, 409, 409, 409]);
     expect(purge).not.toHaveBeenCalled();
+  });
+
+  it('records a failure in the audit trail too, not only in the server log', async () => {
+    db.website.findUnique.mockResolvedValue(site);
+    db.website.updateMany.mockRejectedValueOnce(new Error('connection reset'));
+    audit.mockResolvedValue(undefined);
+    const res = await archiveRoute(req('/api/admin/websites/w1', 'DELETE', { justification: 'x' }), { params: { id: 'w1' } });
+    expect(res.status).toBe(500);
+    expect(audit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'WEBSITE_ARCHIVE_ERROR', resourceId: 'w1', performedBy: 'actor', status: 'failure', errorMessage: 'connection reset' }),
+    );
   });
 
   it('refuses without websites:delete and audits the denial', async () => {

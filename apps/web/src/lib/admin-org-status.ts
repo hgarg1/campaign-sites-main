@@ -23,9 +23,15 @@ import { combineStatus } from './org-cascade';
 export type OrgStatusChange = 'suspend' | 'deactivate' | 'reactivate';
 export type OrgOwnStatus = 'ACTIVE' | 'SUSPENDED' | 'DEACTIVATED';
 
-const RULE: Record<OrgStatusChange, { to: OrgOwnStatus; from: (s: OrgOwnStatus) => boolean; refused: string; audit: string; event: 'org.suspended' | 'org.deactivated' | 'org.reactivated'; source: string }> = {
-  suspend: { to: 'SUSPENDED', from: (s) => s === 'ACTIVE', refused: 'Only an active organization can be suspended', audit: 'ORGANIZATION_SUSPENDED', event: 'org.suspended', source: 'admin.suspend' },
-  deactivate: { to: 'DEACTIVATED', from: (s) => s !== 'DEACTIVATED', refused: 'The organization is already deactivated', audit: 'ORGANIZATION_DEACTIVATED', event: 'org.deactivated', source: 'admin.deactivate' },
+/**
+ * `byOwner`: the status is an owning organization's decision (suspendedByOrgId
+ * set), not Campaign Sites'. The platform takes such a suspension or
+ * deactivation over (clearing suspendedByOrgId), so that owner's governance
+ * REACTIVATE can no longer lift what the platform now holds.
+ */
+const RULE: Record<OrgStatusChange, { to: OrgOwnStatus; from: (s: OrgOwnStatus, byOwner: boolean) => boolean; refused: string; audit: string; event: 'org.suspended' | 'org.deactivated' | 'org.reactivated'; source: string }> = {
+  suspend: { to: 'SUSPENDED', from: (s, byOwner) => s === 'ACTIVE' || (s === 'SUSPENDED' && byOwner), refused: 'Only an active organization can be suspended', audit: 'ORGANIZATION_SUSPENDED', event: 'org.suspended', source: 'admin.suspend' },
+  deactivate: { to: 'DEACTIVATED', from: (s, byOwner) => s !== 'DEACTIVATED' || byOwner, refused: 'The organization is already deactivated', audit: 'ORGANIZATION_DEACTIVATED', event: 'org.deactivated', source: 'admin.deactivate' },
   reactivate: { to: 'ACTIVE', from: (s) => s !== 'ACTIVE', refused: 'The organization is already active', audit: 'ORGANIZATION_REACTIVATED', event: 'org.reactivated', source: 'admin.reactivate' },
 };
 
@@ -48,15 +54,16 @@ export async function changeOrganizationStatus(input: {
   now?: Date;
 }): Promise<OrgStatusResult> {
   const rule = RULE[input.action];
-  const org = await prisma.organization.findFirst({ where: { id: input.orgId, deletedAt: null }, select: { id: true, name: true, ownStatus: true } });
+  const org = await prisma.organization.findFirst({ where: { id: input.orgId, deletedAt: null }, select: { id: true, name: true, ownStatus: true, suspendedByOrgId: true } });
   if (!org) return { ok: false, status: 404, error: 'Organization not found' };
   const read = org.ownStatus as OrgOwnStatus;
   if (input.expectedStatus && read !== input.expectedStatus) return { ok: false, status: 409, error: CHANGED_FIRST };
-  if (!rule.from(read)) return { ok: false, status: 409, error: rule.refused };
+  const byOrg = org.suspendedByOrgId ?? null;
+  if (!rule.from(read, read !== 'ACTIVE' && byOrg !== null)) return { ok: false, status: 409, error: rule.refused };
 
   const now = input.now ?? new Date();
   const { count } = await prisma.organization.updateMany({
-    where: { id: org.id, deletedAt: null, ownStatus: read },
+    where: { id: org.id, deletedAt: null, ownStatus: read, suspendedByOrgId: byOrg },
     data: {
       ownStatus: rule.to,
       suspendedAt: rule.to === 'ACTIVE' ? null : now,

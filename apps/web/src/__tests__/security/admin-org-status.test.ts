@@ -34,7 +34,7 @@ import { POST as DEACTIVATE } from '@/app/api/admin/organizations/[orgId]/deacti
 import { POST as REACTIVATE } from '@/app/api/admin/organizations/[orgId]/reactivate/route';
 
 type Res = { status: number; body: Record<string, unknown> };
-const ORG = { id: 'o1', name: 'County Party', ownStatus: 'ACTIVE' };
+const ORG = { id: 'o1', name: 'County Party', ownStatus: 'ACTIVE', suspendedByOrgId: null };
 const NOW = new Date('2026-12-11T10:00:00Z');
 const post = (body: unknown) => ({ json: async () => body }) as never;
 
@@ -54,7 +54,7 @@ describe('changeOrganizationStatus', () => {
     expect(result).toEqual({ ok: true, organization: { id: 'o1', name: 'County Party', ownStatus: 'SUSPENDED' } });
     expect(db.organization.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'o1', deletedAt: null } }));
     expect(db.organization.updateMany).toHaveBeenCalledWith({
-      where: { id: 'o1', deletedAt: null, ownStatus: 'ACTIVE' },
+      where: { id: 'o1', deletedAt: null, ownStatus: 'ACTIVE', suspendedByOrgId: null },
       data: { ownStatus: 'SUSPENDED', suspendedAt: NOW, suspendedByOrgId: null },
     });
     expect(mockAudit).toHaveBeenCalledWith({
@@ -91,7 +91,7 @@ describe('changeOrganizationStatus', () => {
     db.organization.findFirst.mockResolvedValue({ ...ORG, ownStatus: 'SUSPENDED' });
     await changeOrganizationStatus({ action: 'reactivate', orgId: 'o1', actorId: 'admin1', justification: 'x' });
     expect(db.organization.updateMany).toHaveBeenCalledWith({
-      where: { id: 'o1', deletedAt: null, ownStatus: 'SUSPENDED' },
+      where: { id: 'o1', deletedAt: null, ownStatus: 'SUSPENDED', suspendedByOrgId: null },
       data: { ownStatus: 'ACTIVE', suspendedAt: null, suspendedByOrgId: null },
     });
     expect(mockEmit).toHaveBeenCalledWith('org.reactivated', expect.objectContaining({ source: 'admin.reactivate' }));
@@ -107,6 +107,18 @@ describe('changeOrganizationStatus', () => {
     expect(await changeOrganizationStatus({ action, orgId: 'o1', actorId: 'admin1', justification: 'x' })).toEqual({ ok: false, status: 409, error });
     expect(db.organization.updateMany).not.toHaveBeenCalled();
     expect(mockEmit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['suspend', 'SUSPENDED', 'SUSPENDED'],
+    ['deactivate', 'DEACTIVATED', 'DEACTIVATED'],
+  ] as const)('takes over an owner’s decision: %s one an owner made %s, so its REACTIVATE can’t lift it', async (action, ownStatus, to) => {
+    db.organization.findFirst.mockResolvedValue({ ...ORG, ownStatus, suspendedByOrgId: 'parentA' });
+    expect(await changeOrganizationStatus({ action, orgId: 'o1', actorId: 'admin1', justification: 'x', now: NOW })).toMatchObject({ ok: true, organization: { ownStatus: to } });
+    expect(db.organization.updateMany).toHaveBeenCalledWith({
+      where: { id: 'o1', deletedAt: null, ownStatus, suspendedByOrgId: 'parentA' },
+      data: { ownStatus: to, suspendedAt: NOW, suspendedByOrgId: null },
+    });
   });
 
   it('refuses when it isn’t as the asker saw it (a suspended one deactivated meanwhile)', async () => {

@@ -141,13 +141,14 @@ describe('GET /api/admin/users', () => {
 });
 
 describe('suspend, unsuspend and delete rules', () => {
-  it('suspends for real: sets suspendedAt and suspendedBy', async () => {
+  it('suspends for real: sets suspendedAt and suspendedBy, and ends every session for good', async () => {
     db.user.findUnique.mockResolvedValue(target());
     const result = await changeUserLifecycle('suspend', 'u2', 'admin1', NOW);
     expect(result.ok).toBe(true);
     expect(db.user.updateMany).toHaveBeenCalledWith({
       where: { id: 'u2', deletedAt: null, suspendedAt: null },
-      data: { suspendedAt: NOW, suspendedBy: 'admin1' },
+      // sessionsRevokedAt: a web sign-in from before stays signed out once reinstated (lib/session-auth).
+      data: { suspendedAt: NOW, suspendedBy: 'admin1', sessionsRevokedAt: NOW },
     });
     // Their phones are signed out for good, so lifting the suspension doesn't bring them back.
     expect(db.mobileDevice.updateMany).toHaveBeenCalledWith({
@@ -156,15 +157,18 @@ describe('suspend, unsuspend and delete rules', () => {
     });
   });
 
-  it('unsuspends for real: clears both columns', async () => {
+  it('unsuspends for real: clears both columns, and ends what a sign-in racing the suspension got', async () => {
     db.user.findUnique.mockResolvedValue(target({ suspendedAt: NOW }));
     const result = await changeUserLifecycle('unsuspend', 'u2', 'admin1', NOW);
     expect(result.ok).toBe(true);
     expect(db.user.updateMany).toHaveBeenCalledWith({
       where: { id: 'u2', deletedAt: null, suspendedAt: { not: null } },
-      data: { suspendedAt: null, suspendedBy: null },
+      data: { suspendedAt: null, suspendedBy: null, sessionsRevokedAt: NOW },
     });
-    expect(db.mobileDevice.updateMany).not.toHaveBeenCalled();
+    expect(db.mobileDevice.updateMany).toHaveBeenCalledWith({
+      where: { userId: 'u2', revokedAt: null },
+      data: { revokedAt: NOW, revokedByUserId: 'admin1', pushToken: null },
+    });
   });
 
   it('deletes softly: sets deletedAt', async () => {
@@ -277,7 +281,7 @@ describe('lifecycle routes', () => {
     const res = await unsuspend(post('/api/admin/users/u2/unsuspend', { justification: 'appeal granted' }), ctx);
     expect(res.status).toBe(200);
     expect(hasSystemAdminPermission).toHaveBeenCalledWith('admin1', 'system_admin_portal:users:unsuspend');
-    expect(db.user.updateMany.mock.calls[0][0].data).toEqual({ suspendedAt: null, suspendedBy: null });
+    expect(db.user.updateMany.mock.calls[0][0].data).toEqual({ suspendedAt: null, suspendedBy: null, sessionsRevokedAt: expect.any(Date) });
   });
 
   it('DELETE soft-deletes and audits USER_DELETED', async () => {

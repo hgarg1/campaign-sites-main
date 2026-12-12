@@ -236,6 +236,7 @@ export default function HierarchyPage() {
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [governanceMessage, setGovernanceMessage] = useState<string | null>(null);
+  const dialogs = useDialogs();
 
   /** Quiet: a live refresh (no loading state; a failure is thrown and keeps what is shown). */
   const fetchAll = async (quiet = false, signal?: AbortSignal) => {
@@ -292,8 +293,10 @@ export default function HierarchyPage() {
     setActionLoading(childId + '-suspend');
     try {
       const res = await globalThis.fetch(`/api/tenant/${orgId}/children/${childId}/suspend`, { method: 'POST' });
-      const data = await res.json();
-      if (res.status === 202 && data.proposalCreated) {
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        void dialogs.alert({ title: "It wasn't suspended", body: data.error ?? 'Something went wrong. Try again.', emoji: '⏸️', tone: 'danger', okLabel: 'OK' });
+      } else if (res.status === 202 && data.proposalCreated) {
         setGovernanceMessage('Governance proposal created — all co-owners must approve before the suspension takes effect.');
         setTimeout(() => setGovernanceMessage(null), 8000);
       }
@@ -308,8 +311,11 @@ export default function HierarchyPage() {
     setActionLoading(childId + '-reactivate');
     try {
       const res = await globalThis.fetch(`/api/tenant/${orgId}/children/${childId}/reactivate`, { method: 'POST' });
-      const data = await res.json();
-      if (res.status === 202 && data.proposalCreated) {
+      const data = await res.json().catch(() => ({}));
+      // Refused when someone else decided the suspension (Campaign Sites, another owner): say who.
+      if (!res.ok) {
+        void dialogs.alert({ title: "It wasn't reactivated", body: data.error ?? 'Something went wrong. Try again.', emoji: '▶️', tone: 'danger', okLabel: 'OK' });
+      } else if (res.status === 202 && data.proposalCreated) {
         setGovernanceMessage('Governance proposal created — all co-owners must approve before reactivation takes effect.');
         setTimeout(() => setGovernanceMessage(null), 8000);
       }

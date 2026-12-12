@@ -223,10 +223,17 @@ describe('one user', () => {
   });
 
   it('another Global Admin’s phones are theirs: no Sign out, and why', async () => {
-    answer(ALL, { ...PAT, role: 'GLOBAL_ADMIN' });
+    answer(ALL, { ...PAT, role: 'GLOBAL_ADMIN', adminRoles: ['Global_Admin'] });
     await wrap(<AdminUser />);
     expect(await screen.findByText('Another Global Admin’s phones can only be signed out by them.')).toBeTruthy();
     expect(screen.queryByLabelText(/^Sign out Pat’s iPhone/)).toBeNull();
+  });
+
+  it('a portal account without the Global_Admin role isn’t protected: its type alone says nothing', async () => {
+    answer(ALL, { ...PAT, role: 'GLOBAL_ADMIN', adminRoles: ['Support'] });
+    await wrap(<AdminUser />);
+    expect(await screen.findByLabelText(/^Sign out Pat’s iPhone/)).toBeTruthy();
+    expect(screen.queryByText('Another Global Admin’s phones can only be signed out by them.')).toBeNull();
   });
 
   it('someone got there first: the sheet closes, the page says so and shows how things are now', async () => {

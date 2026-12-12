@@ -18,6 +18,12 @@ export default function OrganizationsPage() {
     search?: string;
   }>({});
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  // The table keeps its own checkboxes: a new key after a batch action clears them with the selection.
+  const [tableKey, setTableKey] = useState(0);
+  const clearSelection = () => {
+    setSelectedIds([]);
+    setTableKey((k) => k + 1);
+  };
 
   const { data, loading, pagination, setPage, refetch } = useOrganizations({
     ...filters,
@@ -49,7 +55,7 @@ export default function OrganizationsPage() {
 
     // Each organization's pages (both portals, every tab in this browser) refresh at once.
     announceChange(...selectedIds.map((id) => `org:${id}`), 'admin:organizations', 'admin:hierarchy');
-    setSelectedIds([]);
+    clearSelection();
     await refetch();
   };
 
@@ -68,10 +74,20 @@ export default function OrganizationsPage() {
       throw new Error(error.error || 'Failed to suspend organizations');
     }
 
+    // Each one is suspended only if it's active: say which weren't, and why.
+    const result: { suspendedCount: number; failed?: { orgId: string; reason: string }[] } = await response.json();
+    const failed = result.failed ?? [];
+    const nameOf = (id: string) => data.find((o) => o.id === id)?.name ?? 'One organization';
     // Each organization's pages (both portals, every tab in this browser) refresh at once.
     announceChange(...selectedIds.map((id) => `org:${id}`), 'admin:organizations', 'admin:hierarchy');
-    setSelectedIds([]);
+    clearSelection();
     await refetch();
+    if (failed.length > 0) {
+      const first = failed[0];
+      return {
+        partial: `${result.suspendedCount} suspended. Not suspended: ${nameOf(first.orgId)} (${first.reason})${failed.length > 1 ? ` and ${failed.length - 1} more` : ''}.`,
+      };
+    }
   };
 
   return (
@@ -93,6 +109,7 @@ export default function OrganizationsPage() {
 
         {/* Organizations Table */}
         <OrganizationsTable
+          key={tableKey}
           data={data}
           onRowClick={handleRowClick}
           onSelectionChange={setSelectedIds}

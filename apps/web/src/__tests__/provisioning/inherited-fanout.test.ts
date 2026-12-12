@@ -68,6 +68,14 @@ describe('refreshInherited', () => {
     expect(deps.goLive).toHaveBeenCalledWith({ websiteId: 'w1', releaseId: 'r2', actorUserId: 'u1' });
   });
 
+  it('skips an archived site, even one with a live release; a suspended one is kept current', async () => {
+    db.website.findUnique.mockResolvedValue(site({ mode: 'ARCHIVED' }));
+    expect(await refreshInherited('w1', 'u1', deps)).toBe('not_live');
+    expect(createMock).not.toHaveBeenCalled();
+    db.website.findUnique.mockResolvedValue(site({ mode: 'SUSPENDED' }));
+    expect(await refreshInherited('w1', 'u1', deps)).not.toBe('not_live');
+  });
+
   it('skips a site whose theme comes out the same, one not live, and one with a build running', async () => {
     lockMock.mockResolvedValue({ brand: '#111111', sourceOrgId: 'o1', sourceOrgName: 'State Party' });
     expect(await refreshInherited('w1', 'u1', deps)).toBe('unchanged');

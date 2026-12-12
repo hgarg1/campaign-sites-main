@@ -14,6 +14,7 @@
 import { prisma } from './database';
 import { logSystemAdminAction } from './audit-log';
 import { sessionMaxAgeSeconds } from './security-config';
+import { isGlobalAdmin } from './admin-user-lifecycle';
 
 export const MOBILE_PLATFORMS = ['ios', 'android'] as const;
 export type MobilePlatform = (typeof MOBILE_PLATFORMS)[number];
@@ -127,11 +128,12 @@ export async function signOutDeviceAsAdmin(input: {
 }): Promise<AdminDeviceResult> {
   const device = await prisma.mobileDevice.findFirst({
     where: { id: input.deviceId, userId: input.userId },
-    select: { id: true, name: true, platform: true, revokedAt: true, user: { select: { email: true, name: true, role: true } } },
+    select: { id: true, name: true, platform: true, revokedAt: true, user: { select: { email: true, name: true } } },
   });
   if (!device) return { ok: false, status: 404, error: 'Device not found' };
   const resourceName = `${deviceLabel(device)} for ${device.user.name ?? device.user.email}`;
-  if (device.user.role === 'GLOBAL_ADMIN' && input.userId !== input.actorId) {
+  // A global admin by role (RBAC), not by account type: every portal account has GLOBAL_ADMIN as its type.
+  if (input.userId !== input.actorId && (await isGlobalAdmin(input.userId))) {
     await logSystemAdminAction({
       action: 'MOBILE_DEVICE_SIGN_OUT_DENIED',
       resourceType: 'MobileDevice',

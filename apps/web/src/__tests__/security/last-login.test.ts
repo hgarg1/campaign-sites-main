@@ -186,7 +186,18 @@ describe('sessions of suspended or deleted users', () => {
     db.user.findUnique.mockResolvedValue({ passwordChangedAt: null, deletedAt: null, suspendedAt: null });
     await parseAndVerifySessionToken(createSessionToken('u1'));
     expect(db.user.findUnique).toHaveBeenCalledTimes(1);
-    expect(db.user.findUnique.mock.calls[0][0].select).toEqual({ passwordChangedAt: true, deletedAt: true, suspendedAt: true, requirePasskey: true });
+    expect(db.user.findUnique.mock.calls[0][0].select).toEqual({ passwordChangedAt: true, sessionsRevokedAt: true, deletedAt: true, suspendedAt: true, requirePasskey: true });
+  });
+
+  it('a session from before a suspension stays ended once the account is reinstated; one after is fine', async () => {
+    const before = createSessionToken('u1');
+    const revoked = new Date(Date.now() + 1_000);
+    db.user.findUnique.mockResolvedValue({ passwordChangedAt: null, sessionsRevokedAt: revoked, deletedAt: null, suspendedAt: null });
+    expect(await parseAndVerifySessionToken(before)).toBeNull();
+    expect(await parseAndVerifySessionToken(before, revoked.getTime() + 60_000)).toBeNull();
+    // Issued once it was revoked: a fresh sign-in after reinstatement.
+    db.user.findUnique.mockResolvedValue({ passwordChangedAt: null, sessionsRevokedAt: new Date(Date.now() - 60_000), deletedAt: null, suspendedAt: null });
+    expect(await parseAndVerifySessionToken(createSessionToken('u1'))).not.toBeNull();
   });
 
   it('fails closed when the lookup fails', async () => {

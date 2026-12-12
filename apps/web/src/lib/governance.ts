@@ -460,6 +460,23 @@ async function notifyOwners(
 
 // ─── Create proposal ──────────────────────────────────────────────────────────
 
+/**
+ * Why an owner may not propose reactivating an organization, or null when it
+ * may. An owner lifts what it decided itself, nothing else: not a suspension or
+ * deactivation by Campaign Sites (the platform's leaves `suspendedByOrgId`
+ * empty, lib/admin-org-status), nor one another owner decided.
+ */
+export function reactivationRefusal(
+  child: { ownStatus: string; suspendedByOrgId: string | null } | null,
+  initiatorOrgId: string,
+): string | null {
+  if (!child) return 'Organization not found';
+  if (child.ownStatus === 'ACTIVE') return 'This organization isn’t suspended';
+  if (child.suspendedByOrgId === null) return 'Campaign Sites suspended or deactivated this organization; only Campaign Sites can reactivate it';
+  if (child.suspendedByOrgId !== initiatorOrgId) return 'Another owner suspended this organization; only that owner can reactivate it';
+  return null;
+}
+
 export async function createProposal(params: {
   childOrgId: string;
   initiatorOrgId: string;
@@ -475,6 +492,12 @@ export async function createProposal(params: {
   });
   if (!initiatorOwnership) {
     throw new Error(`Organization ${initiatorOrgId} is not an active owner of ${childOrgId}`);
+  }
+
+  if (actionType === 'REACTIVATE') {
+    const child = await prisma.organization.findUnique({ where: { id: childOrgId }, select: { ownStatus: true, suspendedByOrgId: true } });
+    const refusal = reactivationRefusal(child, initiatorOrgId);
+    if (refusal) throw new Error(refusal);
   }
 
   // Resolve the policy this proposal will be judged by, most specific first.
@@ -815,7 +838,26 @@ export async function evaluateProposal(proposalId: string): Promise<GovernancePr
  */
 export async function executeAction(proposal: GovernanceProposal): Promise<void> {
   try {
-    await performAction(proposal);
+    const notApplied = await performAction(proposal);
+    if (notApplied) {
+      // Approved, but the organization had changed meanwhile: recorded as such, not as done, and
+      // the proposal says so in its history.
+      await prisma.governanceProposal.update({
+        where: { id: proposal.id },
+        data: { resolvedReason: [proposal.resolvedReason, `Not applied: ${notApplied}.`].filter(Boolean).join(' ') },
+      });
+      await logSystemAdminAction({
+        action: `GOVERNANCE_${proposal.actionType}_NOT_APPLIED`,
+        resourceType: 'Organization',
+        resourceId: proposal.childOrgId,
+        resourceName: `proposal ${proposal.id}`,
+        changes: (proposal.actionPayload ?? {}) as Record<string, unknown>,
+        performedBy: proposal.initiatorUserId,
+        status: 'failure',
+        errorMessage: notApplied,
+      });
+      return;
+    }
     await emitGovernanceEvent(proposal);
     await logSystemAdminAction({
       action: `GOVERNANCE_${proposal.actionType}`,
@@ -858,75 +900,64 @@ async function emitGovernanceEvent(proposal: GovernanceProposal): Promise<void> 
   });
 }
 
-async function performAction(proposal: GovernanceProposal): Promise<void> {
+/** Applies an approved proposal. Returns why nothing was applied, or null when it was. */
+async function performAction(proposal: GovernanceProposal): Promise<string | null> {
   const payload = (proposal.actionPayload ?? {}) as ActionPayload;
   const childOrgId = proposal.childOrgId;
 
   switch (proposal.actionType) {
+    // SUSPEND, REACTIVATE, DEACTIVATE: the child first, conditional on how it stands, then those
+    // below it only if the child changed, so the decision is applied whole or not at all. Each
+    // only touches what nobody else decided: a suspension or deactivation by Campaign Sites
+    // (suspendedByOrgId empty) or by another owner keeps its author, so only they lift it.
     case 'SUSPEND': {
+      const now = new Date();
+      const { count } = await prisma.organization.updateMany({
+        where: { id: childOrgId, ownStatus: 'ACTIVE' },
+        data: { ownStatus: 'SUSPENDED', suspendedAt: now, suspendedByOrgId: proposal.initiatorOrgId },
+      });
+      if (count === 0) return 'The organization was no longer active';
       const descendantIds = await getDescendantIds(childOrgId);
       if (descendantIds.length > 0) {
-        // Only cascade into descendants that are currently ACTIVE. Without this
-        // filter, suspending overwrites suspendedByOrgId on orgs another owner
-        // already suspended, and that owner's later REACTIVATE then restores
-        // orgs it never suspended.
         await prisma.organization.updateMany({
           where: { id: { in: descendantIds }, ownStatus: 'ACTIVE' },
-          data: {
-            ownStatus: 'SUSPENDED',
-            suspendedAt: new Date(),
-            suspendedByOrgId: proposal.initiatorOrgId,
-          },
+          data: { ownStatus: 'SUSPENDED', suspendedAt: now, suspendedByOrgId: proposal.initiatorOrgId },
         });
       }
-      await prisma.organization.update({
-        where: { id: childOrgId },
-        data: {
-          ownStatus: 'SUSPENDED',
-          suspendedAt: new Date(),
-          suspendedByOrgId: proposal.initiatorOrgId,
-        },
-      });
       break;
     }
 
     case 'REACTIVATE': {
+      const { count } = await prisma.organization.updateMany({
+        where: { id: childOrgId, ownStatus: { not: 'ACTIVE' }, suspendedByOrgId: proposal.initiatorOrgId },
+        data: { ownStatus: 'ACTIVE', suspendedAt: null, suspendedByOrgId: null },
+      });
+      if (count === 0) return 'The organization was no longer suspended by this owner (Campaign Sites or another owner holds it, or it is active)';
       const descendantIds = await getDescendantIds(childOrgId);
       if (descendantIds.length > 0) {
         await prisma.organization.updateMany({
-          where: {
-            id: { in: descendantIds },
-            suspendedByOrgId: proposal.initiatorOrgId,
-          },
+          where: { id: { in: descendantIds }, suspendedByOrgId: proposal.initiatorOrgId },
           data: { ownStatus: 'ACTIVE', suspendedAt: null, suspendedByOrgId: null },
         });
       }
-      await prisma.organization.update({
-        where: { id: childOrgId },
-        data: { ownStatus: 'ACTIVE', suspendedAt: null, suspendedByOrgId: null },
-      });
       break;
     }
 
     case 'DEACTIVATE': {
+      const now = new Date();
+      const mine = { OR: [{ ownStatus: 'ACTIVE' as const }, { ownStatus: 'SUSPENDED' as const, suspendedByOrgId: proposal.initiatorOrgId }] };
+      const { count } = await prisma.organization.updateMany({
+        where: { id: childOrgId, ...mine },
+        data: { ownStatus: 'DEACTIVATED', suspendedAt: now, suspendedByOrgId: proposal.initiatorOrgId },
+      });
+      if (count === 0) return 'The organization was already deactivated, or suspended by Campaign Sites or another owner';
       const descendantIds = await getDescendantIds(childOrgId);
       if (descendantIds.length > 0) {
         await prisma.organization.updateMany({
-          where: {
-            id: { in: descendantIds },
-            ownStatus: { not: 'DEACTIVATED' },
-          },
-          data: {
-            ownStatus: 'DEACTIVATED',
-            suspendedAt: new Date(),
-            suspendedByOrgId: proposal.initiatorOrgId,
-          },
+          where: { id: { in: descendantIds }, ...mine },
+          data: { ownStatus: 'DEACTIVATED', suspendedAt: now, suspendedByOrgId: proposal.initiatorOrgId },
         });
       }
-      await prisma.organization.update({
-        where: { id: childOrgId },
-        data: { ownStatus: 'DEACTIVATED' },
-      });
       break;
     }
 
@@ -1092,6 +1123,28 @@ async function performAction(proposal: GovernanceProposal): Promise<void> {
             data: { parentId: null },
           });
         }
+      }
+
+      // What the removed owner suspended or deactivated here passes to the primary owner that
+      // remains: only the author may lift it, and an author that's gone would leave it to staff.
+      // Not where the removed owner still owns an organization below directly: that one is still its.
+      const heir = await prisma.organizationOwnership.findFirst({
+        where: { childOrgId, status: 'ACTIVE' as OwnershipStatus },
+        orderBy: [{ isPrimary: 'desc' }, { addedAt: 'asc' }],
+      });
+      if (heir) {
+        const below = await getDescendantIds(childOrgId);
+        const stillOwns = below.length
+          ? await prisma.organizationOwnership.findMany({
+              where: { parentOrgId: payload.parentOrgId, childOrgId: { in: below }, status: 'ACTIVE' as OwnershipStatus },
+              select: { childOrgId: true },
+            })
+          : [];
+        const kept = new Set(stillOwns.map((o) => o.childOrgId));
+        await prisma.organization.updateMany({
+          where: { id: { in: [childOrgId, ...below.filter((id) => !kept.has(id))] }, ownStatus: { not: 'ACTIVE' }, suspendedByOrgId: payload.parentOrgId },
+          data: { suspendedByOrgId: heir.parentOrgId },
+        });
       }
       break;
     }
@@ -1330,6 +1383,7 @@ async function performAction(proposal: GovernanceProposal): Promise<void> {
     default:
       throw new Error(`Unhandled actionType: ${proposal.actionType}`);
   }
+  return null;
 }
 
 // ─── Expire stale proposals ───────────────────────────────────────────────────

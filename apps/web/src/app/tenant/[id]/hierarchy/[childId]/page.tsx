@@ -6,6 +6,7 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { TenantLayout } from '@/components/tenant/shared';
 import { PageLoading } from '@/components/ui/Skeleton';
+import { useDialogs } from '@/components/ui/Dialogs';
 import { POLICY_ACTION_HINTS, policyActionLabel } from '@/lib/policy-action-labels';
 
 interface PolicyRule {
@@ -80,6 +81,7 @@ function OrgStatusBadge({ status }: { status: string }) {
 
 export default function ChildOrgPage() {
   const params = useParams();
+  const dialogs = useDialogs();
   const orgId = params.id as string;
   const childId = params.childId as string;
 
@@ -168,7 +170,11 @@ export default function ChildOrgPage() {
   const handleSuspend = async () => {
     setActionLoading('suspend');
     try {
-      await globalThis.fetch(`/api/tenant/${orgId}/children/${childId}/suspend`, { method: 'POST' });
+      const res = await globalThis.fetch(`/api/tenant/${orgId}/children/${childId}/suspend`, { method: 'POST' });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        void dialogs.alert({ title: "It wasn't suspended", body: data.error ?? 'Something went wrong. Try again.', emoji: '⏸️', tone: 'danger', okLabel: 'OK' });
+      }
       announceChange(`org:${orgId}:hierarchy`, `org:${childId}`);
       await fetchAll(true).catch(() => undefined);
     } finally { setActionLoading(null); }
@@ -177,7 +183,12 @@ export default function ChildOrgPage() {
   const handleReactivate = async () => {
     setActionLoading('reactivate');
     try {
-      await globalThis.fetch(`/api/tenant/${orgId}/children/${childId}/reactivate`, { method: 'POST' });
+      const res = await globalThis.fetch(`/api/tenant/${orgId}/children/${childId}/reactivate`, { method: 'POST' });
+      // Refused when someone else decided the suspension (Campaign Sites, another owner): say who.
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        void dialogs.alert({ title: "It wasn't reactivated", body: data.error ?? 'Something went wrong. Try again.', emoji: '▶️', tone: 'danger', okLabel: 'OK' });
+      }
       announceChange(`org:${orgId}:hierarchy`, `org:${childId}`);
       await fetchAll(true).catch(() => undefined);
     } finally { setActionLoading(null); }

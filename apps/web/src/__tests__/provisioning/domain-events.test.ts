@@ -112,9 +112,8 @@ describe('call sites', () => {
   const EXPECTED: Record<string, number> = {
     'lib/governance.ts': 1, // executeAction: one per executed proposal (GOVERNANCE_EVENTS)
     // changeOrganizationStatus: one per suspend, deactivate or reactivate, from the web's
-    // routes (organizations/[orgId]/…) and the app's (MOB-32).
+    // routes (organizations/[orgId]/…), the batch suspend (organizations/batch/suspend) and the app's.
     'lib/admin-org-status.ts': 1,
-    'app/api/admin/organizations/batch/suspend/route.ts': 1, // one per org suspended
     // suspend, deactivate, reactivate trees; set parent; hierarchy commit (added and removed
     // edges, one per edge); remove parent. (PATCH organizations/:id no longer sets status: that
     // goes through the suspend, deactivate and reactivate routes.)

@@ -81,7 +81,11 @@ export async function applyOrgStatus(orgIds: string[]): Promise<CascadeBatchResu
   const down = orgIds.filter((id) => statuses.has(id) && statuses.get(id) !== 'ACTIVE');
   const up = orgIds.filter((id) => statuses.get(id) === 'ACTIVE');
 
+  // Purged: every site it tried, as one changed meanwhile is worth a fresh copy too. Counted: what was
+  // written, as a site whose mode changed between the read and the write is skipped by the write.
   const changed: string[] = [];
+  let suspended = 0;
+  let restored = 0;
 
   if (down.length) {
     const sites = await prisma.website.findMany({
@@ -89,11 +93,11 @@ export async function applyOrgStatus(orgIds: string[]): Promise<CascadeBatchResu
       select: { id: true, mode: true },
     });
     for (const [mode, ids] of byMode(sites, (s) => s.mode)) {
-      await prisma.website.updateMany({ where: { id: { in: ids }, mode }, data: { mode: 'SUSPENDED', modeBeforeSuspension: mode, modeChangedAt: new Date() } });
+      const { count } = await prisma.website.updateMany({ where: { id: { in: ids }, mode }, data: { mode: 'SUSPENDED', modeBeforeSuspension: mode, modeChangedAt: new Date() } });
+      suspended += count;
       changed.push(...ids);
     }
   }
-  const suspended = changed.length;
 
   if (up.length) {
     const sites = await prisma.website.findMany({
@@ -101,16 +105,17 @@ export async function applyOrgStatus(orgIds: string[]): Promise<CascadeBatchResu
       select: { id: true, modeBeforeSuspension: true },
     });
     for (const [mode, ids] of byMode(sites, (s) => s.modeBeforeSuspension)) {
-      await prisma.website.updateMany({
+      const { count } = await prisma.website.updateMany({
         where: { id: { in: ids }, mode: 'SUSPENDED', modeBeforeSuspension: mode },
         data: { mode, modeBeforeSuspension: null, modeChangedAt: new Date() },
       });
+      restored += count;
       changed.push(...ids);
     }
   }
 
   const purgeFailed = await purgeSites(changed);
-  return { suspended, restored: changed.length - suspended, purgeFailed };
+  return { suspended, restored, purgeFailed };
 }
 
 /** Drops the renderer's copy of each site at once, so a takedown is not served from cache. */

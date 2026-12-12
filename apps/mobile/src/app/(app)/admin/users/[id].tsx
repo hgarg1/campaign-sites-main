@@ -128,8 +128,9 @@ export default function AdminUser() {
   }
 
   const who = load.status === 'ready' ? (load.data.name ?? load.data.email) : 'this user';
-  // The server's rule: another Global Admin's phones are theirs (lib/mobile-devices).
-  const phonesTheirs = load.status === 'ready' && !self && load.data.role === 'GLOBAL_ADMIN';
+  // The server's rule: another Global Admin's phones are theirs (lib/mobile-devices). A Global Admin by
+  // role, the platform-admin roles they hold, not the account type every portal account has.
+  const phonesTheirs = load.status === 'ready' && !self && load.data.adminRoles.includes('Global_Admin');
   const signsOut = can.has('signOutDevices') && !phonesTheirs;
 
   return (
