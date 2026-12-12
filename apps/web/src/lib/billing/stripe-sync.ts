@@ -66,6 +66,8 @@ export interface EventContext {
   eventType?: string;
   eventCreated?: Date;
   now?: Date;
+  /** BILL-17: a refund's or a dispute's amount, kept with the event for the admin overview. */
+  amountCents?: number;
 }
 
 type Tx = Prisma.TransactionClient;
@@ -75,7 +77,7 @@ const isUniqueViolation = (e: unknown) => e instanceof Prisma.PrismaClientKnownR
 /** Records the event in the transaction; false when it was recorded before. */
 async function recordEvent(tx: Tx, ctx: EventContext, organizationId: string | null): Promise<void> {
   if (!ctx.eventId) return;
-  await tx.billingEvent.create({ data: { eventId: ctx.eventId, type: ctx.eventType ?? 'unknown', organizationId } });
+  await tx.billingEvent.create({ data: { eventId: ctx.eventId, type: ctx.eventType ?? 'unknown', organizationId, amountCents: ctx.amountCents ?? null } });
 }
 
 /** Runs `fn` under the org's account lock, recording the event with it. 'duplicate' when already processed. */
@@ -120,12 +122,25 @@ export async function accountForCustomer(stripe: Stripe, customerId: string): Pr
   return (await prisma.billingAccount.findUnique({ where: { stripeCustomerId: customerId } })) ?? 'mismatch';
 }
 
-/** The plan a subscription pays for, from its one item's price metadata. */
-function planOf(sub: Stripe.Subscription): { planKey: string; item: Stripe.SubscriptionItem } | null {
+/**
+ * The plan a subscription pays for, from its one item's price metadata. An Enterprise price made
+ * for one organization (BILL-18) names it: on any other organization it grants nothing.
+ */
+function planOf(sub: Stripe.Subscription): { planKey: string; item: Stripe.SubscriptionItem; priceOrgId: string | null } | null {
   if (sub.items.data.length !== 1) return null;
   const item = sub.items.data[0];
   const planKey = typeof item.price === 'object' ? item.price.metadata?.planKey : undefined;
-  return planKey ? { planKey, item } : null;
+  return planKey ? { planKey, item, priceOrgId: item.price.metadata?.organizationId || null } : null;
+}
+
+const MONTHS: Record<string, number> = { day: 12 / 365, week: 12 / 52, month: 1, year: 12 };
+
+/** BILL-17: what an item costs a month (a yearly price / 12), in cents; null when Stripe does not say. */
+export function monthlyCents(item: Stripe.SubscriptionItem): number | null {
+  const price = item.price;
+  const months = price.recurring ? MONTHS[price.recurring.interval] * (price.recurring.interval_count || 1) : undefined;
+  if (price.unit_amount === null || price.unit_amount === undefined || !months) return null;
+  return Math.round((price.unit_amount * (item.quantity ?? 1)) / months);
 }
 
 /** The plan a scheduled change (a downgrade at the period end) moves to, if any. */
@@ -160,7 +175,18 @@ export async function syncSubscription(stripe: Stripe, subscriptionId: string, c
   const customerId = idOf(sub.customer as string | { id: string });
   const account = customerId ? await accountForCustomer(stripe, customerId) : 'unmatched';
   // Not ours (no mapping, and no metadata naming a live org): a retry would not change that.
-  if (account === 'unmatched') return (await underLock(null, ctx, async () => 'unmatched' as const));
+  if (account === 'unmatched') {
+    const r = await underLock(null, ctx, async () => 'unmatched' as const);
+    // BILL-18: one made in Stripe's dashboard on a customer of no organization grants nothing: say so
+    // once, when it is made, so a sale set up by hand is not left unapplied unnoticed.
+    if (r === 'unmatched' && ctx.eventType === 'customer.subscription.created') {
+      await alert('A Stripe subscription for a customer that isn’t an organization', `Subscription ${sub.id} (customer ${customerId ?? 'none'}) was not applied: its customer is not one of ours. To bill an organization, set its Enterprise price on its 💳 Billing tab, or start its plan from its billing page.`, {
+        subscriptionId: sub.id,
+        customerId,
+      });
+    }
+    return r;
+  }
   if (account === 'mismatch' || (sub.metadata?.organizationId && sub.metadata.organizationId !== account.organizationId)) {
     await underLock(null, ctx, async () => undefined);
     await alert('Stripe subscription names another organization', `Subscription ${sub.id} was not applied: its customer and its metadata disagree about the organization.`, {
@@ -181,6 +207,9 @@ export async function syncSubscription(stripe: Stripe, subscriptionId: string, c
   const billedThrough = takeover && account.billedByOrgId ? await validPayer(orgId, account.billedByOrgId) : false;
 
   let endedComp: string | null = null;
+  // BILL-18: an Enterprise price of this org's that is no longer the one our team set (changed or
+  // withdrawn while the owner was paying): applied, as Stripe charges it, and told to the admins.
+  let staleOffer: { set: string | null } | null = null;
   // BILL-15: the grace this event started, told to the owners at once (the sweep tells the rest).
   let graceStarted: BillingAccount | null = null;
   const outcome = await underLock(orgId, ctx, async (tx): Promise<SyncOutcome> => {
@@ -199,7 +228,7 @@ export async function syncSubscription(stripe: Stripe, subscriptionId: string, c
       if (current && !currentEndedInStripe) return 'second_live';
     }
 
-    if (!plan) return 'unknown_price';
+    if (!plan || (plan.priceOrgId && plan.priceOrgId !== orgId)) return 'unknown_price';
     const known = await tx.billingPlan.findUnique({ where: { key: plan.planKey }, select: { key: true } });
     if (!known) return 'unknown_price';
 
@@ -207,9 +236,12 @@ export async function syncSubscription(stripe: Stripe, subscriptionId: string, c
     const periodEnd = plan.item.current_period_end;
     const graceEndsAt = OVERDUE.includes(status) ? (acct.graceEndsAt ?? new Date(now.getTime() + GRACE_DAYS * 86_400_000)) : PAYING.includes(status) ? null : acct.graceEndsAt;
     const newer = ctx.eventCreated && (!acct.stripeSyncedAt || ctx.eventCreated > acct.stripeSyncedAt) ? ctx.eventCreated : acct.stripeSyncedAt;
-    if (!isCurrent && acct.status === 'COMPED' && acct.compReason && acct.compReason !== 'LEGACY' && (!acct.compedUntil || acct.compedUntil > now)) {
+    // The Enterprise price our team set for this org (BILL-18) is the arrangement taking its next step: no alert.
+    const offered = !!acct.enterprisePriceId && plan.item.price.id === acct.enterprisePriceId;
+    if (!isCurrent && !offered && acct.status === 'COMPED' && acct.compReason && acct.compReason !== 'LEGACY' && (!acct.compedUntil || acct.compedUntil > now)) {
       endedComp = acct.compReason;
     }
+    if (!isCurrent && !offered && plan.planKey === 'enterprise' && plan.priceOrgId === orgId) staleOffer = { set: acct.enterprisePriceId };
     const hadGrace = acct.graceEndsAt !== null;
     const updated = await tx.billingAccount.update({
       where: { organizationId: orgId },
@@ -220,6 +252,7 @@ export async function syncSubscription(stripe: Stripe, subscriptionId: string, c
         currentPeriodEnd: periodEnd ? new Date(periodEnd * 1000) : null,
         cancelAtPeriodEnd: sub.cancel_at_period_end || sub.cancel_at !== null,
         pendingPlanKey: live ? pendingPlanOf(sub, periodEnd, plan.planKey) : null,
+        stripeMonthlyCents: monthlyCents(plan.item),
         graceEndsAt,
         stripeSyncedAt: newer,
         // A paid subscription taking over ends a comp (Legacy included): the plan is what they bought.
@@ -238,6 +271,16 @@ export async function syncSubscription(stripe: Stripe, subscriptionId: string, c
       extra: { subscriptionId: sub.id, status: sub.status, planKey: plan?.planKey, eventId: ctx.eventId, eventType: ctx.eventType },
     });
     if (graceStarted) await sendPlanNotices(graceStarted, now);
+    if (staleOffer) {
+      const { set } = staleOffer as { set: string | null };
+      await alert(
+        'Enterprise started on a price our team no longer offers',
+        set
+          ? `Subscription ${sub.id} pays ${plan!.item.price.id}, not ${set}, the price set now. The organization pays that amount until the subscription is changed in Stripe.`
+          : `Subscription ${sub.id} pays ${plan!.item.price.id}, and no Enterprise price is set for the organization here (withdrawn, or made by hand in Stripe). Check the amount in Stripe.`,
+        { organizationId: orgId, subscriptionId: sub.id, priceId: plan!.item.price.id, setPriceId: set },
+      );
+    }
     if (endedComp) {
       await alert('A paid subscription replaced a plan our team arranged', `Subscription ${sub.id} now decides the organization's plan, ending its ${endedComp} comp. If the comp should stand, refund and cancel the subscription in Stripe, then comp the organization again.`, {
         organizationId: orgId,
@@ -256,7 +299,7 @@ export async function syncSubscription(stripe: Stripe, subscriptionId: string, c
       subscriptionId: sub.id,
     });
   } else if (outcome === 'unknown_price') {
-    await alert('A Stripe subscription with a price we do not sell', `Subscription ${sub.id} was not applied: it needs exactly one item whose price names one of our plans.`, {
+    await alert('A Stripe subscription with a price we do not sell', `Subscription ${sub.id} was not applied: it needs exactly one item whose price names one of our plans (an Enterprise price, this organization).`, {
       organizationId: orgId,
       subscriptionId: sub.id,
     });
@@ -319,7 +362,9 @@ export async function handleStripeEvent(stripe: Stripe, event: Stripe.Event, now
       // A dispute names its charge, not the customer: the charge does.
       const charge = obj.object === 'dispute' ? await stripe.charges.retrieve(idOf(obj.charge as string | { id: string })!).catch(() => null) : (obj as Stripe.Charge);
       const org = await orgOfCustomer(idOf((charge?.customer ?? null) as string | { id: string } | null));
-      const outcome = await recordOnly(ctx, org?.id ?? null);
+      // BILL-17: the amount refunded or disputed, for the admin overview.
+      const amount = obj.object === 'dispute' ? (obj as Stripe.Dispute).amount : (obj as Stripe.Charge).amount_refunded;
+      const outcome = await recordOnly({ ...ctx, amountCents: typeof amount === 'number' ? amount : undefined }, org?.id ?? null);
       if (outcome !== 'duplicate') {
         const what = event.type === 'charge.refunded' ? 'A charge was refunded' : 'A payment was disputed';
         await alert(`${what} in Stripe`, `${what}${org ? ` for ${org.name}` : ''}. Nothing changes automatically: check the account in Stripe.`, {

@@ -73,6 +73,9 @@ interface Account {
   stripeSubscriptionId: string | null;
   billedByOrgId: string | null;
   graceEndsAt: string | null;
+  enterprisePriceId: string | null;
+  enterpriseAmountCents: number | null;
+  enterpriseInterval: string | null;
 }
 
 interface BillingData {
@@ -188,11 +191,11 @@ export function OrgBillingTab({ orgId }: { orgId: string }) {
     { enabled: data !== null || error !== null, paused: busy, cadence: 'slow', topics: [`org:${orgId}:billing`, `org:${orgId}:usage`, 'admin:billing'] },
   );
 
-  const post = async (payload: Record<string, unknown>, done: string): Promise<boolean> => {
+  const post = async (payload: Record<string, unknown>, done: string, path = '', method = 'POST'): Promise<boolean> => {
     setBusy(true);
     try {
-      const res = await fetch(`/api/admin/organizations/${orgId}/billing`, {
-        method: 'POST',
+      const res = await fetch(`/api/admin/organizations/${orgId}/billing${path}`, {
+        method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
@@ -235,9 +238,10 @@ export function OrgBillingTab({ orgId }: { orgId: string }) {
   return (
     <div className="space-y-6">
       <p className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-sm text-blue-900">
-        <span aria-hidden="true">ℹ️</span> Today only the monthly build quota and AI budget are applied from the plan. Site, domain and
-        storage limits, features, and refusing work for non-payment come with the plan gates.{' '}
-        {data.config.enforce ? 'Payment enforcement is switched on, but has no effect until then.' : 'Payment enforcement is off.'}
+        <span aria-hidden="true">ℹ️</span> The plan&apos;s limits and features apply now.{' '}
+        {data.config.enforce
+          ? 'Payment is enforced: once any grace ends, an organization without a paid or arranged plan can’t start builds or AI work. Its sites stay live.'
+          : 'Payment isn’t enforced yet: work an unpaid organization starts is only logged.'}
       </p>
 
       <PlanMeters usage={data.usage} billingHref={null} perspective="admin" />
@@ -310,6 +314,15 @@ export function OrgBillingTab({ orgId }: { orgId: string }) {
       </div>
 
       <OverridesCard data={data} canWrite={canWrite} busy={busy} post={post} />
+
+      <EnterpriseCard
+        data={data}
+        canWrite={canWrite}
+        busy={busy}
+        live={live}
+        onSet={(p) => post(p, 'Enterprise price set. Its owners were told.', '/enterprise', 'POST')}
+        onWithdraw={(p) => post(p, 'Enterprise price withdrawn', '/enterprise', 'DELETE')}
+      />
 
       {canWrite ? (
         <div className="grid gap-6 lg:grid-cols-3">
@@ -593,6 +606,117 @@ function FecForm({ account, signOff, busy, onSubmit }: { account: Account | null
         )}
         <button type="submit" className={buttonClass} disabled={busy}>Save</button>
       </form>
+    </Card>
+  );
+}
+
+/**
+ * BILL-18: the organization's own Enterprise price. Its owners pay it through Checkout on their
+ * billing page (Stripe Managed Payments, B10), so no invoice is sent from here.
+ */
+function EnterpriseCard({
+  data,
+  canWrite,
+  busy,
+  live,
+  onSet,
+  onWithdraw,
+}: {
+  data: BillingData;
+  canWrite: boolean;
+  busy: boolean;
+  live: boolean;
+  onSet: Submit;
+  onWithdraw: Submit;
+}) {
+  const own = data.account;
+  const [amount, setAmount] = useState('');
+  const [interval, setBilledEvery] = useState<'month' | 'year'>('year');
+  const [reason, setReason] = useState('');
+  const [withdrawReason, setWithdrawReason] = useState('');
+  const set = own?.enterprisePriceId && own.enterpriseAmountCents !== null;
+  const paying = live && own?.planKey === 'enterprise';
+  const blocked = data.payer
+    ? `${data.payer.name} pays for this organization, so its plan is the payer’s. Set the price on ${data.payer.name}.`
+    : live
+      ? paying
+        ? 'It pays for Enterprise through Stripe. Change its price on its subscription in Stripe.'
+        : `It already pays through Stripe, so it moves to Enterprise there: in Stripe, change its subscription to a price on the Enterprise product whose metadata has planKey enterprise and organizationId ${data.organization.id}.`
+      : null;
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    const n = Number(amount.trim().replace(/[$,]/g, ''));
+    if (await onSet({ amountUsd: n, interval, reason })) {
+      setAmount('');
+      setReason('');
+    }
+  };
+
+  return (
+    <Card title="Enterprise price" emoji="🏢">
+      {set ? (
+        <p className="text-sm text-gray-800">
+          <span aria-hidden="true">{paying ? '✅' : '⏳'}</span> ${((own.enterpriseAmountCents as number) / 100).toLocaleString('en-US')}{' '}
+          {own.enterpriseInterval === 'year' ? 'a year' : 'a month'}, plus any tax.{' '}
+          {paying ? 'It is paying for Enterprise.' : 'Waiting for an owner to start it on their billing page.'}{' '}
+          <span className="break-all font-mono text-xs text-gray-600">{own.enterprisePriceId}</span>
+        </p>
+      ) : (
+        <p className="text-sm text-gray-700">No Enterprise price is set for this organization.</p>
+      )}
+      <p className="mt-2 text-xs text-gray-600">
+        The owners pay through Stripe Checkout on their billing page, so Stripe is the seller and handles sales tax. They’re told when a price is
+        set. Invoices with net terms aren’t offered.
+      </p>
+      {canWrite && (
+        <>
+          {blocked ? (
+            <div className="mt-4">
+              <Note emoji="🔒">{blocked}</Note>
+            </div>
+          ) : (
+            <form onSubmit={submit} className="mt-4 grid gap-3 sm:grid-cols-[1fr,auto] lg:grid-cols-[10rem,auto,1fr,auto]" aria-label="Set the Enterprise price">
+              <Field label="Price (US dollars)">
+                <input className={inputClass} inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} required placeholder="12000" />
+              </Field>
+              <Field label="Billed">
+                <select className={inputClass} value={interval} onChange={(e) => setBilledEvery(e.target.value as 'month' | 'year')}>
+                  <option value="year">Every year</option>
+                  <option value="month">Every month</option>
+                </select>
+              </Field>
+              <Field label="Reason">
+                <input className={inputClass} value={reason} onChange={(e) => setReason(e.target.value)} required maxLength={500} placeholder="Signed order form, 2027 cycle" />
+              </Field>
+              <div className="flex items-end">
+                <button type="submit" disabled={busy} className={buttonClass}>
+                  {set ? 'Replace price' : 'Set price'}
+                </button>
+              </div>
+            </form>
+          )}
+          {set && !paying && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (await onWithdraw({ reason: withdrawReason })) setWithdrawReason('');
+              }}
+              className="mt-3 flex flex-wrap items-end gap-3"
+              aria-label="Withdraw the Enterprise price"
+            >
+              <div className="min-w-[14rem] flex-1">
+                <Field label="Reason to withdraw it">
+                  <input className={inputClass} value={withdrawReason} onChange={(e) => setWithdrawReason(e.target.value)} required maxLength={500} />
+                </Field>
+              </div>
+              <button type="submit" disabled={busy} className="rounded-lg border border-red-300 bg-white px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50">
+                Withdraw price
+              </button>
+            </form>
+          )}
+        </>
+      )}
     </Card>
   );
 }

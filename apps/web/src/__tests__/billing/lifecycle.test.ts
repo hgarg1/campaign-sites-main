@@ -102,6 +102,12 @@ describe('notices (BILL-15)', () => {
     expect(sendPlanNotices.mock.calls[0][2]).toMatchObject({ members: ['w1'] });
     // Only live orgs, never deleted ones; the query leaves deleted orgs out.
     expect(db.billingAccount.findMany.mock.calls[0][0].where.organization).toEqual({ deletedAt: null });
+    // BILL-22: a Legacy plan given an end date is in the window 61 days ahead; other comps 14.
+    expect(db.billingAccount.findMany.mock.calls[0][0].where.OR).toContainEqual({
+      status: 'COMPED',
+      compReason: 'LEGACY',
+      compedUntil: { gt: NOW, lte: new Date(NOW.getTime() + 61 * 86_400_000) },
+    });
   });
 
   it('an org a valid payer pays for is not told about its own grace (the payer’s applies)', async () => {

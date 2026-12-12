@@ -18,6 +18,9 @@ import { billingPlans, entitlements, LEGACY_PLAN, type Features, type Limits } f
 import { planUsage, type PlanUsage } from '@/lib/billing/plan-usage';
 import { portalConfigurationId, stripeClient, stripeWebhookSecret } from '@/lib/billing/stripe';
 
+/** The Enterprise plan's key (lib/billing/enterprise imports Stripe-calling code; this file need not). */
+const ENTERPRISE_PLAN = 'enterprise';
+
 export interface BillingPlanCard {
   key: string;
   name: string;
@@ -58,6 +61,8 @@ export interface BillingSummary {
     cancelled: boolean;
     /** The org has a Stripe customer: the portal can show its card and invoices. */
     hasCustomer: boolean;
+    /** BILL-18: the Enterprise price our team set for this org, not yet being paid. */
+    enterpriseOffer: { amountUsd: number; interval: 'month' | 'year' } | null;
   } | null;
   /** Recent invoices; null when there is nothing to show or Stripe could not be read. */
   invoices: BillingInvoice[] | null;
@@ -125,7 +130,18 @@ export async function billingSummary(orgId: string, role: string): Promise<Billi
     billingOnline(stripe),
     prisma.billingAccount.findUnique({
       where: { organizationId: orgId },
-      select: { planKey: true, status: true, compReason: true, compedUntil: true, stripeCustomerId: true, stripeSubscriptionId: true, updatedAt: true },
+      select: {
+        planKey: true,
+        status: true,
+        compReason: true,
+        compedUntil: true,
+        stripeCustomerId: true,
+        stripeSubscriptionId: true,
+        updatedAt: true,
+        enterprisePriceId: true,
+        enterpriseAmountCents: true,
+        enterpriseInterval: true,
+      },
     }),
   ]);
   const paying = !!row?.stripeSubscriptionId && row.status !== 'CANCELED';
@@ -148,6 +164,11 @@ export async function billingSummary(orgId: string, role: string): Promise<Billi
       subscribed: paying,
       cancelled: row?.status === 'CANCELED',
       hasCustomer: !!row?.stripeCustomerId,
+      enterpriseOffer:
+        // Started through Checkout only: an org already paying through Stripe moves with our team.
+        row?.enterprisePriceId && row.enterpriseAmountCents && !paying
+          ? { amountUsd: row.enterpriseAmountCents / 100, interval: row.enterpriseInterval === 'year' ? 'year' : 'month' }
+          : null,
     };
   }
 

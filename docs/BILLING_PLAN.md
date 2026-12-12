@@ -5,7 +5,7 @@ entitlements) and the deferred decision D5 with data an admin can change. Each p
 after UI/UX, security and billing what-if audits report clean.
 
 A campaign picks Starter or Growth on `/pricing` and pays by card through Stripe. Parties and
-agencies on Enterprise are invoiced. What each plan allows is **data** (plan rows plus per-org
+agencies on Enterprise pay a price agreed with our team, through Stripe Checkout too (BILL-18). What each plan allows is **data** (plan rows plus per-org
 overrides), checked wherever the app spends money or delivers a paid feature. A missed payment
 never takes a live campaign site down.
 
@@ -42,7 +42,7 @@ never takes a live campaign site down.
 | B5 | Plan changes | Upgrades now, and the higher limits apply at once; the prorated difference is charged at once (`always_invoice`, decided 2026-12-11, BILL-24), not added to the next invoice. Downgrades and cancellations at the period end (the portal is configured to schedule them). A downgrade never breaks a live site: sites and domains over the new limit keep serving and can still be rebuilt within the build quota; the org just cannot add more | Product |
 | B6 | Who pays in a hierarchy | Each org pays for itself, unless an admin bills it through an ancestor (`billedByOrgId`). It then gets the payer's plan and standing, and **the payer's monthly build quota and LLM budget are pooled** across the payer and every org billed through it (per-child budgets would let 50 children spend 50 budgets). Usage is still counted per org, so a party can see what each campaign used; whether a party paying for a candidate's site must be reported per candidate (in-kind or coordinated expenditure) is for counsel | Product, counsel |
 | B7 | Who manages billing in a tenant | View: OWNER and ADMIN. Change plan, payment method, cancel: OWNER. Both by direct membership only | Done |
-| B8 | Annual terms, discounts | Through sales: an admin attaches a Stripe coupon or creates an invoiced subscription | Sales |
+| B8 | Annual terms, discounts | Through sales: an admin sets the organization's own Enterprise price, monthly or yearly (BILL-18), which its owner pays through Checkout. **Decided 2026-12-12:** no invoiced, net-terms subscriptions: Managed Payments (B10) covers only subscriptions bought through Checkout or Payment Links, so an API-made invoiced one would make us the seller, owing the sales tax | Decided |
 | B9 | Comps and legacy | A comp has a reason code and may have an end date (`compedUntil`); owners are told 14 and 3 days before it ends, and it then reverts to no paid plan (lapsed only once `billing.enforce` is on). Reason codes: `sales_contract`, `service_credit`, `internal_test`, `legacy`. An org can carry its FEC committee id (`fecCommitteeId`); a comp for an org that has one is refused unless the admin records counsel's sign-off (`compApprovedBy`, `compApprovedAt`) (B2). **Legacy** gets an end date with 60 days' notice when product picks one; legacy orgs can move to a paid plan themselves at any time | Product, counsel |
 | B10 | Sales tax | **Decided 2026-12-11: Stripe Managed Payments** (Stripe is merchant of record and handles sales tax) in the live account. Products carry tax code `txcd_10103001` (SaaS, business use), which Managed Payments needs; the sandbox end-to-end run used Managed Payments too. Billing address collected in Checkout; `/pricing` says prices exclude applicable tax. The admin Stripe card's "Stripe Tax isn’t active" note is expected under Managed Payments | Decided |
 | B12 | Site additions that need a new component | **Decided 2026-12-10, as below; BILL-20 builds it.** A request the catalogue can serve costs model budget only (counted). One that needs engineers to build a component costs staff time, the most expensive thing the platform does. Default: Legacy and Enterprise include it; on Starter and Growth the request still reaches staff, the tenant is told it is an Enterprise service or quoted (B8), and a tenant-scoped component (ADD A4) is invoiced as a one-off build. BILL-20 adds the `customComponents` feature | Decided |
@@ -163,9 +163,9 @@ entitlements(orgId) → {
   cached 30 seconds per server instance.
 - **Config is guarded.** `billing.defaultPlan` must name an active plan (else legacy, logged);
   `billing.enforce` is on only for a JSON `true`. The governance settings endpoint writes only
-  governance keys (it once wrote any `system_config` key).
-- **Grace can be extended.** An admin (billing:write, audited) can move `graceEndsAt`. For an
-  invoiced subscription (net terms) grace starts at the invoice's due date and lasts 30 days.
+  governance keys (it once wrote any `system_config` key); the launch switch (BILL-22) writes the
+  two billing keys.
+- **Grace can be extended.** An admin (billing:write, audited) can move `graceEndsAt`.
 - **Guards** used by every gate, all returning one refusal shape:
 
 ```ts
@@ -361,7 +361,7 @@ billing removes a live site or stops a campaign publishing.
   point does a live site, domain or form stop, or publishing get refused.
 - Existing orgs saw no change on any deploy.
 - Admins can see subscriptions, MRR and past-due orgs, comp or override an org, bill a child org
-  through a parent, and set up an invoiced Enterprise subscription.
+  through a parent, and set an organization's Enterprise price.
 - UI/UX, security and billing what-if audits are clean for every phase.
 
 ## Stories
@@ -590,12 +590,58 @@ audits. The operations stories moved to Phase 6.)
 - **BILL-17 · Admin billing overview — M.** Replaces the "not connected" panel: subscriptions by
   plan and status, MRR, past due and lapsed lists, comps and overrides ending soon, refunds and
   disputes, and per-org usage for each payer's billed-through orgs.
-- **BILL-18 · Enterprise invoicing — M.** From the admin org page (billing:write): an invoiced
-  subscription with a custom price and net terms (`collection_method=send_invoice`). Every custom
-  price carries `metadata.planKey=enterprise`, or the webhook would grant nothing. A
-  subscription created in the dashboard on a customer that is not ours is recorded as unmatched
-  with only a log line: alert the admins there too.
+- **BILL-18 · Enterprise price — M.** (Was "Enterprise invoicing"; changed 2026-12-12, B8.) From
+  the admin org page (billing:write): the organization's own Enterprise price, monthly or yearly,
+  which an owner starts through Checkout on the billing page. Every such price carries
+  `metadata.planKey=enterprise`, or the webhook would grant nothing. A subscription created in the
+  dashboard on a customer that is not ours is recorded as unmatched with only a log line: alert the
+  admins there too.
 - **BILL-22 · Launch switch — S.** (Numbered 20 until 2026-12-10, when BILL-20 went to site additions.) A checklist and a guarded admin control for `billing.enforce`
   and `billing.defaultPlan`, refusing to turn on while Stripe keys are test keys in production.
   Before the default changes, every org still without an account (created between Phase 1 and
   launch) gets a `legacy` comp ending 60 days later, with notice, so no org changes silently.
+
+**Phase 6 as built (2026-12-12).**
+- BILL-17: the overview leads the admin Billing & Plans page (`lib/billing/overview.ts`, read from
+  our tables only): MRR (live subscriptions a month, a yearly price a twelfth, past due counted,
+  trials not; the webhook records `stripeMonthlyCents`), organizations by plan and status (billed
+  through a payer and without an account counted apart), past due or in grace, no paid or arranged
+  plan, arranged plans and overrides ending within 30 days, refunds and disputes in 90 days (the
+  webhook keeps their amount), and payers, each opening this month's use per organization it pays
+  for (one grouped read). Every organization links to its 💳 Billing tab (`?tab=billing`).
+- BILL-18: Stripe Managed Payments (B10) only covers subscriptions bought through Checkout, so the
+  admin sets a price instead (`lib/billing/enterprise.ts`, `POST/DELETE
+  /api/admin/organizations/:id/billing/enterprise`, audited): on the Enterprise product, excluding
+  tax, with `metadata.planKey=enterprise` and `metadata.organizationId`. On any other organization
+  it grants nothing. Refused for an organization a payer pays for or one already paying through
+  Stripe. A new price archives the old one and closes an open checkout; the owners are told; an
+  owner starts it with 🏢 Start Enterprise (checkout checks the price is still this org's, active and
+  as recorded; a plan our team arranged does not stop it, an Enterprise plan arranged included,
+  and its replacement raises no alert). A subscription made on a customer of no organization alerts
+  the admins once, when made; one started on an Enterprise price of this org's that is no longer
+  the one set (changed or withdrawn while the owner paid) is applied, as Stripe charges it, and
+  alerts the admins. Withdrawing takes the account lock, as checkout does.
+- An org already paying through Stripe is never offered a price, and checkout refuses Enterprise for
+  it: it moves to Enterprise in Stripe (its subscription changed to a price on the Enterprise product
+  with `metadata.planKey=enterprise` and `metadata.organizationId`; the Billing tab says so). An
+  Enterprise subscriber changes plan with our team, not by a switch on the billing page. The portal's
+  immediate switch is opened only from one of our monthly plan prices to a dearer one.
+- BILL-22: the 🚀 Online billing card (`lib/billing/launch.ts`, `/api/admin/billing/launch`;
+  billing:read to see, billing:plans to change, audited). Going live (payment enforced, or new
+  organizations starting on a plan bought online) needs the checklist: changed from a deployment
+  that owns its database (preview and local share production's), live Stripe in production, the
+  webhook secret, the catalogue in step; and the admin ticks the two dashboard steps it cannot read
+  (Managed Payments on; a dispute ends the subscription at the period end). Going back never waits
+  on the checklist. Leaving Legacy first gives each organization without an account Legacy until
+  60 days later (one statement, under a lock, before the default changes, and once more after for an
+  organization created meanwhile); its owners are told over the next hours (`legacy_ending`, at most
+  200 notices an hour), then 14 and 3 days before. Going back to Legacy as the start takes that end
+  date away again (found by the date, kept as `billing.launchLegacyUntil`), even once it has passed;
+  a plan bought since, or a date our team changed, is left alone.
+- MRR counts what Stripe charges before coupons; a subscription synced before this phase counts at
+  its plan's list price, or the Enterprise price set, until its next event. A refund shows the
+  amount refunded on the charge so far.
+- The stale "applied with the plan gates" notes on the admin pages are gone: the gates are live.
+- Launch, for the owner, in order: press 🔄 Sync plans to Stripe; set the live account to cancel a
+  disputed subscription at the period end; then on Billing & Plans, choose the plan new
+  organizations start on and enforce payment when ready.

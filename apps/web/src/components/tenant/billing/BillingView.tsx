@@ -106,12 +106,21 @@ function useCheckoutReturn(orgId: string, reload: () => void): Note | null {
 
 const price = (p: BillingPlanCard) => (p.priceUsdMonthly === null ? 'Custom' : `$${p.priceUsdMonthly.toLocaleString('en-US')}`);
 
-/** Why an org cannot choose a plan here, in one line; null when an owner can. The link carries the action. */
-function plansNote(s: BillingSummary): { emoji: string; text: string; contact?: boolean } | null {
+/**
+ * Why an org cannot choose a plan here, in one line; null when an owner can. The link carries the
+ * action. `offerOk`: the Enterprise price our team set (BILL-18) can still be started.
+ */
+function plansNote(s: BillingSummary): { emoji: string; text: string; contact?: boolean; offerOk?: boolean } | null {
   if (s.usage.billedThrough) return { emoji: '🏛️', text: 'The organization that pays for yours chooses the plan.' };
   if (s.role !== 'OWNER' && s.role !== 'ADMIN') return { emoji: '🔒', text: 'Billing is managed by your organization’s owners.' };
   if (!s.canChange) return { emoji: '🔒', text: 'Only an owner of your organization can choose or change the plan.' };
-  if (s.account?.arranged) return { emoji: '🤝', text: 'Your plan was arranged with our team.', contact: true };
+  if (s.account?.arranged) {
+    return s.account.enterpriseOffer && s.online === 'on'
+      ? { emoji: '🤝', text: 'Your plan was arranged with our team, who set the Enterprise price below for you.', offerOk: true }
+      : { emoji: '🤝', text: 'Your plan was arranged with our team.', contact: true };
+  }
+  // Its own price, negotiated: changed with our team, never switched here.
+  if (s.account?.subscribed && s.usage.plan.key === 'enterprise') return { emoji: '🏢', text: 'Your Enterprise plan changes with our team.', contact: true };
   if (s.online === 'unknown') return { emoji: '⚠️', text: 'We couldn’t reach online billing just now. Try again in a minute.' };
   if (s.online === 'off') return { emoji: '📞', text: 'Plans can’t be bought online yet.', contact: true };
   // Stripe will not switch a subscription with an unpaid invoice; paying it comes first.
@@ -152,6 +161,10 @@ function PlanCards({ s, busy, onChoose }: { s: BillingSummary; busy: string | nu
           const copy = PLAN_SUMMARIES.find((c) => c.name === p.name);
           const mine = current(p);
           const canBuy = !note && p.selfServe && !mine;
+          // BILL-18: Enterprise at the price our team set for this organization; on an Enterprise plan our
+          // team arranged too, to start paying for it (never offered to an org paying through Stripe).
+          const offer = p.key === 'enterprise' ? s.account?.enterpriseOffer ?? null : null;
+          const canStart = !!offer && (!note || note.offerOk === true);
           return (
             <li
               key={p.key}
@@ -175,9 +188,16 @@ function PlanCards({ s, busy, onChoose }: { s: BillingSummary; busy: string | nu
                 )}
               </div>
               <p className="text-2xl font-bold text-gray-900">
-                {price(p)}
-                {p.priceUsdMonthly !== null && <span className="text-sm font-normal text-gray-600">/month</span>}
+                {offer ? `$${offer.amountUsd.toLocaleString('en-US')}` : price(p)}
+                {(offer || p.priceUsdMonthly !== null) && (
+                  <span className="text-sm font-normal text-gray-600">/{offer?.interval === 'year' ? 'year' : 'month'}</span>
+                )}
               </p>
+              {offer && (
+                <p className="mt-1 flex items-center gap-1.5 text-sm font-medium text-brand-800">
+                  <span aria-hidden="true">🤝</span> Your price, set with our team
+                </p>
+              )}
               {copy && <p className="mt-1 text-sm text-gray-600">{copy.tagline}</p>}
               {copy && (
                 <ul className="mt-4 flex-1 space-y-1.5">
@@ -190,7 +210,17 @@ function PlanCards({ s, busy, onChoose }: { s: BillingSummary; busy: string | nu
                 </ul>
               )}
               <div className="mt-5">
-                {!p.selfServe ? (
+                {canStart ? (
+                  <button
+                    type="button"
+                    onClick={() => onChoose(p)}
+                    disabled={busy !== null}
+                    aria-busy={busy === p.key}
+                    className="rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <span aria-hidden="true">{busy === p.key ? '⏳' : '🏢'}</span> {busy === p.key ? 'Opening…' : mine ? `Start paying for ${p.name}` : `Start ${p.name}`}
+                  </button>
+                ) : !p.selfServe ? (
                   <Link href="/contact" className="inline-block rounded-lg border border-brand-300 bg-white px-3 py-1.5 text-sm font-medium text-brand-700 hover:bg-brand-50">
                     <span aria-hidden="true">✉️</span> Talk to us
                   </Link>
@@ -212,7 +242,7 @@ function PlanCards({ s, busy, onChoose }: { s: BillingSummary; busy: string | nu
         })}
       </ul>
       <p className="mt-4 text-xs text-gray-600">
-        Prices are in US dollars a month and exclude applicable tax. An upgrade is charged the difference straight away; a downgrade or cancellation
+        Prices are in US dollars a month{s.account?.enterpriseOffer?.interval === 'year' ? ' (your Enterprise price is yearly)' : ''} and exclude applicable tax. An upgrade is charged the difference straight away; a downgrade or cancellation
         takes effect at the end of the period already paid for. Sites and domains you already have keep working after a downgrade.{' '}
         <Link href="/pricing" className="font-medium text-brand-700 hover:text-brand-900">
           Compare plans in detail →

@@ -4,6 +4,8 @@
  * Checkout, under the org's account lock:
  * - only a plan that is active and self-serve, priced from Stripe by our lookup key (the
  *   client sends a plan key, never a price), and only if that price still matches the plan;
+ *   or Enterprise at the price our team set for this org (BILL-18, lib/billing/enterprise), which
+ *   is itself the arrangement, so a plan our team arranged does not stop it;
  * - never for an org billed through a payer (B6), nor one whose plan our team arranged (a
  *   comp other than Legacy), so nobody pays twice;
  * - an org whose customer already has a subscription that has not ended goes to the portal;
@@ -21,6 +23,7 @@ import { ensureAccount } from '@/lib/billing/admin';
 import { validPayer } from '@/lib/billing/entitlements';
 import { BILLING_ACCOUNT_LOCK } from '@/lib/billing/stripe-sync';
 import { ENDED_SUBSCRIPTION, idOf, portalConfigurationId, priceLookupKey, returnUrl, STRIPE_APP_TAG } from '@/lib/billing/stripe';
+import { ENTERPRISE_PLAN, offeredPrice } from '@/lib/billing/enterprise';
 
 export type BillingRedirect =
   | { ok: true; url: string; kind: 'checkout' | 'portal' }
@@ -117,6 +120,10 @@ async function hasLiveSubscription(stripe: Stripe, customerId: string): Promise<
 function switchFlow(sub: Stripe.Subscription, price: Stripe.Price, orgId: string): Stripe.BillingPortal.SessionCreateParams.FlowData | undefined {
   const [item, ...more] = sub.items?.data ?? [];
   if (!item || more.length > 0 || (sub.status !== 'active' && sub.status !== 'trialing')) return undefined;
+  // Only between our plans' monthly prices: a negotiated price (Enterprise) or another interval is
+  // not compared by amount, and goes to the portal's home page.
+  const ours = (p: Stripe.Price) => !!p.lookup_key && p.lookup_key.startsWith(`${STRIPE_APP_TAG}_plan_`) && p.recurring?.interval === 'month' && (p.recurring.interval_count ?? 1) === 1;
+  if (!ours(item.price) || !ours(price)) return undefined;
   if (item.price.unit_amount === null || price.unit_amount === null || price.unit_amount <= item.price.unit_amount) return undefined;
   const priceId = price.id;
   return {
@@ -166,26 +173,40 @@ async function arrangedElsewhere(orgId: string): Promise<BillingRedirect | null>
 export async function startCheckout(stripe: Stripe, orgId: string, planKey: unknown, actor: { userId: string; email: string | null }): Promise<BillingRedirect> {
   if (typeof planKey !== 'string' || !planKey) return fail(400, 'Choose a plan.');
   const plan = await prisma.billingPlan.findUnique({ where: { key: planKey } });
-  if (!plan || !plan.active || !plan.selfServe || plan.priceUsdMonthly === null) return fail(400, 'That plan can’t be bought online. Contact our team about it.');
+  const enterprise = plan?.key === ENTERPRISE_PLAN;
+  if (!plan || !plan.active || (!enterprise && (!plan.selfServe || plan.priceUsdMonthly === null))) return fail(400, 'That plan can’t be bought online. Contact our team about it.');
 
   const elsewhere = await arrangedElsewhere(orgId);
   if (elsewhere) return elsewhere;
 
-  const price = await priceForPlan(stripe, plan.key, plan.priceUsdMonthly);
+  let price: Stripe.Price | null;
+  if (enterprise) {
+    const offer = await prisma.billingAccount.findUniqueOrThrow({ where: { organizationId: orgId } });
+    if (!offer.enterprisePriceId) return fail(400, 'Enterprise is set up with our team. Contact us about it.');
+    price = await offeredPrice(stripe, offer);
+    if (!price) return fail(409, 'Your Enterprise price isn’t available right now. Contact our team.');
+  } else {
+    price = await priceForPlan(stripe, plan.key, plan.priceUsdMonthly as number);
+  }
   if (!price) return fail(503, 'Plans can’t be bought online right now. Try again later, or contact our team.');
+  const chosen: Stripe.Price = price;
   const tax = await automaticTax(stripe);
   const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { name: true, deletedAt: true } });
   if (!org || org.deletedAt) return fail(404, 'Not found');
   const before = await prisma.billingAccount.findUniqueOrThrow({ where: { organizationId: orgId } });
-  if (arrangedByUs(before)) return fail(409, 'Our team arranged your plan; contact us to change it.');
+  if (!enterprise && arrangedByUs(before)) return fail(409, 'Our team arranged your plan; contact us to change it.');
   await customerFor(stripe, orgId, org.name, actor.email);
 
   return prisma.$transaction(
     async (tx): Promise<BillingRedirect> => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${BILLING_ACCOUNT_LOCK}::int, hashtext(${orgId}))`;
       const account = await tx.billingAccount.findUniqueOrThrow({ where: { organizationId: orgId } });
-      if (arrangedByUs(account)) {
+      if (!enterprise && arrangedByUs(account)) {
         return fail(409, 'Our team arranged your plan; contact us to change it.');
+      }
+      // The price our team set was changed or withdrawn since it was read.
+      if (enterprise && account.enterprisePriceId !== chosen.id) {
+        return fail(409, 'Your Enterprise price just changed. Reload the page and try again.');
       }
       // Linked to a payer since the check above (validPayer cannot run on this connection).
       if (account.billedByOrgId !== before.billedByOrgId) {
@@ -196,7 +217,9 @@ export async function startCheckout(stripe: Stripe, orgId: string, planKey: unkn
       const customerId = account.stripeCustomerId;
       if (!customerId) throw new Error('The Stripe customer was removed during checkout');
       const live = await liveSubscription(stripe, customerId);
-      if (live) return toPortal(stripe, customerId, orgId, switchFlow(live, price, orgId));
+      // A subscription moves to an Enterprise price with our team: the portal cannot offer this org's own price.
+      if (live && enterprise) return fail(409, 'Your subscription moves to Enterprise with our team. Contact us about it.');
+      if (live) return toPortal(stripe, customerId, orgId, switchFlow(live, chosen, orgId));
 
       if (account.checkoutSessionId) {
         const previous = await stripe.checkout.sessions.retrieve(account.checkoutSessionId).catch(() => null);
@@ -216,7 +239,7 @@ export async function startCheckout(stripe: Stripe, orgId: string, planKey: unkn
       const session = await stripe.checkout.sessions.create({
         mode: 'subscription',
         customer: customerId,
-        line_items: [{ price: price.id, quantity: 1 }],
+        line_items: [{ price: chosen.id, quantity: 1 }],
         client_reference_id: orgId,
         metadata: { organizationId: orgId, planKey: plan.key },
         subscription_data: { metadata: { organizationId: orgId } },

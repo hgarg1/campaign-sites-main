@@ -16,12 +16,17 @@ import { planEnded, standingOf } from '@/lib/billing/entitlements';
 const DAY = 86_400_000;
 /** B9: owners hear 14 and 3 days before a comp ends. */
 export const COMP_NOTICE_DAYS = [14, 3] as const;
+/**
+ * B9, BILL-22: a Legacy plan given an end date has 60 days' notice: its owners hear as soon as it
+ * has one (a day's margin for the hourly sweep), then 14 and 3 days before.
+ */
+export const LEGACY_NOTICE_DAYS = 61;
 /** B4: owners hear when the grace starts, 7 days and 1 day before it ends, and when it has. */
 export const GRACE_NOTICE_DAYS = [7, 1] as const;
 /** A grace or comp that ended longer ago than this is not told about (the first sweep after deploy). */
 export const ENDED_NOTICE_WINDOW_DAYS = 3;
 
-export type NoticeStage = 'grace_start' | 'grace_7' | 'grace_1' | 'ended' | 'comp_14' | 'comp_3' | 'comp_ended';
+export type NoticeStage = 'grace_start' | 'grace_7' | 'grace_1' | 'ended' | 'legacy_ending' | 'comp_14' | 'comp_3' | 'comp_ended';
 
 type Account = Pick<BillingAccount, 'organizationId' | 'planKey' | 'status' | 'compReason' | 'compedUntil' | 'graceEndsAt' | 'stripeSubscriptionId'>;
 
@@ -37,6 +42,7 @@ export function noticeStage(a: Account, now: Date): { stage: NoticeStage; about:
     if (left > 0) {
       if (left <= COMP_NOTICE_DAYS[1] * DAY) return { stage: 'comp_3', about: a.compedUntil };
       if (left <= COMP_NOTICE_DAYS[0] * DAY) return { stage: 'comp_14', about: a.compedUntil };
+      if (a.compReason === 'LEGACY' && left <= LEGACY_NOTICE_DAYS * DAY) return { stage: 'legacy_ending', about: a.compedUntil };
       return null;
     }
     // Past its date: a grace (an organization above stopped paying) is told as a grace.
@@ -81,6 +87,7 @@ export function noticeText(
           title: `${ctx.via}’s plan has ended`,
           body: `The ${plan} of ${whose}, has ended, so paid features are off for ${ctx.orgName}. Live sites, domains and forms keep working. ${act}`,
         };
+      case 'legacy_ending':
       case 'comp_14':
       case 'comp_3':
         return { title: `${ctx.via}’s plan ends on ${date}`, body: `The ${plan} of ${whose}, ends on ${date}. ${act}` };
@@ -108,6 +115,11 @@ export function noticeText(
       return {
         title: `${ctx.orgName}’s plan has ended`,
         body: `The ${plan} has ended${ctx.overdue ? ' because its payment didn’t go through' : ''}, so paid features are off. Live sites, domains and forms keep working. ${owner} ${ctx.overdue ? 'pay the open invoice' : 'choose a plan'}.`,
+      };
+    case 'legacy_ending':
+      return {
+        title: `${ctx.orgName}’s ${plan} ends on ${date}`,
+        body: `${ctx.orgName} is on the ${plan}, which has no charge, until ${date}. Nothing changes before then. ${owner} choose a plan to keep your limits and features after that date.`,
       };
     case 'comp_14':
     case 'comp_3':

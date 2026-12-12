@@ -134,9 +134,13 @@ const stripe = {
   customers: { retrieve: jest.fn(async (id: string) => customers.get(id) ?? { id, deleted: true }) },
 } as any;
 
-function sub(id: string, over: { customer?: string; status?: string; planKey?: string; items?: number; cancel?: boolean; metadata?: Row; nextPlan?: string } = {}) {
+function sub(
+  id: string,
+  over: { customer?: string; status?: string; planKey?: string; items?: number; cancel?: boolean; metadata?: Row; nextPlan?: string; price?: Row; priceOrg?: string } = {},
+) {
   const periodEnd = T(30 * 86_400);
-  const item = { price: { metadata: { planKey: over.planKey ?? 'starter' } }, current_period_end: periodEnd };
+  const metadata: Row = { planKey: over.planKey ?? 'starter', ...(over.priceOrg ? { organizationId: over.priceOrg } : {}) };
+  const item = { price: { id: `price_${id}`, unit_amount: 9900, recurring: { interval: 'month', interval_count: 1 }, ...over.price, metadata }, quantity: 1, current_period_end: periodEnd };
   const s = {
     id,
     customer: over.customer ?? 'cus_1',
@@ -410,6 +414,63 @@ describe('grace (B4)', () => {
     sub('sub_1', { status: 'active' });
     await handle(subEvent('customer.subscription.updated', 'sub_1', T(3)));
     expect(state.accounts.get('org1')).toMatchObject({ status: 'ACTIVE', graceEndsAt: null });
+  });
+});
+
+describe('BILL-17, BILL-18', () => {
+  it('records what the subscription costs a month: a yearly price counts a twelfth', async () => {
+    sub('sub_1', { planKey: 'enterprise', price: { unit_amount: 1_200_000, recurring: { interval: 'year', interval_count: 1 } }, priceOrg: 'org1' });
+    expect(await handle(subEvent('customer.subscription.created', 'sub_1'))).toBe('applied');
+    expect(state.accounts.get('org1')).toMatchObject({ planKey: 'enterprise', stripeMonthlyCents: 100_000 });
+    sub('sub_1');
+    await handle(subEvent('customer.subscription.updated', 'sub_1', T(60)));
+    expect(state.accounts.get('org1')!.stripeMonthlyCents).toBe(9900);
+  });
+
+  it('an Enterprise price made for another organization grants nothing here', async () => {
+    sub('sub_1', { planKey: 'enterprise', priceOrg: 'org2' });
+    expect(await handle(subEvent('customer.subscription.created', 'sub_1'))).toBe('unknown_price');
+    expect(state.accounts.get('org1')).toMatchObject({ planKey: 'legacy', stripeSubscriptionId: null });
+    expect(notifyAdmins).toHaveBeenCalledWith(expect.objectContaining({ title: 'A Stripe subscription with a price we do not sell' }));
+  });
+
+  it('the Enterprise price our team set replaces their arranged plan without an alert', async () => {
+    Object.assign(state.accounts.get('org1')!, { planKey: 'enterprise', compReason: 'SALES_CONTRACT', enterprisePriceId: 'price_sub_1' });
+    sub('sub_1', { planKey: 'enterprise', priceOrg: 'org1' });
+    expect(await handle(subEvent('customer.subscription.created', 'sub_1'))).toBe('applied');
+    expect(notifyAdmins).not.toHaveBeenCalled();
+  });
+
+  it('Enterprise paid on a price our team has since changed or withdrawn is applied, and told to the admins', async () => {
+    Object.assign(state.accounts.get('org1')!, { enterprisePriceId: 'price_newer' });
+    sub('sub_1', { planKey: 'enterprise', priceOrg: 'org1' });
+    expect(await handle(subEvent('customer.subscription.created', 'sub_1'))).toBe('applied');
+    expect(state.accounts.get('org1')).toMatchObject({ planKey: 'enterprise', stripeSubscriptionId: 'sub_1' });
+    expect(notifyAdmins).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Enterprise started on a price our team no longer offers',
+      body: expect.stringContaining('pays price_sub_1, not price_newer'),
+    }));
+    // Told when it starts, not on every update after.
+    notifyAdmins.mockClear();
+    await handle(subEvent('customer.subscription.updated', 'sub_1', T(60)));
+    expect(notifyAdmins).not.toHaveBeenCalled();
+  });
+
+  it('a subscription made on a customer that is no organization’s is told once, when made', async () => {
+    sub('sub_1', { customer: 'cus_stranger', metadata: {} });
+    expect(await handle(subEvent('customer.subscription.created', 'sub_1'))).toBe('unmatched');
+    expect(notifyAdmins).toHaveBeenCalledWith(expect.objectContaining({ title: 'A Stripe subscription for a customer that isn’t an organization', data: { subscriptionId: 'sub_1', customerId: 'cus_stranger' } }));
+    expect(await handle(subEvent('customer.subscription.updated', 'sub_1', T(60)))).toBe('unmatched');
+    expect(notifyAdmins).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a refund’s and a dispute’s amount with the event', async () => {
+    const r = event('charge.refunded', { id: 'ch_1', object: 'charge', customer: 'cus_1', amount_refunded: 4900 });
+    await handle(r);
+    expect(state.events.get(r.id)).toMatchObject({ type: 'charge.refunded', organizationId: 'org1', amountCents: 4900 });
+    const d = event('charge.dispute.created', { id: 'dp_1', object: 'dispute', charge: 'ch_9', amount: 29900 });
+    await handle(d);
+    expect(state.events.get(d.id)).toMatchObject({ amountCents: 29900 });
   });
 });
 

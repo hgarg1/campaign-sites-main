@@ -101,7 +101,7 @@ function futureDate(v: unknown, now: Date, maxDays: number): Date | null | 'bad'
   return d;
 }
 
-function hasLiveStripe(a: Pick<BillingAccount, 'stripeSubscriptionId' | 'status'> | null): boolean {
+export function hasLiveStripe(a: Pick<BillingAccount, 'stripeSubscriptionId' | 'status'> | null): boolean {
   return !!a?.stripeSubscriptionId && LIVE_STRIPE.includes(a.status);
 }
 

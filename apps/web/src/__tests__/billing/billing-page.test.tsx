@@ -227,6 +227,51 @@ describe('everyone else', () => {
     expect(host.querySelectorAll('button')).toHaveLength(0);
   });
 
+  it('BILL-18: the Enterprise price our team set can be started by an owner, even on an arranged plan', async () => {
+    const offer = { amountUsd: 12000, interval: 'year' };
+    data = summary({ account: { legacy: false, arranged: true, subscribed: false, cancelled: false, hasCustomer: false, enterpriseOffer: offer } });
+    await mount();
+    expect(text()).toContain('who set the Enterprise price below for you');
+    expect(text()).toContain('$12,000/year');
+    expect(text()).toContain('Your price, set with our team');
+    // Only Enterprise: the self-serve plans still go through our team.
+    expect([...host.querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual(['🏢 Start Enterprise']);
+    await act(async () => button('Start Enterprise')!.click());
+    expect(posts()).toEqual([['/api/tenant/o1/billing/checkout', { plan: 'enterprise' }]]);
+  });
+
+  it('on an Enterprise plan our team arranged, the owner can start paying for it at the price set', async () => {
+    data = summary({
+      usage: usage({ plan: { key: 'enterprise', name: 'Enterprise', priceUsdMonthly: null } }),
+      account: { legacy: false, arranged: true, subscribed: false, cancelled: false, hasCustomer: false, enterpriseOffer: { amountUsd: 12000, interval: 'year' } },
+    });
+    await mount();
+    expect(text()).toContain('Your plan');
+    expect(text()).toContain('$12,000/year');
+    await act(async () => button('Start paying for Enterprise')!.click());
+    expect(posts()).toEqual([['/api/tenant/o1/billing/checkout', { plan: 'enterprise' }]]);
+  });
+
+  it('a subscription on Enterprise changes with our team: no switch to another plan here', async () => {
+    data = summary({
+      paying: true,
+      usage: usage({ plan: { key: 'enterprise', name: 'Enterprise', priceUsdMonthly: null }, account: { status: 'ACTIVE', compedUntil: null, graceEndsAt: null, currentPeriodEnd: '2027-12-11T00:00:00.000Z', cancelAtPeriodEnd: false, pendingPlanKey: null } }),
+      account: { legacy: false, arranged: false, subscribed: true, cancelled: false, hasCustomer: true, enterpriseOffer: null },
+    });
+    await mount();
+    expect(text()).toContain('Your Enterprise plan changes with our team.');
+    expect(button('Switch to Growth')).toBeUndefined();
+    expect(button('Start Enterprise')).toBeUndefined();
+  });
+
+  it('an admin or a member sees the price but cannot start it', async () => {
+    const offer = { amountUsd: 900, interval: 'month' };
+    data = summary({ role: 'ADMIN', canChange: false, account: { legacy: false, arranged: false, subscribed: false, cancelled: false, hasCustomer: false, enterpriseOffer: offer } });
+    await mount();
+    expect(text()).toContain('$900/month');
+    expect(button('Start Enterprise')).toBeUndefined();
+  });
+
   it('before online billing is set up, nothing can be bought and the page says nothing is charged', async () => {
     data = summary({ online: 'off' });
     await mount();

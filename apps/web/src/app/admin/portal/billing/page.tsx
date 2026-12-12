@@ -1,7 +1,9 @@
 'use client';
 
 /**
- * BILL-6 (docs/BILLING_PLAN.md): the plan catalogue. Anyone with billing:read sees
+ * BILL-17 (docs/BILLING_PLAN.md): the overview (subscriptions, MRR, what needs attention).
+ * BILL-22: the launch switch (payment enforced, the plan new organizations start on).
+ * BILL-6: the plan catalogue. Anyone with billing:read sees
  * each plan's limits and features and how many organizations are on it; with
  * billing:plans an admin may change limits, features or whether new organizations
  * can be put on it. Prices are on /pricing and in Stripe, and change by deploy.
@@ -16,6 +18,8 @@ import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { useSystemAdminPermissions } from '@/hooks/use-system-admin-permissions';
 import { PageLoading } from '@/components/ui/Skeleton';
 import { formatBytes } from '@/lib/usage-format';
+import { BillingOverview } from '@/components/admin/billing/BillingOverview';
+import { LaunchSwitch } from '@/components/admin/billing/LaunchSwitch';
 
 const READ = 'system_admin_portal:billing:read';
 const PLANS = 'system_admin_portal:billing:plans';
@@ -125,8 +129,7 @@ function PlanEditor({ plan, onSaved }: { plan: Plan; onSaved: () => void }) {
         number, 0 for not included, or &quot;unlimited&quot;.
       </p>
       <p className="text-sm text-gray-700">
-        Today only builds a month and the AI budget are applied; the other limits and the features take effect with the plan gates. The
-        prices and what /pricing says do not change here.
+        Limits and features are checked wherever work is started. Prices, and what /pricing says, don’t change here.
       </p>
       <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {LIMITS.map((l) => (
@@ -354,24 +357,19 @@ function PlansView() {
 
   return (
     <div className="space-y-6">
-      <section className="grid gap-3 sm:grid-cols-2" aria-label="Billing switches">
-        <div className="rounded-xl border border-gray-200 bg-white p-4">
-          <p className="text-sm font-medium text-gray-700"><span aria-hidden="true">🚦</span> Payment enforced</p>
-          <p className="mt-1 text-lg font-semibold text-gray-900">{data.config.enforce ? 'On' : 'Off'}</p>
-          <p className="mt-1 text-xs text-gray-600">
-            {data.config.enforce
-              ? 'An organization without a paid or arranged plan, once any grace period ends, can’t start builds, AI actions, photo cut-outs or addition previews. Its sites stay live.'
-              : 'Nothing is refused for non-payment; it is only logged. Plan limits and features apply either way.'}{' '}
-            System setting billing.enforce.
-          </p>
-        </div>
-        <div className="rounded-xl border border-gray-200 bg-white p-4">
-          <p className="text-sm font-medium text-gray-700"><span aria-hidden="true">🆕</span> Plan for new organizations</p>
-          <p className="mt-1 text-lg font-semibold text-gray-900">{data.plans.find((p) => p.key === data.config.defaultPlan)?.name ?? data.config.defaultPlan}</p>
-          <p className="mt-1 text-xs text-gray-600">System setting billing.defaultPlan.</p>
-        </div>
+      <BillingOverview />
+
+      <section className="grid gap-3 sm:grid-cols-2" aria-labelledby="billing-switches">
+        <h2 id="billing-switches" className="flex items-center gap-2 text-lg font-semibold text-gray-900 sm:col-span-2">
+          <span aria-hidden="true">🚀</span> Online billing
+        </h2>
+        <LaunchSwitch plans={data.plans} canChange={canEdit} onChanged={load} />
         <StripeCard canEdit={canEdit} planName={(key) => data.plans.find((p) => p.key === key)?.name ?? key} />
       </section>
+
+      <h2 className="flex items-center gap-2 text-lg font-semibold text-gray-900">
+        <span aria-hidden="true">📦</span> Plans
+      </h2>
 
       <ul className="space-y-4" aria-label="Plans">
         {data.plans.map((p) => (
@@ -443,7 +441,7 @@ function PlansView() {
 
 export default function BillingPlansPage() {
   return (
-    <AdminLayout title="Billing & Plans" subtitle="What each plan includes, and who is on it">
+    <AdminLayout title="Billing & Plans" subtitle="Who pays for what, the launch switch, and what each plan includes">
       <PermissionGate
         claim={READ}
         fallback={<p className="rounded-xl border border-gray-200 bg-white p-6 text-sm text-gray-700"><span aria-hidden="true">🔒</span> Seeing billing needs the billing:read claim.</p>}

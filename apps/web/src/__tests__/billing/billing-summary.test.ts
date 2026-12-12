@@ -88,13 +88,26 @@ describe('billingSummary', () => {
 
   it('Legacy, an arranged plan and an ended subscription read as such', async () => {
     state.account = { planKey: 'legacy', status: 'COMPED', compReason: 'LEGACY', compedUntil: null, stripeCustomerId: null, stripeSubscriptionId: null };
-    expect((await billingSummary('o1', 'OWNER')).account).toEqual({ legacy: true, arranged: false, subscribed: false, cancelled: false, hasCustomer: false });
+    expect((await billingSummary('o1', 'OWNER')).account).toEqual({ legacy: true, arranged: false, subscribed: false, cancelled: false, hasCustomer: false, enterpriseOffer: null });
     state.account = { planKey: 'growth', status: 'COMPED', compReason: 'NONPROFIT', compedUntil: new Date(Date.now() + DAY), stripeCustomerId: null, stripeSubscriptionId: null };
     expect((await billingSummary('o1', 'OWNER')).account).toMatchObject({ legacy: false, arranged: true });
     state.account = { planKey: 'growth', status: 'COMPED', compReason: 'NONPROFIT', compedUntil: new Date(Date.now() - DAY), stripeCustomerId: null, stripeSubscriptionId: null };
     expect((await billingSummary('o1', 'OWNER')).account).toMatchObject({ arranged: false });
     state.account = { planKey: 'growth', status: 'CANCELED', compReason: null, compedUntil: null, stripeCustomerId: 'cus_1', stripeSubscriptionId: 'sub_1' };
     expect(await billingSummary('o1', 'OWNER')).toMatchObject({ paying: false, account: { subscribed: false, cancelled: true, hasCustomer: true } });
+  });
+
+  it('BILL-18: the Enterprise price our team set shows until it is being paid', async () => {
+    const offered = { enterprisePriceId: 'price_ent', enterpriseAmountCents: 1_200_000, enterpriseInterval: 'year' };
+    state.account = { planKey: 'legacy', status: 'COMPED', compReason: 'LEGACY', compedUntil: null, stripeCustomerId: null, stripeSubscriptionId: null, ...offered };
+    expect((await billingSummary('o1', 'OWNER')).account?.enterpriseOffer).toEqual({ amountUsd: 12_000, interval: 'year' });
+    state.account = { planKey: 'enterprise', status: 'ACTIVE', compReason: null, compedUntil: null, stripeCustomerId: 'cus_1', stripeSubscriptionId: 'sub_1', ...offered };
+    expect((await billingSummary('o1', 'OWNER')).account?.enterpriseOffer).toBeNull();
+    // Paying for another plan through Stripe: the subscription moves with our team, so no button for it.
+    state.account = { ...state.account, planKey: 'starter' };
+    expect((await billingSummary('o1', 'OWNER')).account?.enterpriseOffer).toBeNull();
+    // Members never see the account, so never the price.
+    expect((await billingSummary('o1', 'MEMBER')).account).toBeNull();
   });
 
   it('an org with no account row reads the default plan', async () => {

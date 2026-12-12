@@ -21,7 +21,7 @@ import { notifyOrgAdmins } from '@/lib/org-notices';
 import { writeAuditLog } from '@/app/api/tenant/auth-utils';
 import { entitlements, poolMembers, validPayer } from '@/lib/billing/entitlements';
 import { endInvalidLink } from '@/lib/billing/links';
-import { ENDED_NOTICE_WINDOW_DAYS, COMP_NOTICE_DAYS, noticeStage, sendPlanNotices } from '@/lib/billing/notices';
+import { ENDED_NOTICE_WINDOW_DAYS, COMP_NOTICE_DAYS, LEGACY_NOTICE_DAYS, noticeStage, sendPlanNotices } from '@/lib/billing/notices';
 import { ensureAccount } from '@/lib/billing/admin';
 import { stripeClient } from '@/lib/billing/stripe';
 import { crmPausesAt, resumeCrmSync } from '@/lib/billing/crm-pause';
@@ -69,6 +69,8 @@ export async function sendDueNotices(now: Date): Promise<{ told: number; account
       // Any live grace (its start is told too), or one that ended in the window.
       { graceEndsAt: { gt: recent } },
       { status: 'COMPED' as const, compedUntil: { gt: recent, lte: new Date(now.getTime() + COMP_NOTICE_DAYS[0] * DAY) } },
+      // A Legacy plan given an end date (BILL-22) is told 60 days ahead.
+      { status: 'COMPED' as const, compReason: 'LEGACY' as const, compedUntil: { gt: now, lte: new Date(now.getTime() + LEGACY_NOTICE_DAYS * DAY) } },
     ],
   };
   let told = 0;

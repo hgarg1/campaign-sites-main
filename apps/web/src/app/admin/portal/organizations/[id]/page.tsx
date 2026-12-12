@@ -703,6 +703,10 @@ export default function OrganizationDetailPage() {
   const [activeTab, setActiveTab] = useState<Tab>('overview');
   const { hasPermission } = useSystemAdminPermissions();
   const canSeeBilling = hasPermission('system_admin_portal:billing:read');
+  // BILL-17: the billing overview links straight to an organization's Billing tab (?tab=billing).
+  useEffect(() => {
+    if (canSeeBilling && new URLSearchParams(window.location.search).get('tab') === 'billing') setActiveTab('billing');
+  }, [canSeeBilling]);
 
   const { data: organization, loading, updateOrganization, refetch: refetchOrganization } = useOrganization(organizationId);
   const {

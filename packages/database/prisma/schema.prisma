@@ -2231,6 +2231,10 @@ model BillingAccount {
   billedByOrgId        String?
   stripeSyncedAt       DateTime?
   crmSyncLostAt        DateTime? // B11: crmSync lost at; CRM sync pauses 30 days later
+  stripeMonthlyCents   Int? // BILL-17: the current subscription's price a month (a yearly one /12), for MRR
+  enterprisePriceId    String? // BILL-18: the Enterprise price set for this org, paid through Checkout
+  enterpriseAmountCents Int?
+  enterpriseInterval   String? // month | year
   createdAt            DateTime      @default(now())
   updatedAt            DateTime      @updatedAt
 
@@ -2268,9 +2272,11 @@ model BillingEvent {
   eventId        String   @id
   type           String
   organizationId String?
+  amountCents    Int? // BILL-17: a refund's or a dispute's amount
   processedAt    DateTime @default(now())
 
   @@index([organizationId])
+  @@index([type, processedAt])
   @@map("billing_events")
 }
 

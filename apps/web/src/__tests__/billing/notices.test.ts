@@ -68,6 +68,28 @@ describe('noticeStage', () => {
     expect(got).toEqual(stage ? { stage, about: at(days) } : null);
   });
 
+  it.each([
+    [90, null],
+    [61, 'legacy_ending'],
+    [60, 'legacy_ending'],
+    [20, 'legacy_ending'],
+    [14, 'comp_14'],
+    [3, 'comp_3'],
+  ])('BILL-22: Legacy given an end date, %s days ahead, is at %s', (days, stage) => {
+    const got = noticeStage(account({ status: 'COMPED', compReason: 'LEGACY', compedUntil: at(days), stripeSubscriptionId: null }) as never, NOW);
+    expect(got).toEqual(stage ? { stage, about: at(days) } : null);
+    // Only Legacy is told 60 days ahead: an arranged plan starts at 14.
+    if (stage === 'legacy_ending') expect(noticeStage(account({ status: 'COMPED', compReason: 'SALES_CONTRACT', compedUntil: at(days), stripeSubscriptionId: null }) as never, NOW)).toBeNull();
+  });
+
+  it('Legacy ending says nothing changes before the date, and what the owner can do', () => {
+    const t = noticeText('legacy_ending', { orgName: 'Ward 9', planName: 'Legacy', about: at(60), overdue: false, arranged: false, via: null });
+    expect(t.title).toBe(`Ward 9’s Legacy plan ends on February 9, 2027`);
+    expect(t.body).toContain('Nothing changes before then.');
+    expect(t.body).toContain('Under Plans and billing, you can choose a plan');
+    expect(noticeText('legacy_ending', { orgName: 'Ward 9', planName: 'Legacy', about: at(60), overdue: false, arranged: false, via: 'County Party' }).body).toContain('County Party, which pays for Ward 9');
+  });
+
   it('a comp without an end date is never told about', () => {
     expect(noticeStage(account({ status: 'COMPED', compReason: 'LEGACY', stripeSubscriptionId: null }) as never, NOW)).toBeNull();
   });

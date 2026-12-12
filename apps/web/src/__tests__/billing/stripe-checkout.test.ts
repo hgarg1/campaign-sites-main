@@ -92,7 +92,13 @@ const sessions = new Map<string, Row>();
 let tax = 'active';
 let portalReady = true;
 const stripe = {
-  prices: { list: jest.fn(async ({ lookup_keys }: Row) => ({ data: prices.has(lookup_keys[0]) ? [prices.get(lookup_keys[0])] : [] })) },
+  prices: {
+    list: jest.fn(async ({ lookup_keys }: Row) => ({ data: prices.has(lookup_keys[0]) ? [prices.get(lookup_keys[0])] : [] })),
+    retrieve: jest.fn(async (id: string) => {
+      if (!prices.has(id)) throw new Error('No such price');
+      return prices.get(id);
+    }),
+  },
   tax: { settings: { retrieve: jest.fn(async () => ({ status: tax })) } },
   customers: { create: jest.fn(async (_p: Row, _o: Row) => ({ id: 'cus_new' })), update: jest.fn(async (id: string) => ({ id })) },
   subscriptions: {
@@ -132,8 +138,10 @@ const owner = { userId: 'u1', email: 'owner@example.com' };
 const UPDATED = new Date('2026-12-01T00:00:00Z');
 const plan = (key: string, over: Row = {}) => ({ key, active: true, selfServe: true, priceUsdMonthly: 99, ...over });
 const price = (planKey: string, amount: number, over: Row = {}) => ({
-  id: `price_${planKey}`, unit_amount: amount, currency: 'usd', recurring: { interval: 'month', interval_count: 1 }, metadata: { planKey }, ...over,
+  id: `price_${planKey}`, unit_amount: amount, currency: 'usd', recurring: { interval: 'month', interval_count: 1 }, metadata: { planKey }, lookup_key: `campaignsites_plan_${planKey}_monthly`, ...over,
 });
+/** Starter's monthly price as a live subscription item carries it. */
+const starterItem = { id: 'price_starter', unit_amount: 9900, lookup_key: 'campaignsites_plan_starter_monthly', recurring: { interval: 'month', interval_count: 1 } };
 
 beforeEach(() => {
   state.accounts = new Map([['org1', { organizationId: 'org1', updatedAt: UPDATED, planKey: 'legacy', status: 'COMPED', compReason: 'LEGACY', compedUntil: null, billedByOrgId: null, stripeCustomerId: null, checkoutSessionId: null }]]);
@@ -282,7 +290,7 @@ describe('startCheckout', () => {
   it('opens the portal on the switch itself for a paid subscription moving up a plan (BILL-13)', async () => {
     state.accounts.get('org1')!.stripeCustomerId = 'cus_1';
     const growth = (await stripe.prices.list({ lookup_keys: ['campaignsites_plan_growth_monthly'] })).data[0];
-    liveSubs.set('cus_1', [{ id: 'sub_1', status: 'active', items: { data: [{ id: 'si_1', price: { id: 'price_starter', unit_amount: 9900 } }] } }]);
+    liveSubs.set('cus_1', [{ id: 'sub_1', status: 'active', items: { data: [{ id: 'si_1', price: starterItem }] } }]);
     await startCheckout(stripe, 'org1', 'growth', owner);
     expect(stripe.billingPortal.sessions.create.mock.calls[0][0].flow_data).toEqual({
       type: 'subscription_update_confirm',
@@ -296,7 +304,7 @@ describe('startCheckout', () => {
     const growth = (await stripe.prices.list({ lookup_keys: ['campaignsites_plan_growth_monthly'] })).data[0];
     liveSubs.set('cus_1', [{ id: 'sub_1', status: 'active', items: { data: [{ id: 'si_1', price: { id: growth.id, unit_amount: 29900 } }] } }]);
     await startCheckout(stripe, 'org1', 'growth', owner);
-    liveSubs.set('cus_1', [{ id: 'sub_1', status: 'active', items: { data: [{ id: 'si_1', price: { id: 'price_starter', unit_amount: 9900 } }, { id: 'si_2', price: { id: 'price_x', unit_amount: 100 } }] } }]);
+    liveSubs.set('cus_1', [{ id: 'sub_1', status: 'active', items: { data: [{ id: 'si_1', price: starterItem }, { id: 'si_2', price: { id: 'price_x', unit_amount: 100 } }] } }]);
     await startCheckout(stripe, 'org1', 'growth', owner);
     liveSubs.set('cus_1', [{ id: 'sub_1', status: 'active', items: { data: [{ id: 'si_1', price: { id: growth.id, unit_amount: 29900 } }] } }]);
     await startCheckout(stripe, 'org1', 'starter', owner);
@@ -304,9 +312,23 @@ describe('startCheckout', () => {
     for (const [p] of stripe.billingPortal.sessions.create.mock.calls) expect(p.flow_data).toBeUndefined();
   });
 
+  it('no immediate switch from a negotiated or yearly price: those go to the portal’s home page', async () => {
+    state.accounts.get('org1')!.stripeCustomerId = 'cus_1';
+    // An Enterprise price below Growth's, and a yearly price: amounts are not compared.
+    for (const p of [
+      { id: 'price_ent_org1', unit_amount: 5000, lookup_key: null, recurring: { interval: 'month', interval_count: 1 } },
+      { ...starterItem, recurring: { interval: 'year', interval_count: 1 } },
+    ]) {
+      liveSubs.set('cus_1', [{ id: 'sub_1', status: 'active', items: { data: [{ id: 'si_1', price: p }] } }]);
+      await startCheckout(stripe, 'org1', 'growth', owner);
+    }
+    expect(stripe.billingPortal.sessions.create).toHaveBeenCalledTimes(2);
+    for (const [p] of stripe.billingPortal.sessions.create.mock.calls) expect(p.flow_data).toBeUndefined();
+  });
+
   it('falls back to the portal’s home page when Stripe will not open the switch', async () => {
     state.accounts.get('org1')!.stripeCustomerId = 'cus_1';
-    liveSubs.set('cus_1', [{ id: 'sub_1', status: 'active', items: { data: [{ id: 'si_1', price: { id: 'price_starter', unit_amount: 9900 } }] } }]);
+    liveSubs.set('cus_1', [{ id: 'sub_1', status: 'active', items: { data: [{ id: 'si_1', price: starterItem }] } }]);
     stripe.billingPortal.sessions.create.mockRejectedValueOnce(new Error('pending update'));
     expect(await startCheckout(stripe, 'org1', 'growth', owner)).toEqual({ ok: true, kind: 'portal', url: 'https://portal.stripe.test/cus_1' });
     expect(stripe.billingPortal.sessions.create).toHaveBeenCalledTimes(2);
@@ -334,6 +356,71 @@ describe('startCheckout', () => {
       throw new Error('This Checkout Session is already complete');
     });
     expect(await startCheckout(stripe, 'org1', 'growth', owner)).toMatchObject({ ok: true, kind: 'portal' });
+  });
+});
+
+describe('Enterprise at the price our team set (BILL-18)', () => {
+  const ent = (over: Row = {}) => ({
+    id: 'price_ent_org1', active: true, unit_amount: 1_200_000, currency: 'usd', recurring: { interval: 'year', interval_count: 1 },
+    metadata: { planKey: 'enterprise', organizationId: 'org1' }, ...over,
+  });
+  const offer = (over: Row = {}) => Object.assign(state.accounts.get('org1')!, { enterprisePriceId: 'price_ent_org1', enterpriseAmountCents: 1_200_000, enterpriseInterval: 'year', ...over });
+
+  it('charges the org’s own price, through Checkout, even on a plan our team arranged', async () => {
+    prices.set('price_ent_org1', ent());
+    offer({ status: 'COMPED', compReason: 'SALES_CONTRACT', compedUntil: null });
+    expect(await startCheckout(stripe, 'org1', 'enterprise', owner)).toMatchObject({ ok: true, kind: 'checkout' });
+    expect(stripe.checkout.sessions.create).toHaveBeenCalledWith(expect.objectContaining({
+      line_items: [{ price: 'price_ent_org1', quantity: 1 }],
+      metadata: { organizationId: 'org1', planKey: 'enterprise' },
+    }));
+    expect(stripe.prices.list).not.toHaveBeenCalled();
+  });
+
+  it('refuses Enterprise with no price set, and a price that is not this org’s or not what was set', async () => {
+    expect(await startCheckout(stripe, 'org1', 'enterprise', owner)).toMatchObject({ ok: false, status: 400 });
+    offer();
+    for (const wrong of [
+      ent({ metadata: { planKey: 'enterprise', organizationId: 'org2' } }),
+      ent({ unit_amount: 100 }),
+      ent({ recurring: { interval: 'month', interval_count: 1 } }),
+      ent({ active: false }),
+      ent({ metadata: { organizationId: 'org1' } }),
+    ]) {
+      prices.set('price_ent_org1', wrong);
+      expect(await startCheckout(stripe, 'org1', 'enterprise', owner)).toMatchObject({ ok: false, status: 409 });
+    }
+    expect(stripe.checkout.sessions.create).not.toHaveBeenCalled();
+  });
+
+  it('stops when the price is changed or withdrawn while it waits for the lock', async () => {
+    prices.set('price_ent_org1', ent());
+    offer();
+    const read = db.billingAccount.findUniqueOrThrow.getMockImplementation()!;
+    let reads = 0;
+    db.billingAccount.findUniqueOrThrow.mockImplementation(async (q: Row) => {
+      const a = await read(q);
+      // The read under the lock sees another admin's change.
+      return ++reads >= 3 ? { ...a, enterprisePriceId: 'price_newer' } : a;
+    });
+    expect(await startCheckout(stripe, 'org1', 'enterprise', owner)).toMatchObject({ ok: false, status: 409, error: expect.stringContaining('just changed') });
+    db.billingAccount.findUniqueOrThrow.mockImplementation(read);
+  });
+
+  it('an org already paying through Stripe moves to Enterprise with our team, not through the portal', async () => {
+    prices.set('price_ent_org1', ent());
+    offer({ stripeCustomerId: 'cus_1' });
+    liveSubs.set('cus_1', [{ id: 'sub_1', status: 'active', items: { data: [{ id: 'si_1', price: starterItem }] } }]);
+    expect(await startCheckout(stripe, 'org1', 'enterprise', owner)).toMatchObject({ ok: false, status: 409, error: expect.stringContaining('with our team') });
+    expect(stripe.billingPortal.sessions.create).not.toHaveBeenCalled();
+    expect(stripe.checkout.sessions.create).not.toHaveBeenCalled();
+  });
+
+  it('never for an org a payer pays for', async () => {
+    prices.set('price_ent_org1', ent());
+    offer({ billedByOrgId: 'p1' });
+    state.payers.add('p1>org1');
+    expect(await startCheckout(stripe, 'org1', 'enterprise', owner)).toMatchObject({ ok: false, status: 409 });
   });
 });
 
