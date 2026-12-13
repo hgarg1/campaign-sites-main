@@ -43,9 +43,9 @@ what they need on the move already exists in the tenant portal:
 Platform admins follow in the second version, with a deliberately small,
 mostly triage-shaped slice of the admin portal (§3.2).
 
-**Decisions needed from you:** confirm the two audiences and their order, and
-whether contributions appear in the first version (it raises the privacy and
-store-review bar; see §10 and §11).
+**Decisions needed from you:** confirm the two audiences and their order.
+Contributions are decided (2026-12-12): they appear in the first version,
+submitted from the personal account (§11).
 
 The app ships from **personal** Apple, Google and Expo accounts until the
 business is incorporated; §11 covers what that changes.
@@ -474,10 +474,16 @@ Server secrets (Vercel, production only): `EXPO_PROJECT_ID`, `EXPO_WEBHOOK_SECRE
   allows.
 - **Apple:** an individual account is enough for TestFlight and the App
   Store. Apple's guidelines ask that apps requiring sensitive user
-  information be submitted by a legal entity; donor details could draw that,
-  so keep contributions out of anything submitted for App Review from the
-  personal account (TestFlight internal testing is not affected). Check the
-  current guideline before the first submission.
+  information be submitted by a legal entity; donor details could draw that.
+  **Decided 2026-12-12: contributions ship in the first version from the
+  personal account.** The app's business is building campaign websites;
+  contributions are a secondary, read-only view for owners and admins (totals
+  and recent entries, donors as a first name and last initial, behind the
+  device lock), not a payments or fundraising feature. Say so in the App
+  Review notes, and give reviewers the demo account. If review objects anyway,
+  answer with that, and fall back to a store build without the screen or to
+  submitting once the company account exists. Check the current guideline
+  before the first submission.
 - **Moving to the company later:**
   - Apple: App Transfer moves the app (and its bundle ID, reviews and
     ratings) to the company's account; the company's Account Holder has 60
@@ -511,8 +517,8 @@ review, Google's 14-day closed test, and real people using the beta.
 | 3. Campaign workspace | 2–3 weeks | Home needs a new aggregated "needs attention" endpoint; the beta and Google's closed test start at the end |
 | 4. Store release | 1–2 weeks (iOS); Android when the 14 days are up | budget one rejection and resubmission for a first political-campaign app |
 
-Leaving contributions out of the first version saves about half a week and
-lowers review risk.
+Contributions are in the first version (decided 2026-12-12, §11); budget for a
+review question about them.
 
 ## 13. After the first version
 
