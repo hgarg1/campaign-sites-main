@@ -1,18 +1,28 @@
 import { NextResponse } from 'next/server';
 import { currentPasswordPolicy } from '../../../../lib/security-config';
-import { parseIntakeStep4Policy } from '../../../../lib/intake-policy';
+import { configuredIntakeStep4Policy } from '../../../../lib/intake-policy';
+import { billingConfig, LEGACY_PLAN } from '@/lib/billing/entitlements';
 
 export const dynamic = 'force-dynamic';
 
-function getConfiguredIntakeStep4Policy() {
-  return parseIntakeStep4Policy(
-    process.env.INTAKE_STEP4_POLICY_JSON ?? process.env.NEXT_PUBLIC_INTAKE_STEP4_POLICY_JSON ?? null
-  );
+/**
+ * Whether a new organization must choose a plan before its first build (BILL-7):
+ * payment is enforced and new organizations do not start on Legacy. The intake
+ * says so only then. Fails closed to false: the note is a courtesy, not a gate.
+ */
+async function buildNeedsPlan(): Promise<boolean> {
+  try {
+    const cfg = await billingConfig();
+    return cfg.enforce && cfg.defaultPlan !== LEGACY_PLAN;
+  } catch {
+    return false;
+  }
 }
 
 export async function GET() {
   return NextResponse.json({
     policy: await currentPasswordPolicy(),
-    intakeStep4Policy: getConfiguredIntakeStep4Policy(),
+    intakeStep4Policy: configuredIntakeStep4Policy(),
+    buildNeedsPlan: await buildNeedsPlan(),
   });
 }

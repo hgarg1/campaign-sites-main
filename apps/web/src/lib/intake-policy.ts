@@ -41,6 +41,13 @@ export function mergeIntakeStep4Policy(candidate?: Partial<IntakeStep4Policy>): 
   };
 }
 
+/** The platform lists in force, read from the environment the same way everywhere. */
+export function configuredIntakeStep4Policy(): IntakeStep4Policy {
+  return parseIntakeStep4Policy(
+    process.env.INTAKE_STEP4_POLICY_JSON ?? process.env.NEXT_PUBLIC_INTAKE_STEP4_POLICY_JSON ?? null
+  );
+}
+
 export function parseIntakeStep4Policy(input?: string | null): IntakeStep4Policy {
   if (!input) {
     return DEFAULT_INTAKE_STEP4_POLICY;

@@ -162,7 +162,7 @@ function PasskeyLoginButton({ onError, hinted = false }: { onError: (msg: string
       </svg>
       {loading ? 'Authenticating…' : 'Sign in with Passkey'}
     </button>
-      <p aria-live="polite" className="mt-2 min-h-[1.25rem] text-center text-sm text-blue-700">
+      <p aria-live="polite" className="mt-3 text-center text-sm text-blue-700 empty:mt-0">
         {hinted && (
           <motion.span initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="inline-block">
             <span aria-hidden="true">✨ </span>
@@ -231,10 +231,17 @@ export default function LoginPage() {
 
   return (
     <MarketingLayout>
-      <section className="min-h-screen flex items-center justify-center px-6 bg-gradient-to-b from-blue-50 via-white to-purple-50">
-        <div className="w-full max-w-xl rounded-3xl border border-blue-100 bg-white shadow-xl p-6 md:p-8">
-          <h1 className="text-3xl md:text-4xl font-bold mb-2">Log in</h1>
-          <p className="text-gray-600 mb-6">Existing user? Sign in and continue your intake.</p>
+      {/*
+       * The card sets its own text and input colours rather than inheriting them.
+       * The top padding clears the fixed nav, which the centred card used to sit
+       * right against.
+       */}
+      <section className="min-h-screen flex items-center justify-center px-6 pt-28 pb-16 md:pt-32 bg-gradient-to-b from-blue-50 via-white to-purple-50">
+        <div className="w-full max-w-lg rounded-3xl border border-blue-100 bg-white text-gray-900 shadow-xl p-6 md:p-10">
+          <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-gray-900">
+            <span aria-hidden="true">👋 </span>Log in
+          </h1>
+          <p className="mt-2 mb-8 text-gray-600">Existing user? Sign in and continue your intake.</p>
 
           {justReset && (
             <p role="status" className="mb-6 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
@@ -251,7 +258,7 @@ export default function LoginPage() {
            * field was which. `focus:outline-none` also removed the global focus ring
            * without replacing it with anything a keyboard user could see.
            */}
-          <form onSubmit={onSubmit} className="space-y-4">
+          <form onSubmit={onSubmit} className="space-y-5">
             <div>
               <label htmlFor="login-email" className="mb-1.5 block text-sm font-medium text-gray-700">
                 Work email
@@ -263,7 +270,7 @@ export default function LoginPage() {
                 autoComplete="username"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
-                className="w-full rounded-lg border border-gray-300 px-4 py-3 transition-colors duration-fast focus:border-blue-500"
+                className="w-full rounded-lg border border-gray-300 bg-white px-4 py-3 text-gray-900 transition-colors duration-fast focus:border-blue-500"
                 required
               />
             </div>
@@ -292,7 +299,7 @@ export default function LoginPage() {
                 onKeyUp={updateCapsLockState}
                 onBlur={() => setCapsLockOn(false)}
                 aria-describedby={capsLockOn ? 'login-caps' : undefined}
-                className="w-full rounded-lg border border-gray-300 px-4 py-3 transition-colors duration-fast focus:border-blue-500"
+                className="w-full rounded-lg border border-gray-300 bg-white px-4 py-3 text-gray-900 transition-colors duration-fast focus:border-blue-500"
                 required
               />
             </div>
@@ -316,19 +323,19 @@ export default function LoginPage() {
               disabled={submitting}
               className="w-full px-6 py-3 rounded-full bg-gradient-to-r from-blue-600 to-purple-600 text-white font-semibold shadow-raised transition-shadow duration-base ease-enter hover:shadow-floating disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:shadow-raised"
             >
-              {submitting ? 'Logging in...' : 'Log In'}
+              {submitting ? 'Logging in…' : 'Log in'}
             </button>
           </form>
 
-          <div className="flex items-center gap-3 my-5">
+          <div className="flex items-center gap-3 my-6">
             <div className="flex-1 border-t border-gray-200" />
-            <span className="text-xs text-gray-400 font-medium uppercase tracking-wide">or</span>
+            <span className="text-xs text-gray-500 font-medium uppercase tracking-wide">or</span>
             <div className="flex-1 border-t border-gray-200" />
           </div>
 
           <PasskeyLoginButton onError={setError} hinted={passkeyHint} />
 
-          <p className="text-sm text-gray-600 mt-5">
+          <p className="mt-8 border-t border-gray-100 pt-6 text-center text-sm text-gray-600">
             Need a new account? <Link href="/get-started" className="text-blue-600 font-semibold hover:text-blue-700">Create one in the intake wizard</Link>
           </p>
         </div>

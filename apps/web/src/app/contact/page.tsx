@@ -120,7 +120,7 @@ export default function ContactPage() {
                       onClick={() => setIsTimelineOpen((current) => !current)}
                       className="w-full rounded-lg border border-gray-300 px-4 py-3 text-left focus:border-blue-500 focus:outline-none bg-white text-gray-700 flex items-center justify-between"
                     >
-                      <span className={selectedTimeline ? 'text-gray-700' : 'text-gray-400'}>
+                      <span className={selectedTimeline ? 'text-gray-700' : 'text-gray-500'}>
                         {selectedTimeline || 'Launch timeline'}
                       </span>
                       <span className={`text-blue-600 transition-transform ${isTimelineOpen ? 'rotate-180' : ''}`}>

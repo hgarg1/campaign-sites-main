@@ -27,6 +27,7 @@ import { listSiteTemplates, loadSiteTemplate, orgParty } from '@/lib/site-templa
 import { slugCandidates, slugify } from '@/lib/website-slug';
 import { isSlugHeld, releaseExpiredHold } from '@/lib/site-lifecycle';
 import { countSites, withinLimit } from '@/lib/billing/gates';
+import { entitlements } from '@/lib/billing/entitlements';
 import type { BillingRefusal } from '@/lib/billing/entitlements';
 import { processIntakeRun } from '@/workflows/process-intake';
 
@@ -215,6 +216,12 @@ export async function processIntake(intakeId: string, opts: { now?: Date } = {})
     const lines = [
       `Your draft site for ${intake.campaignName} is ready to work on. Add your candidate's photo and details, connect your fundraising page, then build it: we write the first version from the brief you uploaded.`,
     ];
+    // BILL-7: once payment is enforced, an org without a plan cannot build. Say so up front,
+    // rather than at the first refused build. A failed check only drops the sentence.
+    const needsPlan = await entitlements(intake.organizationId)
+      .then((ent) => ent.enforce && ent.standing === 'lapsed')
+      .catch(() => false);
+    if (needsPlan) lines.push('Choose a plan on your Billing page (Settings → Billing) before your first build. Your draft site is free to work on until then.');
     if (added.length) lines.push(`Added to your team: ${added.join(', ')}.`);
     if (invited.length) lines.push(`Invited by email (the link works for 7 days; resend it from Team settings): ${invited.join(', ')}.`);
     if (invalid.length) lines.push(`We could not invite these, because they are not email addresses: ${invalid.join(', ')}. Invite them from Team settings.`);

@@ -302,7 +302,7 @@ export default function FeaturesPage() {
                 ].map((row) => (
                   <tr key={row[0]} className="hover:bg-gray-50 transition-colors">
                     <td className="px-6 py-4 font-medium text-gray-800">{row[0]}</td>
-                    <td className="px-6 py-4 text-gray-700 font-semibold text-green-600">✓ {row[1]}</td>
+                    <td className="px-6 py-4 font-semibold text-green-700">✓ {row[1]}</td>
                     <td className="px-6 py-4 text-gray-500">{row[2]}</td>
                   </tr>
                 ))}

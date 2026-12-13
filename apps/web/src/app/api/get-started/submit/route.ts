@@ -1,11 +1,15 @@
 import { startIntakeProcessing } from '@/lib/intake-processing';
-import { DATA_RESIDENCY } from '@/lib/intake-policy';
+import { configuredIntakeStep4Policy, DATA_RESIDENCY } from '@/lib/intake-policy';
+import { firstIntakeProblem, type IntakeField, type IntakeValues } from '@/lib/intake-validation';
 import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { hashPassword, verifyPassword } from '../../../../lib/password-hash';
 import { validatePasswordAgainstPolicy } from '../../../../lib/password-policy';
-import { currentPasswordPolicy } from '../../../../lib/security-config';
+import { currentPasswordPolicy, sessionMaxAgeSeconds } from '../../../../lib/security-config';
+import { setPasswordSessionCookies } from '@/lib/sign-in-cookies';
+import { recordLastLogin } from '@/lib/last-login';
+import { logger } from '@/lib/logger';
 import { checkThrottle, clientIp, recordFailure, retryMessage } from '../../../../lib/auth-throttle';
 import { isDatabaseEnabled } from '../../../../lib/runtime-config';
 import {
@@ -73,6 +77,20 @@ function toBoolean(value: FormDataEntryValue | null) {
   return normalized === '1' || normalized === 'true' || normalized === 'yes' || normalized === 'on';
 }
 
+/** A refusal the form can point at: `field` names the input to highlight. */
+function fieldError(field: IntakeField, error: string, status = 400) {
+  return NextResponse.json({ error, field }, { status });
+}
+
+function rawString(value: FormDataEntryValue | null): string {
+  return typeof value === 'string' ? value : '';
+}
+
+/** Today in UTC, a day early: someone west of UTC may still be on yesterday. */
+function serverToday(): string {
+  return new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
 /** The policy in force (System Settings → Security), the same one every password path checks. */
 const getConfiguredPasswordPolicy = currentPasswordPolicy;
 
@@ -113,6 +131,38 @@ export async function POST(request: NextRequest) {
     const brandLogo = formData.get('brandLogo');
     const campaignBrief = formData.get('campaignBrief');
     const complianceFile = formData.get('complianceFile');
+
+    // The form's own rules (lib/intake-validation), checked again here: the first problem is
+    // returned with its field, so the form can take the person to it.
+    const fileInfo = (value: FormDataEntryValue | null) => (value instanceof File ? { name: value.name, size: value.size } : null);
+    const values: IntakeValues = {
+      existingUser: existingUserMode,
+      fullName: rawString(formData.get('fullName')),
+      email: rawString(formData.get('email')),
+      password: rawString(formData.get('password')),
+      confirmPassword: rawString(formData.get('confirmPassword')),
+      campaignName: rawString(formData.get('campaignName')),
+      officeSought: rawString(formData.get('officeSought')),
+      electionDate: rawString(formData.get('electionDate')),
+      timeline: timeline ?? '',
+      teamSize: teamSize ?? '',
+      budgetRange: budgetRange ?? '',
+      donationPlatform: donationPlatform ?? '',
+      crmPlatform: crmPlatform ?? '',
+      emailPlatform: emailPlatform ?? '',
+      goals,
+      privacyContact: rawString(formData.get('privacyContact')),
+      incidentContact: rawString(formData.get('incidentContact')),
+      teamInvites: rawString(formData.get('teamInvites')),
+      notes: rawString(formData.get('notes')),
+      agreeToTerms: Boolean(agreeToTerms),
+    };
+    const problem = firstIntakeProblem(
+      values,
+      { brandLogo: fileInfo(brandLogo), campaignBrief: fileInfo(campaignBrief), complianceFile: fileInfo(complianceFile) },
+      { passwordPolicy: await getConfiguredPasswordPolicy(), step4Policy: configuredIntakeStep4Policy(), today: serverToday() },
+    );
+    if (problem) return fieldError(problem.field, problem.error);
 
     if (!email || !password || !campaignName || !officeSought || !timeline || !teamSize || !budgetRange) {
       return NextResponse.json({ error: 'Please complete all required fields.' }, { status: 400 });
@@ -169,7 +219,7 @@ export async function POST(request: NextRequest) {
     });
 
     if (!existingUserMode && existingUser) {
-      return NextResponse.json({ error: 'An account with this email already exists. Please use existing user login mode.' }, { status: 409 });
+      return fieldError('email', 'An account with this email already exists. Tick “I already have an account” and enter its password.', 409);
     }
 
     // The existing-account mode checks a password, so guesses here count as
@@ -185,18 +235,36 @@ export async function POST(request: NextRequest) {
       }
       if (!(await verifyPassword(password, existingUser.passwordHash))) {
         await recordFailure('login', email, ip);
-        return NextResponse.json({ error: 'Invalid login credentials for existing account.' }, { status: 401 });
+        return fieldError('password', 'Invalid login credentials for existing account.', 401);
       }
     }
 
     // Reject bad files before touching the database; store them inside the
     // transaction below so a failed submission leaves no orphaned uploads.
-    const checkedBrief = await validateUpload(campaignBrief, UPLOAD_RULES);
-    const checkedLogo = brandLogo instanceof File ? await validateUpload(brandLogo, UPLOAD_RULES) : null;
-    const checkedCompliance = complianceFile instanceof File ? await validateUpload(complianceFile, UPLOAD_RULES) : null;
+    // Each file is checked on its own, so a rejection names the field it came from.
+    const checkUpload = async (field: IntakeField, file: File) => {
+      try {
+        return { ok: true as const, file: await validateUpload(file, UPLOAD_RULES) };
+      } catch (error) {
+        if (error instanceof UploadRejectedError) return { ok: false as const, response: fieldError(field, error.message) };
+        throw error;
+      }
+    };
+    const briefResult = await checkUpload('campaignBrief', campaignBrief);
+    if (!briefResult.ok) return briefResult.response;
+    const logoResult = brandLogo instanceof File ? await checkUpload('brandLogo', brandLogo) : null;
+    if (logoResult && !logoResult.ok) return logoResult.response;
+    const complianceResult = complianceFile instanceof File ? await checkUpload('complianceFile', complianceFile) : null;
+    if (complianceResult && !complianceResult.ok) return complianceResult.response;
+    const checkedBrief = briefResult.file;
+    const checkedLogo = logoResult?.ok ? logoResult.file : null;
+    const checkedCompliance = complianceResult?.ok ? complianceResult.file : null;
 
     const baseSlug = toSlug(campaignName) || 'campaign';
     const orgSlug = `${baseSlug}-${randomUUID().slice(0, 6)}`;
+
+    // The account this intake creates, if it creates one: it is signed in once the intake is saved.
+    let createdUserId: string | null = null;
 
     const intakeId: string = await prisma.$transaction(async (tx: any) => {
       let userId = existingUser?.id;
@@ -231,6 +299,7 @@ export async function POST(request: NextRequest) {
         });
 
         userId = user.id;
+        createdUserId = user.id;
       }
 
       if (!organizationId) {
@@ -304,13 +373,27 @@ export async function POST(request: NextRequest) {
     // the hourly sweep retries an intake whose processing did not start.
     await startIntakeProcessing(intakeId);
 
-    return NextResponse.json({
+    // A new account has just chosen its password here, so it is signed in, as the login route
+    // would: otherwise "Continue" lands on a page that sends it back to log in. An existing
+    // account is not: it may need a passkey or a new password, which only the login checks.
+    const body = {
       success: true,
       message: existingUserMode
-        ? 'You are logged in and your intake has been submitted successfully.'
+        ? 'Your new campaign has been added to your account.'
         : 'Your account and intake have been created successfully.',
       nextStep: 'Check your email for onboarding instructions.',
-    });
+    };
+    if (!createdUserId) return NextResponse.json({ ...body, signedIn: false });
+    try {
+      const response = NextResponse.json({ ...body, signedIn: true });
+      setPasswordSessionCookies(response, { id: createdUserId, role: 'USER' }, await sessionMaxAgeSeconds());
+      await recordLastLogin(createdUserId).catch((err) => logger.error('Could not record the intake sign-in', 'auth', err));
+      return response;
+    } catch (err) {
+      // The intake is saved either way; without the session the person logs in as usual.
+      logger.error('Could not sign in the account an intake created', 'auth', err);
+      return NextResponse.json({ ...body, signedIn: false });
+    }
   } catch (error) {
     if (error instanceof UploadRejectedError) {
       return NextResponse.json({ error: error.message }, { status: 400 });
@@ -320,7 +403,7 @@ export async function POST(request: NextRequest) {
     const message = error instanceof Error ? error.message : 'Failed to submit intake.';
 
     if (message.includes('Invalid login credentials')) {
-      return NextResponse.json({ error: message }, { status: 401 });
+      return fieldError('password', message, 401);
     }
 
     if (message.includes('Only an owner or admin can add a campaign')) {
@@ -328,7 +411,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (message.includes('No account found for this email')) {
-      return NextResponse.json({ error: message }, { status: 404 });
+      return fieldError('email', message, 404);
     }
 
     if (message.includes('Could not initialize account context')) {

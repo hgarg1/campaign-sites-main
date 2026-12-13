@@ -25,7 +25,9 @@ import { web } from '@campaignsites/design-tokens';
  * which has a single `dark:` variant — and `layout.tsx`'s theme script toggled a
  * `.dark` class that matched nothing, so it could not be overridden.
  *
- * Switching to 'class' makes that script live and makes dark mode opt-in.
+ * With 'class', a `dark:` variant applies only under a `.dark` class, and
+ * nothing adds one: the app is light only (layout.tsx clears an old stored
+ * dark preference). The few `dark:` variants left on marketing pages are inert.
  */
 const config: Config = {
   darkMode: 'class',

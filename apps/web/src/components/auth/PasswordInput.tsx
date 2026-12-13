@@ -1,12 +1,14 @@
 'use client';
 
 import { forwardRef, useState, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
-import { CheckCircleIcon, ExclamationTriangleIcon, EyeIcon, EyeSlashIcon, LockClosedIcon } from '@heroicons/react/20/solid';
+import { ExclamationTriangleIcon, EyeIcon, EyeSlashIcon, LockClosedIcon } from '@heroicons/react/20/solid';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
+import { EASE_EMPHASIS, EASE_ENTER } from '@/lib/motion';
 import { type PasswordPolicy, validatePasswordAgainstPolicy } from '@/lib/password-policy';
 
 type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'className'> & {
   id: string;
-  label: string;
+  label: ReactNode;
   /** Rendered under the input (requirements, match state); its id goes in aria-describedby. */
   below?: ReactNode;
   describedBy?: string;
@@ -96,12 +98,13 @@ function requirementList(policy: PasswordPolicy) {
 }
 
 const STRENGTH = [
-  { label: 'Too weak', bar: 'bg-red-500', text: 'text-red-700' },
-  { label: 'Weak', bar: 'bg-orange-500', text: 'text-orange-700' },
-  { label: 'Fair', bar: 'bg-amber-500', text: 'text-amber-700' },
-  { label: 'Good', bar: 'bg-lime-500', text: 'text-lime-700' },
-  { label: 'Strong', bar: 'bg-emerald-500', text: 'text-emerald-700' },
+  { label: 'Too weak', emoji: '😬', color: '#ef4444', pill: 'bg-red-50 text-red-700 ring-red-200' },
+  { label: 'Weak', emoji: '😕', color: '#f97316', pill: 'bg-orange-50 text-orange-700 ring-orange-200' },
+  { label: 'Fair', emoji: '🙂', color: '#f59e0b', pill: 'bg-amber-50 text-amber-800 ring-amber-200' },
+  { label: 'Good', emoji: '👍', color: '#65a30d', pill: 'bg-lime-50 text-lime-800 ring-lime-200' },
+  { label: 'Strong', emoji: '💪', color: '#10b981', pill: 'bg-emerald-50 text-emerald-700 ring-emerald-200' },
 ];
+const EMPTY_SEGMENT = '#e5e7eb';
 
 /**
  * Strength as a 0-4 score. Meeting the policy earns "Good"; length beyond it
@@ -119,48 +122,142 @@ export function passwordStrength(password: string, policy: PasswordPolicy): numb
   return password.length >= Math.max(policy.minLength + 4, 14) ? 4 : 3;
 }
 
-/** The meter and the live checklist under a new-password field. */
+/** A ring that fills and draws a tick when its rule is met. */
+function RuleMark({ met }: { met: boolean }) {
+  return (
+    <svg viewBox="0 0 20 20" className="h-5 w-5 shrink-0" aria-hidden="true">
+      <motion.circle
+        cx="10"
+        cy="10"
+        r="8"
+        strokeWidth="2"
+        initial={false}
+        animate={{ fill: met ? '#10b981' : 'rgba(255,255,255,0)', stroke: met ? '#10b981' : '#d1d5db', scale: met ? [1, 1.18, 1] : 1 }}
+        transition={{ duration: 0.3, ease: EASE_EMPHASIS }}
+        style={{ transformOrigin: '10px 10px' }}
+      />
+      <motion.path
+        d="M6 10.4l2.6 2.6L14 7.6"
+        fill="none"
+        stroke="#ffffff"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        initial={false}
+        animate={{ pathLength: met ? 1 : 0, opacity: met ? 1 : 0 }}
+        transition={{ duration: 0.28, delay: met ? 0.08 : 0, ease: 'easeOut' }}
+      />
+    </svg>
+  );
+}
+
+/**
+ * The meter and the live checklist under a new-password field.
+ *
+ * The meter's segments fill one after another in the strength's colour, the
+ * verdict swaps in with its emoji, and each rule draws its tick as it is met.
+ * Motion is decoration only: every state is also in the text, and the whole
+ * block honours reduced motion (framer skips the movement, colours still change).
+ */
 export function PasswordRequirements({ id, password, policy }: { id: string; password: string; policy: PasswordPolicy }) {
   const { checks } = validatePasswordAgainstPolicy(password, policy);
   const score = passwordStrength(password, policy);
   const tone = STRENGTH[score];
   // Something typed always lights the first segment, so "Too weak" is visible.
   const filled = password ? Math.max(score, 1) : 0;
+  const reqs = requirementList(policy);
+  const metCount = reqs.filter((r) => checks[r.key]).length;
+  const allMet = metCount === reqs.length;
 
   return (
-    <div id={id} className="mt-3 rounded-xl border border-gray-200 bg-gray-50/70 p-4">
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">Password strength</span>
-        <span className={`text-xs font-semibold ${password ? tone.text : 'text-gray-400'}`} aria-live="polite">
-          {password ? tone.label : 'Start typing'}
-        </span>
+    <MotionConfig reducedMotion="user">
+      <div id={id} className="mt-3 overflow-hidden rounded-2xl border border-gray-200 bg-gradient-to-br from-white to-slate-50 p-4 shadow-sm">
+        <div className="flex items-center justify-between gap-3">
+          <span className="flex items-center gap-1.5 text-sm font-semibold text-gray-800">
+            <span aria-hidden="true">🔐</span>
+            Password strength
+          </span>
+          <span className="relative inline-flex h-7 items-center" aria-live="polite">
+            <AnimatePresence mode="popLayout" initial={false}>
+              <motion.span
+                key={password ? tone.label : 'empty'}
+                initial={{ opacity: 0, y: 8, scale: 0.9 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -8, scale: 0.9, transition: { duration: 0.12 } }}
+                transition={{ duration: 0.22, ease: EASE_EMPHASIS }}
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${
+                  password ? tone.pill : 'bg-gray-100 text-gray-600 ring-gray-200'
+                }`}
+              >
+                <span aria-hidden="true">{password ? tone.emoji : '⌨️'}</span>
+                {password ? tone.label : 'Start typing'}
+              </motion.span>
+            </AnimatePresence>
+          </span>
+        </div>
+
+        <div className="mt-3 grid grid-cols-4 gap-1.5" aria-hidden="true">
+          {[1, 2, 3, 4].map((n) => (
+            <span key={n} className="relative h-2 overflow-hidden rounded-full bg-gray-200">
+              <motion.span
+                className="absolute inset-0 origin-left rounded-full"
+                initial={false}
+                animate={{ scaleX: n <= filled ? 1 : 0, backgroundColor: n <= filled ? tone.color : EMPTY_SEGMENT }}
+                transition={{ scaleX: { duration: 0.32, delay: (n - 1) * 0.06, ease: EASE_ENTER }, backgroundColor: { duration: 0.25 } }}
+              />
+            </span>
+          ))}
+        </div>
+
+        <div className="mt-4 flex items-center justify-between">
+          <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">Requirements</span>
+          <span className="text-xs font-medium tabular-nums text-gray-500">
+            {metCount} of {reqs.length} met
+          </span>
+        </div>
+        <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+          {reqs.map((req) => {
+            const met = checks[req.key];
+            return (
+              <motion.li
+                key={req.key}
+                initial={false}
+                animate={{ scale: met ? [1, 1.03, 1] : 1 }}
+                transition={{ duration: 0.3, ease: EASE_EMPHASIS }}
+                className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-sm transition-colors duration-base ${
+                  met ? 'border-emerald-200 bg-emerald-50/80 text-emerald-800' : 'border-gray-200 bg-white text-gray-600'
+                }`}
+              >
+                <RuleMark met={met} />
+                <span className={met ? 'font-medium' : ''}>{req.label}</span>
+                <span className="sr-only">{met ? ' (met)' : ' (not met yet)'}</span>
+              </motion.li>
+            );
+          })}
+        </ul>
+
+        <AnimatePresence initial={false}>
+          {allMet && (
+            <motion.p
+              key={score === 4 ? 'strong' : 'ok'}
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0, transition: { duration: 0.15 } }}
+              className="overflow-hidden text-sm font-medium text-emerald-700"
+            >
+              <motion.span
+                initial={{ y: 6 }}
+                animate={{ y: 0 }}
+                transition={{ duration: 0.25, ease: EASE_EMPHASIS }}
+                className="mt-3 flex items-center gap-1.5"
+              >
+                <span aria-hidden="true">{score === 4 ? '🎉' : '✅'}</span>
+                {score === 4 ? 'Great password. It meets every requirement.' : 'Meets every requirement. A few more characters makes it stronger.'}
+              </motion.span>
+            </motion.p>
+          )}
+        </AnimatePresence>
       </div>
-      <div className="mt-2 grid grid-cols-4 gap-1.5" aria-hidden="true">
-        {[1, 2, 3, 4].map((n) => (
-          <span
-            key={n}
-            className={`h-1.5 rounded-full transition-colors duration-base ${n <= filled ? tone.bar : 'bg-gray-200'}`}
-          />
-        ))}
-      </div>
-      <ul className="mt-4 grid gap-2 sm:grid-cols-2">
-        {requirementList(policy).map((req) => {
-          const met = checks[req.key];
-          return (
-            <li key={req.key} className={`flex items-center gap-2 text-sm transition-colors duration-fast ${met ? 'text-emerald-700' : 'text-gray-600'}`}>
-              {met ? (
-                <CheckCircleIcon className="h-5 w-5 shrink-0 text-emerald-500" aria-hidden="true" />
-              ) : (
-                <span aria-hidden="true" className="flex h-5 w-5 shrink-0 items-center justify-center">
-                  <span className="h-3.5 w-3.5 rounded-full border-2 border-gray-300" />
-                </span>
-              )}
-              {req.label}
-              <span className="sr-only">{met ? ' (met)' : ' (not met yet)'}</span>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
+    </MotionConfig>
   );
 }

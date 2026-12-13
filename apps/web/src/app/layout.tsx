@@ -60,37 +60,27 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <head>
         {/*
-         * Declared light because that is the only theme the application actually
-         * has. Only 7 of 190 components define `dark:` variants — all of them on
-         * the marketing pages — so advertising "light dark" made the browser
-         * render native inputs, selects and scrollbars dark inside portal cards
-         * that stayed white.
-         *
-         * The script below promotes this to "light dark" for anyone who opts in.
+         * Light is the only theme the application has: a handful of marketing
+         * sections carry `dark:` variants, and nothing else does. Native inputs,
+         * selects and scrollbars follow this, so it stays "light".
          */}
         <meta name="color-scheme" content="light" />
         <script
           suppressHydrationWarning
           dangerouslySetInnerHTML={{
             /*
-             * Dark mode is opt-in, never inferred from the OS.
+             * No screen is ever switched to dark.
              *
-             * This previously followed `prefers-color-scheme`, which handed every
-             * dark-OS visitor a near-black page behind an admin portal that has
-             * no dark styling at all. Worse, it toggled a `.dark` class while the
-             * Tailwind config still defaulted to `darkMode: 'media'` — so the
-             * class matched nothing in the compiled CSS (verified: zero `.dark`
-             * selectors in the deployed stylesheet) and the preference could not
-             * be overridden by anyone, ever.
-             *
-             * With `darkMode: 'class'` set, this is now the single switch.
+             * An earlier build stored `theme: 'dark'` in localStorage, and the
+             * script here used to honour it by adding `.dark` to <html> and
+             * declaring a dark colour scheme. Nothing offers that choice any more,
+             * yet browsers that kept the old value got near-white body text and
+             * dark native inputs on white cards: headings that could not be read
+             * on every screen. The stale value is cleared instead.
              */
             __html: `
               try {
-                if (localStorage.getItem('theme') === 'dark') {
-                  document.documentElement.classList.add('dark');
-                  document.querySelector('meta[name="color-scheme"]').setAttribute('content', 'dark');
-                }
+                if (localStorage.getItem('theme') === 'dark') localStorage.removeItem('theme');
               } catch (e) {}
             `,
           }}
