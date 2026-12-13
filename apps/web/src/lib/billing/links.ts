@@ -28,9 +28,51 @@ export async function lockBillingLinks(tx: Prisma.TransactionClient): Promise<vo
  * at once and could no longer publish the site its payer paid for. It gets its own account on
  * the payer's plan instead, as an ended plan (`CANCELED`): full service through the same 14 days'
  * grace (B4), then ended (B13): no paid features, the ended limits, publishing and rollback kept,
- * the ended notices, and a plan to buy on its billing page. Never more than the payer had: a
- * payer itself in grace passes on only what is left of its grace; a lapsed payer, none.
+ * the ended notices, and a plan to buy on its billing page. Never more than the payer had
+ * (`inheritedGraceEnd`): a payer in grace passes on only what is left of it, a comp or a
+ * cancelling subscription no more than it has left to run, a lapsed payer none.
+ * The same goes for any org with no plan of its own (`hasNoPlanOfItsOwn`), such as one holding a
+ * plan copied off an earlier payer: it takes this payer's plan, not the stale one.
  */
+/**
+ * An org with no plan of its own to fall back on: Free (B14), or a paid plan nobody pays for and
+ * nobody arranged: one copied off an earlier payer when that link ended (`CANCELED` with no
+ * subscription), or an unpaid row on a paid plan (`NONE`). A Stripe subscription, even a
+ * cancelled one, and a comp are plans of its own.
+ */
+export function hasNoPlanOfItsOwn(a: Pick<BillingAccount, 'planKey' | 'status' | 'stripeSubscriptionId'>): boolean {
+  if (a.planKey === FREE_PLAN) return true;
+  return !a.stripeSubscriptionId && (a.status === 'CANCELED' || a.status === 'NONE');
+}
+
+/**
+ * How long a payer's plan carries on for an org it stops paying for: B4's 14 days, but never past
+ * the end of the payer's own plan: its grace, the date its comp ends, or the end of a period it
+ * cancels at. A lapsed payer passes on none (`now`: ended at once, inside the notice window so the
+ * `ended` notice is sent).
+ */
+export function inheritedGraceEnd(
+  payer: Pick<BillingAccount, 'planKey' | 'status' | 'compedUntil' | 'graceEndsAt' | 'cancelAtPeriodEnd' | 'currentPeriodEnd'>,
+  now: Date,
+): Date {
+  const fresh = new Date(now.getTime() + UNLINK_GRACE_DAYS * DAY);
+  const standing = standingOf(payer, now);
+  if (standing === 'lapsed') return now;
+  const ends: Date[] = [fresh];
+  if (standing === 'grace') {
+    // Its comp or period is already over and it was given time (extend_grace, a failed renewal):
+    // what is left of that time is what it has, so that is what it passes on.
+    if (payer.graceEndsAt) ends.push(payer.graceEndsAt);
+  } else {
+    // In good standing: no further than its plan runs, a comp to its date, a subscription it is
+    // cancelling to its period end (one just past, before Stripe's cancellation arrives: now).
+    if (payer.status === 'COMPED' && payer.compedUntil) ends.push(payer.compedUntil);
+    if (payer.cancelAtPeriodEnd && payer.currentPeriodEnd) ends.push(payer.currentPeriodEnd);
+  }
+  const end = ends.reduce((a, b) => (b < a ? b : a));
+  return end < now ? now : end;
+}
+
 export async function moveLink(
   tx: Prisma.TransactionClient,
   account: BillingAccount,
@@ -43,17 +85,19 @@ export async function moveLink(
   let planKey: string | null = null;
   const fresh = new Date(now.getTime() + UNLINK_GRACE_DAYS * DAY);
   if (to === null && account.billedByOrgId) {
-    if (account.planKey === FREE_PLAN) {
+    if (hasNoPlanOfItsOwn(account)) {
       const payer = await tx.billingAccount.findUnique({
         where: { organizationId: account.billedByOrgId },
-        select: { planKey: true, status: true, compedUntil: true, graceEndsAt: true },
+        select: { planKey: true, status: true, compedUntil: true, graceEndsAt: true, cancelAtPeriodEnd: true, currentPeriodEnd: true },
       });
       if (payer && payer.planKey !== FREE_PLAN) {
+        // The payer's plan now, not whatever an earlier payer's was: never more than this payer had.
         planKey = payer.planKey;
-        const payerStanding = standingOf(payer, now);
-        if (payerStanding === 'good') graceEndsAt = fresh;
-        else if (payerStanding === 'grace' && payer.graceEndsAt) graceEndsAt = payer.graceEndsAt < fresh ? payer.graceEndsAt : fresh;
-        else graceEndsAt = now; // ended at once, but a date in the notice window so its `ended` notice is sent
+        graceEndsAt = inheritedGraceEnd(payer, now);
+      } else if (account.planKey !== FREE_PLAN) {
+        // A Free payer had no plan to pass on: a stale copied plan gets no new grace. Grace it
+        // already had is kept, to the day; with none, it is ended now (inside the notice window).
+        graceEndsAt = account.graceEndsAt ?? now;
       }
     } else if (standingOf(account, now) !== 'good' && (!graceEndsAt || graceEndsAt < fresh)) {
       graceEndsAt = fresh;

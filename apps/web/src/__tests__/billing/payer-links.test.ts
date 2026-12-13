@@ -151,10 +151,96 @@ describe('after a hierarchy change', () => {
   });
 
   it('gives no grace to an org whose own plan is still good', async () => {
-    state.accounts.set('city', account('city', { billedByOrgId: 'party', status: 'ACTIVE' }));
+    state.accounts.set('city', account('city', { billedByOrgId: 'party', status: 'ACTIVE', stripeSubscriptionId: 'sub_1' }));
     state.ancestors.delete('party>city');
     await settleEndedLinks('county', NOW);
-    expect(state.accounts.get('city')).toMatchObject({ billedByOrgId: null, graceEndsAt: null });
+    expect(state.accounts.get('city')).toMatchObject({ billedByOrgId: null, graceEndsAt: null, status: 'ACTIVE' });
+  });
+
+  it('a plan copied off an earlier payer is not a plan of its own: unlinked again, it takes this payer’s plan, not 14 more days of the old one', async () => {
+    // Moved off an Enterprise payer long ago (ended), then billed through a Starter party.
+    state.accounts.set('city', account('city', { billedByOrgId: 'party', planKey: 'enterprise', status: 'CANCELED', graceEndsAt: new Date('2026-10-01T00:00:00Z') }));
+    state.ancestors.delete('party>city');
+    await settleEndedLinks('county', NOW);
+    expect(state.accounts.get('city')).toMatchObject({ billedByOrgId: null, planKey: 'starter', status: 'CANCELED', graceEndsAt: new Date('2026-12-24T12:00:00Z') });
+  });
+
+  it('a plan of its own, a cancelled Stripe subscription, keeps the ordinary B4 grace on its own plan', async () => {
+    state.accounts.set('city', account('city', { billedByOrgId: 'party', planKey: 'growth', status: 'CANCELED', stripeSubscriptionId: 'sub_old' }));
+    state.ancestors.delete('party>city');
+    await settleEndedLinks('county', NOW);
+    expect(state.accounts.get('city')).toMatchObject({ billedByOrgId: null, planKey: 'growth', status: 'CANCELED', graceEndsAt: new Date('2026-12-24T12:00:00Z') });
+  });
+
+  it('a payer whose comp ends in 2 days passes on 2 days, not 14', async () => {
+    const compEnds = new Date('2026-12-12T12:00:00Z');
+    state.accounts.set('party', account('party', { planKey: 'growth', status: 'COMPED', compedUntil: compEnds }));
+    state.accounts.set('city', account('city', { billedByOrgId: 'party', planKey: 'free' }));
+    state.ancestors.delete('party>city');
+    await settleEndedLinks('county', NOW);
+    expect(state.accounts.get('city')).toMatchObject({ planKey: 'growth', status: 'CANCELED', graceEndsAt: compEnds });
+  });
+
+  it('a payer cancelling at its period end passes on no more than is left of the period', async () => {
+    const periodEnd = new Date('2026-12-15T12:00:00Z');
+    state.accounts.set('party', account('party', { planKey: 'growth', status: 'ACTIVE', cancelAtPeriodEnd: true, currentPeriodEnd: periodEnd }));
+    state.accounts.set('city', account('city', { billedByOrgId: 'party', planKey: 'free' }));
+    state.ancestors.delete('party>city');
+    await settleEndedLinks('county', NOW);
+    expect(state.accounts.get('city')).toMatchObject({ planKey: 'growth', graceEndsAt: periodEnd });
+  });
+
+  it('a payer whose comp is over but was given time (extend_grace) passes on what is left of that time, not nothing', async () => {
+    const payerGrace = new Date('2026-12-20T12:00:00Z');
+    state.accounts.set('party', account('party', { planKey: 'growth', status: 'COMPED', compedUntil: new Date('2026-12-01T00:00:00Z'), graceEndsAt: payerGrace }));
+    state.accounts.set('city', account('city', { billedByOrgId: 'party', planKey: 'free' }));
+    state.ancestors.delete('party>city');
+    await settleEndedLinks('county', NOW);
+    expect(state.accounts.get('city')).toMatchObject({ planKey: 'growth', status: 'CANCELED', graceEndsAt: payerGrace });
+  });
+
+  it('a payer whose cancelled period is over but is in grace passes on the rest of its grace', async () => {
+    const payerGrace = new Date('2026-12-18T12:00:00Z');
+    state.accounts.set('party', account('party', { planKey: 'growth', status: 'PAST_DUE', cancelAtPeriodEnd: true, currentPeriodEnd: new Date('2026-12-05T00:00:00Z'), graceEndsAt: payerGrace }));
+    state.accounts.set('city', account('city', { billedByOrgId: 'party', planKey: 'free' }));
+    state.ancestors.delete('party>city');
+    await settleEndedLinks('county', NOW);
+    expect(state.accounts.get('city')).toMatchObject({ planKey: 'growth', graceEndsAt: payerGrace });
+  });
+
+  it('under a payer with nothing to pass on, a copied plan keeps the grace it already had, and gets none new', async () => {
+    const ownGrace = new Date('2026-12-16T12:00:00Z');
+    state.accounts.set('party', account('party', { planKey: 'free' }));
+    state.accounts.set('city', account('city', { billedByOrgId: 'party', planKey: 'growth', status: 'CANCELED', graceEndsAt: ownGrace }));
+    state.ancestors.delete('party>city');
+    await settleEndedLinks('county', NOW);
+    expect(state.accounts.get('city')).toMatchObject({ planKey: 'growth', status: 'CANCELED', graceEndsAt: ownGrace });
+
+    state.accounts.set('city', account('city', { billedByOrgId: 'party', planKey: 'growth', status: 'CANCELED', graceEndsAt: null }));
+    await settleEndedLinks('county', NOW);
+    expect(state.accounts.get('city')).toMatchObject({ graceEndsAt: NOW });
+  });
+});
+
+describe('hasNoPlanOfItsOwn and inheritedGraceEnd', () => {
+  const { hasNoPlanOfItsOwn, inheritedGraceEnd } = jest.requireActual('@/lib/billing/links');
+  it.each([
+    ['Free', { planKey: 'free', status: 'NONE', stripeSubscriptionId: null }, true],
+    ['a copied plan', { planKey: 'growth', status: 'CANCELED', stripeSubscriptionId: null }, true],
+    ['an unpaid paid-plan row', { planKey: 'starter', status: 'NONE', stripeSubscriptionId: null }, true],
+    ['a cancelled subscription', { planKey: 'growth', status: 'CANCELED', stripeSubscriptionId: 'sub_1' }, false],
+    ['a comp', { planKey: 'starter', status: 'COMPED', stripeSubscriptionId: null }, false],
+    ['a paid subscription', { planKey: 'growth', status: 'ACTIVE', stripeSubscriptionId: 'sub_2' }, false],
+  ])('%s', (_name, a, expected) => {
+    expect(hasNoPlanOfItsOwn(a)).toBe(expected);
+  });
+
+  it('is 14 days for a payer in good standing with nothing ending sooner, and now for a lapsed one', () => {
+    const base = { planKey: 'growth', compedUntil: null, graceEndsAt: null, cancelAtPeriodEnd: false, currentPeriodEnd: null };
+    expect(inheritedGraceEnd({ ...base, status: 'ACTIVE' }, NOW)).toEqual(new Date('2026-12-24T12:00:00Z'));
+    expect(inheritedGraceEnd({ ...base, status: 'CANCELED' }, NOW)).toEqual(NOW);
+    // A period end already past for a good payer never gives a date before now.
+    expect(inheritedGraceEnd({ ...base, status: 'ACTIVE', cancelAtPeriodEnd: true, currentPeriodEnd: new Date('2026-12-01') }, NOW)).toEqual(NOW);
   });
 });
 

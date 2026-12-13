@@ -742,12 +742,17 @@ on"; new orgs that don't pay don't build, so a real Free tier for drafts (B14).
   build and AI allowances. An org billed through a payer that is on Free is refused too (its plan
   is the payer's).
 
-**Phase 7 known follow-ups (audit nits, accepted for now).**
+**Phase 7 follow-ups, fixed (2026-12-13).** `lib/billing/links.ts`:
 - A child moved off Free by `moveLink` whose payer had lapsed gets `graceEndsAt = now` (not null), so
   it is ended at once and its `ended` notice is still sent.
-- Unlinking a child whose own account is a copied CANCELED plan (no subscription) takes the ordinary
-  B4 branch and can get 14 days of that stale plan, which may be more than its latest payer had. Only
-  a hierarchy change (admin bill_through, or a reparent) reaches it. Fix later: re-copy the current
-  payer's plan and capped grace, as for Free.
-- A payer in good standing whose comp ends soon (or that cancels at period end) still passes on the
-  full 14 days. Fix later: cap at the payer's `compedUntil` / `currentPeriodEnd`.
+- `hasNoPlanOfItsOwn(account)`: Free, a plan copied off an earlier payer (`CANCELED` with no
+  subscription), or an unpaid paid-plan row (`NONE`). Unlinked, such an org takes its current
+  payer's plan with the inherited grace, never 14 more days of a stale plan. A Free payer has nothing
+  to pass on: a stale copied plan stays ended with no new grace. A cancelled Stripe subscription and
+  a comp are plans of its own and keep the ordinary B4 branch.
+- `inheritedGraceEnd(payer, now)`: B4's 14 days, never past the payer's own end. A payer in good
+  standing: capped at the date its comp ends and the period end it cancels at. A payer in grace (its
+  comp or period over, given time by extend_grace or a failed renewal): capped at its grace end only,
+  so it passes on what is left of that time. A lapsed payer passes on none. Never earlier than now.
+- Under a payer with nothing to pass on (Free, or no account), a copied plan keeps any grace it
+  already had and gets none new; with none, it is ended at once.
