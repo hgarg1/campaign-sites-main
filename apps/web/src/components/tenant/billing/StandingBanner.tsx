@@ -5,7 +5,8 @@
  * - ⚠️ a payment overdue, inside its grace (with the date for owners and admins);
  * - ⛔ still unpaid after it (paid features off, B13), or no plan at all;
  * - ⏳ a plan ending on a date (cancelled, or an arranged plan that ended, in its grace), or a
- *   plan our team arranged ending within two weeks (owners and admins only).
+ *   plan our team arranged ending within two weeks (owners and admins only);
+ * - 🆓 on the Free plan (B14): drafts only, until a plan is chosen.
  * Each says what still works and who can act. Only an owner gets the button, and not on the
  * billing page, where the banner stays (that page's own lines do not repeat it) and is read
  * fresh. Silent when the standing cannot be read.
@@ -43,7 +44,7 @@ function readCache(orgId: string): BillingStanding | null {
   }
 }
 
-type Banner = { emoji: string; title: string; body: string; tone: 'amber' | 'red' };
+type Banner = { emoji: string; title: string; body: string; tone: 'amber' | 'red' | 'blue' };
 
 /** `here`: shown on the billing page itself, where the owner's action is below. */
 export function bannerText(s: BillingStanding, here = false): Banner | null {
@@ -55,6 +56,14 @@ export function bannerText(s: BillingStanding, here = false): Banner | null {
     s.canChange ? (here ? `You can ${action} below.` : `Under Plans and billing, you can ${action}.`) : `An owner of your organization can ${action}.`;
 
   if (s.billedThrough) {
+    if (s.kind === 'free') {
+      return {
+        emoji: '🆓',
+        tone: 'blue',
+        title: 'The organization that pays for yours is on the Free plan.',
+        body: 'Drafts only: building, writing with AI and publishing need a paid plan, which its owners can choose.',
+      };
+    }
     if (s.kind === 'past_due') return { emoji: '⚠️', tone: 'amber', title: 'The organization that pays for yours has an overdue payment.', body: 'Its owners need to update the payment details. Nothing has changed for you yet.' };
     if (s.kind === 'unpaid') return { emoji: '⛔', tone: 'red', title: 'The organization that pays for yours hasn’t paid for its plan.', body: `${works} Paid features are off until its owners pay.` };
     if (s.kind === 'ending') return { emoji: '⏳', tone: 'amber', title: 'The plan of the organization that pays for yours is ending.', body: 'Its owners can choose a plan. Nothing has changed for you yet.' };
@@ -62,6 +71,13 @@ export function bannerText(s: BillingStanding, here = false): Banner | null {
     return null;
   }
   switch (s.kind) {
+    case 'free':
+      return {
+        emoji: '🆓',
+        tone: 'blue',
+        title: 'You’re on the Free plan, for drafts.',
+        body: `Edit your site as much as you like. Building it, writing with AI and publishing need a paid plan. ${owner('choose one')}`,
+      };
     case 'past_due':
       return {
         emoji: '⚠️',
@@ -144,7 +160,12 @@ export function StandingBanner({ orgId }: { orgId: string }) {
   if (!standing) return null;
   const text = bannerText(standing, onBillingPage);
   if (!text) return null;
-  const tones = text.tone === 'red' ? 'border-red-200 bg-red-50 text-red-900' : 'border-amber-200 bg-amber-50 text-amber-900';
+  const tones =
+    text.tone === 'red'
+      ? 'border-red-200 bg-red-50 text-red-900'
+      : text.tone === 'blue'
+        ? 'border-brand-200 bg-brand-50 text-brand-900'
+        : 'border-amber-200 bg-amber-50 text-amber-900';
   return (
     <section aria-label="Billing" className={`mb-6 flex flex-wrap items-start justify-between gap-3 rounded-xl border p-4 ${tones}`}>
       <div className="flex items-start gap-3">
@@ -161,7 +182,7 @@ export function StandingBanner({ orgId }: { orgId: string }) {
           href={`/tenant/${orgId}/settings/billing`}
           className="shrink-0 rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50"
         >
-          <span aria-hidden="true">💳</span> Go to billing
+          <span aria-hidden="true">💳</span> {standing.kind === 'free' ? 'Choose a plan' : 'Go to billing'}
         </Link>
       )}
     </section>

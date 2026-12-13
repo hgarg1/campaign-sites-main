@@ -18,7 +18,7 @@ jest.mock('@/lib/logger', () => ({ logger: { warn: jest.fn(), error: jest.fn(), 
 jest.mock('@/lib/provisioning-limits', () => ({
   getProvisioningLimits: jest.fn(async () => ({ estimatedSectionActionUsd: 0.25 })),
 }));
-// BILL-5: the budget is the plan's ($500 on legacy unless a test says otherwise).
+// BILL-5: the budget is the plan's ($500 on the test plan unless a test says otherwise).
 const mockEntitlements = jest.fn(async () => fakeEntitlements());
 jest.mock('@/lib/billing/entitlements', () => ({ ...jest.requireActual('@/lib/billing/entitlements'), entitlements: () => mockEntitlements() }));
 jest.mock('@campaignsites/provisioning-core', () => ({ contentHash: jest.fn(() => 'hash_1') }));

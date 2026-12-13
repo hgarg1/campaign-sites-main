@@ -18,15 +18,16 @@ const db: Record<string, any> = {
 };
 jest.mock('@/lib/database', () => ({ prisma: db }));
 const PLANS = new Map<string, Row>([
-  ['legacy', { key: 'legacy', name: 'Legacy', active: true, sortOrder: 0, priceUsdMonthly: null }],
+  ['free', { key: 'free', name: 'Free', active: true, sortOrder: 0, priceUsdMonthly: 0 }],
   ['starter', { key: 'starter', name: 'Starter', active: true, sortOrder: 1, priceUsdMonthly: 99 }],
   ['growth', { key: 'growth', name: 'Growth', active: true, sortOrder: 2, priceUsdMonthly: 299 }],
   ['old', { key: 'old', name: 'Old', active: false, sortOrder: 9, priceUsdMonthly: 10 }],
 ]);
 const billedThrough = jest.fn(async (_p: string) => ['m1', 'm2']);
 jest.mock('@/lib/billing/entitlements', () => ({
+  FREE_PLAN: 'free',
   billingPlans: jest.fn(async () => PLANS),
-  billingConfig: jest.fn(async () => ({ enforce: false, defaultPlan: 'legacy' })),
+  billingConfig: jest.fn(async () => ({ enforce: false, defaultPlan: 'free' })),
   billedThrough: (p: string) => billedThrough(p),
   entitlements: jest.fn(async () => ({ plan: { name: 'Growth' }, limits: { buildsPerMonth: 50, llmBudgetUsdPerMonth: 500 } })),
 }));
@@ -47,7 +48,8 @@ beforeEach(() => {
     by.includes('billedByOrgId')
       ? [{ billedByOrgId: 'p1', _count: { _all: 2 } }, { billedByOrgId: 'p2', _count: { _all: 9 } }]
       : [
-          { planKey: 'legacy', status: 'COMPED', _count: { _all: 40 } },
+          { planKey: 'free', status: 'NONE', _count: { _all: 40 } },
+          { planKey: 'starter', status: 'NONE', _count: { _all: 0 } },
           { planKey: 'starter', status: 'ACTIVE', _count: { _all: 3 } },
           { planKey: 'starter', status: 'PAST_DUE', _count: { _all: 1 } },
           { planKey: 'old', status: 'CANCELED', _count: { _all: 2 } },
@@ -88,10 +90,12 @@ describe('billingOverview', () => {
 
   it('plans by status for those paying for themselves; the rest counted apart', async () => {
     const o = await billingOverview(NOW);
-    expect(o.plans.map((p) => p.key)).toEqual(['legacy', 'starter', 'growth', 'old']);
+    expect(o.plans.map((p) => p.key)).toEqual(['free', 'starter', 'growth', 'old']);
     expect(o.plans.find((p) => p.key === 'starter')).toMatchObject({ total: 4, statuses: { ACTIVE: 3, PAST_DUE: 1 } });
+    // B14: Free owes nothing, so it is counted without a status ("No plan" would be wrong).
+    expect(o.plans.find((p) => p.key === 'free')).toEqual({ key: 'free', name: 'Free', total: 40, statuses: {} });
     expect(o.plans.find((p) => p.key === 'growth')).toMatchObject({ total: 0 });
-    expect(o).toMatchObject({ billedThrough: 11, noAccount: { count: 4, planName: 'Legacy' } });
+    expect(o).toMatchObject({ billedThrough: 11, noAccount: { count: 4, planName: 'Free' } });
     const where = db.billingAccount.groupBy.mock.calls.find((c: Row[]) => c[0].by.includes('status'))[0].where;
     expect(where).toMatchObject({ billedByOrgId: null, organization: { deletedAt: null } });
   });
@@ -117,6 +121,7 @@ describe('billingOverview', () => {
     const ended = db.billingAccount.count.mock.calls.map((c: Row[]) => c[0].where).find((w: Row) => w.NOT);
     expect(ended).toMatchObject({
       billedByOrgId: null,
+      planKey: { not: 'free' }, // B14: Free never had a plan to end
       status: { notIn: ['ACTIVE', 'TRIALING'] },
       NOT: { status: 'COMPED', OR: [{ compedUntil: null }, { compedUntil: { gt: NOW } }] },
       OR: [{ graceEndsAt: null }, { graceEndsAt: { lte: NOW } }],

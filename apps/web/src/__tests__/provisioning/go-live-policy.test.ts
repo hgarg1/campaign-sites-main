@@ -2,8 +2,10 @@
  * @jest-environment node
  */
 
-const db = { website: { findUnique: jest.fn() } };
+const db = { website: { findUnique: jest.fn() }, billingPlan: { findMany: jest.fn(async () => require('../billing/helpers').SEEDED_PLAN_ROWS) } };
 jest.mock('@/lib/database', () => ({ prisma: db }));
+const mockEntitlements = jest.fn();
+jest.mock('@/lib/billing/entitlements', () => ({ ...jest.requireActual('@/lib/billing/entitlements'), entitlements: () => mockEntitlements() }));
 jest.mock('@/lib/logger', () => ({ logger: { warn: jest.fn(), error: jest.fn(), info: jest.fn() } }));
 jest.mock('@/lib/system-policy', () => ({ checkSystemPolicy: jest.fn() }));
 jest.mock('@/lib/org-policy', () => ({ checkOrgPolicy: jest.fn() }));
@@ -27,6 +29,7 @@ beforeEach(() => {
   org.mockResolvedValue({ allowed: true });
   db.website.findUnique.mockResolvedValue(site);
   (publishWebsite as jest.Mock).mockResolvedValue({ ok: true, action: 'publish' });
+  mockEntitlements.mockResolvedValue(require('../billing/helpers').starterEntitlements());
 });
 
 describe('D1: automatic go-live after a job', () => {
@@ -48,10 +51,22 @@ describe('D1: automatic go-live after a job', () => {
     ['a parent org denies auto_publish', () => org.mockImplementation((_o, _r, a) => ({ allowed: a !== 'auto_publish', reason: 'review first' }))],
     ['the org is suspended', () => (isOrgAccessible as jest.Mock).mockResolvedValue(false)],
     ['the policy engine throws', () => sys.mockRejectedValue(new Error('db down'))],
+    ['the plan cannot be read', () => mockEntitlements.mockRejectedValue(new Error('db down'))],
   ])('holds the release when %s', async (_label, arrange) => {
     arrange();
     const out = await goLiveAfterJob({ websiteId: 'w1', releaseId: 'rel_1', actorUserId: 'u1' });
     expect(out).toMatchObject({ live: false, held: true, reason: expect.any(String) });
+    expect(publishWebsite).not.toHaveBeenCalled();
+  });
+
+  it('B14: holds the release of an organization on Free, with nobody asked to approve it', async () => {
+    mockEntitlements.mockResolvedValue(require('../billing/helpers').freeEntitlements());
+    expect(await autoPublishDecision('o1')).toEqual({
+      allowed: false,
+      reason: 'You’re on the Free plan, which is for drafts: publishing needs a paid plan',
+      approvable: false,
+    });
+    expect((await goLiveAfterJob({ websiteId: 'w1', releaseId: 'rel_1', actorUserId: 'u1' })).live).toBe(false);
     expect(publishWebsite).not.toHaveBeenCalled();
   });
 

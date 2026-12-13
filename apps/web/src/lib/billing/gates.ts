@@ -4,9 +4,10 @@
  * the tenant UI turns into an UpgradePrompt.
  *
  * Plan limits and features apply whether or not payment is enforced; only a
- * lapsed standing is logged and allowed while `billing.enforce` is off. Every
- * org that existed before billing is on Legacy, which allows all of them.
- * Publishing, rollback, reads and live serving are never gated.
+ * lapsed standing is logged and allowed while `billing.enforce` is off. B14: Free
+ * (where new organizations start) is drafts only: it never builds, runs AI or
+ * publishes (`free_plan`). Rollback, reads and live serving are never gated, and
+ * publishing only on Free.
  */
 import type { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
@@ -16,6 +17,7 @@ import {
   entitlements,
   requireFeature,
   requireLimit,
+  requireNotFree,
   requirePaidStanding,
   type BillingRefusal,
   type Entitlements,
@@ -43,10 +45,15 @@ export function refusalResponse(r: BillingRefusal): NextResponse {
 export async function featureGate(organizationId: string, feature: FeatureKey, opts: { spends?: string } = {}): Promise<BillingRefusal | null> {
   const ent = await entitlements(organizationId);
   if (opts.spends) {
-    const lapsed = requirePaidStanding(ent, opts.spends);
+    const lapsed = await requirePaidStanding(ent, opts.spends);
     if (lapsed) return lapsed;
   }
   return requireFeature(ent, feature);
+}
+
+/** B14: Free never publishes (a rollback included: a Free organization has nothing live to go back to). */
+export async function publishRefusal(organizationId: string): Promise<BillingRefusal | null> {
+  return requireNotFree(await entitlements(organizationId), 'publish');
 }
 
 type Tx = Prisma.TransactionClient;

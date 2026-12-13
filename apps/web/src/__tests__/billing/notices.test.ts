@@ -52,8 +52,12 @@ describe('noticeStage', () => {
     expect(noticeStage(account({ status: 'UNPAID', graceEndsAt: at(-4) }) as never, NOW)).toBeNull();
   });
 
-  it('a grace that ends with nothing ended (no plan of its own, never paid) is not told it ended', () => {
-    expect(noticeStage(account({ status: 'NONE', stripeSubscriptionId: null, graceEndsAt: at(-1) }) as never, NOW)).toBeNull();
+  it('a grace that ends on Free (nothing owed) is not told anything ended', () => {
+    expect(noticeStage(account({ planKey: 'free', status: 'NONE', stripeSubscriptionId: null, graceEndsAt: at(-1) }) as never, NOW)).toBeNull();
+  });
+
+  it('a paid plan never paid for, its grace over, has ended and is told so (B13, round 3)', () => {
+    expect(noticeStage(account({ planKey: 'growth', status: 'NONE', stripeSubscriptionId: null, graceEndsAt: at(-1) }) as never, NOW)).toMatchObject({ stage: 'ended' });
   });
 
   it.each([
@@ -68,30 +72,16 @@ describe('noticeStage', () => {
     expect(got).toEqual(stage ? { stage, about: at(days) } : null);
   });
 
-  it.each([
-    [90, null],
-    [61, 'legacy_ending'],
-    [60, 'legacy_ending'],
-    [20, 'legacy_ending'],
-    [14, 'comp_14'],
-    [3, 'comp_3'],
-  ])('BILL-22: Legacy given an end date, %s days ahead, is at %s', (days, stage) => {
-    const got = noticeStage(account({ status: 'COMPED', compReason: 'LEGACY', compedUntil: at(days), stripeSubscriptionId: null }) as never, NOW);
-    expect(got).toEqual(stage ? { stage, about: at(days) } : null);
-    // Only Legacy is told 60 days ahead: an arranged plan starts at 14.
-    if (stage === 'legacy_ending') expect(noticeStage(account({ status: 'COMPED', compReason: 'SALES_CONTRACT', compedUntil: at(days), stripeSubscriptionId: null }) as never, NOW)).toBeNull();
-  });
-
-  it('Legacy ending says nothing changes before the date, and what the owner can do', () => {
-    const t = noticeText('legacy_ending', { orgName: 'Ward 9', planName: 'Legacy', about: at(60), overdue: false, arranged: false, via: null });
-    expect(t.title).toBe(`Ward 9’s Legacy plan ends on February 9, 2027`);
-    expect(t.body).toContain('Nothing changes before then.');
-    expect(t.body).toContain('Under Plans and billing, you can choose a plan');
-    expect(noticeText('legacy_ending', { orgName: 'Ward 9', planName: 'Legacy', about: at(60), overdue: false, arranged: false, via: 'County Party' }).body).toContain('County Party, which pays for Ward 9');
+  it.each([60, 20])('Phase 7: no comp is told %s days ahead (Legacy, told 60 days ahead, is gone)', (days) => {
+    expect(noticeStage(account({ status: 'COMPED', compReason: 'INTERNAL_TEST', compedUntil: at(days), stripeSubscriptionId: null }) as never, NOW)).toBeNull();
   });
 
   it('a comp without an end date is never told about', () => {
-    expect(noticeStage(account({ status: 'COMPED', compReason: 'LEGACY', stripeSubscriptionId: null }) as never, NOW)).toBeNull();
+    expect(noticeStage(account({ status: 'COMPED', compReason: 'INTERNAL_TEST', stripeSubscriptionId: null }) as never, NOW)).toBeNull();
+  });
+
+  it('B14: an org on Free owes nothing, so it is never told about a plan', () => {
+    expect(noticeStage(account({ planKey: 'free', status: 'NONE', graceEndsAt: null, stripeSubscriptionId: null }) as never, NOW)).toBeNull();
   });
 
   it('a comp past its date with a grace running (the payer above stopped paying) is told as a grace', () => {
@@ -121,7 +111,7 @@ describe('noticeText', () => {
     expect(noticeText('ended', ctx).body).toContain('Live sites, domains and forms keep working.');
   });
 
-  it('a comp our team arranged says to talk to the contact; Legacy does not', () => {
+  it('a comp our team arranged says to talk to the contact; a plan without a comp reason does not', () => {
     const arranged = noticeText('comp_14', { ...ctx, overdue: false, arranged: true }).body;
     expect(arranged).toContain('our team set up');
     // The page offers no plans while an arranged one runs: only after its date.

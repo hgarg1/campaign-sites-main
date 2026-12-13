@@ -2173,7 +2173,8 @@ model CapabilityEntry {
 
 // BILL-3: a plan's limits and features, as data. limits: { sites, customDomains,
 // buildsPerMonth, llmBudgetUsdPerMonth, storageBytes }, each a number or null
-// (unlimited). features: { crmSync, photoCutouts, whiteLabel, childOrgs }.
+// (unlimited). features: { crmSync, photoCutouts, whiteLabel, childOrgs, customComponents }.
+// B14: `free` (drafts only) is where new organizations start; Legacy was removed in Phase 7.
 model BillingPlan {
   key             String   @id
   name            String
@@ -2206,7 +2207,6 @@ enum CompReason {
   SALES_CONTRACT
   SERVICE_CREDIT
   INTERNAL_TEST
-  LEGACY
 }
 
 // BILL-3: one per org. Stripe is the source of truth for money; this row is the

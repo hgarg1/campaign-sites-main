@@ -14,33 +14,33 @@ import {
   clearPlanCache,
   MAX_BILLED_THROUGH,
   FEATURE_KEYS,
-  LEGACY_PLAN,
+  FREE_PLAN,
   LIMIT_KEYS,
   validPayer,
   type Features,
   type Limits,
 } from '@/lib/billing/entitlements';
 
-export const COMP_REASONS: CompReason[] = ['SALES_CONTRACT', 'SERVICE_CREDIT', 'INTERNAL_TEST', 'LEGACY'];
+export const COMP_REASONS: CompReason[] = ['SALES_CONTRACT', 'SERVICE_CREDIT', 'INTERNAL_TEST'];
 export const ADMIN_BILLING_ACTIONS = ['set_comp', 'set_fec', 'add_override', 'revoke_override', 'bill_through', 'extend_grace'] as const;
 const FEC_ID = /^C\d{8}$/;
 const DAY = 86_400_000;
 
 /**
  * B9: a sign-off covers one arrangement. Whenever a federal committee is given an arranged
- * plan (its own comp, a comped payer's, or the default legacy plan), or a comped org starts
+ * plan (its own comp, or a comped payer's), or a comped org starts
  * paying for one, counsel signs off on that change; an earlier sign-off is never reused.
  */
 /** The status an org's billing has: its account's, or the default plan's with no row yet. */
 async function effectiveStatus(organizationId: string, db: Prisma.TransactionClient = prisma): Promise<string> {
   const row = await db.billingAccount.findUnique({ where: { organizationId }, select: { status: true } });
-  if (row) return row.status;
-  return (await billingConfig()).defaultPlan === LEGACY_PLAN ? 'COMPED' : 'NONE';
+  // No row: the default plan (Free), never arranged.
+  return row ? row.status : 'NONE';
 }
 
 /** Whether a new FEC id on this org needs counsel's sign-off: its plan, or its payer's, is arranged. */
 export async function fecSignOffNeeded(organizationId: string, account: BillingAccount | null): Promise<boolean> {
-  if (!account) return (await billingConfig()).defaultPlan === LEGACY_PLAN;
+  if (!account) return false;
   if (account.status === 'COMPED') return true;
   if (account.billedByOrgId && (await validPayer(organizationId, account.billedByOrgId))) {
     return (await effectiveStatus(account.billedByOrgId)) === 'COMPED';
@@ -110,10 +110,9 @@ export async function ensureAccount(organizationId: string, db: Prisma.Transacti
   const existing = await db.billingAccount.findUnique({ where: { organizationId } });
   if (existing) return existing;
   const cfg = await billingConfig();
-  const legacy = cfg.defaultPlan === LEGACY_PLAN;
   return db.billingAccount.upsert({
     where: { organizationId },
-    create: { organizationId, planKey: cfg.defaultPlan, status: legacy ? 'COMPED' : 'NONE', compReason: legacy ? 'LEGACY' : null },
+    create: { organizationId, planKey: cfg.defaultPlan, status: 'NONE' },
     update: {},
   });
 }
@@ -179,6 +178,8 @@ export async function applyAdminBillingAction(
       const reason = body.reason as CompReason;
       const note = text(body.note, 500);
       if (!planKey) return fail(400, 'planKey is required');
+      // B14: Free is where organizations start, not an arrangement.
+      if (planKey === FREE_PLAN) return fail(400, 'Free isn’t arranged: an organization is on it until it has a plan');
       if (!COMP_REASONS.includes(reason)) return fail(400, `reason must be one of ${COMP_REASONS.join(', ')}`);
       if (!note) return fail(400, 'A note saying why is required');
       const until = futureDate(body.until, now, 3 * 366);
@@ -310,16 +311,20 @@ export async function applyAdminBillingAction(
           const r = await moveLink(tx, account, null, { carry, now });
           return {
             ok: true,
-            changes: { billedByOrgId: null, previous, graceEndsAt: r.graceEndsAt?.toISOString() ?? null, carried: r.carried, reason },
+            changes: { billedByOrgId: null, previous, graceEndsAt: r.graceEndsAt?.toISOString() ?? null, carried: r.carried, ...(r.planKey ? { planKey: r.planKey } : {}), reason },
           } as AdminBillingResult;
         }
         if (payerOrgId === account.billedByOrgId) return fail(400, 'It is already billed through that organization');
         const [payer, billedThroughThis] = await Promise.all([
-          tx.organization.findUnique({ where: { id: payerOrgId }, select: { deletedAt: true, billingAccount: { select: { billedByOrgId: true } } } }),
+          tx.organization.findUnique({ where: { id: payerOrgId }, select: { deletedAt: true, billingAccount: { select: { billedByOrgId: true, planKey: true } } } }),
           tx.billingAccount.count({ where: { billedByOrgId: organizationId } }),
         ]);
         if (!payer || payer.deletedAt) return fail(400, 'The payer organization does not exist');
         if (payer.billingAccount?.billedByOrgId) return fail(400, 'The payer is itself billed through another organization; bill through that one');
+        // B14: Free pays for nothing. Billing through it would put this org on drafts only.
+        if ((payer.billingAccount?.planKey ?? FREE_PLAN) === FREE_PLAN) {
+          return fail(400, 'The payer is on the Free plan, which can’t pay for another organization. It needs a paid or arranged plan first.');
+        }
         if (billedThroughThis > 0) return fail(409, 'Other organizations are billed through this one; move them first');
         const payerMembers = await tx.billingAccount.count({ where: { billedByOrgId: payerOrgId, organization: { deletedAt: null } } });
         if (payerMembers >= MAX_BILLED_THROUGH) return fail(409, `An organization can pay for at most ${MAX_BILLED_THROUGH} others`);
@@ -347,6 +352,11 @@ export async function applyAdminBillingAction(
       if (!reason) return fail(400, 'A reason is required');
       const until = futureDate(body.until, now, 90);
       if (until === null || until === 'bad') return fail(400, 'until must be a date in the next 90 days');
+      // B14: Free owes nothing, so it has no grace; an org billed through a payer is answered below.
+      const row = await prisma.billingAccount.findUnique({ where: { organizationId }, select: { planKey: true, billedByOrgId: true } });
+      if (!row?.billedByOrgId && (row?.planKey ?? FREE_PLAN) === FREE_PLAN) {
+        return fail(400, 'This organization is on the Free plan, which owes nothing: there is no grace to extend.');
+      }
       const account = await ensureAccount(organizationId);
       const through = await refuseIfBilledThrough(organizationId, account);
       if (through) return through;
@@ -376,7 +386,7 @@ export async function updatePlan(key: string, body: Body): Promise<AdminBillingR
   }
   if (body.active !== undefined) {
     if (typeof body.active !== 'boolean') return fail(400, 'active must be true or false');
-    if (key === LEGACY_PLAN && body.active === false) return fail(400, 'The legacy plan cannot be retired here; existing orgs are on it');
+    if (key === FREE_PLAN && body.active === false) return fail(400, 'The Free plan cannot be retired: new organizations start on it');
     data.active = body.active;
   }
   if (body.priceUsdMonthly !== undefined || body.selfServe !== undefined || body.key !== undefined) {

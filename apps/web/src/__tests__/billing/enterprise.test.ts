@@ -72,7 +72,7 @@ const stripe = {
 beforeEach(() => {
   jest.clearAllMocks();
   products.length = 0;
-  state.account = { organizationId: 'org1', updatedAt: UPDATED, status: 'COMPED', planKey: 'legacy', billedByOrgId: null, stripeSubscriptionId: null, enterprisePriceId: null, enterpriseAmountCents: null, enterpriseInterval: null };
+  state.account = { organizationId: 'org1', updatedAt: UPDATED, status: 'NONE', planKey: 'free', billedByOrgId: null, stripeSubscriptionId: null, enterprisePriceId: null, enterpriseAmountCents: null, enterpriseInterval: null };
   state.org = { name: 'Smith for Senate', deletedAt: null };
   state.plan = { active: true, name: 'Enterprise' };
   state.payer = false;

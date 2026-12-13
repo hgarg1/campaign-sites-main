@@ -13,13 +13,11 @@ import { liveJson, useLiveRefresh } from '@/lib/live';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useToast } from '@/components/ui/toast';
-import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { PlanMeters } from '@/components/tenant/billing/PlanMeters';
 import { STANDING_CHANGED, standingCacheKey } from '@/components/tenant/billing/StandingBanner';
 import { PLAN_SUMMARIES } from '@/lib/plans';
 import { formatUsd } from '@/lib/usage-format';
 import type { BillingInvoice, BillingPlanCard, BillingSummary } from '@/lib/billing/summary';
-import type { FeatureKey } from '@/lib/billing/entitlements';
 
 type Note = { tone: 'green' | 'amber' | 'blue' | 'red'; emoji: string; text: string };
 
@@ -104,7 +102,22 @@ function useCheckoutReturn(orgId: string, reload: () => void): Note | null {
   return note;
 }
 
+/**
+ * Whether the org holds this plan, so it is "Your plan" with nothing to buy. Free is held while the
+ * org is on it. A paid plan is held while it is paid for, arranged, or unpaid on a subscription
+ * (paid or cancelled in the portal first). A cancelled plan, even in its grace, an ended one, and
+ * one never paid for (`NONE`, e.g. kept from a payer that stopped paying) are chosen afresh.
+ */
+export function heldPlan(s: Pick<BillingSummary, 'usage' | 'account'>, key: string): boolean {
+  if (s.usage.plan.key !== key) return false;
+  if (key === FREE) return true;
+  if (s.usage.account?.status === 'NONE') return false;
+  return (!s.usage.ended || s.usage.overdue) && !s.account?.cancelled;
+}
+
 const price = (p: BillingPlanCard) => (p.priceUsdMonthly === null ? 'Custom' : `$${p.priceUsdMonthly.toLocaleString('en-US')}`);
+/** B14: the Free plan, where organizations start; never bought, and not gone back to here. */
+const FREE = 'free';
 
 /**
  * Why an org cannot choose a plan here, in one line; null when an owner can. The link carries the
@@ -128,21 +141,9 @@ function plansNote(s: BillingSummary): { emoji: string; text: string; contact?: 
   return null;
 }
 
-/** a, b and c */
-const listed = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
-
-const FEATURE_NAMES: Record<FeatureKey, string> = {
-  crmSync: 'Salesforce and HubSpot sync',
-  photoCutouts: 'photo cut-outs',
-  whiteLabel: 'white label',
-  childOrgs: 'organizations below yours',
-  customComponents: 'new sections built for your site',
-};
-
 function PlanCards({ s, busy, onChoose }: { s: BillingSummary; busy: string | null; onChoose: (p: BillingPlanCard) => void }) {
   const note = plansNote(s);
-  // A cancelled plan, even in its grace, is chosen afresh; an unpaid one is still theirs until paid or cancelled.
-  const current = (p: BillingPlanCard) => s.usage.plan.key === p.key && (!s.usage.ended || s.usage.overdue) && !s.account?.cancelled;
+  const current = (p: BillingPlanCard) => heldPlan(s, p.key);
   return (
     <>
       {note && (
@@ -156,11 +157,11 @@ function PlanCards({ s, busy, onChoose }: { s: BillingSummary; busy: string | nu
           )}
         </p>
       )}
-      <ul className="grid gap-4 md:grid-cols-3" aria-label="Plans">
+      <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-4" aria-label="Plans">
         {s.plans.map((p) => {
           const copy = PLAN_SUMMARIES.find((c) => c.name === p.name);
           const mine = current(p);
-          const canBuy = !note && p.selfServe && !mine;
+          const canBuy = !note && p.selfServe && !mine && p.key !== FREE;
           // BILL-18: Enterprise at the price our team set for this organization; on an Enterprise plan our
           // team arranged too, to start paying for it (never offered to an org paying through Stripe).
           const offer = p.key === 'enterprise' ? s.account?.enterpriseOffer ?? null : null;
@@ -188,8 +189,8 @@ function PlanCards({ s, busy, onChoose }: { s: BillingSummary; busy: string | nu
                 )}
               </div>
               <p className="text-2xl font-bold text-gray-900">
-                {offer ? `$${offer.amountUsd.toLocaleString('en-US')}` : price(p)}
-                {(offer || p.priceUsdMonthly !== null) && (
+                {offer ? `$${offer.amountUsd.toLocaleString('en-US')}` : p.key === FREE ? 'Free' : price(p)}
+                {(offer || !!p.priceUsdMonthly) && (
                   <span className="text-sm font-normal text-gray-600">/{offer?.interval === 'year' ? 'year' : 'month'}</span>
                 )}
               </p>
@@ -220,6 +221,12 @@ function PlanCards({ s, busy, onChoose }: { s: BillingSummary; busy: string | nu
                   >
                     <span aria-hidden="true">{busy === p.key ? '⏳' : '🏢'}</span> {busy === p.key ? 'Opening…' : mine ? `Start paying for ${p.name}` : `Start ${p.name}`}
                   </button>
+                ) : p.key === FREE ? (
+                  mine ? (
+                    <p className="text-sm text-gray-600">
+                      <span aria-hidden="true">✏️</span> Drafts only. Choose a plan to build and publish.
+                    </p>
+                  ) : null
                 ) : !p.selfServe ? (
                   <Link href="/contact" className="inline-block rounded-lg border border-brand-300 bg-white px-3 py-1.5 text-sm font-medium text-brand-700 hover:bg-brand-50">
                     <span aria-hidden="true">✉️</span> Talk to us
@@ -342,7 +349,6 @@ function AccountLines({ s }: { s: BillingSummary }) {
 
 export function BillingView({ orgId }: { orgId: string }) {
   const toast = useToast();
-  const { confirm } = useConfirm();
   const [summary, setSummary] = useState<BillingSummary | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -386,48 +392,6 @@ export function BillingView({ orgId }: { orgId: string }) {
 
   const choose = async (p: BillingPlanCard) => {
     if (!summary) return;
-    if (summary.account?.legacy) {
-      const sharing = summary.usage.pool && !summary.usage.billedThrough ? summary.usage.pool.orgCount - 1 : 0;
-      const lost = (Object.keys(FEATURE_NAMES) as FeatureKey[]).filter((f) => !p.features[f]).map((f) => FEATURE_NAMES[f]);
-      if (sharing > 0 && !p.features.childOrgs) {
-        // A payer would leave the organizations it pays for without the plan they rely on.
-        const talk = await confirm({
-          title: `Talk to us before moving to ${p.name}`,
-          emoji: '🏛️',
-          confirmLabel: 'Contact our team',
-          cancelLabel: 'Not now',
-          body: (
-            <p>
-              Your organization pays for {sharing} {sharing === 1 ? 'organization' : 'organizations'} below it. {p.name} doesn’t include organizations
-              below yours, and they would all move to {p.name}’s limits and features too. Our team will set up a plan that keeps them.
-            </p>
-          ),
-        });
-        if (talk !== null) window.location.assign('/contact');
-        return;
-      }
-      const ok = await confirm({
-        title: `Leave Legacy for ${p.name}?`,
-        emoji: '📦',
-        confirmLabel: 'Continue to payment',
-        cancelLabel: 'Stay on Legacy',
-        body: (
-          <>
-            <p>
-              Legacy is the plan your organization had before online billing, without limits. Paying for {p.name} replaces it, and Legacy can’t be
-              chosen again here.
-            </p>
-            <p className="mt-2">
-              From then on your organization has {p.name}’s limits and features
-              {sharing > 0 ? `, and so do the ${sharing} ${sharing === 1 ? 'organization' : 'organizations'} yours pays for, sharing its builds and AI budget` : ''}.
-              {lost.length > 0 ? ` ${p.name} doesn’t include ${listed(lost)}, which turn off.` : ''} Sites and domains you already have keep working.
-            </p>
-            <p className="mt-2">If you pay our team directly today, contact us before buying so you aren’t charged twice.</p>
-          </>
-        ),
-      });
-      if (ok === null) return;
-    }
     await go(p.key, `/api/tenant/${orgId}/billing/checkout`, { plan: p.key }, 'Checkout didn’t start');
   };
 

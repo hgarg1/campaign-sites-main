@@ -27,7 +27,7 @@ import { listSiteTemplates, loadSiteTemplate, orgParty } from '@/lib/site-templa
 import { slugCandidates, slugify } from '@/lib/website-slug';
 import { isSlugHeld, releaseExpiredHold } from '@/lib/site-lifecycle';
 import { countSites, withinLimit } from '@/lib/billing/gates';
-import { entitlements } from '@/lib/billing/entitlements';
+import { entitlements, onFreePlan } from '@/lib/billing/entitlements';
 import type { BillingRefusal } from '@/lib/billing/entitlements';
 import { processIntakeRun } from '@/workflows/process-intake';
 
@@ -185,6 +185,13 @@ export async function processIntake(intakeId: string, opts: { now?: Date } = {})
     if (!intake) return { status: 'skipped', reason: 'not found' };
     const found = await siteFor(intake);
     if ('refused' in found) {
+      // A plan our team arranged is changed with our team; a self-serve one on the Billing page.
+      // An unreadable plan reads as arranged: "with our team" is never wrong advice.
+      const arranged = found.refused.billedThrough
+        ? false
+        : await entitlements(intake.organizationId)
+            .then((ent) => ent.status === 'COMPED' && (!ent.compedUntil || ent.compedUntil > new Date()))
+            .catch(() => true);
       await notifyOrgAdmins({
         type: 'ORG_ONBOARDING',
         organizationId: intake.organizationId,
@@ -193,7 +200,9 @@ export async function processIntake(intakeId: string, opts: { now?: Date } = {})
         body: `${found.refused.error} Your brief is saved. To add this campaign, ${
           found.refused.billedThrough
             ? 'the organization that pays for yours would need a larger plan'
-            : 'an owner of your organization can arrange a larger plan with our team'
+            : arranged
+              ? 'an owner of your organization can arrange a larger plan with our team'
+              : 'an owner of your organization can choose a larger plan on your Billing page'
         }, or remove a site you no longer need and submit it again.`,
         actionPath: `/tenant/${intake.organizationId}/settings/billing`,
         actionText: 'See plans',
@@ -216,12 +225,17 @@ export async function processIntake(intakeId: string, opts: { now?: Date } = {})
     const lines = [
       `Your draft site for ${intake.campaignName} is ready to work on. Add your candidate's photo and details, connect your fundraising page, then build it: we write the first version from the brief you uploaded.`,
     ];
-    // BILL-7: once payment is enforced, an org without a plan cannot build. Say so up front,
-    // rather than at the first refused build. A failed check only drops the sentence.
+    // BILL-7, B14: an org on Free (where new ones start), or without a paid plan once payment is
+    // enforced, cannot build. Say so up front, rather than at the first refused build. A failed
+    // check only drops the sentence.
     const needsPlan = await entitlements(intake.organizationId)
-      .then((ent) => ent.enforce && ent.standing === 'lapsed')
-      .catch(() => false);
-    if (needsPlan) lines.push('Choose a plan on your Billing page (Settings → Billing) before your first build. Your draft site is free to work on until then.');
+      .then((ent) => (onFreePlan(ent) ? 'free' : ent.enforce && ent.standing === 'lapsed' ? 'lapsed' : null))
+      .catch(() => null);
+    if (needsPlan === 'free') {
+      lines.push('You’re on the Free plan, for drafts: work on your site as much as you like. To build and publish it, choose a plan on your Billing page (Settings → Billing).');
+    } else if (needsPlan) {
+      lines.push('Choose a plan on your Billing page (Settings → Billing) before your first build. Your draft site is free to work on until then.');
+    }
     if (added.length) lines.push(`Added to your team: ${added.join(', ')}.`);
     if (invited.length) lines.push(`Invited by email (the link works for 7 days; resend it from Team settings): ${invited.join(', ')}.`);
     if (invalid.length) lines.push(`We could not invite these, because they are not email addresses: ${invalid.join(', ')}. Invite them from Team settings.`);

@@ -34,7 +34,6 @@ const COMP_REASONS = [
   { value: 'SALES_CONTRACT', label: 'Sales contract (invoiced directly)' },
   { value: 'SERVICE_CREDIT', label: 'Service credit' },
   { value: 'INTERNAL_TEST', label: 'Internal or test organization' },
-  { value: 'LEGACY', label: 'Legacy (existing before billing)' },
 ];
 const STATUS_LABELS: Record<string, string> = {
   COMPED: 'Arranged with our team',
@@ -343,7 +342,9 @@ type Submit = (payload: Record<string, unknown>) => Promise<boolean>;
 
 function CompForm({ data, busy, live, onSubmit }: { data: BillingData; busy: boolean; live: boolean; onSubmit: Submit }) {
   const a = data.account;
-  const [planKey, setPlanKey] = useState(a?.planKey ?? data.config.defaultPlan);
+  // B14: Free is where an organization starts, never an arrangement.
+  const choices = data.plans.filter((p) => p.key !== 'free' && (p.active || p.key === a?.planKey));
+  const [planKey, setPlanKey] = useState(a && a.planKey !== 'free' ? a.planKey : (choices[0]?.key ?? ''));
   const [reason, setReason] = useState(a?.compReason ?? 'SALES_CONTRACT');
   const [until, setUntil] = useState(toDateInput(a?.compedUntil ?? null));
   // A fresh attestation for these terms: an earlier sign-off is shown, never carried over.
@@ -365,7 +366,7 @@ function CompForm({ data, busy, live, onSubmit }: { data: BillingData; busy: boo
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Plan">
               <select className={inputClass} value={planKey} onChange={(e) => setPlanKey(e.target.value)}>
-                {data.plans.filter((p) => p.active || p.key === a?.planKey).map((p) => (
+                {choices.map((p) => (
                   <option key={p.key} value={p.key}>
                     {p.name}
                     {p.active ? '' : ' (retired: kept for this organization only)'}
@@ -584,8 +585,8 @@ function GraceForm({ data, busy, onSubmit }: { data: BillingData; busy: boolean;
 function FecForm({ account, signOff, busy, onSubmit }: { account: Account | null; signOff: boolean; busy: boolean; onSubmit: Submit }) {
   const [value, setValue] = useState(account?.fecCommitteeId ?? '');
   const [approvedBy, setApprovedBy] = useState('');
-  // A federal committee on an arranged plan (its own, its payer's, or the default legacy one
-  // when it has no account yet) needs counsel's sign-off; the server says when.
+  // A federal committee on an arranged plan (its own, or its payer's) needs counsel's sign-off;
+  // the server says when.
   const needsSignOff = !!value.trim() && value.trim().toUpperCase() !== (account?.fecCommitteeId ?? '') && signOff;
   return (
     <Card title="FEC committee" emoji="🏛️">

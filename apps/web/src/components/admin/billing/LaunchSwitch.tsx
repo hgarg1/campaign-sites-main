@@ -1,9 +1,9 @@
 'use client';
 
 /**
- * BILL-22 (docs/BILLING_PLAN.md): the launch switch. Shows whether payment is enforced and which
- * plan new organizations start on, the checklist that must pass before either goes live, and
- * (with billing:plans) changes them. Turning enforcement off is always allowed.
+ * BILL-22 (docs/BILLING_PLAN.md): the launch switch. Shows whether payment is enforced, the
+ * checklist that must pass before it goes on, and (with billing:plans) turns it on or off.
+ * Turning enforcement off is always allowed. B14: new organizations always start on Free.
  */
 import { useCallback, useEffect, useState } from 'react';
 import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
@@ -12,28 +12,13 @@ import { useConfirm } from '@/components/ui/ConfirmDialog';
 import type { ChecklistItem } from '@/lib/billing/launch';
 
 interface LaunchData {
-  config: { enforce: boolean; defaultPlan: string };
+  config: { enforce: boolean };
   checklist: ChecklistItem[];
   manualSteps: string[];
-  withoutAccount: number;
-  legacyDays: number;
-}
-
-interface PlanChoice {
-  key: string;
-  name: string;
-  active: boolean;
-  selfServe: boolean;
-  priceUsdMonthly: number | null;
 }
 
 const inputClass = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500';
-const dateIn = (days: number) => {
-  const d = new Date(Date.now() + days * 86_400_000);
-  return d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
-};
-
-export function LaunchSwitch({ plans, canChange, onChanged }: { plans: PlanChoice[]; canChange: boolean; onChanged: () => void }) {
+export function LaunchSwitch({ canChange, onChanged }: { canChange: boolean; onChanged: () => void }) {
   const { showToast } = useToast();
   const { confirm } = useConfirm();
   const [data, setData] = useState<LaunchData | null>(null);
@@ -41,7 +26,6 @@ export function LaunchSwitch({ plans, canChange, onChanged }: { plans: PlanChoic
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState('');
   const [checked, setChecked] = useState<boolean[]>([]);
-  const [nextPlan, setNextPlan] = useState('');
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -50,7 +34,6 @@ export function LaunchSwitch({ plans, canChange, onChanged }: { plans: PlanChoic
       if (!res.ok) throw new Error();
       const body = (await res.json()) as LaunchData;
       setData(body);
-      setNextPlan((p) => p || body.config.defaultPlan);
     } catch {
       setFailed(true);
     }
@@ -82,13 +65,10 @@ export function LaunchSwitch({ plans, canChange, onChanged }: { plans: PlanChoic
   }
   if (!data) return <p className="text-sm text-gray-600 sm:col-span-2">Loading the launch checklist…</p>;
 
-  const planName = (key: string) => plans.find((p) => p.key === key)?.name ?? key;
-  const choices = plans.filter((p) => p.key === 'legacy' || (p.active && p.selfServe && p.priceUsdMonthly !== null));
   const ready = data.checklist.every((c) => c.ok);
   const confirmed = data.manualSteps.every((_, i) => checked[i]);
-  const legacyUntil = dateIn(data.legacyDays);
 
-  const send = async (change: { enforce?: boolean; defaultPlan?: string }, done: string) => {
+  const send = async (change: { enforce: boolean }, done: string) => {
     setBusy(true);
     try {
       const res = await fetch('/api/admin/billing/launch', {
@@ -127,50 +107,18 @@ export function LaunchSwitch({ plans, canChange, onChanged }: { plans: PlanChoic
       destructive: !on,
       body: on ? (
         <p>
-          Once any grace ends, an organization without a paid or arranged plan can’t start builds, AI actions, photo cut-outs or addition previews.
-          Its sites, domains and forms stay live, and it can still publish. Organizations on Legacy are unaffected until their Legacy ends.
+          Once any grace ends, an organization whose paid or arranged plan has ended can’t start builds, AI actions, photo cut-outs or addition
+          previews. Its sites, domains and forms stay live, and it can still publish. Free never builds or publishes, enforced or not.
         </p>
       ) : (
-        <p>Nothing will be refused for non-payment; refusals are only logged. Plan limits and features still apply.</p>
+        <p>Nothing will be refused for non-payment; refusals are only logged. Plan limits and features still apply, and Free stays drafts only.</p>
       ),
     });
     if (ok === null) return;
     await send({ enforce: on }, on ? 'Payment is enforced' : 'Payment is no longer enforced');
   };
 
-  const changeDefault = async () => {
-    if (!reason.trim()) {
-      showToast('error', 'Not changed', 'Give a reason first.');
-      return;
-    }
-    if (nextPlan === data.config.defaultPlan) return;
-    const leavingLegacy = data.config.defaultPlan === 'legacy' && nextPlan !== 'legacy';
-    const ok = await confirm({
-      title: `New organizations start on ${planName(nextPlan)}?`,
-      emoji: '🆕',
-      confirmLabel: `Start them on ${planName(nextPlan)}`,
-      body: leavingLegacy ? (
-        <>
-          <p>Organizations created from now on start on {planName(nextPlan)} and pay for it online.</p>
-          <p className="mt-2">
-            {data.withoutAccount.toLocaleString()} {data.withoutAccount === 1 ? 'organization has' : 'organizations have'} no account yet. Each keeps
-            Legacy until {legacyUntil}. Their owners are told over the next few hours, then 14 and 3 days before it ends. If new organizations go back to starting on Legacy, their end date is removed.
-          </p>
-        </>
-      ) : nextPlan === 'legacy' ? (
-        <p>
-          Organizations created from now on start on Legacy. Organizations whose Legacy was given an end date at launch get Legacy back with no end
-          date, even if it has already ended. Other organizations keep their plans.
-        </p>
-      ) : (
-        <p>Organizations created from now on start on {planName(nextPlan)}. Organizations that exist keep their plans.</p>
-      ),
-    });
-    if (ok === null) return;
-    await send({ defaultPlan: nextPlan }, `New organizations start on ${planName(nextPlan)}`);
-  };
-
-  const goingLive = (!data.config.enforce || nextPlan !== 'legacy') && !(ready && confirmed);
+  const goingLive = !data.config.enforce && !(ready && confirmed);
   return (
     <div className="space-y-4 rounded-xl border border-gray-200 bg-white p-4 sm:col-span-2">
       <div className="grid gap-4 sm:grid-cols-2">
@@ -181,26 +129,23 @@ export function LaunchSwitch({ plans, canChange, onChanged }: { plans: PlanChoic
           <p className="mt-1 text-lg font-semibold text-gray-900">{data.config.enforce ? 'On' : 'Off'}</p>
           <p className="mt-1 text-xs text-gray-600">
             {data.config.enforce
-              ? 'An organization without a paid or arranged plan, once any grace period ends, can’t start builds, AI actions, photo cut-outs or addition previews. Its sites stay live.'
-              : 'Nothing is refused for non-payment; it is only logged. Plan limits and features apply either way.'}
+              ? 'An organization whose paid or arranged plan has ended, once any grace period ends, can’t start builds, AI actions, photo cut-outs or addition previews. Its sites stay live.'
+              : 'Nothing is refused for non-payment; it is only logged. Plan limits and features apply either way, and Free stays drafts only.'}
           </p>
         </div>
         <div>
           <p className="text-sm font-medium text-gray-700">
-            <span aria-hidden="true">🆕</span> Plan for new organizations
+            <span aria-hidden="true">🆓</span> New organizations
           </p>
-          <p className="mt-1 text-lg font-semibold text-gray-900">{planName(data.config.defaultPlan)}</p>
-          <p className="mt-1 text-xs text-gray-600">
-            {data.config.defaultPlan === 'legacy'
-              ? `They get Legacy, with no charge. ${data.withoutAccount.toLocaleString()} ${data.withoutAccount === 1 ? 'has' : 'have'} no account yet.`
-              : 'They choose and pay for a plan on their billing page.'}
+          <p className="mt-1 text-sm text-gray-800">
+            New organizations start on Free (drafts only). Enforcement decides whether plans that have ended still build.
           </p>
         </div>
       </div>
 
       <div>
         <h3 className="text-sm font-semibold text-gray-900">
-          <span aria-hidden="true">🧾</span> Before either goes live
+          <span aria-hidden="true">🧾</span> Before payment is enforced
         </h3>
         <ul className="mt-2 space-y-1.5" aria-label="Launch checklist">
           {data.checklist.map((c) => (
@@ -230,30 +175,12 @@ export function LaunchSwitch({ plans, canChange, onChanged }: { plans: PlanChoic
       </div>
 
       {canChange ? (
-        <div className="grid gap-3 border-t border-gray-100 pt-4 sm:grid-cols-[1fr,auto,auto] sm:items-end">
+        <div className="grid gap-3 border-t border-gray-100 pt-4 sm:grid-cols-[1fr,auto] sm:items-end">
           <label className="block text-sm">
             <span className="mb-1 block font-medium text-gray-700">Reason</span>
             <input className={inputClass} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} placeholder="Launch of online billing" />
           </label>
-          <label className="block text-sm">
-            <span className="mb-1 block font-medium text-gray-700">New organizations start on</span>
-            <select className={inputClass} value={nextPlan} onChange={(e) => setNextPlan(e.target.value)}>
-              {choices.map((p) => (
-                <option key={p.key} value={p.key}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={changeDefault}
-              disabled={busy || nextPlan === data.config.defaultPlan || (nextPlan !== 'legacy' && !(ready && confirmed))}
-              className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <span aria-hidden="true">🆕</span> Change
-            </button>
             <button
               type="button"
               onClick={toggleEnforce}
@@ -266,15 +193,15 @@ export function LaunchSwitch({ plans, canChange, onChanged }: { plans: PlanChoic
             </button>
           </div>
           {goingLive && (
-            <p className="text-xs text-gray-600 sm:col-span-3">
-              <span aria-hidden="true">🔒</span> Enforcing payment, or starting new organizations on a paid plan, waits for every item above to be done
-              and checked. Stopping enforcement or going back to Legacy never waits (it is still made on production).
+            <p className="text-xs text-gray-600 sm:col-span-2">
+              <span aria-hidden="true">🔒</span> Enforcing payment waits for every item above to be done and checked. Stopping enforcement never waits
+              (it is still made on production).
             </p>
           )}
         </div>
       ) : (
         <p className="text-xs text-gray-600">
-          <span aria-hidden="true">🔒</span> Changing these needs the billing:plans claim.
+          <span aria-hidden="true">🔒</span> Changing this needs the billing:plans claim.
         </p>
       )}
     </div>

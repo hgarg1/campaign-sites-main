@@ -164,7 +164,7 @@ async function alert(title: string, message: string, data: Record<string, unknow
  *
  * A subscription that is not yet the account's takes it over only once it is paid (active or
  * trialing): a declined card or an abandoned 3D Secure check leaves it `incomplete`, then
- * `incomplete_expired`, and must not cost an org its plan (Legacy included). It replaces the
+ * `incomplete_expired`, and must not cost an org its plan. It replaces the
  * current one only when that one has ended in Stripe (re-read, so an old subscription's late
  * `deleted` event cannot make a legitimate new one look like a second). It never lands on an
  * org billed through a payer (B6: nobody pays twice); the admins are told to refund it.
@@ -238,7 +238,7 @@ export async function syncSubscription(stripe: Stripe, subscriptionId: string, c
     const newer = ctx.eventCreated && (!acct.stripeSyncedAt || ctx.eventCreated > acct.stripeSyncedAt) ? ctx.eventCreated : acct.stripeSyncedAt;
     // The Enterprise price our team set for this org (BILL-18) is the arrangement taking its next step: no alert.
     const offered = !!acct.enterprisePriceId && plan.item.price.id === acct.enterprisePriceId;
-    if (!isCurrent && !offered && acct.status === 'COMPED' && acct.compReason && acct.compReason !== 'LEGACY' && (!acct.compedUntil || acct.compedUntil > now)) {
+    if (!isCurrent && !offered && acct.status === 'COMPED' && acct.compReason && (!acct.compedUntil || acct.compedUntil > now)) {
       endedComp = acct.compReason;
     }
     if (!isCurrent && !offered && plan.planKey === 'enterprise' && plan.priceOrgId === orgId) staleOffer = { set: acct.enterprisePriceId };
@@ -255,7 +255,7 @@ export async function syncSubscription(stripe: Stripe, subscriptionId: string, c
         stripeMonthlyCents: monthlyCents(plan.item),
         graceEndsAt,
         stripeSyncedAt: newer,
-        // A paid subscription taking over ends a comp (Legacy included): the plan is what they bought.
+        // A paid subscription taking over ends a comp, and Free (B14): the plan is what they bought.
         ...(isCurrent ? {} : { compReason: null, compedUntil: null, checkoutSessionId: null }),
       },
     });

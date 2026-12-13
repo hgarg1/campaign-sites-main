@@ -10,6 +10,7 @@ import { currentPasswordPolicy, sessionMaxAgeSeconds } from '../../../../lib/sec
 import { setPasswordSessionCookies } from '@/lib/sign-in-cookies';
 import { recordLastLogin } from '@/lib/last-login';
 import { logger } from '@/lib/logger';
+import { entitlements, onFreePlan } from '@/lib/billing/entitlements';
 import { checkThrottle, clientIp, recordFailure, retryMessage } from '../../../../lib/auth-throttle';
 import { isDatabaseEnabled } from '../../../../lib/runtime-config';
 import {
@@ -265,6 +266,7 @@ export async function POST(request: NextRequest) {
 
     // The account this intake creates, if it creates one: it is signed in once the intake is saved.
     let createdUserId: string | null = null;
+    let intakeOrgId: string | null = null;
 
     const intakeId: string = await prisma.$transaction(async (tx: any) => {
       let userId = existingUser?.id;
@@ -366,6 +368,7 @@ export async function POST(request: NextRequest) {
         },
         select: { id: true },
       });
+      intakeOrgId = organizationId;
       return intake.id;
     });
 
@@ -376,12 +379,21 @@ export async function POST(request: NextRequest) {
     // A new account has just chosen its password here, so it is signed in, as the login route
     // would: otherwise "Continue" lands on a page that sends it back to log in. An existing
     // account is not: it may need a passkey or a new password, which only the login checks.
+    // B14: whether the organization is on Free, so the completion screen says so only when it is
+    // (an existing organization may be paying). A new one is, if its plan can't be read.
+    let onFree = !existingUserMode;
+    try {
+      if (intakeOrgId) onFree = onFreePlan(await entitlements(intakeOrgId));
+    } catch (err) {
+      logger.warn('Could not read the plan of the organization an intake was added to', 'billing', { error: err instanceof Error ? err.message : String(err) });
+    }
     const body = {
       success: true,
       message: existingUserMode
         ? 'Your new campaign has been added to your account.'
         : 'Your account and intake have been created successfully.',
       nextStep: 'Check your email for onboarding instructions.',
+      onFree,
     };
     if (!createdUserId) return NextResponse.json({ ...body, signedIn: false });
     try {

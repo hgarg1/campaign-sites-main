@@ -32,7 +32,7 @@ jest.mock('@/lib/addition-fit-runner', () => ({ startAdditionFit: jest.fn() }));
 const mockEntitlements = jest.fn(async () => require('../billing/helpers').fakeEntitlements());
 jest.mock('@/lib/billing/entitlements', () => ({ ...jest.requireActual('@/lib/billing/entitlements'), entitlements: () => mockEntitlements() }));
 jest.mock('@/lib/addition-stale', () => ({ reconcileStale: jest.fn() }));
-const mockComponentPlan = jest.fn(async (_o: string): Promise<Record<string, unknown>> => ({ included: true, planName: 'Legacy', refusal: null }));
+const mockComponentPlan = jest.fn(async (_o: string): Promise<Record<string, unknown>> => ({ included: true, planName: 'Enterprise', refusal: null }));
 jest.mock('@/lib/billing/gates', () => ({ ...jest.requireActual('@/lib/billing/gates'), componentPlan: (o: string) => mockComponentPlan(o) }));
 jest.mock('@/lib/addition-approval', () => ({
   askForApproval: jest.fn(),

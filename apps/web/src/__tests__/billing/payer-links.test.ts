@@ -112,6 +112,44 @@ describe('after a hierarchy change', () => {
     expect(carryMemberMonth).not.toHaveBeenCalled();
   });
 
+  it('B14: an org on Free of its own keeps its paying payer’s plan as an ended one: 14 days of grace, then ended (B13)', async () => {
+    state.accounts.set('party', account('party', { planKey: 'growth', status: 'ACTIVE' }));
+    state.accounts.set('city', account('city', { billedByOrgId: 'party', planKey: 'free' }));
+    state.ancestors.delete('party>city');
+    expect(await settleEndedLinks('county', NOW)).toEqual({ ended: ['city'] });
+    const city = state.accounts.get('city')!;
+    expect(city).toMatchObject({ billedByOrgId: null, planKey: 'growth', status: 'CANCELED', graceEndsAt: new Date('2026-12-24T12:00:00Z') });
+    const { planEnded, standingOf } = jest.requireActual('@/lib/billing/entitlements');
+    expect(standingOf(city, NOW)).toBe('grace');
+    expect(planEnded({ stripeSubscriptionId: null, ...city }, new Date('2026-12-25T00:00:00Z'))).toBe(true);
+  });
+
+  it('B4: never more than the payer had: a payer in grace passes on only what is left of it; a lapsed one, none', async () => {
+    const payerGrace = new Date('2026-12-15T12:00:00Z');
+    state.accounts.set('party', account('party', { planKey: 'growth', status: 'PAST_DUE', graceEndsAt: payerGrace }));
+    state.accounts.set('city', account('city', { billedByOrgId: 'party', planKey: 'free' }));
+    state.ancestors.delete('party>city');
+    await settleEndedLinks('county', NOW);
+    expect(state.accounts.get('city')).toMatchObject({ planKey: 'growth', status: 'CANCELED', graceEndsAt: payerGrace });
+
+    state.accounts.set('party', account('party', { planKey: 'enterprise', status: 'CANCELED', graceEndsAt: null }));
+    state.accounts.set('city', account('city', { billedByOrgId: 'party', planKey: 'free' }));
+    await settleEndedLinks('county', NOW);
+    const city = state.accounts.get('city')!;
+    expect(city).toMatchObject({ planKey: 'enterprise', status: 'CANCELED', graceEndsAt: NOW }); // now, not null: in the notice window, so its `ended` notice is sent
+    // Ended at once: no paid features, but its live site still publishes (B13), and a plan to buy.
+    const { planEnded } = jest.requireActual('@/lib/billing/entitlements');
+    expect(planEnded({ stripeSubscriptionId: null, ...city }, NOW)).toBe(true);
+  });
+
+  it('B14: a payer that was itself on Free leaves the org on Free: there was no plan to keep', async () => {
+    state.accounts.set('party', account('party', { planKey: 'free' }));
+    state.accounts.set('city', account('city', { billedByOrgId: 'party', planKey: 'free' }));
+    state.ancestors.delete('party>city');
+    await settleEndedLinks('county', NOW);
+    expect(state.accounts.get('city')).toMatchObject({ billedByOrgId: null, planKey: 'free', graceEndsAt: null });
+  });
+
   it('gives no grace to an org whose own plan is still good', async () => {
     state.accounts.set('city', account('city', { billedByOrgId: 'party', status: 'ACTIVE' }));
     state.ancestors.delete('party>city');

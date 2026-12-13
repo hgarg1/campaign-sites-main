@@ -55,6 +55,7 @@ import {
 import { getProvisioningLimits } from '@/lib/provisioning-limits';
 import { expireApproval, publishWhenApproved, remindApprovers, requestApproval } from '@/lib/release-approvals';
 import { publishWebsite, unavailableComponents } from '@campaignsites/provisioning-core';
+import { publishRefusal } from '@/lib/billing/gates';
 import type { ApprovalDecision, AuditOutcome } from './provision-site-shared';
 
 export { sectionsToWrite } from './provision-site-shared';
@@ -692,6 +693,9 @@ export async function settleApprovalStep(
     return { live: false, held: 'Approved. Publish it from the release history when you are ready.', decision: 'approved' };
   }
   await assertStillActive(input, runId);
+  // B14: an approval never puts a Free organization's site live.
+  const free = await publishRefusal(input.organizationId);
+  if (free) return { live: false, held: `Approved. ${free.error}`, decision: 'approved' };
   const site = await prisma.website.findUnique({ where: { id: input.websiteId }, select: { id: true, slug: true, organizationId: true, liveReleaseId: true } });
   if (!site) throw new FatalError('The website no longer exists');
   const published = await publishWebsite(site, decision.userId, { releaseId, runId });

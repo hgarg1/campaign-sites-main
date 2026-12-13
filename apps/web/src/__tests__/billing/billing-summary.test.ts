@@ -27,9 +27,9 @@ jest.mock('@/lib/billing/entitlements', () => {
   const plan = (key: string, name: string, price: number | null, selfServe: boolean, sortOrder: number, active = true) =>
     [key, { key, name, priceUsdMonthly: price, selfServe, active, sortOrder, limits: { sites: 1, customDomains: 0, buildsPerMonth: 20, llmBudgetUsdPerMonth: 100, storageBytes: 2 * GB }, features: {} }];
   return {
-    LEGACY_PLAN: 'legacy',
+    FREE_PLAN: 'free',
     billingPlans: jest.fn(async () => new Map([
-      plan('growth', 'Growth', 299, true, 2), plan('legacy', 'Legacy', null, false, 0), plan('starter', 'Starter', 99, true, 1),
+      plan('growth', 'Growth', 299, true, 2), plan('free', 'Free', 0, false, 0), plan('starter', 'Starter', 99, true, 1),
       plan('enterprise', 'Enterprise', null, false, 3), plan('old', 'Old', 49, true, 4, false),
     ] as never)),
     entitlements: jest.fn(async () => state.ent),
@@ -60,8 +60,9 @@ beforeEach(() => {
 describe('billingSummary', () => {
   it('an owner gets the account, invoices (no drafts), the plans on sale in order, and may change it', async () => {
     const s = await billingSummary('o1', 'OWNER');
-    expect(s).toMatchObject({ canChange: true, online: 'on', paying: true, account: { legacy: false, arranged: false, subscribed: true, cancelled: false, hasCustomer: true }, invoicesFailed: false });
-    expect(s.plans.map((p) => p.key)).toEqual(['starter', 'growth', 'enterprise']);
+    expect(s).toMatchObject({ canChange: true, online: 'on', paying: true, account: { arranged: false, subscribed: true, cancelled: false, hasCustomer: true }, invoicesFailed: false });
+    // B14: Free is shown first, as where the org started; never bought.
+    expect(s.plans.map((p) => p.key)).toEqual(['free', 'starter', 'growth', 'enterprise']);
     expect(s.invoices).toEqual([{ id: 'in_1', number: 'A-0001', created: new Date(1765400000 * 1000).toISOString(), totalUsd: 99, status: 'paid', url: 'https://invoice.stripe.com/i/1' }]);
     expect(invoicesList).toHaveBeenCalledWith({ customer: 'cus_1', limit: 6 });
     expect(planUsage).toHaveBeenCalledWith('o1', 'manager');
@@ -86,12 +87,17 @@ describe('billingSummary', () => {
     expect(invoicesList).not.toHaveBeenCalled();
   });
 
-  it('Legacy, an arranged plan and an ended subscription read as such', async () => {
-    state.account = { planKey: 'legacy', status: 'COMPED', compReason: 'LEGACY', compedUntil: null, stripeCustomerId: null, stripeSubscriptionId: null };
-    expect((await billingSummary('o1', 'OWNER')).account).toEqual({ legacy: true, arranged: false, subscribed: false, cancelled: false, hasCustomer: false, enterpriseOffer: null });
-    state.account = { planKey: 'growth', status: 'COMPED', compReason: 'NONPROFIT', compedUntil: new Date(Date.now() + DAY), stripeCustomerId: null, stripeSubscriptionId: null };
-    expect((await billingSummary('o1', 'OWNER')).account).toMatchObject({ legacy: false, arranged: true });
-    state.account = { planKey: 'growth', status: 'COMPED', compReason: 'NONPROFIT', compedUntil: new Date(Date.now() - DAY), stripeCustomerId: null, stripeSubscriptionId: null };
+  it('Free, an arranged plan and an ended subscription read as such', async () => {
+    state.account = { planKey: 'free', status: 'NONE', compReason: null, compedUntil: null, stripeCustomerId: null, stripeSubscriptionId: null };
+    state.usage = usage({ plan: { key: 'free', name: 'Free' } });
+    expect((await billingSummary('o1', 'OWNER')).account).toEqual({ arranged: false, subscribed: false, cancelled: false, hasCustomer: false, enterpriseOffer: null });
+    state.usage = usage();
+    state.account = { planKey: 'growth', status: 'COMPED', compReason: 'SALES_CONTRACT', compedUntil: new Date(Date.now() + DAY), stripeCustomerId: null, stripeSubscriptionId: null };
+    expect((await billingSummary('o1', 'OWNER')).account).toMatchObject({ arranged: true });
+    // Phase 7: the test orgs Legacy became are arranged Starter.
+    state.account = { planKey: 'starter', status: 'COMPED', compReason: 'INTERNAL_TEST', compedUntil: null, stripeCustomerId: null, stripeSubscriptionId: null };
+    expect((await billingSummary('o1', 'OWNER')).account).toMatchObject({ arranged: true });
+    state.account = { planKey: 'growth', status: 'COMPED', compReason: 'SALES_CONTRACT', compedUntil: new Date(Date.now() - DAY), stripeCustomerId: null, stripeSubscriptionId: null };
     expect((await billingSummary('o1', 'OWNER')).account).toMatchObject({ arranged: false });
     state.account = { planKey: 'growth', status: 'CANCELED', compReason: null, compedUntil: null, stripeCustomerId: 'cus_1', stripeSubscriptionId: 'sub_1' };
     expect(await billingSummary('o1', 'OWNER')).toMatchObject({ paying: false, account: { subscribed: false, cancelled: true, hasCustomer: true } });
@@ -99,7 +105,7 @@ describe('billingSummary', () => {
 
   it('BILL-18: the Enterprise price our team set shows until it is being paid', async () => {
     const offered = { enterprisePriceId: 'price_ent', enterpriseAmountCents: 1_200_000, enterpriseInterval: 'year' };
-    state.account = { planKey: 'legacy', status: 'COMPED', compReason: 'LEGACY', compedUntil: null, stripeCustomerId: null, stripeSubscriptionId: null, ...offered };
+    state.account = { planKey: 'free', status: 'NONE', compReason: null, compedUntil: null, stripeCustomerId: null, stripeSubscriptionId: null, ...offered };
     expect((await billingSummary('o1', 'OWNER')).account?.enterpriseOffer).toEqual({ amountUsd: 12_000, interval: 'year' });
     state.account = { planKey: 'enterprise', status: 'ACTIVE', compReason: null, compedUntil: null, stripeCustomerId: 'cus_1', stripeSubscriptionId: 'sub_1', ...offered };
     expect((await billingSummary('o1', 'OWNER')).account?.enterpriseOffer).toBeNull();
@@ -110,10 +116,10 @@ describe('billingSummary', () => {
     expect((await billingSummary('o1', 'MEMBER')).account).toBeNull();
   });
 
-  it('an org with no account row reads the default plan', async () => {
+  it('an org with no account row reads the default plan (Free)', async () => {
     state.account = null;
-    state.usage = usage({ plan: { key: 'legacy', name: 'Legacy' } });
-    expect(await billingSummary('o1', 'OWNER')).toMatchObject({ paying: false, account: { legacy: true, arranged: false, subscribed: false, cancelled: false, hasCustomer: false } });
+    state.usage = usage({ plan: { key: 'free', name: 'Free' } });
+    expect(await billingSummary('o1', 'OWNER')).toMatchObject({ paying: false, account: { arranged: false, subscribed: false, cancelled: false, hasCustomer: false } });
   });
 
   it('is off without Stripe, without the webhook secret, or before the catalogue sync', async () => {
@@ -167,7 +173,7 @@ describe('billingSummary', () => {
 
 describe('billingStanding', () => {
   const ent = (over: Row = {}) => ({
-    organizationId: 'o1', payerOrgId: 'o1', plan: { name: 'Growth' }, status: 'ACTIVE', standing: 'good', ended: false, enforce: false,
+    organizationId: 'o1', payerOrgId: 'o1', plan: { key: 'growth', name: 'Growth' }, status: 'ACTIVE', standing: 'good', ended: false, enforce: false,
     compedUntil: null, graceEndsAt: null, ...over,
   });
 
@@ -191,6 +197,14 @@ describe('billingStanding', () => {
     expect(await billingStanding('o1', 'OWNER', NOW)).toMatchObject({ kind: null, until: null });
   });
 
+  it('B14: Free is its own kind, for everyone, its payer’s included', async () => {
+    state.ent = ent({ plan: { key: 'free', name: 'Free' }, status: 'NONE' });
+    expect(await billingStanding('o1', 'OWNER', NOW)).toMatchObject({ kind: 'free', canChange: true, until: null });
+    expect(await billingStanding('o1', 'MEMBER', NOW)).toMatchObject({ kind: 'free', canChange: false });
+    state.ent = ent({ payerOrgId: 'payer', plan: { key: 'free', name: 'Free' }, status: 'NONE' });
+    expect(await billingStanding('o1', 'OWNER', NOW)).toMatchObject({ kind: 'free', billedThrough: true, canChange: false });
+  });
+
   it('past due tells owners and admins the date; members get no date', async () => {
     const grace = new Date(NOW.getTime() + 5 * DAY);
     state.ent = ent({ status: 'PAST_DUE', standing: 'grace', graceEndsAt: grace });
@@ -206,9 +220,9 @@ describe('billingStanding', () => {
 
   it('a plan our team arranged warns its managers in the last two weeks only', async () => {
     state.ent = ent({ status: 'COMPED', compedUntil: new Date(NOW.getTime() + 10 * DAY) });
-    state.account = { compReason: 'NONPROFIT' };
+    state.account = { compReason: 'SALES_CONTRACT' };
     expect(await billingStanding('o1', 'OWNER', NOW)).toMatchObject({ kind: 'comp_ending', arranged: true });
-    state.account = { compReason: 'LEGACY' };
+    state.account = { compReason: null };
     expect(await billingStanding('o1', 'OWNER', NOW)).toMatchObject({ kind: 'comp_ending', arranged: false });
     expect(await billingStanding('o1', 'MEMBER', NOW)).toMatchObject({ kind: null });
     state.ent = ent({ status: 'COMPED', compedUntil: new Date(NOW.getTime() + 20 * DAY) });

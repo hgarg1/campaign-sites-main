@@ -4,18 +4,19 @@
 entitlements) and the deferred decision D5 with data an admin can change. Each phase ships only
 after UI/UX, security and billing what-if audits report clean.
 
-A campaign picks Starter or Growth on `/pricing` and pays by card through Stripe. Parties and
+A new organization starts on **Free**, for drafts (B14, Phase 7). To build and publish, a campaign picks Starter or Growth on `/pricing` and pays by card through Stripe. Parties and
 agencies on Enterprise pay a price agreed with our team, through Stripe Checkout too (BILL-18). What each plan allows is **data** (plan rows plus per-org
 overrides), checked wherever the app spends money or delivers a paid feature. A missed payment
 never takes a live campaign site down.
 
 ## The rules that shape everything
 
-- **Billing never takes a site down, and never blocks publishing.** A lapsed org cannot start
-  work that costs us money: builds, AI actions, site-addition fits, photo cut-outs. Everything
-  else keeps working: live sites, domains, forms, donate links, publishing and rolling back
-  releases it already has (election-night pages and disclaimer fixes cannot wait for a card),
-  reading, exporting, team management.
+- **Billing never takes a site down, and never blocks publishing for an org that has paid.** A
+  lapsed org cannot start work that costs us money: builds, AI actions, site-addition fits, photo
+  cut-outs. Everything else keeps working: live sites, domains, forms, donate links, publishing
+  and rolling back releases it already has (election-night pages and disclaimer fixes cannot wait
+  for a card), reading, exporting, team management. The one exception is Free (B14): an org that
+  has never had a plan has no site live to keep up, and does not publish until it chooses one.
 - **Plans are data, not code.** Limits and features live in `billing_plans`; an org can carry an
   override (a raised limit, a feature grant) with a reason and an expiry. D5 is decided by editing
   rows, not by a deploy. Public list prices are the exception: they are on `/pricing`, so they
@@ -24,44 +25,54 @@ never takes a live campaign site down.
   Webhooks copy Stripe's subscription state into `billing_accounts`. Every check reads our table,
   so a Stripe outage never blocks a page load, and a late or repeated webhook cannot grant access
   Stripe has not.
-- **Nothing changes for existing customers on any deploy.** The Phase 1 migration writes a
-  `legacy`/`comped` account for every org that exists (limits copied from today's
-  `provisioning.limits`). Only orgs created later read `billing.defaultPlan`.
-- **Enforcement of payment is a switch.** `billing.enforce` (SystemConfig) is off until Stripe is
-  live. With it off, plan limits and features still apply (legacy orgs see no change), but an org
-  without a paid subscription is not refused; the refusals it would get are logged.
+- **Nothing changes for existing customers on any deploy.** The Phase 1 migration wrote a
+  `legacy`/`comped` account for every org that existed. Phase 7 ended Legacy (decided 2026-12-12,
+  with no paying customers yet): every Legacy org, and every org without an account, became an
+  arranged Starter plan (`internal_test`, no end date) at no charge. Only orgs created later read
+  `billing.defaultPlan`, which is `free`.
+- **Enforcement of payment is a switch.** `billing.enforce` (SystemConfig), on in production
+  and locally since Phase 7. With it off, plan limits and features still apply, but an org whose
+  paid plan lapsed is not refused; the refusals it would get are logged. Free is refused whether
+  the switch is on or off: it is a plan, not a lapse. So the switch is the valve for paid plans
+  only: with it off, a plan that has ended still builds, on the ended limits (B13); Free never
+  builds. It is the only switch: the plan new organizations start on is always Free (B14).
 
 ## Decisions (defaults taken; each is data or a switch, so changing one needs no code)
 
 | # | Decision | Default built | Who confirms |
 |---|---|---|---|
 | B1 | Tier limits and features (was D5) | From `/pricing` (the public promise), then the SITE_EXPERIENCE_DESIGN §5 proposal; see the table below | Product |
-| B2 | Free tier or trial | **None.** Signing up and the draft site stay free; the first build needs a plan once `billing.enforce` is on. A free or discounted service to a federal campaign may be a prohibited corporate in-kind contribution unless offered on the same terms to non-political customers; the election lawyer reviewing D2 should review plan terms before a trial or discount is added | Counsel |
+| B2 | Free tier or trial | **Free, for drafts (B14); no trial.** Signing up and the draft site are free; the first build needs a paid plan. A free or discounted service to a federal campaign may be a prohibited corporate in-kind contribution unless offered on the same terms to non-political customers: **Free must stay the same for every customer** (it is on `/pricing`, and `set_comp` refuses to arrange it). The arranged Starter plans the Legacy orgs became in Phase 7 are internal test orgs (`internal_test`); one that turns out to be a real campaign needs counsel's sign-off like any comp (B9). The election lawyer reviewing D2 should review plan terms before a trial or discount is added | Counsel |
 | B3 | Provider | **Stripe** via the Vercel Marketplace (Checkout, Billing, Customer Portal, Invoicing, Tax). We are the merchant, so receipts name us, which treasurers need for disbursement reports | Done |
 | B4 | Grace after a failed payment | 14 days of full service with a banner, while Stripe retries; then `lapsed` | Product |
 | B5 | Plan changes | Upgrades now, and the higher limits apply at once; the prorated difference is charged at once (`always_invoice`, decided 2026-12-11, BILL-24), not added to the next invoice. Downgrades and cancellations at the period end (the portal is configured to schedule them). A downgrade never breaks a live site: sites and domains over the new limit keep serving and can still be rebuilt within the build quota; the org just cannot add more | Product |
 | B6 | Who pays in a hierarchy | Each org pays for itself, unless an admin bills it through an ancestor (`billedByOrgId`). It then gets the payer's plan and standing, and **the payer's monthly build quota and LLM budget are pooled** across the payer and every org billed through it (per-child budgets would let 50 children spend 50 budgets). Usage is still counted per org, so a party can see what each campaign used; whether a party paying for a candidate's site must be reported per candidate (in-kind or coordinated expenditure) is for counsel | Product, counsel |
 | B7 | Who manages billing in a tenant | View: OWNER and ADMIN. Change plan, payment method, cancel: OWNER. Both by direct membership only | Done |
 | B8 | Annual terms, discounts | Through sales: an admin sets the organization's own Enterprise price, monthly or yearly (BILL-18), which its owner pays through Checkout. **Decided 2026-12-12:** no invoiced, net-terms subscriptions: Managed Payments (B10) covers only subscriptions bought through Checkout or Payment Links, so an API-made invoiced one would make us the seller, owing the sales tax | Decided |
-| B9 | Comps and legacy | A comp has a reason code and may have an end date (`compedUntil`); owners are told 14 and 3 days before it ends, and it then reverts to no paid plan (lapsed only once `billing.enforce` is on). Reason codes: `sales_contract`, `service_credit`, `internal_test`, `legacy`. An org can carry its FEC committee id (`fecCommitteeId`); a comp for an org that has one is refused unless the admin records counsel's sign-off (`compApprovedBy`, `compApprovedAt`) (B2). **Legacy** gets an end date with 60 days' notice when product picks one; legacy orgs can move to a paid plan themselves at any time | Product, counsel |
+| B9 | Comps and legacy | A comp has a reason code and may have an end date (`compedUntil`); owners are told 14 and 3 days before it ends, and it then reverts to no paid plan (lapsed only once `billing.enforce` is on). Reason codes: `sales_contract`, `service_credit`, `internal_test` (`legacy` was removed in Phase 7). An org can carry its FEC committee id (`fecCommitteeId`); a comp for an org that has one is refused unless the admin records counsel's sign-off (`compApprovedBy`, `compApprovedAt`) (B2). **Legacy** ended in Phase 7 (B14) | Product, counsel |
 | B10 | Sales tax | **Decided 2026-12-11: Stripe Managed Payments** (Stripe is merchant of record and handles sales tax) in the live account. Products carry tax code `txcd_10103001` (SaaS, business use), which Managed Payments needs; the sandbox end-to-end run used Managed Payments too. Billing address collected in Checkout; `/pricing` says prices exclude applicable tax. The admin Stripe card's "Stripe Tax isn’t active" note is expected under Managed Payments | Decided |
-| B12 | Site additions that need a new component | **Decided 2026-12-10, as below; BILL-20 builds it.** A request the catalogue can serve costs model budget only (counted). One that needs engineers to build a component costs staff time, the most expensive thing the platform does. Default: Legacy and Enterprise include it; on Starter and Growth the request still reaches staff, the tenant is told it is an Enterprise service or quoted (B8), and a tenant-scoped component (ADD A4) is invoiced as a one-off build. BILL-20 adds the `customComponents` feature | Decided |
-| B13 | What an ended plan gives | **Decided 2026-12-11; BILL-23 builds it.** An account whose plan ended keeps no paid features and gets the limits of the cheapest self-serve plan on sale (Starter), not the default plan's: that is Legacy today, which has no limits. Existing sites and domains keep serving (B5); the org just cannot add more over the limits. "Ended", once any grace has run out (B4: full service until then): cancelled or its Stripe customer deleted; a subscription left unpaid (past due or unpaid, whatever Stripe's retry setting does next: the Phase 4 security audit showed letting renewals fail would otherwise keep a plan); a plan our team arranged past its date. `invoice.paid` restores everything at once | Decided |
+| B12 | Site additions that need a new component | **Decided 2026-12-10, as below; BILL-20 builds it.** A request the catalogue can serve costs model budget only (counted). One that needs engineers to build a component costs staff time, the most expensive thing the platform does. Default: Enterprise includes it (Legacy did until Phase 7); on Starter and Growth the request still reaches staff, the tenant is told it is an Enterprise service or quoted (B8), and a tenant-scoped component (ADD A4) is invoiced as a one-off build. BILL-20 adds the `customComponents` feature | Decided |
+| B13 | What an ended plan gives | **Decided 2026-12-11; BILL-23 builds it.** An account whose plan ended keeps no paid features and gets the limits of the cheapest self-serve plan on sale (Starter), not the default plan's (Legacy then, which had no limits; Free since Phase 7, which builds nothing). Existing sites and domains keep serving (B5); the org just cannot add more over the limits. "Ended", once any grace has run out (B4: full service until then): cancelled or its Stripe customer deleted; a subscription left unpaid (past due or unpaid, whatever Stripe's retry setting does next: the Phase 4 security audit showed letting renewals fail would otherwise keep a plan); a plan our team arranged past its date. `invoice.paid` restores everything at once | Decided |
+| B14 | Free plan; Legacy ended | **Decided 2026-12-12 (Phase 7, BILL-30..34).** "They don't pay, they don't build": a `free` plan row (price 0, not sold online, sort first) is where every new organization starts, always. Free is in good standing, but building, editor AI, site-addition previews and fits, photo cut-outs and publishing are refused with 402 `free_plan` and `upgrade.needs` = the cheapest plan on sale (Starter), whether or not payment is enforced. Admin rebuilds are exempt. Editing drafts stays free. Legacy is gone: its row, its reason code and its notices; its orgs moved to an arranged Starter at no charge (B2). New organizations always start on Free (the stored default is ignored if it says otherwise); the launch switch only turns enforcement on or off | Decided |
 | B11 | CRM sync after a downgrade | An org that loses `crmSync` keeps syncing for 30 days with notices, then sync pauses; contributions are still recorded in the app and can be exported or re-synced after an upgrade | Product |
 
 ### Tiers (B1)
 
-| Entitlement | Legacy (existing orgs) | Starter $99/mo | Growth $299/mo | Enterprise (custom) |
+| Entitlement | Free (drafts, B14) | Starter $99/mo | Growth $299/mo | Enterprise (custom) |
 |---|---|---|---|---|
-| `sites` | unlimited | 1 | 5 | unlimited |
-| `customDomains` (org total) | unlimited | 0 | 5 | unlimited |
-| `buildsPerMonth` | today's `provisioning.limits` (50) | 20 | 50 | 200 |
-| `llmBudgetUsdPerMonth` | today's `provisioning.limits` ($500) | 100 | 500 | 2000 |
-| `storageBytes` (uploaded media) | unlimited | 2 GB | 10 GB | 100 GB |
-| `crmSync` (Salesforce, HubSpot) | ✓ | — | ✓ | ✓ |
-| `photoCutouts` (image pipeline) | ✓ | — | ✓ | ✓ |
-| `whiteLabel` | ✓ | — | add-on (override) | ✓ |
-| `childOrgs` (party hierarchies) | ✓ | — | — | ✓ |
+| `sites` | 1 (a draft) | 1 | 5 | unlimited |
+| `customDomains` (org total) | 0 | 0 | 5 | unlimited |
+| `buildsPerMonth` | 0 (refused: `free_plan`) | 20 | 50 | 200 |
+| `llmBudgetUsdPerMonth` | 0 (refused: `free_plan`) | 100 | 500 | 2000 |
+| `storageBytes` (uploaded media) | 500 MB | 2 GB | 10 GB | 100 GB |
+| `crmSync` (Salesforce, HubSpot) | — | — | ✓ | ✓ |
+| `photoCutouts` (image pipeline) | — | — | ✓ | ✓ |
+| `whiteLabel` | — | — | add-on (override) | ✓ |
+| `childOrgs` (party hierarchies) | — | — | — | ✓ |
+| publishing | — | ✓ | ✓ | ✓ |
+
+Legacy (unlimited, every feature) was the plan of the organizations that existed before billing;
+Phase 7 removed it.
 
 Builds and the LLM budget count by calendar month (UTC), as usage does today; a plan change
 moves the limit, not the month.
@@ -645,3 +656,98 @@ audits. The operations stories moved to Phase 6.)
 - Launch, for the owner, in order: press 🔄 Sync plans to Stripe; set the live account to cancel a
   disputed subscription at the period end; then on Billing & Plans, choose the plan new
   organizations start on and enforce payment when ready.
+
+### Phase 7 — Free, and the end of Legacy (2026-12-12)
+
+Asked 2026-12-12: "kill legacy plan everywhere and enforce payment in prod and local from now
+on"; new orgs that don't pay don't build, so a real Free tier for drafts (B14).
+
+- **BILL-30 · The Free plan — S.** A `free` row; `billing.defaultPlan` = `free`; `entitlements()`
+  reads an org without an account as Free (status `NONE`), in good standing.
+- **BILL-31 · Free is for drafts — M.** `requireNotFree()` before every paid action
+  (`requirePaidStanding`, now async): builds, editor AI, site-addition previews and fits, photo
+  cut-outs; and `publishRefusal()` on publishing (the publish route, go-live auto-publish, an
+  approved addition, the provisioning approval step). 402 `free_plan` with `upgrade.needs` =
+  the cheapest plan on sale. Admin rebuilds exempt.
+- **BILL-32 · End Legacy — S.** Migration `20261213090000_free_plan_end_legacy`: Legacy orgs and
+  orgs without an account become an arranged Starter (`internal_test`, no sign-off recorded, an
+  audit row each);
+  `billing.enforce` on; the `legacy` row and the `LEGACY` comp reason removed. The code loses
+  `LEGACY_PLAN`, the `legacy_ending` notices, and the launch switch's Legacy grant and restore.
+- **BILL-33 · Free in the tenant UI — S.** 🆓 banner and upgrade prompt; the billing page shows
+  Free as the current plan ("Drafts only") with nothing to buy; the build panel shows the prompt
+  instead of Rebuild; intake says the Free plan is for drafts and the welcome notice says how to
+  choose a plan.
+- **BILL-34 · Free on `/pricing` — XS.** A Free card first, a Free column in the comparison and
+  a "Is there a free plan?" answer.
+
+**Phase 7 as built (2026-12-12).**
+- `FREE_PLAN` replaces `LEGACY_PLAN` (`lib/billing/entitlements.ts`). `requireNotFree(ent, action)`
+  logs "Billing refused: Free plan" and answers in the action's words ("building your site",
+  "writing with AI", "making a photo cut-out", "previewing a site addition", "publishing"); billed
+  through a payer, it names the payer as on Free. `publishRefusal(orgId)` lives in
+  `lib/billing/gates.ts`. `planThatAllows` and `endedLimits` never point at Free.
+- Admin: `set_comp` refuses Free ("Free isn’t arranged"); `updatePlan` refuses retiring Free; the
+  plans table cannot untick it. An org without an account reads `NONE`, not the default comped, so
+  a sign-off (B9) is asked only for a payer on a plan our team arranged.
+- Launch switch (BILL-22): enforcement on or off, nothing else. **The default plan is always Free**
+  (decided 2026-12-12, following "new orgs start on Free"): `billingConfig()` ignores a stored
+  `billing.defaultPlan` other than `free` and logs it; the launch route neither shows nor takes a
+  default (`defaultPlan` in the body: 400). Only enforcing needs the checklist and the dashboard
+  confirmation; every change is still made from a deployment that owns the database. The card
+  says: "New organizations start on Free (drafts only). Enforcement decides whether plans that
+  have ended still build."
+- Stripe: Free is never sold (`sellablePlans`), so the catalogue sync and checkout refuse it.
+- Intake: `buildNeedsPlan` is always true, and the form's Free note shows to new accounts only,
+  never in existing-account mode. The submit answers `onFree` with the organization's real plan,
+  and the completion screen's 💳 line follows it (an existing organization may be paying). The
+  welcome notice: on Free, "You’re on the Free plan, for drafts …"; a lapsed paid plan under
+  enforcement, "Choose a plan … before your first build." Over the sites limit, an organization on
+  a plan our team arranged (comped, not past its date) is told to arrange a larger plan with our
+  team; a self-serve one, to choose one on its Billing page.
+- Payer links (B6, B4): `bill_through` refuses a payer on Free (400: Free pays for nothing). When a
+  link ends for an org whose own plan is Free, it would drop to drafts and stop publishing the site
+  its payer paid for; instead it gets its own account on the payer's plan as an ended one
+  (`CANCELED`, `moveLink`: both the admin action and `settleEndedLinks`, which a tenant reaches by
+  removing a paying co-parent). With a payer in good standing it gets the 14 days of grace (B4):
+  full service, then ended (B13): no paid features, the ended limits, publishing and rollback
+  kept, the ended notices, and the plan offered to buy on its billing page. Never more than the
+  payer had: a payer itself in grace passes on only what is left of its grace, and a lapsed payer
+  none, so the org is ended at once (still publishing). Going to Free instead would stop it
+  publishing a site that was paid for, which B4 exists to prevent. `extend_grace` refuses an org
+  on Free (400: it owes nothing).
+- `planEnded` also counts a paid plan never paid for: status `NONE` on any plan but Free (a row
+  from the old paid default, or any other), once any grace is over. Naming a plan gives nothing
+  that paying for it would.
+- The billing page holds a plan ("Your plan", nothing to buy) only while it is paid for, arranged,
+  or unpaid on a subscription; a cancelled, ended or never-paid (`NONE`) plan is offered to buy
+  (`heldPlan`). Free is held while the org is on it.
+- A stray `billing.defaultPlan` is logged once per process, not on every check.
+- Admin overview: Free is a row of its own, "🆓 Free (drafts)", counted without a status ("No
+  plan" would be wrong), and never in "No paid or arranged plan". The usage page's badge reads
+  "🆓 Drafts only" on Free. The build panel's poll asks whether a build would be refused without
+  logging a refusal (`freeRefusal`); only a refused build is logged.
+- The migration has no temporary table (each statement computes the plan it moves to), records no
+  counsel sign-off (`compApprovedBy` stays empty: none was given; B9 still asks for one if such an
+  org turns out to be a federal committee), and writes one `system_admin_audit_logs` row per moved
+  organization (`BILLING_LEGACY_ENDED`, by `system:migration`, with where it came from). Running it
+  again changes nothing: the no-account step runs only while the `legacy` row exists.
+- Deleted organizations: one that had a Legacy account moved with the rest; one with no account
+  got none, so if it is restored it lands on Free.
+- **What the owners of the moved test organizations see (the owner's decision, 2026-12-12):**
+  Legacy had no limits and every feature; arranged Starter has Starter's. They lose Salesforce and
+  HubSpot sync, white label, organizations below theirs (`childOrgs`: those already below stay, but
+  `POST /api/tenant/:orgId/children` needs Enterprise or an override), photo cut-outs, extra sites
+  and custom domains (existing ones keep serving, B5; they just cannot add more), and the larger
+  build and AI allowances. An org billed through a payer that is on Free is refused too (its plan
+  is the payer's).
+
+**Phase 7 known follow-ups (audit nits, accepted for now).**
+- A child moved off Free by `moveLink` whose payer had lapsed gets `graceEndsAt = now` (not null), so
+  it is ended at once and its `ended` notice is still sent.
+- Unlinking a child whose own account is a copied CANCELED plan (no subscription) takes the ordinary
+  B4 branch and can get 14 days of that stale plan, which may be more than its latest payer had. Only
+  a hierarchy change (admin bill_through, or a reparent) reaches it. Fix later: re-copy the current
+  payer's plan and capped grace, as for Free.
+- A payer in good standing whose comp ends soon (or that cancels at period end) still passes on the
+  full 14 days. Fix later: cap at the payer's `compedUntil` / `currentPeriodEnd`.

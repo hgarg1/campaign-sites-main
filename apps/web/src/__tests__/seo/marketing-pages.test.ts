@@ -155,7 +155,7 @@ describe('structured data on the marketing site (SEO-21)', () => {
 
   it('the tenant portal shows the plans in the words of the /pricing cards (BILL-1)', () => {
     const page = read('pricing/page.tsx');
-    expect(PLAN_SUMMARIES.map((p) => p.name)).toEqual(['Starter', 'Growth', 'Enterprise']);
+    expect(PLAN_SUMMARIES.map((p) => p.name)).toEqual(['Free', 'Starter', 'Growth', 'Enterprise']);
     for (const plan of PLAN_SUMMARIES) {
       const card = page.slice(page.indexOf(`name: '${plan.name}',`));
       expect(card).toContain(`price: '${plan.price}'`);

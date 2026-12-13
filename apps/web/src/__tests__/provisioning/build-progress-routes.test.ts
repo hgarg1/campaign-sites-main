@@ -11,6 +11,10 @@ jest.mock('@/lib/build-runs', () => ({ latestRun: jest.fn(), cancelRun: jest.fn(
 jest.mock('@/lib/build-admission', () => ({ admitRun: jest.fn(), refusalBody: jest.fn() }));
 jest.mock('@/app/api/tenant/auth-utils', () => ({ writeAuditLog: jest.fn() }));
 jest.mock('@/lib/provisioning-limits', () => ({ getProvisioningLimits: jest.fn(async () => ({ buildBudgetUsd: 10 })) }));
+const mockEntitlements = jest.fn();
+jest.mock('@/lib/billing/entitlements', () => ({ ...jest.requireActual('@/lib/billing/entitlements'), entitlements: () => mockEntitlements() }));
+jest.mock('@/lib/database', () => ({ prisma: { billingPlan: { findMany: jest.fn(async () => require('../billing/helpers').SEEDED_PLAN_ROWS) } } }));
+jest.mock('@/lib/logger', () => ({ logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() } }));
 
 import { GET } from '@/app/api/tenant/[orgId]/websites/[websiteId]/rebuild/route';
 import { POST as CANCEL } from '@/app/api/tenant/[orgId]/websites/[websiteId]/rebuild/cancel/route';
@@ -27,6 +31,7 @@ const req = () => new NextRequest('http://localhost/api/tenant/o1/websites/w1/re
 beforeEach(() => {
   jest.clearAllMocks();
   (authorizeWebsiteRequest as jest.Mock).mockResolvedValue({ ok: true, userId: 'u1', website: { id: 'w1' } });
+  mockEntitlements.mockResolvedValue(require('../billing/helpers').starterEntitlements());
 });
 
 describe('PW-210 progress and cancel endpoints', () => {
@@ -35,8 +40,24 @@ describe('PW-210 progress and cancel endpoints', () => {
     const res = await GET(req(), params);
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('no-store');
-    expect(await res.json()).toEqual({ run: { runId: 'wrun_1', active: true, stages: [] }, budgetUsd: 10 });
+    expect(await res.json()).toEqual({ run: { runId: 'wrun_1', active: true, stages: [] }, budgetUsd: 10, free: null });
     expect((authorizeWebsiteRequest as jest.Mock).mock.calls[0][0].permission).toEqual({ resource: 'websites', action: 'read' });
+  });
+
+  it('B14: on Free it says what a build would be refused with, before anyone asks; an unreadable plan says nothing', async () => {
+    (latestRun as jest.Mock).mockResolvedValue(null);
+    mockEntitlements.mockResolvedValue(require('../billing/helpers').freeEntitlements());
+    expect((await (await GET(req(), params)).json()).free).toEqual({
+      error: 'You’re on the Free plan, which is for drafts: building your site needs a paid plan.',
+      reason: 'free_plan',
+      upgrade: { needs: 'starter' },
+    });
+    // The panel polls: asking ahead is not a refusal, so nothing is logged.
+    expect(jest.requireMock('@/lib/logger').logger.info).not.toHaveBeenCalledWith('Billing refused: Free plan', expect.anything(), expect.anything());
+    mockEntitlements.mockRejectedValue(new Error('db down'));
+    const res = await GET(req(), params);
+    expect(res.status).toBe(200);
+    expect((await res.json()).free).toBeNull();
   });
 
   it('cancels with update permission, and audits it', async () => {

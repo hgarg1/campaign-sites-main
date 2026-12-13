@@ -12,7 +12,7 @@
  */
 import { Prisma, type BillingStatus } from '@prisma/client';
 import { prisma } from '@/lib/database';
-import { billedThrough, billingConfig, billingPlans, entitlements } from '@/lib/billing/entitlements';
+import { billedThrough, billingConfig, billingPlans, entitlements, FREE_PLAN } from '@/lib/billing/entitlements';
 import { monthKey, monthStart, monthlyUsage } from '@/lib/billing/budget';
 
 const DAY = 86_400_000;
@@ -57,9 +57,11 @@ export async function billingOverview(now = new Date()): Promise<BillingOverview
 
   const pastDueWhere: Prisma.BillingAccountWhereInput = { ...live, OR: [{ status: { in: ['PAST_DUE', 'UNPAID'] } }, { graceEndsAt: { gt: now } }] };
   // Ended: pays for itself, not paying or trialling, no arrangement still running, no grace left.
+  // Free (B14) never had a plan to end: it is counted with the plans, as drafts.
   const endedWhere: Prisma.BillingAccountWhereInput = {
     ...live,
     billedByOrgId: null,
+    planKey: { not: FREE_PLAN },
     status: { notIn: ['ACTIVE', 'TRIALING'] },
     NOT: { status: 'COMPED', OR: [{ compedUntil: null }, { compedUntil: { gt: now } }] },
     OR: [{ graceEndsAt: null }, { graceEndsAt: { lte: now } }],
@@ -121,7 +123,8 @@ export async function billingOverview(now = new Date()): Promise<BillingOverview
   for (const p of [...plans.values()].sort((a, b) => a.sortOrder - b.sortOrder)) rows.set(p.key, { key: p.key, name: p.name, total: 0, statuses: {} });
   for (const g of byPlan) {
     const row = rows.get(g.planKey) ?? { key: g.planKey, name: g.planKey, total: 0, statuses: {} };
-    row.statuses[g.status] = (row.statuses[g.status] ?? 0) + g._count._all;
+    // Free owes nothing, so its accounts have no status worth a column ("No plan" would be wrong).
+    if (g.planKey !== FREE_PLAN) row.statuses[g.status] = (row.statuses[g.status] ?? 0) + g._count._all;
     row.total += g._count._all;
     rows.set(g.planKey, row);
   }

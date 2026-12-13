@@ -7,7 +7,7 @@
  *   or Enterprise at the price our team set for this org (BILL-18, lib/billing/enterprise), which
  *   is itself the arrangement, so a plan our team arranged does not stop it;
  * - never for an org billed through a payer (B6), nor one whose plan our team arranged (a
- *   comp other than Legacy), so nobody pays twice;
+ *   comp), so nobody pays twice; an org on Free (B14) buys its first plan here;
  * - an org whose customer already has a subscription that has not ended goes to the portal;
  * - the org's customer is made first (metadata.organizationId, an idempotency key per org and
  *   account version) and saved before the transaction and any session;
@@ -137,7 +137,7 @@ function switchFlow(sub: Stripe.Subscription, price: Stripe.Price, orgId: string
 const SESSION_MINUTES = 60;
 
 const arrangedByUs = (a: { status: string; compReason: string | null; compedUntil: Date | null }) =>
-  a.status === 'COMPED' && a.compReason !== 'LEGACY' && (!a.compedUntil || a.compedUntil > new Date());
+  a.status === 'COMPED' && (!a.compedUntil || a.compedUntil > new Date());
 
 /**
  * The org's Stripe customer, made and saved before any transaction (a transaction must not

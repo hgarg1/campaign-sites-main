@@ -58,16 +58,20 @@ export async function prepareFit(requestId: string, opts: { byStaff?: boolean } 
   }
   // BILL-5: the plan's model budget, and the pool's when a payer bills the org.
   const [limits, ent] = await Promise.all([getProvisioningLimits(), entitlements(request.organizationId)]);
-  // BILL-7: a fit is paid model work, so it needs paid standing (logged and allowed while billing.enforce is off).
-  // Not for one a platform admin started: what our staff do is never gated. The budget still applies.
-  const lapsed = opts.byStaff ? null : requirePaidStanding(ent, 'addition preview');
+  // BILL-7: a fit is paid model work, so it needs a paid plan in paid standing (a lapsed one is logged and
+  // allowed while billing.enforce is off; Free never). Not for one a platform admin started: what our staff
+  // do is never gated. The budget still applies.
+  const lapsed = opts.byStaff ? null : await requirePaidStanding(ent, 'addition preview');
   if (lapsed) {
     // Staff read the error in the queue: refitting before the plan is renewed only fails again.
+    const free = lapsed.reason === 'free_plan';
     await failRequest(
       requestId,
       { status: 'FITTING' },
-      'Not prepared: the organization has no active plan (billing_lapsed). Refit once it is renewed.',
-      `${lapsed.error} The preview wasn’t prepared. Once the plan is renewed, platform staff can prepare it, or you can withdraw this request and ask again.`,
+      free
+        ? 'Not prepared: the organization is on the Free plan (free_plan). Refit once it has a paid plan.'
+        : 'Not prepared: the organization has no active plan (billing_lapsed). Refit once it is renewed.',
+      `${lapsed.error} The preview wasn’t prepared. Once ${free ? 'a plan is chosen' : 'the plan is renewed'}, platform staff can prepare it, or you can withdraw this request and ask again.`,
     );
     return { ok: false, reason: 'billing' };
   }

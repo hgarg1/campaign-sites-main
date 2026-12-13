@@ -14,7 +14,7 @@
 import type Stripe from 'stripe';
 import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
-import { billingPlans, entitlements, LEGACY_PLAN, type Features, type Limits } from '@/lib/billing/entitlements';
+import { billingPlans, entitlements, FREE_PLAN, type Features, type Limits } from '@/lib/billing/entitlements';
 import { planUsage, type PlanUsage } from '@/lib/billing/plan-usage';
 import { portalConfigurationId, stripeClient, stripeWebhookSecret } from '@/lib/billing/stripe';
 
@@ -51,9 +51,7 @@ export interface BillingSummary {
   plans: BillingPlanCard[];
   /** Null unless the viewer manages an org that pays for itself. */
   account: {
-    /** On Legacy: buying any plan ends it (B1). */
-    legacy: boolean;
-    /** A plan our team arranged (a comp other than Legacy): changed through our team. */
+    /** A plan our team arranged (a comp): changed through our team. */
     arranged: boolean;
     /** A Stripe subscription that has not ended: changed in the portal. */
     subscribed: boolean;
@@ -147,7 +145,7 @@ export async function billingSummary(orgId: string, role: string): Promise<Billi
   const paying = !!row?.stripeSubscriptionId && row.status !== 'CANCELED';
 
   const cards: BillingPlanCard[] = [...plans.values()]
-    .filter((p) => p.active && p.key !== LEGACY_PLAN)
+    .filter((p) => p.active)
     .sort((a, b) => a.sortOrder - b.sortOrder)
     .map((p) => ({ key: p.key, name: p.name, priceUsdMonthly: p.priceUsdMonthly, selfServe: p.selfServe, limits: p.limits, features: p.features }));
 
@@ -155,11 +153,9 @@ export async function billingSummary(orgId: string, role: string): Promise<Billi
   const own = manager && usage.account !== null;
   let account: BillingSummary['account'] = null;
   if (own) {
-    // No row yet: the org reads the default plan (Legacy today), with no customer.
-    const legacy = row ? row.planKey === LEGACY_PLAN && row.status === 'COMPED' : usage.plan.key === LEGACY_PLAN;
-    const arranged = !!row && row.status === 'COMPED' && row.compReason !== 'LEGACY' && (!row.compedUntil || row.compedUntil > new Date());
+    // No row yet: the org reads the default plan (Free), with no customer.
+    const arranged = !!row && row.status === 'COMPED' && (!row.compedUntil || row.compedUntil > new Date());
     account = {
-      legacy,
       arranged,
       subscribed: paying,
       cancelled: row?.status === 'CANCELED',
@@ -196,9 +192,10 @@ export interface BillingStanding {
    * features off). ending: grace for another reason (a cancelled plan, an arranged plan that
    * ended, an org freed from its payer): the plan ends on `until`. lapsed: no plan.
    * comp_ending: a plan our team arranged ends within COMP_NOTICE_DAYS.
+   * free: on Free (B14), drafts only until a plan is bought.
    */
-  kind: 'past_due' | 'unpaid' | 'ending' | 'lapsed' | 'comp_ending' | null;
-  /** For comp_ending: arranged by our team (not Legacy), so it is extended through us, not bought. */
+  kind: 'past_due' | 'unpaid' | 'ending' | 'lapsed' | 'comp_ending' | 'free' | null;
+  /** For comp_ending: arranged by our team (a comp reason is set), so it is extended through us, not bought. */
   arranged: boolean;
   planName: string;
   ended: boolean;
@@ -219,7 +216,9 @@ export async function billingStanding(orgId: string, role: string, now = new Dat
   let kind: BillingStanding['kind'] = null;
   let until: Date | null = null;
   let arranged = false;
-  if (e.standing === 'grace') {
+  if (e.plan.key === FREE_PLAN) {
+    kind = 'free';
+  } else if (e.standing === 'grace') {
     kind = overdue ? 'past_due' : 'ending';
     until = e.graceEndsAt;
   } else if (e.standing === 'lapsed') {
@@ -228,7 +227,7 @@ export async function billingStanding(orgId: string, role: string, now = new Dat
     kind = 'comp_ending';
     until = e.compedUntil;
     const row = await prisma.billingAccount.findUnique({ where: { organizationId: orgId }, select: { compReason: true } });
-    arranged = row?.compReason !== 'LEGACY';
+    arranged = !!row?.compReason;
   }
   return {
     kind,

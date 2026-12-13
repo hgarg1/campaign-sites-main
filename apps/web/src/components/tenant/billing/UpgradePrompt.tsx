@@ -13,7 +13,7 @@ import Link from 'next/link';
 import { useEffect, useRef } from 'react';
 import type { PlanRefusal } from '@/lib/billing/refusal-client';
 
-const PLAN_NAMES: Record<string, string> = { starter: 'Starter', growth: 'Growth', enterprise: 'Enterprise' };
+const PLAN_NAMES: Record<string, string> = { free: 'Free', starter: 'Starter', growth: 'Growth', enterprise: 'Enterprise' };
 const planName = (key: string) => PLAN_NAMES[key] ?? key.charAt(0).toUpperCase() + key.slice(1);
 
 function look(r: PlanRefusal): { emoji: string; title: string } {
@@ -24,6 +24,8 @@ function look(r: PlanRefusal): { emoji: string; title: string } {
       return { emoji: '🚀', title: 'You’ve reached your plan’s limit' };
     case 'billing_lapsed':
       return { emoji: '⏸️', title: 'Paused until the plan is renewed' };
+    case 'free_plan':
+      return { emoji: '🆓', title: 'The Free plan is for drafts' };
     case 'build_quota_exceeded':
       return { emoji: '🏗️', title: 'This month’s builds are used' };
     case 'llm_budget_exceeded':
@@ -50,6 +52,13 @@ export function nextStep(r: PlanRefusal): string {
       return r.billedThrough
         ? 'Your live sites, domains and forms keep working, and you can still publish.'
         : 'Your live sites, domains and forms keep working, and you can still publish. An owner of your organization can choose a plan under See plans.';
+    case 'free_plan': {
+      const which = r.upgrade?.needs ? `Plans start with ${planName(r.upgrade.needs)}.` : '';
+      const who = r.billedThrough
+        ? 'Your drafts are saved. The organization that pays for yours would need a paid plan.'
+        : 'Your drafts are saved. An owner of your organization can choose a plan under See plans.';
+      return which ? `${which} ${who}` : who;
+    }
     case 'build_quota_exceeded':
     case 'llm_budget_exceeded':
       return 'It starts again on the 1st of the month (UTC). A larger plan allows more.';

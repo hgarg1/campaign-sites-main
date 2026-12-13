@@ -1,6 +1,6 @@
 /**
- * BILL-13: the tenant billing page, mounted: what each role can do, the Legacy warning before
- * paying, the portal for a subscription, invoices, and the return from Stripe Checkout.
+ * BILL-13: the tenant billing page, mounted: what each role can do, Free (B14) and its way to a
+ * paid plan, the portal for a subscription, invoices, and the return from Stripe Checkout.
  */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -17,32 +17,33 @@ jest.mock('@/components/ui/toast', () => ({ useToast: () => ({ error: toastError
 const confirm = jest.fn();
 jest.mock('@/components/ui/ConfirmDialog', () => ({ useConfirm: () => ({ confirm }) }));
 
-import { BillingView } from '@/components/tenant/billing/BillingView';
+import { BillingView, heldPlan } from '@/components/tenant/billing/BillingView';
 
 type Row = Record<string, any>;
 const GB = 1024 ** 3;
 const LIMITS = { sites: 1, customDomains: 0, buildsPerMonth: 20, llmBudgetUsdPerMonth: 100, storageBytes: 2 * GB };
 const NONE = { crmSync: false, photoCutouts: false, whiteLabel: false, childOrgs: false };
 const PLANS = [
+  { key: 'free', name: 'Free', priceUsdMonthly: 0, selfServe: false, limits: { ...LIMITS, buildsPerMonth: 0, llmBudgetUsdPerMonth: 0 }, features: NONE },
   { key: 'starter', name: 'Starter', priceUsdMonthly: 99, selfServe: true, limits: LIMITS, features: NONE },
   { key: 'growth', name: 'Growth', priceUsdMonthly: 299, selfServe: true, limits: LIMITS, features: { ...NONE, crmSync: true, photoCutouts: true } },
   { key: 'enterprise', name: 'Enterprise', priceUsdMonthly: null, selfServe: false, limits: LIMITS, features: { crmSync: true, photoCutouts: true, whiteLabel: true, childOrgs: true } },
 ];
 const usage = (over: Row = {}) => ({
-  plan: { key: 'legacy', name: 'Legacy', priceUsdMonthly: null }, enforce: false, standing: 'good', ended: false, overdue: false, billedThrough: false,
+  plan: { key: 'free', name: 'Free', priceUsdMonthly: 0 }, enforce: true, standing: 'good', ended: false, overdue: false, billedThrough: false,
   limits: LIMITS, used: { sites: 1, customDomains: 0, buildsPerMonth: 3, llmBudgetUsdPerMonth: 4, storageBytes: 0 }, pool: null,
-  account: { status: 'COMPED', compedUntil: null, graceEndsAt: null, currentPeriodEnd: null, cancelAtPeriodEnd: false, pendingPlanKey: null },
+  account: { status: 'NONE', compedUntil: null, graceEndsAt: null, currentPeriodEnd: null, cancelAtPeriodEnd: false, pendingPlanKey: null },
   ...over,
 });
 const summary = (over: Row = {}) => ({
   role: 'OWNER', canChange: true, online: 'on', paying: false, usage: usage(), plans: PLANS,
-  account: { legacy: true, arranged: false, subscribed: false, cancelled: false, hasCustomer: false }, invoices: null, invoicesFailed: false, ...over,
+  account: { arranged: false, subscribed: false, cancelled: false, hasCustomer: false }, invoices: null, invoicesFailed: false, ...over,
 });
 const subscribed = () =>
   summary({
     usage: usage({ plan: { key: 'starter', name: 'Starter', priceUsdMonthly: 99 }, account: { status: 'ACTIVE', compedUntil: null, graceEndsAt: null, currentPeriodEnd: '2027-01-11T00:00:00.000Z', cancelAtPeriodEnd: false, pendingPlanKey: null } }),
     paying: true,
-    account: { legacy: false, arranged: false, subscribed: true, cancelled: false, hasCustomer: true },
+    account: { arranged: false, subscribed: true, cancelled: false, hasCustomer: true },
     invoices: [{ id: 'in_1', number: 'A-0001', created: '2026-12-11T00:00:00.000Z', totalUsd: 99, status: 'paid', url: 'https://invoice.stripe.com/i/1' }],
   });
 
@@ -88,72 +89,32 @@ afterEach(() => {
   (console.error as jest.Mock).mockRestore();
 });
 
-describe('an owner on Legacy', () => {
-  it('can choose Starter or Growth; Enterprise is a conversation', async () => {
+describe('an owner on Free (B14)', () => {
+  it('can choose Starter or Growth; Enterprise is a conversation; Free is theirs, with nothing to buy', async () => {
     await mount();
     expect(button('Choose Starter')).toBeTruthy();
     expect(button('Choose Growth')).toBeTruthy();
     expect(button('Choose Enterprise')).toBeUndefined();
+    expect(button('Choose Free')).toBeUndefined();
+    expect(host.querySelectorAll('a[href="/contact"]')).toHaveLength(1);
     expect(host.querySelector('a[href="/contact"]')?.textContent).toContain('Talk to us');
+    const free = [...host.querySelectorAll('li')].find((li) => li.querySelector('h3')?.textContent?.includes('Free'))!;
+    expect(free.textContent).toContain('Your plan');
+    expect(free.textContent).toContain('Drafts only. Choose a plan to build and publish.');
+    expect(free.textContent).not.toContain('/month');
     expect(text()).toContain('exclude applicable tax');
     expect(text()).toContain('An upgrade is charged the difference straight away');
   });
 
-  it('is warned that paying ends Legacy, and nothing happens if they stay', async () => {
-    confirm.mockResolvedValueOnce(null);
-    await mount();
-    await act(async () => button('Choose Starter')!.click());
-    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Leave Legacy for Starter?', confirmLabel: 'Continue to payment' }));
-    expect(posts()).toEqual([]);
-  });
-
-  it('after confirming, checkout starts for the plan key alone', async () => {
-    confirm.mockResolvedValueOnce('');
+  it('goes straight to checkout for the plan key alone: there is nothing to give up', async () => {
     await mount();
     await act(async () => button('Choose Growth')!.click());
+    expect(confirm).not.toHaveBeenCalled();
     expect(posts()).toEqual([['/api/tenant/o1/billing/checkout', { plan: 'growth' }]]);
     expect(toastError).not.toHaveBeenCalled();
   });
 
-  const dialogText = async (call = 0) => {
-    const body = document.createElement('div');
-    const r = createRoot(body);
-    await act(async () => r.render(confirm.mock.calls[call][0].body));
-    const t = body.textContent ?? '';
-    act(() => r.unmount());
-    return t;
-  };
-
-  it('is told which features turn off on the plan it picks', async () => {
-    confirm.mockResolvedValueOnce(null);
-    await mount();
-    await act(async () => button('Choose Growth')!.click());
-    expect(await dialogText()).toContain('Growth doesn’t include white label, organizations below yours and new sections built for your site, which turn off.');
-  });
-
-  it('a payer is sent to our team rather than leave the organizations it pays for on a plan without them', async () => {
-    data = summary({ usage: usage({ pool: { orgCount: 3, buildsPerMonth: 50, llmBudgetUsdPerMonth: 500, runs: 0, spentUsd: 0 } }) });
-    confirm.mockResolvedValueOnce(null);
-    await mount();
-    await act(async () => button('Choose Starter')!.click());
-    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Talk to us before moving to Starter', confirmLabel: 'Contact our team' }));
-    expect(await dialogText()).toContain('pays for 2 organizations below it. Starter doesn’t include organizations below yours, and they would all move to Starter’s limits and features too.');
-    expect(posts()).toEqual([]);
-  });
-
-  it('a payer moving to a plan that keeps organizations below it is told they move with it', async () => {
-    data = summary({
-      usage: usage({ pool: { orgCount: 2, buildsPerMonth: 50, llmBudgetUsdPerMonth: 500, runs: 0, spentUsd: 0 } }),
-      plans: [...PLANS.slice(0, 2), { ...PLANS[1], key: 'party', name: 'Party', features: { ...PLANS[2].features } }],
-    });
-    confirm.mockResolvedValueOnce(null);
-    await mount();
-    await act(async () => button('Choose Party')!.click());
-    expect(await dialogText()).toContain('Party’s limits and features, and so do the 1 organization yours pays for, sharing its builds and AI budget.');
-  });
-
   it('a refused checkout is reported, not swallowed', async () => {
-    confirm.mockResolvedValueOnce('');
     fetchMock.mockImplementation((url: string, init?: RequestInit) =>
       url.endsWith('/billing/checkout') ? Promise.resolve({ ok: false, json: async () => ({ error: 'Our team arranged your plan; contact us to change it.' }) }) : respond(url, init),
     );
@@ -161,6 +122,42 @@ describe('an owner on Legacy', () => {
     await act(async () => button('Choose Starter')!.click());
     expect(toastError).toHaveBeenCalledWith('Checkout didn’t start', 'Our team arranged your plan; contact us to change it.');
     expect(button('Choose Starter')!.disabled).toBe(false);
+  });
+});
+
+describe('an org its payer stopped paying for (B4, B14)', () => {
+  const kept = (over: Row = {}, accountOver: Row = {}) =>
+    summary({
+      usage: usage({
+        plan: { key: 'growth', name: 'Growth', priceUsdMonthly: 299 },
+        standing: 'lapsed',
+        ended: true,
+        account: { status: 'CANCELED', compedUntil: null, graceEndsAt: '2026-12-24T12:00:00.000Z', currentPeriodEnd: null, cancelAtPeriodEnd: false, pendingPlanKey: null, ...accountOver },
+        ...over,
+      }),
+      account: { arranged: false, subscribed: false, cancelled: accountOver.status ? accountOver.status === 'CANCELED' : true, hasCustomer: false },
+    });
+
+  it('the payer’s plan it kept is not "Your plan": it can buy it, in grace or after', async () => {
+    for (const over of [{ standing: 'grace', ended: false }, {}]) {
+      data = kept(over);
+      await mount();
+      expect(button('Choose Growth')).toBeTruthy();
+      expect(button('Choose Starter')).toBeTruthy();
+      expect(text()).not.toContain('Your plan');
+    }
+  });
+
+  it('a paid plan never paid for (NONE) is not held either; Free is, and a paid or arranged plan is', () => {
+    const at = (key: string, status: string, ended = false, cancelled = false) =>
+      heldPlan({ usage: usage({ plan: { key }, ended, account: { status } }) as never, account: { cancelled } as never }, key);
+    expect(at('growth', 'NONE')).toBe(false);
+    expect(at('growth', 'NONE', true)).toBe(false);
+    expect(at('growth', 'CANCELED', false, true)).toBe(false);
+    expect(at('free', 'NONE')).toBe(true);
+    expect(at('growth', 'ACTIVE')).toBe(true);
+    expect(at('growth', 'COMPED')).toBe(true);
+    expect(heldPlan({ usage: usage({ plan: { key: 'growth' } }) as never, account: null }, 'starter')).toBe(false);
   });
 });
 
@@ -221,7 +218,7 @@ describe('everyone else', () => {
   });
 
   it('a plan our team arranged is changed through our team', async () => {
-    data = summary({ account: { legacy: false, arranged: true, subscribed: false, hasCustomer: false } });
+    data = summary({ account: { arranged: true, subscribed: false, hasCustomer: false } });
     await mount();
     expect(text()).toContain('Your plan was arranged with our team.');
     expect(host.querySelectorAll('button')).toHaveLength(0);
@@ -229,7 +226,7 @@ describe('everyone else', () => {
 
   it('BILL-18: the Enterprise price our team set can be started by an owner, even on an arranged plan', async () => {
     const offer = { amountUsd: 12000, interval: 'year' };
-    data = summary({ account: { legacy: false, arranged: true, subscribed: false, cancelled: false, hasCustomer: false, enterpriseOffer: offer } });
+    data = summary({ account: { arranged: true, subscribed: false, cancelled: false, hasCustomer: false, enterpriseOffer: offer } });
     await mount();
     expect(text()).toContain('who set the Enterprise price below for you');
     expect(text()).toContain('$12,000/year');
@@ -242,8 +239,8 @@ describe('everyone else', () => {
 
   it('on an Enterprise plan our team arranged, the owner can start paying for it at the price set', async () => {
     data = summary({
-      usage: usage({ plan: { key: 'enterprise', name: 'Enterprise', priceUsdMonthly: null } }),
-      account: { legacy: false, arranged: true, subscribed: false, cancelled: false, hasCustomer: false, enterpriseOffer: { amountUsd: 12000, interval: 'year' } },
+      usage: usage({ plan: { key: 'enterprise', name: 'Enterprise', priceUsdMonthly: null }, account: { ...usage().account, status: 'COMPED' } }),
+      account: { arranged: true, subscribed: false, cancelled: false, hasCustomer: false, enterpriseOffer: { amountUsd: 12000, interval: 'year' } },
     });
     await mount();
     expect(text()).toContain('Your plan');
@@ -256,7 +253,7 @@ describe('everyone else', () => {
     data = summary({
       paying: true,
       usage: usage({ plan: { key: 'enterprise', name: 'Enterprise', priceUsdMonthly: null }, account: { status: 'ACTIVE', compedUntil: null, graceEndsAt: null, currentPeriodEnd: '2027-12-11T00:00:00.000Z', cancelAtPeriodEnd: false, pendingPlanKey: null } }),
-      account: { legacy: false, arranged: false, subscribed: true, cancelled: false, hasCustomer: true, enterpriseOffer: null },
+      account: { arranged: false, subscribed: true, cancelled: false, hasCustomer: true, enterpriseOffer: null },
     });
     await mount();
     expect(text()).toContain('Your Enterprise plan changes with our team.');
@@ -266,7 +263,7 @@ describe('everyone else', () => {
 
   it('an admin or a member sees the price but cannot start it', async () => {
     const offer = { amountUsd: 900, interval: 'month' };
-    data = summary({ role: 'ADMIN', canChange: false, account: { legacy: false, arranged: false, subscribed: false, cancelled: false, hasCustomer: false, enterpriseOffer: offer } });
+    data = summary({ role: 'ADMIN', canChange: false, account: { arranged: false, subscribed: false, cancelled: false, hasCustomer: false, enterpriseOffer: offer } });
     await mount();
     expect(text()).toContain('$900/month');
     expect(button('Start Enterprise')).toBeUndefined();
@@ -296,7 +293,7 @@ describe('everyone else', () => {
   it('an ended plan is chosen afresh, and its past invoices stay reachable', async () => {
     data = summary({
       usage: usage({ plan: { key: 'growth', name: 'Growth', priceUsdMonthly: 299 }, ended: true, standing: 'lapsed' }),
-      account: { legacy: false, arranged: false, subscribed: false, cancelled: true, hasCustomer: true },
+      account: { arranged: false, subscribed: false, cancelled: true, hasCustomer: true },
     });
     await mount();
     expect(button('Choose Growth')).toBeTruthy();
@@ -306,7 +303,7 @@ describe('everyone else', () => {
   it('a cancelled plan still in its grace is not "Your plan": it can be chosen again', async () => {
     data = summary({
       usage: usage({ plan: { key: 'growth', name: 'Growth', priceUsdMonthly: 299 }, standing: 'grace' }),
-      account: { legacy: false, arranged: false, subscribed: false, cancelled: true, hasCustomer: true },
+      account: { arranged: false, subscribed: false, cancelled: true, hasCustomer: true },
     });
     await mount();
     expect(button('Choose Growth')).toBeTruthy();
@@ -410,7 +407,7 @@ describe('the return from Stripe Checkout', () => {
 it.each([
   ['subscribed', () => subscribed()],
   ['unpaid', () => ({ ...subscribed(), usage: { ...subscribed().usage, standing: 'lapsed', ended: true, overdue: true } })],
-  ['Legacy', () => summary()],
+  ['Free', () => summary()],
   ['a member', () => summary({ role: 'MEMBER', canChange: false, account: null, usage: usage({ account: null }) })],
   ['offline', () => summary({ online: 'off' })],
   ['unreachable', () => ({ ...subscribed(), online: 'unknown' })],

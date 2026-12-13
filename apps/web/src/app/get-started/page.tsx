@@ -322,6 +322,8 @@ export default function GetStartedPage() {
   const [today, setToday] = useState('');
   /** Payment is enforced and new organizations start without a plan: building will need one. */
   const [buildNeedsPlan, setBuildNeedsPlan] = useState(false);
+  // B14: what the submit said of the organization's plan (an existing one may be paying).
+  const [onFree, setOnFree] = useState(false);
   /** Whether the submission signed the person in (a new account) or they must log in (an existing one). */
   const [signedIn, setSignedIn] = useState(true);
 
@@ -554,6 +556,7 @@ export default function GetStartedPage() {
       if (attribution.current) track('Intake submitted', signupEventProps(attribution.current));
       setSuccess(data?.message || 'Success! Intake submitted.');
       setSignedIn(data?.signedIn === true);
+      setOnFree(data?.onFree === true);
       if (data?.signedIn !== true) rememberAuthEmail(values.email.trim());
       setShowCompletion(true);
     } catch (submitError) {
@@ -588,10 +591,10 @@ export default function GetStartedPage() {
                   <span aria-hidden="true">🗂️</span>
                   <span>Your draft site is ready to work on in your workspace.</span>
                 </li>
-                {buildNeedsPlan && (
+                {onFree && (
                   <li className="flex gap-2">
                     <span aria-hidden="true">💳</span>
-                    <span>Before your first build, choose a plan on your Billing page (Settings → Billing).</span>
+                    <span>You’re on the Free plan, for drafts. To build and publish your site, choose a plan on your Billing page (Settings → Billing).</span>
                   </li>
                 )}
                 {!signedIn && (
@@ -949,12 +952,12 @@ export default function GetStartedPage() {
                           {values.notes.length.toLocaleString('en-US')} / {INTAKE_LIMITS.notes.toLocaleString('en-US')}
                         </p>
                       </FieldShell>
-                      {buildNeedsPlan && (
+                      {buildNeedsPlan && !values.existingUser && (
                         <p className="flex items-start gap-2 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-blue-900">
                           <span aria-hidden="true">💳</span>
                           <span>
-                            Signing up and your draft site are free. Building your site needs a plan, which you choose on your Billing page after
-                            signing up.{' '}
+                            You start on the Free plan: signing up and working on your draft site cost nothing. Building and publishing your site
+                            need a paid plan, which you choose on your Billing page after signing up.{' '}
                             <Link href="/pricing" className="font-semibold underline hover:text-blue-700">
                               See plans
                             </Link>

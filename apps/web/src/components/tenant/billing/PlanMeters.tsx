@@ -43,6 +43,8 @@ function Badge({ tone, emoji, children }: { tone: 'green' | 'amber' | 'gray'; em
  */
 function StandingBadge({ usage }: { usage: PlanUsage }) {
   const a = usage.account;
+  // B14: Free is in good standing, but "Active" would suggest it builds.
+  if (usage.plan.key === 'free') return <Badge tone="gray" emoji="🆓">Drafts only</Badge>;
   if (usage.standing === 'good') {
     if (!a) return <Badge tone="green" emoji="✅">In good standing</Badge>;
     return a.status === 'COMPED' ? (

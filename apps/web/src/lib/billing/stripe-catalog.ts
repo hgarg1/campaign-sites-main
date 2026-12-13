@@ -11,7 +11,7 @@
  * The webhook endpoint is made in each account's dashboard (its signing secret goes into Vercel).
  */
 import type Stripe from 'stripe';
-import { LEGACY_PLAN, type PlanInfo } from '@/lib/billing/entitlements';
+import { FREE_PLAN, type PlanInfo } from '@/lib/billing/entitlements';
 import { appUrl, priceLookupKey, STRIPE_APP_TAG } from '@/lib/billing/stripe';
 
 export interface CatalogReport {
@@ -19,9 +19,9 @@ export interface CatalogReport {
   portal: { id: string; created: boolean };
 }
 
-/** The plans Stripe sells: active, self-serve, priced, not Legacy. */
+/** The plans Stripe sells: active, self-serve, priced above nothing, never Free (B14). */
 export function sellablePlans(plans: Iterable<PlanInfo>): PlanInfo[] {
-  return [...plans].filter((p) => p.active && p.selfServe && p.key !== LEGACY_PLAN && p.priceUsdMonthly !== null);
+  return [...plans].filter((p) => p.active && p.selfServe && p.key !== FREE_PLAN && !!p.priceUsdMonthly);
 }
 
 /**

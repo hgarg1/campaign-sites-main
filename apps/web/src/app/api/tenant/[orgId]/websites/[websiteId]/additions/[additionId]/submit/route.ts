@@ -26,8 +26,8 @@ export async function POST(_req: NextRequest, { params }: Params) {
     if (!row) return NextResponse.json({ error: 'Not found' }, { status: 404 });
     if (row.requestedById !== access.userId) return NextResponse.json({ error: 'Only the person who asked can submit this request' }, { status: 403 });
     if (row.status !== 'DRAFT') return NextResponse.json({ error: 'This request was already submitted' }, { status: 409 });
-    // BILL-7: refused up front when the fit would be (a lapsed plan), so no submit or open slot is spent.
-    const lapsed = requirePaidStanding(await entitlements(params.orgId), 'addition preview');
+    // BILL-7: refused up front when the fit would be (Free, or a lapsed plan), so no submit or open slot is spent.
+    const lapsed = await requirePaidStanding(await entitlements(params.orgId), 'addition preview');
     if (lapsed) return refusalResponse(lapsed);
     const input = parseAdditionInput(row);
     await checkAgainstSite(websiteId, input, { selfId: row.id });

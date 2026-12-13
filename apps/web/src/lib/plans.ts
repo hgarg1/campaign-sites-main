@@ -1,7 +1,8 @@
 /**
  * The plans' list prices, for the pages that quote them outside /pricing (its
  * structured data, the race pages). marketing-pages.test checks they match the
- * pricing cards exactly. Enterprise has no list price.
+ * pricing cards exactly. Enterprise has no list price; Free (B14) costs nothing and is
+ * not an offer.
  */
 export const OFFERS = [
   { name: 'Starter', price: '99' },
@@ -14,7 +15,7 @@ export const OFFERS = [
  * checks that.
  */
 export interface PlanSummary {
-  name: 'Starter' | 'Growth' | 'Enterprise';
+  name: 'Free' | 'Starter' | 'Growth' | 'Enterprise';
   emoji: string;
   /** "$99" etc.; Enterprise is priced for each program. */
   price: string;
@@ -25,6 +26,15 @@ export interface PlanSummary {
 }
 
 export const PLAN_SUMMARIES: readonly PlanSummary[] = [
+  {
+    // B14: where every organization starts. Drafts only: nothing is built or published.
+    name: 'Free',
+    emoji: '🆓',
+    price: '$0',
+    cadence: '/month',
+    tagline: 'For setting up your campaign and drafting your site',
+    highlights: ['1 draft campaign site', 'Edit every page yourself', 'Upgrade any time to build and publish'],
+  },
   {
     name: 'Starter',
     emoji: '🚀',

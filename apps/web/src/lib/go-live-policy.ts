@@ -4,6 +4,7 @@ import { checkOrgPolicy } from '@/lib/org-policy';
 import { checkSystemPolicy } from '@/lib/system-policy';
 import { isOrgAccessible } from '@/app/api/tenant/auth-utils';
 import { publishWebsite, type PublishResult } from '@campaignsites/provisioning-core';
+import { publishRefusal } from '@/lib/billing/gates';
 
 /**
  * Decision D1 (2026-12-04): when a provisioning job finishes, its release goes
@@ -18,6 +19,9 @@ import { publishWebsite, type PublishResult } from '@campaignsites/provisioning-
  * `websites:publish` can then publish it from the release history (PW-108).
  * If the policy engine cannot be read, the release is held: going live by
  * mistake is worse than waiting for a click.
+ *
+ * B14: an organization on the Free plan never goes live (only our staff can build
+ * for one): its release is held, and no approver is asked.
  */
 
 const ACTIONS = ['publish', 'auto_publish'] as const;
@@ -33,6 +37,8 @@ export async function autoPublishDecision(orgId: string): Promise<AutoPublishDec
     if (!(await isOrgAccessible(orgId))) {
       return { allowed: false, reason: 'The organization is suspended or deactivated', approvable: false };
     }
+    const free = await publishRefusal(orgId);
+    if (free) return { allowed: false, reason: free.error.replace(/\.$/, ''), approvable: false };
     for (const action of ACTIONS) {
       const sys = await checkSystemPolicy(orgId, 'websites', action);
       if (!sys.allowed) return { allowed: false, reason: sys.reason ?? `websites.${action} is denied by system policy`, approvable: action === 'auto_publish' };

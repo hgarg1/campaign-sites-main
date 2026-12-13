@@ -1,35 +1,29 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/require-admin';
 import { logSystemAdminAction } from '@/lib/audit-log';
-import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
 import { billingConfig } from '@/lib/billing/entitlements';
-import { LAUNCH_LEGACY_DAYS, launchChecklist, MANUAL_STEPS, setLaunch } from '@/lib/billing/launch';
+import { launchChecklist, MANUAL_STEPS, setLaunch } from '@/lib/billing/launch';
 
 export const dynamic = 'force-dynamic';
 
 /**
- * BILL-22: GET /api/admin/billing/launch (billing:read): the two switches, the checklist, and how
- * many organizations have no account yet (they get a Legacy plan ending in 60 days if new
- * organizations stop starting on Legacy).
+ * BILL-22: GET /api/admin/billing/launch (billing:read): the enforcement switch and its checklist.
+ * B14: new organizations always start on Free, so there is no default plan to show or choose.
  */
 export async function GET() {
   const auth = await requireAdmin('system_admin_portal:billing:read');
   if (!auth.ok) return auth.error;
   try {
-    const [config, checklist, withoutAccount] = await Promise.all([
-      billingConfig(),
-      launchChecklist(),
-      prisma.organization.count({ where: { deletedAt: null, billingAccount: null } }),
-    ]);
-    return NextResponse.json({ config, checklist, manualSteps: MANUAL_STEPS, withoutAccount, legacyDays: LAUNCH_LEGACY_DAYS }, { headers: { 'Cache-Control': 'no-store' } });
+    const [config, checklist] = await Promise.all([billingConfig(), launchChecklist()]);
+    return NextResponse.json({ config: { enforce: config.enforce }, checklist, manualSteps: MANUAL_STEPS }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (err) {
     logger.error('Billing launch read failed', 'billing', err);
     return NextResponse.json({ error: 'Could not load the launch checklist' }, { status: 500 });
   }
 }
 
-/** BILL-22: POST /api/admin/billing/launch (billing:plans, audited) { enforce?, defaultPlan?, reason, confirmManual? }. */
+/** BILL-22: POST /api/admin/billing/launch (billing:plans, audited) { enforce, reason, confirmManual? }. */
 export async function POST(req: NextRequest) {
   const auth = await requireAdmin('system_admin_portal:billing:plans');
   if (!auth.ok) return auth.error;
@@ -37,7 +31,6 @@ export async function POST(req: NextRequest) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   const attempted = {
     enforce: typeof body.enforce === 'boolean' ? body.enforce : null,
-    defaultPlan: typeof body.defaultPlan === 'string' ? body.defaultPlan.slice(0, 40) : null,
     confirmManual: body.confirmManual === true,
   };
   const justification = typeof body.reason === 'string' ? body.reason.trim().slice(0, 500) || undefined : undefined;

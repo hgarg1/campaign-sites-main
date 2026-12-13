@@ -81,7 +81,7 @@ jest.mock('@/lib/logger', () => ({ logger: { warn: jest.fn(), error: jest.fn(), 
 jest.mock('@/app/api/tenant/auth-utils', () => ({ isOrgAccessible: jest.fn() }));
 jest.mock('@/lib/member-policy', () => ({ checkMemberPermission: jest.fn() }));
 jest.mock('@/lib/go-live-policy', () => ({ goLiveAfterJob: jest.fn() }));
-// BILL-5: the quota and budget are the plan's; a legacy org unless a test says otherwise.
+// BILL-5: the quota and budget are the plan's; an arranged Enterprise plan unless a test says otherwise.
 const mockEntitlements = jest.fn(async () => fakeEntitlements());
 jest.mock('@/lib/billing/entitlements', () => ({ ...jest.requireActual('@/lib/billing/entitlements'), entitlements: () => mockEntitlements() }));
 const workflowRuns = new Map<string, { status: string; cancel: jest.Mock }>();

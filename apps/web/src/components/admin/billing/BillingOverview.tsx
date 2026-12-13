@@ -25,7 +25,6 @@ const COMP_REASON: Record<string, string> = {
   SALES_CONTRACT: 'sales contract',
   SERVICE_CREDIT: 'service credit',
   INTERNAL_TEST: 'internal test',
-  LEGACY: 'Legacy',
 };
 
 const money = (usd: number) => usd.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: usd % 1 ? 2 : 0 });
@@ -245,12 +244,26 @@ export function BillingOverview() {
             <tbody>
               {data.plans.map((p) => (
                 <tr key={p.key} className="border-t border-gray-100">
-                  <th scope="row" className="py-1.5 font-medium text-gray-900">{p.name}</th>
-                  {statuses.map((s) => (
-                    <td key={s} className="py-1.5 text-right tabular-nums text-gray-900">
-                      {(p.statuses[s as keyof typeof p.statuses] ?? 0).toLocaleString()}
+                  <th scope="row" className="py-1.5 font-medium text-gray-900">
+                    {p.key === 'free' ? (
+                      <>
+                        <span aria-hidden="true">🆓</span> Free (drafts)
+                      </>
+                    ) : (
+                      p.name
+                    )}
+                  </th>
+                  {p.key === 'free' && statuses.length > 0 ? (
+                    <td colSpan={statuses.length} className="py-1.5 text-right text-xs text-gray-600">
+                      Nothing owed
                     </td>
-                  ))}
+                  ) : (
+                    statuses.map((s) => (
+                      <td key={s} className="py-1.5 text-right tabular-nums text-gray-900">
+                        {(p.statuses[s as keyof typeof p.statuses] ?? 0).toLocaleString()}
+                      </td>
+                    ))
+                  )}
                   <td className="py-1.5 text-right font-semibold tabular-nums text-gray-900">{p.total.toLocaleString()}</td>
                 </tr>
               ))}
@@ -259,7 +272,7 @@ export function BillingOverview() {
         </div>
         <p className="mt-2 text-xs text-gray-600">
           <span aria-hidden="true">🏛️</span> Plus {data.billedThrough.toLocaleString()} billed through an organization above them, and{' '}
-          {data.noAccount.count.toLocaleString()} with no account yet, which get {data.noAccount.planName}.
+          {data.noAccount.count.toLocaleString()} more on {data.noAccount.planName} with no account yet.
         </p>
       </Panel>
 

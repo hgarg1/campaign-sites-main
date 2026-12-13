@@ -46,7 +46,13 @@ export async function POST(req: NextRequest, { params }: Params) {
     }
     if (!result.ok) {
       return NextResponse.json(
-        { error: result.error, reason: result.reason, ...(result.jobId ? { jobId: result.jobId } : {}), ...(result.billedThrough ? { billedThrough: true } : {}) },
+        {
+          error: result.error,
+          reason: result.reason,
+          ...(result.jobId ? { jobId: result.jobId } : {}),
+          ...(result.upgrade ? { upgrade: result.upgrade } : {}),
+          ...(result.billedThrough ? { billedThrough: true } : {}),
+        },
         { status: result.status },
       );
     }

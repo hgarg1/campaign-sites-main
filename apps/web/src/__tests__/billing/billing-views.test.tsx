@@ -68,7 +68,18 @@ describe('the tenant billing banner (BILL-14)', () => {
     expect(say({ kind: 'lapsed' }).title).toBe('Your organization has no active plan.');
   });
 
-  it('a plan our team arranged ending soon is extended through our team; a Legacy one is replaced by choosing a plan', () => {
+  it('B14: Free says it is for drafts and who chooses a plan; through a payer, its owners do', () => {
+    const free = say({ kind: 'free' });
+    expect(free).toMatchObject({ emoji: '🆓', tone: 'blue', title: 'You’re on the Free plan, for drafts.' });
+    expect(free.body).toBe('Edit your site as much as you like. Building it, writing with AI and publishing need a paid plan. Under Plans and billing, you can choose one.');
+    expect(bannerText({ ...base, kind: 'free' }, true)!.body).toMatch(/You can choose one below\.$/);
+    expect(say({ kind: 'free', canChange: false }).body).toMatch(/An owner of your organization can choose one\.$/);
+    const payer = say({ kind: 'free', billedThrough: true, canChange: false });
+    expect(payer.title).toBe('The organization that pays for yours is on the Free plan.');
+    expect(payer.body).not.toMatch(/you can|An owner of your organization/i);
+  });
+
+  it('a plan our team arranged ending soon is extended through our team; one not arranged is replaced by choosing a plan', () => {
     const arranged = say({ kind: 'comp_ending', arranged: true, until: '2026-12-20T00:00:00.000Z' });
     expect(arranged.title).toBe('The plan arranged with our team ends on December 20.');
     expect(arranged.body).toBe('Contact our team to extend it. After December 20, you can choose a plan under Plans and billing.');
@@ -126,6 +137,12 @@ describe('plan meters on the Usage page (BILL-5)', () => {
   it('marks a full meter red and a nearly full one amber', () => {
     expect(meters).toMatch(/bg-red-500/); // 1 of 1 sites
     expect(meters).toMatch(/bg-amber-500/); // 17 of 20 builds
+  });
+
+  it('B14: Free reads as drafts only, never "Active"', () => {
+    const free = renderToStaticMarkup(<PlanMeters usage={usage({ plan: { key: 'free', name: 'Free', priceUsdMonthly: 0 }, account: { ...usage().account!, status: 'NONE' } })} billingHref={null} />);
+    expect(free).toContain('<span aria-hidden="true">🆓</span> Drafts only');
+    expect(free).not.toMatch(/>Active<|In good standing/);
   });
 
   it('a plan arranged with our team reads as arranged, not free', () => {

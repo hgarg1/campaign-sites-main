@@ -17,7 +17,7 @@ const state = {
   accounts: new Map<string, Row>(),
   events: new Map<string, Row>(),
   orgs: new Map<string, Row>(),
-  plans: new Set(['legacy', 'starter', 'growth', 'enterprise']),
+  plans: new Set(['free', 'starter', 'growth', 'enterprise']),
   payers: new Set<string>(),
 };
 const byCustomer = (id: string) => [...state.accounts.values()].find((a) => a.stripeCustomerId === id) ?? null;
@@ -106,7 +106,7 @@ const sendPlanNotices = jest.fn(async (_a: Row, _now: Date) => 1);
 jest.mock('@/lib/billing/notices', () => ({ sendPlanNotices: (a: Row, now: Date) => sendPlanNotices(a, now) }));
 jest.mock('@/lib/billing/entitlements', () => ({
   ...jest.requireActual('@/lib/billing/entitlements'),
-  billingConfig: jest.fn(async () => ({ enforce: false, defaultPlan: 'legacy' })),
+  billingConfig: jest.fn(async () => ({ enforce: true, defaultPlan: 'free' })),
   validPayer: jest.fn(async (org: string, payer: string) => state.payers.has(`${payer}>${org}`)),
 }));
 
@@ -114,7 +114,7 @@ import { handleStripeEvent, syncSubscription, GRACE_DAYS } from '@/lib/billing/s
 
 function account(organizationId: string, over: Row = {}): Row {
   return {
-    organizationId, planKey: 'legacy', status: 'COMPED', compReason: 'LEGACY', compedUntil: null, billedByOrgId: null,
+    organizationId, planKey: 'free', status: 'NONE', compReason: null, compedUntil: null, billedByOrgId: null,
     stripeCustomerId: null, stripeSubscriptionId: null, checkoutSessionId: null, currentPeriodEnd: null,
     cancelAtPeriodEnd: false, pendingPlanKey: null, graceEndsAt: null, stripeSyncedAt: null, ...over,
   };
@@ -173,7 +173,8 @@ beforeEach(() => {
 });
 
 describe('applying a subscription', () => {
-  it('applies the plan a completed checkout bought, ending the Legacy comp', async () => {
+  it('applies the plan a completed checkout bought, ending any arranged plan', async () => {
+    Object.assign(state.accounts.get('org1')!, { planKey: 'starter', status: 'COMPED', compReason: 'INTERNAL_TEST' });
     sub('sub_1');
     expect(await handle(event('checkout.session.completed', { mode: 'subscription', subscription: 'sub_1', customer: 'cus_1' }))).toBe('applied');
     expect(state.accounts.get('org1')).toMatchObject({
@@ -294,7 +295,7 @@ describe('what grants nothing', () => {
     expect(await handle(subEvent('customer.subscription.created', 'sub_1'))).toBe('unknown_price');
     sub('sub_2', { items: 2 });
     expect(await handle(subEvent('customer.subscription.created', 'sub_2'))).toBe('unknown_price');
-    expect(state.accounts.get('org1')).toMatchObject({ planKey: 'legacy', status: 'COMPED', stripeSubscriptionId: null });
+    expect(state.accounts.get('org1')).toMatchObject({ planKey: 'free', status: 'NONE', stripeSubscriptionId: null });
     expect(notifyAdmins).toHaveBeenCalledTimes(2);
   });
 
@@ -326,13 +327,13 @@ describe('what grants nothing', () => {
   });
 });
 
-describe('a first payment that never went through (B: Legacy is kept)', () => {
+describe('a first payment that never went through (B14: Free is kept)', () => {
   it('changes nothing while incomplete, nor once it expires', async () => {
     sub('sub_1', { status: 'incomplete' });
     expect(await handle(subEvent('customer.subscription.created', 'sub_1', T(1)))).toBe('not_paid_yet');
     sub('sub_1', { status: 'incomplete_expired' });
     expect(await handle(subEvent('customer.subscription.deleted', 'sub_1', T(2)))).toBe('old_subscription');
-    expect(state.accounts.get('org1')).toMatchObject({ planKey: 'legacy', status: 'COMPED', compReason: 'LEGACY', stripeSubscriptionId: null, checkoutSessionId: 'cs_1' });
+    expect(state.accounts.get('org1')).toMatchObject({ planKey: 'free', status: 'NONE', compReason: null, stripeSubscriptionId: null, checkoutSessionId: 'cs_1' });
   });
 
   it('takes over once the payment goes through after all', async () => {
@@ -350,7 +351,7 @@ describe('admin decisions a payment must not undo silently', () => {
     state.payers.add('party>org1');
     sub('sub_1');
     expect(await handle(subEvent('customer.subscription.created', 'sub_1'))).toBe('billed_through');
-    expect(state.accounts.get('org1')).toMatchObject({ planKey: 'legacy', stripeSubscriptionId: null });
+    expect(state.accounts.get('org1')).toMatchObject({ planKey: 'free', stripeSubscriptionId: null });
     expect(notifyAdmins).toHaveBeenCalledWith(expect.objectContaining({ title: 'A subscription for an organization another one pays for' }));
   });
 
@@ -361,7 +362,7 @@ describe('admin decisions a payment must not undo silently', () => {
   });
 
   it('applies a paid subscription over an arranged comp, and tells the admins', async () => {
-    Object.assign(state.accounts.get('org1')!, { planKey: 'enterprise', compReason: 'SALES_CONTRACT' });
+    Object.assign(state.accounts.get('org1')!, { planKey: 'enterprise', status: 'COMPED', compReason: 'SALES_CONTRACT' });
     sub('sub_1');
     expect(await handle(subEvent('customer.subscription.created', 'sub_1'))).toBe('applied');
     expect(state.accounts.get('org1')).toMatchObject({ planKey: 'starter', compReason: null });
@@ -430,12 +431,12 @@ describe('BILL-17, BILL-18', () => {
   it('an Enterprise price made for another organization grants nothing here', async () => {
     sub('sub_1', { planKey: 'enterprise', priceOrg: 'org2' });
     expect(await handle(subEvent('customer.subscription.created', 'sub_1'))).toBe('unknown_price');
-    expect(state.accounts.get('org1')).toMatchObject({ planKey: 'legacy', stripeSubscriptionId: null });
+    expect(state.accounts.get('org1')).toMatchObject({ planKey: 'free', stripeSubscriptionId: null });
     expect(notifyAdmins).toHaveBeenCalledWith(expect.objectContaining({ title: 'A Stripe subscription with a price we do not sell' }));
   });
 
   it('the Enterprise price our team set replaces their arranged plan without an alert', async () => {
-    Object.assign(state.accounts.get('org1')!, { planKey: 'enterprise', compReason: 'SALES_CONTRACT', enterprisePriceId: 'price_sub_1' });
+    Object.assign(state.accounts.get('org1')!, { planKey: 'enterprise', status: 'COMPED', compReason: 'SALES_CONTRACT', enterprisePriceId: 'price_sub_1' });
     sub('sub_1', { planKey: 'enterprise', priceOrg: 'org1' });
     expect(await handle(subEvent('customer.subscription.created', 'sub_1'))).toBe('applied');
     expect(notifyAdmins).not.toHaveBeenCalled();

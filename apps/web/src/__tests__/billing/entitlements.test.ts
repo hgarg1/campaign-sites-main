@@ -53,20 +53,25 @@ jest.mock('@/lib/ancestry', () => ({ isAncestor: jest.fn(async (a: string, d: st
 
 import { logger } from '@/lib/logger';
 import {
+  billingConfig,
   clearPlanCache,
+  planEnded,
+  resetStrayDefaultLogForTests,
   entitlements,
   requireFeature,
   requireLimit,
   requirePaidStanding,
+  requireNotFree,
+  onFreePlan,
   standingOf,
 } from '@/lib/billing/entitlements';
 
 const GB = 1024 ** 3;
 const PLANS: Row[] = [
   {
-    key: 'legacy', name: 'Legacy', priceUsdMonthly: null, selfServe: false, active: true, sortOrder: 0,
-    limits: { sites: null, customDomains: null, buildsPerMonth: 50, llmBudgetUsdPerMonth: 500, storageBytes: null },
-    features: { crmSync: true, photoCutouts: true, whiteLabel: true, childOrgs: true },
+    key: 'free', name: 'Free', priceUsdMonthly: 0, selfServe: false, active: true, sortOrder: 0,
+    limits: { sites: 1, customDomains: 0, buildsPerMonth: 0, llmBudgetUsdPerMonth: 0, storageBytes: 500 * 1024 ** 2 },
+    features: { crmSync: false, photoCutouts: false, whiteLabel: false, childOrgs: false },
   },
   {
     key: 'starter', name: 'Starter', priceUsdMonthly: 99, selfServe: true, active: true, sortOrder: 1,
@@ -112,15 +117,20 @@ beforeEach(() => {
 });
 
 describe('the plan and standing an org gets', () => {
-  it('an org without an account is on the default plan: legacy, comped, until launch', async () => {
+  it('an org without an account is on the default plan: Free, owing nothing, so in good standing (B14)', async () => {
     const e = await entitlements('o1', NOW);
-    expect(e).toMatchObject({ plan: { key: 'legacy' }, status: 'COMPED', standing: 'good', defaulted: true, enforce: false, pool: null });
-    expect(e.limits).toEqual({ sites: null, customDomains: null, buildsPerMonth: 50, llmBudgetUsdPerMonth: 500, storageBytes: null });
+    expect(e).toMatchObject({ plan: { key: 'free' }, status: 'NONE', standing: 'good', ended: false, defaulted: true, enforce: false, pool: null });
+    expect(e.limits).toEqual({ sites: 1, customDomains: 0, buildsPerMonth: 0, llmBudgetUsdPerMonth: 0, storageBytes: 500 * 1024 ** 2 });
   });
 
-  it('after launch an org without an account has a plan but no payment, so it is lapsed', async () => {
-    state.config.set('billing.defaultPlan', 'starter');
+  it('an account on Free is in good standing whatever its status says (B14)', async () => {
+    account('o1', { planKey: 'free', status: 'NONE' });
+    expect(await entitlements('o1', NOW)).toMatchObject({ plan: { key: 'free' }, standing: 'good', ended: false, defaulted: false });
+  });
+
+  it('an account on a paid plan with no payment is lapsed once payment is enforced', async () => {
     state.config.set('billing.enforce', true);
+    account('o1', { planKey: 'starter', status: 'NONE' });
     expect(await entitlements('o1', NOW)).toMatchObject({ plan: { key: 'starter' }, status: 'NONE', standing: 'lapsed', enforce: true });
   });
 
@@ -267,14 +277,22 @@ describe('an org billed through an ancestor', () => {
 });
 
 describe('the switches', () => {
-  it('a default plan that is not a known, active plan is ignored for legacy, and logged', async () => {
-    state.config.set('billing.defaultPlan', 'enterprse');
-    expect(await entitlements('o1', NOW)).toMatchObject({ plan: { key: 'legacy' }, status: 'COMPED' });
-    expect(logger.error).toHaveBeenCalledWith('billing.defaultPlan is not an active plan; using legacy', 'billing', { defaultPlan: 'enterprse' });
-    clearPlanCache();
-    state.plans.find((p) => p.key === 'starter')!.active = false;
-    state.config.set('billing.defaultPlan', 'starter');
-    expect((await entitlements('o1', NOW)).plan.key).toBe('legacy');
+  it('B14: new organizations always start on Free; any other stored default is ignored, and logged once per process', async () => {
+    for (const stored of ['starter', 'enterprise', 'legacy', 'enterprse']) {
+      resetStrayDefaultLogForTests();
+      (logger.error as jest.Mock).mockClear();
+      state.config.set('billing.defaultPlan', stored);
+      expect(await entitlements('o1', NOW)).toMatchObject({ plan: { key: 'free' }, status: 'NONE', standing: 'good' });
+      expect(logger.error).toHaveBeenCalledWith('billing.defaultPlan is not free; new organizations start on Free regardless', 'billing', { defaultPlan: stored });
+    }
+    // Every check reads the switches: the same stray row is not logged again.
+    (logger.error as jest.Mock).mockClear();
+    await billingConfig();
+    await billingConfig();
+    expect(logger.error).not.toHaveBeenCalled();
+    state.config.set('billing.defaultPlan', 'free');
+    expect(await billingConfig()).toEqual({ enforce: false, defaultPlan: 'free' });
+    expect(logger.error).not.toHaveBeenCalled();
   });
 
   it('enforce is on only for a JSON true, not the string a stray form writes', async () => {
@@ -287,20 +305,20 @@ describe('guards', () => {
   it('a lapsed org may not start paid work once payment is enforced', async () => {
     state.config.set('billing.enforce', true);
     account('o1', { status: 'CANCELED' });
-    const r = requirePaidStanding(await entitlements('o1', NOW), 'build');
+    const r = await requirePaidStanding(await entitlements('o1', NOW), 'build');
     expect(r).toMatchObject({ ok: false, status: 402, reason: 'billing_lapsed', error: expect.stringContaining('Your sites stay live') });
   });
 
   it('with enforcement off a lapsed org is only logged', async () => {
     account('o1', { status: 'CANCELED' });
-    expect(requirePaidStanding(await entitlements('o1', NOW), 'build')).toBeNull();
+    expect(await requirePaidStanding(await entitlements('o1', NOW), 'build')).toBeNull();
     expect(logger.info).toHaveBeenCalledWith('Billing would refuse: not paid', 'billing', expect.objectContaining({ organizationId: 'o1', action: 'build' }));
   });
 
   it('grace and good standing pass', async () => {
     state.config.set('billing.enforce', true);
     account('o1', { status: 'PAST_DUE', graceEndsAt: at(1) });
-    expect(requirePaidStanding(await entitlements('o1', NOW), 'build')).toBeNull();
+    expect(await requirePaidStanding(await entitlements('o1', NOW), 'build')).toBeNull();
   });
 
   it('a child billed through a lapsed payer is told who pays', async () => {
@@ -308,10 +326,55 @@ describe('guards', () => {
     account('party', { planKey: 'enterprise', status: 'UNPAID' });
     account('o1', { billedByOrgId: 'party' });
     state.ancestors.add('party>o1');
-    expect(requirePaidStanding(await entitlements('o1', NOW), 'build')?.error).toMatch(/organization that pays for yours/);
+    expect((await requirePaidStanding(await entitlements('o1', NOW), 'build'))?.error).toMatch(/organization that pays for yours/);
   });
 
-  it('a missing feature names the cheapest plan that has it, never legacy', async () => {
+  it('B14: Free never builds, runs AI or publishes, enforced or not, and names the cheapest plan sold online', async () => {
+    for (const enforce of [true, false]) {
+      state.config.set('billing.enforce', enforce);
+      const e = await entitlements('o1', NOW);
+      expect(onFreePlan(e)).toBe(true);
+      expect(await requirePaidStanding(e, 'build')).toEqual({
+        ok: false,
+        status: 402,
+        reason: 'free_plan',
+        upgrade: { needs: 'starter' },
+        error: 'You’re on the Free plan, which is for drafts: building your site needs a paid plan.',
+      });
+      expect((await requirePaidStanding(e, 'editor AI'))?.error).toMatch(/writing with AI needs a paid plan/);
+      expect(await requireNotFree(e, 'publish')).toMatchObject({ reason: 'free_plan', error: expect.stringMatching(/publishing needs a paid plan/) });
+    }
+  });
+
+  it('B14: a paid plan, comped or bought, is never refused as Free', async () => {
+    state.config.set('billing.enforce', true);
+    for (const over of [{}, { status: 'COMPED', compReason: 'INTERNAL_TEST' }]) {
+      account('o1', over);
+      const e = await entitlements('o1', NOW);
+      expect(await requireNotFree(e, 'build')).toBeNull();
+      expect(await requireNotFree(e, 'publish')).toBeNull();
+    }
+  });
+
+  it('B14: an org billed through a payer on Free is told it is the payer’s plan', async () => {
+    account('party', { planKey: 'free', status: 'NONE' });
+    account('o1', { billedByOrgId: 'party' });
+    state.ancestors.add('party>o1');
+    expect(await requirePaidStanding(await entitlements('o1', NOW), 'build')).toMatchObject({
+      reason: 'free_plan',
+      billedThrough: true,
+      error: expect.stringMatching(/^The organization that pays for yours is on the Free plan/),
+    });
+  });
+
+  it('B14: Free is never the plan an upgrade names, even from an ended plan', async () => {
+    account('o1', { planKey: 'growth', status: 'CANCELED' });
+    const e = await entitlements('o1', NOW);
+    expect(await requireLimit(e, 'sites', 0)).toBeNull();
+    expect((await requireLimit(e, 'sites', 1))?.upgrade?.needs).toBe('growth');
+  });
+
+  it('a missing feature names the cheapest plan that has it, never Free', async () => {
     account('o1');
     const e = await entitlements('o1', NOW);
     expect(await requireFeature(e, 'crmSync')).toMatchObject({ status: 402, reason: 'plan_feature', upgrade: { feature: 'crmSync', needs: 'growth' } });
@@ -338,6 +401,33 @@ describe('guards', () => {
   it('an unlimited limit never refuses', async () => {
     account('o1', { planKey: 'enterprise' });
     expect(await requireLimit(await entitlements('o1', NOW), 'sites', 10_000)).toBeNull();
+  });
+});
+
+describe('a Free org its payer stopped paying for (B4, B6, B14)', () => {
+  // What moveLink writes for a Free child unlinked from a paying Growth payer on NOW.
+  const unlinked = () => account('child', { planKey: 'growth', status: 'CANCELED', graceEndsAt: at(14), stripeSubscriptionId: null });
+
+  it('day 1: in grace, with Growth’s limits and features, building and publishing', async () => {
+    unlinked();
+    state.config.set('billing.enforce', true);
+    const e = await entitlements('child', at(1));
+    expect(e).toMatchObject({ plan: { key: 'growth' }, standing: 'grace', ended: false, features: { crmSync: true, photoCutouts: true } });
+    expect(e.limits.sites).toBe(5);
+    expect(await requirePaidStanding(e, 'build')).toBeNull();
+    expect(await requireNotFree(e, 'publish')).toBeNull();
+  });
+
+  it('day 15: ended, with no paid features and the ended limits; still publishes, but builds are refused under enforcement', async () => {
+    unlinked();
+    state.config.set('billing.enforce', true);
+    const e = await entitlements('child', at(15));
+    expect(e).toMatchObject({ plan: { key: 'growth' }, standing: 'lapsed', ended: true });
+    expect(e.features).toEqual({ crmSync: false, photoCutouts: false, whiteLabel: false, childOrgs: false, customComponents: false });
+    expect(e.limits).toEqual(PLANS[1].limits);
+    // publishRefusal is requireNotFree(…, 'publish'): its live site can still be published and rolled back.
+    expect(await requireNotFree(e, 'publish')).toBeNull();
+    expect(await requirePaidStanding(e, 'build')).toMatchObject({ ok: false, status: 402, reason: 'billing_lapsed' });
   });
 });
 
@@ -368,7 +458,7 @@ describe('a plan that ended (B13, BILL-23)', () => {
 
   it('an org billed through an ended payer gets the same', async () => {
     account('payer', { planKey: 'growth', status: 'CANCELED' });
-    account('child', { planKey: 'legacy', status: 'COMPED', billedByOrgId: 'payer' });
+    account('child', { planKey: 'enterprise', status: 'COMPED', billedByOrgId: 'payer' });
     state.ancestors.add('payer>child');
     const e = await entitlements('child', NOW);
     expect(e).toMatchObject({ ended: true, features: { crmSync: false } });
@@ -424,9 +514,17 @@ describe('a plan that ended (B13, BILL-23)', () => {
     expect((await entitlements('o1', NOW)).ended).toBe(false);
   });
 
-  it('an org with no plan and no subscription (after launch) has not "ended" anything', async () => {
-    state.config.set('billing.defaultPlan', 'starter');
-    expect(await entitlements('o1', NOW)).toMatchObject({ standing: 'lapsed', ended: false });
+  it('a paid plan never paid for (NONE, not Free) has ended once any grace is over: naming a plan gives nothing', async () => {
+    account('o1', { planKey: 'enterprise', status: 'NONE' });
+    const e = await entitlements('o1', NOW);
+    expect(e).toMatchObject({ standing: 'lapsed', ended: true, features: { crmSync: false, whiteLabel: false, childOrgs: false } });
+    expect(e.limits).toEqual(PLANS[1].limits);
+    const row = { planKey: 'growth', status: 'NONE' as const, compedUntil: null, graceEndsAt: at(3), stripeSubscriptionId: null };
+    expect(planEnded(row, NOW)).toBe(false); // in grace: full service (B4)
+    expect(planEnded(row, at(4))).toBe(true);
+    expect(planEnded({ ...row, graceEndsAt: null }, NOW)).toBe(true);
+    // Free owes nothing, so never "ends".
+    expect(planEnded({ ...row, planKey: 'free', graceEndsAt: null }, NOW)).toBe(false);
   });
 
   it('the guards say the plan ended, and any plan, even the one that ended, is a way back', async () => {

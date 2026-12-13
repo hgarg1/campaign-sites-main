@@ -2,7 +2,7 @@
  * @jest-environment node
  *
  * BILL-10: Stripe sells what billing_plans says, at the prices /pricing shows. A second run
- * changes nothing; a new price replaces the old one; Legacy and Enterprise are never sold.
+ * changes nothing; a new price replaces the old one; Free and Enterprise are never sold.
  */
 import { syncCatalog, sellablePlans } from '@/lib/billing/stripe-catalog';
 import { toPlanInfo } from '@/lib/billing/entitlements';
@@ -60,7 +60,7 @@ function fakeStripe() {
 
 const plans = () => SEEDED_PLAN_ROWS.map((r) => toPlanInfo({ ...r, createdAt: new Date(), updatedAt: new Date() } as never));
 
-it('sells Starter and Growth at the prices /pricing shows, and never Legacy or Enterprise', () => {
+it('sells Starter and Growth at the prices /pricing shows, and never Free or Enterprise', () => {
   const sold = sellablePlans(plans());
   expect(sold.map((p) => p.key)).toEqual(['starter', 'growth']);
   expect(sold.map((p) => ({ name: p.name, price: String(p.priceUsdMonthly) }))).toEqual(OFFERS.map((o) => ({ name: o.name, price: o.price })));

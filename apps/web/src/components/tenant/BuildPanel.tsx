@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { useDialogs } from '@/components/ui/Dialogs';
 import { UpgradePrompt } from '@/components/tenant/billing/UpgradePrompt';
-import { refusalOf, responseError, type PlanRefusal } from '@/lib/billing/refusal-client';
+import { planRefusal, refusalOf, responseError, type PlanRefusal } from '@/lib/billing/refusal-client';
 
 /**
  * PW-210: start a build, watch it stage by stage, cancel it. While a run is
@@ -88,14 +88,17 @@ export function BuildPanel({ orgId, websiteId, onFinished }: { orgId: string; we
   const [error, setError] = useState<string | null>(null);
   // BILL-8: the month's builds or AI budget are used, or the plan has lapsed.
   const [refusal, setRefusal] = useState<PlanRefusal | null>(null);
+  // B14: on the Free plan nothing is built; said before anyone presses Build.
+  const [free, setFree] = useState<PlanRefusal | null>(null);
   const wasActive = useRef(false);
 
   /** Quiet: a live refresh, whose failure is thrown for the indicator. Either way the last progress stays. */
   const load = useCallback(async (quiet = false, signal?: AbortSignal) => {
     try {
-      const body = await liveJson<{ run: RunProgress | null; budgetUsd?: number }>(await fetch(base, { cache: 'no-store', signal }));
+      const body = await liveJson<{ run: RunProgress | null; budgetUsd?: number; free?: unknown }>(await fetch(base, { cache: 'no-store', signal }));
       setRun(body.run);
       if (typeof body.budgetUsd === 'number') setBudgetUsd(body.budgetUsd);
+      setFree(planRefusal(body.free));
       const active = Boolean(body.run?.active);
       if (wasActive.current && !active) onFinished?.();
       wasActive.current = active;
@@ -207,6 +210,7 @@ export function BuildPanel({ orgId, websiteId, onFinished }: { orgId: string; we
         </p>
       )}
       {refusal && <UpgradePrompt refusal={refusal} orgId={orgId} className="mb-3" onDismiss={() => setRefusal(null)} />}
+      {free && !refusal && !run?.active && <UpgradePrompt refusal={free} orgId={orgId} role="status" focusOnShow={false} />}
 
       {run?.active ? (
         <button
@@ -217,7 +221,7 @@ export function BuildPanel({ orgId, websiteId, onFinished }: { orgId: string; we
         >
           {busy === 'cancel' ? 'Cancelling…' : 'Cancel build'}
         </button>
-      ) : (
+      ) : free ? null : (
         <button
           type="button"
           onClick={start}

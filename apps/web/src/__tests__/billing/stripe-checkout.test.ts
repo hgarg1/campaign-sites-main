@@ -78,7 +78,7 @@ jest.mock('@/lib/notifications', () => ({ notifyAdmins: jest.fn() }));
 jest.mock('@/app/api/tenant/auth-utils', () => ({ writeAuditLog: jest.fn() }));
 jest.mock('@/lib/billing/entitlements', () => ({
   ...jest.requireActual('@/lib/billing/entitlements'),
-  billingConfig: jest.fn(async () => ({ enforce: false, defaultPlan: 'legacy' })),
+  billingConfig: jest.fn(async () => ({ enforce: true, defaultPlan: 'free' })),
   validPayer: jest.fn(async (org: string, payer: string) => state.payers.has(`${payer}>${org}`)),
 }));
 
@@ -144,12 +144,13 @@ const price = (planKey: string, amount: number, over: Row = {}) => ({
 const starterItem = { id: 'price_starter', unit_amount: 9900, lookup_key: 'campaignsites_plan_starter_monthly', recurring: { interval: 'month', interval_count: 1 } };
 
 beforeEach(() => {
-  state.accounts = new Map([['org1', { organizationId: 'org1', updatedAt: UPDATED, planKey: 'legacy', status: 'COMPED', compReason: 'LEGACY', compedUntil: null, billedByOrgId: null, stripeCustomerId: null, checkoutSessionId: null }]]);
+  state.accounts = new Map([['org1', { organizationId: 'org1', updatedAt: UPDATED, planKey: 'free', status: 'NONE', compReason: null, compedUntil: null, billedByOrgId: null, stripeCustomerId: null, checkoutSessionId: null }]]);
   state.plans = new Map([
     ['starter', plan('starter')],
     ['growth', plan('growth', { priceUsdMonthly: 299 })],
     ['enterprise', plan('enterprise', { selfServe: false, priceUsdMonthly: null })],
     ['old', plan('old', { active: false })],
+    ['free', plan('free', { selfServe: false, priceUsdMonthly: 0 })],
   ]);
   state.payers = new Set();
   prices.clear();
@@ -209,7 +210,8 @@ describe('startCheckout', () => {
     ['a plan that is not self-serve', 'enterprise'],
     ['a retired plan', 'old'],
     ['an unknown plan', 'platinum'],
-    ['Legacy', 'legacy'],
+    ['Free (B14: never bought)', 'free'],
+    ['Legacy (removed in Phase 7)', 'legacy'],
     ['no plan', undefined],
     ['a price id instead of a plan', { price: 'price_starter' }],
   ])('refuses %s', async (_what, key) => {
@@ -270,8 +272,8 @@ describe('startCheckout', () => {
     expect(await startCheckout(stripe, 'org1', 'starter', owner)).toMatchObject({ ok: true, kind: 'checkout' });
   });
 
-  it('refuses a plan our team arranged, but not Legacy or an expired comp', async () => {
-    Object.assign(state.accounts.get('org1')!, { compReason: 'SALES_CONTRACT', compedUntil: null });
+  it('refuses a plan our team arranged, but not Free or an expired comp', async () => {
+    Object.assign(state.accounts.get('org1')!, { planKey: 'starter', status: 'COMPED', compReason: 'SALES_CONTRACT', compedUntil: null });
     expect(await startCheckout(stripe, 'org1', 'starter', owner)).toMatchObject({ ok: false, status: 409 });
     state.accounts.get('org1')!.compedUntil = new Date(Date.now() - 1000);
     expect(await startCheckout(stripe, 'org1', 'starter', owner)).toMatchObject({ ok: true });

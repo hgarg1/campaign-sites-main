@@ -27,6 +27,9 @@ jest.mock('@/lib/member-policy', () => ({ checkMemberPermission: jest.fn(async (
 jest.mock('@/lib/system-policy', () => ({ checkSystemPolicy: jest.fn(async () => ({ allowed: true })) }));
 jest.mock('@/lib/org-policy', () => ({ checkOrgPolicy: jest.fn(async () => ({ allowed: true })) }));
 jest.mock('@/lib/go-live-policy', () => ({ autoPublishDecision: jest.fn(async () => ({ allowed: true })) }));
+// B14: publishing is refused only on Free; an arranged Enterprise plan unless a test says otherwise.
+const mockEntitlements = jest.fn(async () => require('../billing/helpers').fakeEntitlements());
+jest.mock('@/lib/billing/entitlements', () => ({ ...jest.requireActual('@/lib/billing/entitlements'), entitlements: () => mockEntitlements() }));
 jest.mock('@/lib/addition-stale', () => ({ reconcileStale: jest.fn(async () => undefined) }));
 jest.mock('@/lib/release-approvals', () => ({
   APPROVAL_EXPIRES_AFTER_MS: 7 * 24 * 3600 * 1000,

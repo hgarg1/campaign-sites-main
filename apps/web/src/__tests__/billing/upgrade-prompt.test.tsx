@@ -74,6 +74,17 @@ describe('UpgradePrompt', () => {
     expect(payer).not.toContain('See plans.');
   });
 
+  it('B14: Free says drafts are saved, which plan builds, and who can choose it', () => {
+    const out = html({ error: 'You’re on the Free plan, which is for drafts: building your site needs a paid plan.', reason: 'free_plan', upgrade: { needs: 'starter' } });
+    expect(out).toContain('<span aria-hidden="true">🆓</span>');
+    const t = text(out);
+    expect(t).toContain('The Free plan is for drafts');
+    expect(t).toContain('building your site needs a paid plan. Plans start with Starter. Your drafts are saved. An owner of your organization can choose a plan under See plans.');
+    const payer = text(html({ error: 'x', reason: 'free_plan', upgrade: { needs: 'starter' }, billedThrough: true }));
+    expect(payer).toContain('The organization that pays for yours would need a paid plan.');
+    expect(payer).not.toContain('An owner of your organization');
+  });
+
   it('an org billed through a payer is told the payer’s plan would need to change', () => {
     const out = text(html({ error: 'Your Growth plan allows 5 campaign websites, and this would go past it.', reason: 'plan_limit', upgrade: { limit: 'sites', needs: 'enterprise' }, billedThrough: true }));
     expect(out).toContain('The Enterprise plan includes more. The organization that pays for yours would need a different plan.');

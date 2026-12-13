@@ -4,6 +4,7 @@ import { writeAuditLog } from '@/app/api/tenant/auth-utils';
 import { publishWebsite, releaseSummary } from '@campaignsites/provisioning-core';
 import { afterAdditionLive } from '@/lib/addition-approval';
 import { reconcileStale } from '@/lib/addition-stale';
+import { publishRefusal, refusalResponse } from '@/lib/billing/gates';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,6 +13,8 @@ export const dynamic = 'force-dynamic';
  * the one for an unchanged draft). POST { releaseId } points the site at that
  * release; an older one is a rollback. Either way it is a pointer move: no
  * rebuild, and the renderer drops its cached copy at once.
+ *
+ * B14: refused on the Free plan (402 free_plan), which is for drafts. Unpublishing never is.
  */
 export async function POST(req: NextRequest, { params }: { params: { orgId: string; websiteId: string } }) {
   const access = await authorizeWebsiteRequest({
@@ -37,6 +40,8 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
   }
 
   try {
+    const free = await publishRefusal(params.orgId);
+    if (free) return refusalResponse(free);
     const result = await publishWebsite(access.website!, access.userId, { releaseId, dropAdditions });
     if (!result.ok) {
       // An approved addition made on an older live site gets a fresh preview (ADD-10).

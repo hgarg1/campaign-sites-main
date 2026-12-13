@@ -47,7 +47,7 @@ export interface SectionAiRequest {
 
 export type SectionAiResponse =
   | { ok: true; section: PageSection; changed: string[]; warnings: Array<Pick<AuditFinding, 'rule' | 'path' | 'message' | 'quote'>>; jobId: string; costUsd: number | null }
-  | { ok: false; status: number; reason: string; error: string; jobId?: string; billedThrough?: true };
+  | { ok: false; status: number; reason: string; error: string; jobId?: string; billedThrough?: true; upgrade?: { needs: string | null } };
 
 /** This month's model spend of an org, or (BILL-5) a pool of orgs, as the plan's budget counts it (lib/billing/budget). */
 /** Inside a transaction, pass its tx (see SpendDb in billing/budget). */
@@ -102,9 +102,16 @@ export async function runEditorAiAction(req: SectionAiRequest): Promise<SectionA
 
   // BILL-5: the plan's model budget, pooled when a payer bills the org.
   const [limits, ent, spent] = await Promise.all([getProvisioningLimits(), entitlements(req.organizationId), monthSpend(req.organizationId)]);
-  // BILL-7: AI actions cost money, so they need paid standing (logged and allowed while billing.enforce is off).
-  const lapsed = requirePaidStanding(ent, 'editor AI');
-  if (lapsed) return { ...refuse(lapsed.status, 'billing_lapsed', lapsed.error), ...(lapsed.billedThrough ? { billedThrough: true as const } : {}) } as SectionAiResponse;
+  // BILL-7: AI actions cost money, so they need a paid plan in paid standing (a lapsed one is logged and
+  // allowed while billing.enforce is off; Free never, B14).
+  const lapsed = await requirePaidStanding(ent, 'editor AI');
+  if (lapsed) {
+    return {
+      ...refuse(lapsed.status, lapsed.reason, lapsed.error),
+      ...(lapsed.upgrade ? { upgrade: lapsed.upgrade } : {}),
+      ...(lapsed.billedThrough ? { billedThrough: true as const } : {}),
+    } as SectionAiResponse;
+  }
   const poolSpent = ent.pool ? await monthSpend(ent.pool.orgIds) : null;
   const over = budgetRefusal(
     ent,

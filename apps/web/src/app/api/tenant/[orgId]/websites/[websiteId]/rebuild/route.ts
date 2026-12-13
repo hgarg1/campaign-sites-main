@@ -3,6 +3,7 @@ import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { admitRun, refusalBody } from '@/lib/build-admission';
 import { latestRun } from '@/lib/build-runs';
 import { getProvisioningLimits } from '@/lib/provisioning-limits';
+import { billingRefusalBody, entitlements, freeRefusal, onFreePlan } from '@/lib/billing/entitlements';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,6 +11,8 @@ export const dynamic = 'force-dynamic';
  * PW-210: the site's latest run, for live progress:
  *   200 { run: { runId, active, source, createdAt, costUsd, stages: [...] } | null }
  * Stages are in pipeline order, each with its status, timing and error.
+ * B14: `free` is the refusal a build would get on the Free plan, so the panel says so before
+ * anyone presses Build (null otherwise, or when the plan can't be read).
  */
 export async function GET(
   _req: NextRequest,
@@ -22,9 +25,19 @@ export async function GET(
   });
   if (!access.ok) return access.response;
   try {
-    const [run, limits] = await Promise.all([latestRun(access.website!.id), getProvisioningLimits()]);
+    const [run, limits, free] = await Promise.all([
+      latestRun(access.website!.id),
+      getProvisioningLimits(),
+      entitlements(params.orgId)
+        // Asked on every poll, so not logged as a refusal: only a refused POST is.
+        .then((ent) => (onFreePlan(ent) ? freeRefusal(ent, 'build') : null))
+        .catch(() => null),
+    ]);
     // PW-206: the run's model cost is shown against the per-build budget.
-    return NextResponse.json({ run, budgetUsd: limits.buildBudgetUsd }, { headers: { 'Cache-Control': 'no-store' } });
+    return NextResponse.json(
+      { run, budgetUsd: limits.buildBudgetUsd, free: free ? billingRefusalBody(free) : null },
+      { headers: { 'Cache-Control': 'no-store' } },
+    );
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }

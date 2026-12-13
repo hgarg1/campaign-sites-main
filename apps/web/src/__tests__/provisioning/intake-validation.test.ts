@@ -159,10 +159,20 @@ describe('a fresh intake signs its new account in', () => {
 describe('billing is said up front only when a build will need a plan', () => {
   const policyRoute = readFileSync(join(__dirname, '..', '..', 'app/api/auth/password-policy/route.ts'), 'utf8');
   const processing = readFileSync(join(__dirname, '..', '..', 'lib/intake-processing.ts'), 'utf8');
-  it('the form asks whether payment is enforced and new orgs start without Legacy', () => {
-    expect(policyRoute).toMatch(/cfg\.enforce && cfg\.defaultPlan !== LEGACY_PLAN/);
+  it('B14: new organizations always start on Free, so the form always says so to a new account, never in existing-account mode', () => {
+    expect(policyRoute).toContain('const BUILD_NEEDS_PLAN = true;');
+    const page = readFileSync(join(__dirname, '..', '..', 'app/get-started/page.tsx'), 'utf8');
+    expect(page).toContain('{buildNeedsPlan && !values.existingUser && (');
   });
-  it('the welcome notice checks the org’s own standing', () => {
-    expect(processing).toMatch(/ent\.enforce && ent\.standing === 'lapsed'/);
+  it('the completion screen says Free only when the submit says the organization is on it', () => {
+    const page = readFileSync(join(__dirname, '..', '..', 'app/get-started/page.tsx'), 'utf8');
+    const submit = readFileSync(join(__dirname, '..', '..', 'app/api/get-started/submit/route.ts'), 'utf8');
+    expect(page).toContain("setOnFree(data?.onFree === true);");
+    expect(page).toMatch(/\{onFree && \(\s+<li className="flex gap-2">\s+<span aria-hidden="true">💳<\/span>/);
+    expect(submit).toContain('if (intakeOrgId) onFree = onFreePlan(await entitlements(intakeOrgId));');
+  });
+  it('the welcome notice checks the org’s own plan and standing', () => {
+    expect(processing).toMatch(/onFreePlan\(ent\) \? 'free' : ent\.enforce && ent\.standing === 'lapsed'/);
+    expect(processing).toContain('You’re on the Free plan, for drafts');
   });
 });

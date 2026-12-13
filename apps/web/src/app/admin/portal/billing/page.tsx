@@ -154,9 +154,9 @@ function PlanEditor({ plan, onSaved }: { plan: Plan; onSaved: () => void }) {
         ))}
       </fieldset>
       <label className="flex items-center gap-2 text-sm text-gray-800">
-        <input type="checkbox" checked={active} disabled={plan.key === 'legacy'} onChange={(e) => setActive(e.target.checked)} />
+        <input type="checkbox" checked={active} disabled={plan.key === 'free'} onChange={(e) => setActive(e.target.checked)} />
         Available for new arrangements and sign-ups
-        {plan.key === 'legacy' && <span className="text-xs text-gray-600">(Legacy can&apos;t be retired here: existing organizations are on it.)</span>}
+        {plan.key === 'free' && <span className="text-xs text-gray-600">(Free can&apos;t be retired: new organizations start on it.)</span>}
       </label>
       <label className="block text-sm">
         <span className="mb-1 block font-medium text-gray-700">Reason</span>
@@ -363,7 +363,7 @@ function PlansView() {
         <h2 id="billing-switches" className="flex items-center gap-2 text-lg font-semibold text-gray-900 sm:col-span-2">
           <span aria-hidden="true">🚀</span> Online billing
         </h2>
-        <LaunchSwitch plans={data.plans} canChange={canEdit} onChanged={load} />
+        <LaunchSwitch canChange={canEdit} onChanged={load} />
         <StripeCard canEdit={canEdit} planName={(key) => data.plans.find((p) => p.key === key)?.name ?? key} />
       </section>
 

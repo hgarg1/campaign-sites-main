@@ -13,7 +13,7 @@ jest.mock('@/lib/database', () => {
   prisma.$executeRaw = jest.fn(async () => 1);
   return { prisma };
 });
-// BILL-7: the cut-out checks standing, the feature and storage; this org is on Legacy unless a test says otherwise.
+// BILL-7: the cut-out checks standing, the feature and storage; this org is on a full plan unless a test says otherwise.
 const mockEntitlements = jest.fn();
 jest.mock('@/lib/billing/entitlements', () => ({ ...jest.requireActual('@/lib/billing/entitlements'), entitlements: () => mockEntitlements() }));
 jest.mock('@/lib/website-access', () => ({ authorizeWebsiteRequest: jest.fn() }));

@@ -17,7 +17,7 @@ const state = {
   overrides: [] as Row[],
   plans: new Map<string, Row>(),
   ancestors: new Set<string>(),
-  defaultPlan: 'legacy',
+  defaultPlan: 'free',
 };
 
 const db: Record<string, any> = {
@@ -96,6 +96,9 @@ import { applyAdminBillingAction, attemptSummary, parseLimitInput, updatePlan } 
 import { clearPlanCache } from '@/lib/billing/entitlements';
 
 const act = (org: string, body: Row) => applyAdminBillingAction(org, body, 'admin_1', NOW);
+/** A payer on a paid plan (B14: a payer on Free pays for nothing). */
+const paying = (...ids: string[]) =>
+  ids.forEach((id) => state.accounts.set(id, { organizationId: id, planKey: 'growth', status: 'ACTIVE', compApprovedBy: null, billedByOrgId: null, graceEndsAt: null }));
 const LIMITS = { sites: 1, customDomains: 0, buildsPerMonth: 20, llmBudgetUsdPerMonth: 100, storageBytes: 2 };
 const FEATURES = { crmSync: false, photoCutouts: false, whiteLabel: false, childOrgs: false, customComponents: false };
 
@@ -104,11 +107,11 @@ beforeEach(() => {
   state.accounts = new Map();
   state.overrides = [];
   state.plans = new Map(
-    ['legacy', 'starter', 'growth'].map((key) => [key, { key, active: true, limits: LIMITS, features: FEATURES }]),
+    ['free', 'starter', 'growth'].map((key) => [key, { key, active: true, limits: LIMITS, features: FEATURES }]),
   );
   state.plans.set('old', { key: 'old', active: false, limits: LIMITS, features: FEATURES });
   state.ancestors = new Set(['party>county', 'party>city', 'county>city']);
-  state.defaultPlan = 'legacy';
+  state.defaultPlan = 'free';
   jest.clearAllMocks();
 });
 
@@ -126,6 +129,9 @@ describe('set_comp', () => {
     expect(await act('county', comp({ planKey: 'old' }))).toMatchObject({ ok: false, status: 400 });
     expect(await act('county', comp({ planKey: 'nope' }))).toMatchObject({ ok: false, status: 400 });
     expect(await act('county', comp({ reason: 'FRIEND' }))).toMatchObject({ ok: false, status: 400 });
+    // Phase 7: Legacy is no reason any more; B14: Free is where an org starts, never arranged.
+    expect(await act('county', comp({ reason: 'LEGACY' }))).toMatchObject({ ok: false, status: 400 });
+    expect(await act('county', comp({ planKey: 'free' }))).toMatchObject({ ok: false, status: 400, error: expect.stringContaining('Free isn’t arranged') });
     expect(await act('county', comp({ note: '  ' }))).toMatchObject({ ok: false, status: 400 });
   });
 
@@ -176,6 +182,7 @@ describe('set_fec', () => {
 
 describe('an org whose plan comes from a payer', () => {
   beforeEach(async () => {
+    paying('party');
     await act('city', { action: 'bill_through', payerOrgId: 'party', reason: 'Party pays' });
   });
 
@@ -190,14 +197,24 @@ describe('an org whose plan comes from a payer', () => {
   });
 
   it('gets 14 days of grace when its payer stops paying and its own plan has ended', async () => {
-    state.accounts.get('city')!.status = 'NONE';
+    Object.assign(state.accounts.get('city')!, { planKey: 'starter', status: 'CANCELED' });
     expect(await act('city', { action: 'bill_through', payerOrgId: null, reason: 'Party stops' })).toMatchObject({ ok: true });
     expect(state.accounts.get('city')).toMatchObject({ billedByOrgId: null, graceEndsAt: new Date(inDays(14)) });
   });
 
+  it('B14: on Free of its own, it keeps the payer’s plan as an ended one, with the 14 days of grace (B4), so its site still publishes', async () => {
+    expect(state.accounts.get('city')).toMatchObject({ planKey: 'free', status: 'NONE' });
+    expect(await act('city', { action: 'bill_through', payerOrgId: null, reason: 'Party stops' })).toMatchObject({
+      ok: true,
+      changes: { billedByOrgId: null, planKey: 'growth', graceEndsAt: inDays(14) },
+    });
+    expect(state.accounts.get('city')).toMatchObject({ billedByOrgId: null, planKey: 'growth', status: 'CANCELED', graceEndsAt: new Date(inDays(14)) });
+  });
+
   it('keeps no new grace when its own plan is still good', async () => {
+    Object.assign(state.accounts.get('city')!, { planKey: 'starter', status: 'COMPED', compedUntil: null });
     expect(await act('city', { action: 'bill_through', payerOrgId: null, reason: 'Party stops' })).toMatchObject({ ok: true });
-    expect(state.accounts.get('city')!.graceEndsAt).toBeNull();
+    expect(state.accounts.get('city')).toMatchObject({ planKey: 'starter', graceEndsAt: null });
   });
 });
 
@@ -248,6 +265,15 @@ describe('overrides', () => {
 
 describe('bill_through', () => {
   const through = (payerOrgId: unknown, reason = 'Party pays') => ({ action: 'bill_through', payerOrgId, reason });
+  beforeEach(() => paying('party', 'county'));
+
+  it('B14: refuses a payer on Free, with or without an account', async () => {
+    state.accounts.delete('party');
+    expect(await act('city', through('party'))).toMatchObject({ ok: false, status: 400, error: expect.stringContaining('on the Free plan') });
+    state.accounts.set('party', { organizationId: 'party', planKey: 'free', status: 'NONE', billedByOrgId: null });
+    expect(await act('city', through('party'))).toMatchObject({ ok: false, status: 400, error: expect.stringContaining('on the Free plan') });
+    expect(state.accounts.get('city')?.billedByOrgId ?? null).toBeNull();
+  });
 
   it('bills an org through an organization above it, and back to itself', async () => {
     expect(await act('city', through('party'))).toMatchObject({ ok: true });
@@ -299,7 +325,8 @@ describe('bill_through', () => {
 
   it('a federal committee billed through an org on an arranged plan needs counsel’s sign-off (B9)', async () => {
     state.accounts.set('city', { organizationId: 'city', planKey: 'starter', status: 'NONE', fecCommitteeId: 'C00123456', compApprovedBy: null, billedByOrgId: null });
-    // The party has no account: the default legacy plan, arranged, with nobody's sign-off.
+    // The party is on a plan our team arranged, with nobody's sign-off.
+    state.accounts.set('party', { organizationId: 'party', planKey: 'growth', status: 'COMPED', compApprovedBy: null, billedByOrgId: null });
     expect(await act('city', through('party'))).toMatchObject({ ok: false, status: 422 });
     expect(state.accounts.get('city')!.billedByOrgId).toBeNull();
     // Recorded in the audit row (changes), not over the org's own comp sign-off.
@@ -325,6 +352,7 @@ describe('bill_through', () => {
 
   it('a sign-off for a payer’s arrangement never overwrites the sign-off of the org’s own comp', async () => {
     state.accounts.set('county', { organizationId: 'county', planKey: 'growth', status: 'COMPED', fecCommitteeId: 'C00123456', compApprovedBy: 'Own counsel', billedByOrgId: null });
+    state.accounts.set('party', { organizationId: 'party', planKey: 'growth', status: 'COMPED', compApprovedBy: null, billedByOrgId: null });
     expect(await act('county', { ...through('party'), approvedBy: 'Party counsel' })).toMatchObject({ ok: true, changes: { compApprovedBy: 'Party counsel' } });
     await act('county', through(null));
     expect(state.accounts.get('county')!.compApprovedBy).toBe('Own counsel');
@@ -333,6 +361,7 @@ describe('bill_through', () => {
 
 describe('B9 through a payer', () => {
   it('an FEC id on an org a comped payer pays for needs counsel’s sign-off', async () => {
+    state.accounts.set('party', { organizationId: 'party', planKey: 'growth', status: 'COMPED', compApprovedBy: null, billedByOrgId: null });
     await act('city', { action: 'bill_through', payerOrgId: 'party', reason: 'Party pays' });
     state.accounts.get('city')!.status = 'NONE';
     expect(await act('city', { action: 'set_fec', fecCommitteeId: 'C00123456' })).toMatchObject({ ok: false, status: 422 });
@@ -351,7 +380,13 @@ describe('B9 through a payer', () => {
 });
 
 describe('extend_grace', () => {
+  it('B14: refuses an org on Free, which owes nothing, and creates no account for it', async () => {
+    expect(await act('county', { action: 'extend_grace', until: inDays(30), reason: 'x' })).toMatchObject({ ok: false, status: 400, error: expect.stringContaining('Free plan') });
+    expect(state.accounts.has('county')).toBe(false);
+  });
+
   it('sets grace up to 90 days ahead, with a reason', async () => {
+    state.accounts.set('county', { organizationId: 'county', planKey: 'starter', status: 'CANCELED', billedByOrgId: null, graceEndsAt: null, stripeSubscriptionId: null });
     expect(await act('county', { action: 'extend_grace', until: inDays(30), reason: 'Card replaced' })).toMatchObject({ ok: true });
     expect(state.accounts.get('county')!.graceEndsAt).toEqual(new Date(inDays(30)));
     expect(await act('county', { action: 'extend_grace', until: inDays(91), reason: 'x' })).toMatchObject({ ok: false, status: 400 });
@@ -394,10 +429,10 @@ describe('updatePlan', () => {
     expect(await updatePlan('starter', { limits: { sites: 2 }, reason: 'x' })).toMatchObject({ ok: false, status: 400 });
   });
 
-  it('refuses price and self-serve changes, retiring legacy, and unknown plans', async () => {
+  it('refuses price and self-serve changes, retiring Free, and unknown plans', async () => {
     expect(await updatePlan('starter', { priceUsdMonthly: 1, reason: 'x' })).toMatchObject({ ok: false, status: 400 });
     expect(await updatePlan('starter', { selfServe: false, reason: 'x' })).toMatchObject({ ok: false, status: 400 });
-    expect(await updatePlan('legacy', { active: false, reason: 'x' })).toMatchObject({ ok: false, status: 400 });
+    expect(await updatePlan('free', { active: false, reason: 'x' })).toMatchObject({ ok: false, status: 400, error: expect.stringContaining('new organizations start on it') });
     expect(await updatePlan('nope', { active: false, reason: 'x' })).toMatchObject({ ok: false, status: 404 });
     expect(await updatePlan('starter', { reason: 'x' })).toMatchObject({ ok: false, status: 400 });
   });

@@ -11,6 +11,7 @@
 const db = {
   additionRequest: { findFirst: jest.fn(), findUnique: jest.fn(), findMany: jest.fn(), updateMany: jest.fn() },
   website: { findUnique: jest.fn() },
+  billingPlan: { findMany: jest.fn(async () => require('../billing/helpers').SEEDED_PLAN_ROWS) },
   siteRelease: { findUnique: jest.fn(), findFirst: jest.fn() },
   siteAsset: { findMany: jest.fn(async () => []) },
   buildJob: { findUnique: jest.fn(), findFirst: jest.fn(async () => null), create: jest.fn(), update: jest.fn(), updateMany: jest.fn(), count: jest.fn(async () => 0) },
@@ -68,7 +69,7 @@ beforeEach(() => {
   db.$transaction.mockImplementation(async (fn: (tx: typeof db) => unknown) => fn(db));
   db.buildJob.count.mockResolvedValue(0);
   // BILL-5: the plan's model budget, not billed through a payer.
-  (entitlements as jest.Mock).mockResolvedValue({ limits: { buildsPerMonth: null, llmBudgetUsdPerMonth: 500 }, pool: null });
+  (entitlements as jest.Mock).mockResolvedValue({ plan: { key: 'growth' }, limits: { buildsPerMonth: null, llmBudgetUsdPerMonth: 500 }, pool: null });
   db.buildJob.updateMany.mockResolvedValue({ count: 1 });
   (checkMemberPermission as jest.Mock).mockResolvedValue(true);
   db.additionRequest.findFirst.mockResolvedValue(REQUEST);
@@ -265,6 +266,18 @@ describe('the fit run', () => {
     expect(await prepareFit('add_1', { byStaff: true })).toEqual({ ok: false, reason: 'budget' });
   });
 
+  it('B14: on Free the fit stops before any model call, enforced or not, and says a plan is needed', async () => {
+    db.additionRequest.findUnique.mockResolvedValue({ ...REQUEST, buildJobId: null });
+    (entitlements as jest.Mock).mockResolvedValue(require('../billing/helpers').freeEntitlements({ enforce: false }));
+    expect(await prepareFit('add_1')).toEqual({ ok: false, reason: 'billing' });
+    expect(db.buildJob.create).not.toHaveBeenCalled();
+    expect(db.additionRequest.updateMany.mock.calls[0][0].data.fit).toMatchObject({
+      kind: 'failed',
+      error: expect.stringContaining('(free_plan). Refit once it has a paid plan.'),
+      summary: expect.stringContaining('Once a plan is chosen, platform staff can prepare it'),
+    });
+  });
+
   it('BILL-7: a lapsed plan stops the fit before any model call once payment is enforced', async () => {
     db.additionRequest.findUnique.mockResolvedValue({ ...REQUEST, buildJobId: null });
     (entitlements as jest.Mock).mockResolvedValue(require('../billing/helpers').lapsedEntitlements(true));
@@ -313,6 +326,7 @@ describe('the fit run', () => {
   it('counts against the budget shared with the orgs billed together, fits running there included', async () => {
     db.additionRequest.findUnique.mockResolvedValue({ ...REQUEST, buildJobId: null });
     (entitlements as jest.Mock).mockResolvedValue({
+      plan: { key: 'growth' },
       limits: { buildsPerMonth: null, llmBudgetUsdPerMonth: 500 },
       pool: { orgIds: ['payer', 'o1', 'o2'], buildsPerMonth: null, llmBudgetUsdPerMonth: 800 },
     });
@@ -327,7 +341,7 @@ describe('the fit run', () => {
 
   it('admits a fit on a plan with no model budget cap', async () => {
     db.additionRequest.findUnique.mockResolvedValue({ ...REQUEST, buildJobId: null });
-    (entitlements as jest.Mock).mockResolvedValue({ limits: { buildsPerMonth: null, llmBudgetUsdPerMonth: null }, pool: null });
+    (entitlements as jest.Mock).mockResolvedValue({ plan: { key: 'enterprise' }, limits: { buildsPerMonth: null, llmBudgetUsdPerMonth: null }, pool: null });
     (monthSpend as jest.Mock).mockResolvedValueOnce(100000);
     db.buildJob.create.mockResolvedValue({ id: 'job_9' });
     expect(await prepareFit('add_1')).toEqual({ ok: true, jobId: 'job_9' });

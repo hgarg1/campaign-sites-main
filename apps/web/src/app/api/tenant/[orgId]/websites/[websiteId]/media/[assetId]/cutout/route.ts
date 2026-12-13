@@ -42,7 +42,7 @@ export async function POST(_req: NextRequest, { params }: Params) {
   // the exact size is checked with the insert.
   const ent = await entitlements(params.orgId);
   const refused =
-    requirePaidStanding(ent, 'photo cut-out') ??
+    (await requirePaidStanding(ent, 'photo cut-out')) ??
     (await requireFeature(ent, 'photoCutouts')) ??
     (ent.limits.storageBytes === null ? null : await requireLimit(ent, 'storageBytes', await countStorageBytes(params.orgId)(prisma), Math.max(1, source.sizeBytes)));
   if (refused) return refusalResponse(refused);

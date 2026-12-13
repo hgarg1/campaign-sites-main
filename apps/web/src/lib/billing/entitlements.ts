@@ -4,7 +4,9 @@
  * never calls Stripe, so a Stripe outage cannot block a page.
  *
  * - The plan is the payer's (the org itself, or an ancestor billing it). An org
- *   without an account reads `billing.defaultPlan`.
+ *   without an account reads `billing.defaultPlan` (Free, B14).
+ * - B14: Free is drafts only. It is in good standing (nothing is owed), but work that costs
+ *   money or puts a site live (builds, AI, cut-outs, publishing) is refused as `free_plan`.
  * - Overrides are the org's own, newest last (newest wins), ignored once expired
  *   or revoked. On an org billed through a payer, an override's build and budget
  *   figures cap the org's share of the payer's pool.
@@ -29,7 +31,8 @@ export type Standing = 'good' | 'grace' | 'lapsed';
 
 export const ENFORCE_KEY = 'billing.enforce';
 export const DEFAULT_PLAN_KEY = 'billing.defaultPlan';
-export const LEGACY_PLAN = 'legacy';
+/** B14: where new organizations start: one draft site, nothing built or published. */
+export const FREE_PLAN = 'free';
 
 export const LIMIT_LABELS: Record<LimitKey, string> = {
   sites: 'campaign websites',
@@ -171,36 +174,43 @@ export function clearPlanCache(): void {
 
 export interface BillingConfig {
   enforce: boolean;
-  defaultPlan: string;
+  /** Always Free (B14): kept so callers name the plan an org without an account reads. */
+  defaultPlan: typeof FREE_PLAN;
 }
 
 /**
- * The two switches. enforce is on only for a JSON true. A default plan that is not
- * a known, active plan is ignored (legacy, logged): a typo must not give every new
- * org nothing, nor a mistaken key every new org something it should not have.
+ * The switch: enforce is on only for a JSON true. B14: new organizations always start on Free;
+ * a stored `billing.defaultPlan` naming anything else is ignored and logged, so an old row or a
+ * hand edit never gives every new org a plan it has not paid for.
  */
+/** A stray default is logged once per process, not on every check that reads the switches. */
+let strayDefaultLogged = false;
+export function resetStrayDefaultLogForTests(): void {
+  strayDefaultLogged = false;
+}
+
 export async function billingConfig(): Promise<BillingConfig> {
-  const [rows, plans] = await Promise.all([
-    prisma.systemConfig.findMany({ where: { key: { in: [ENFORCE_KEY, DEFAULT_PLAN_KEY] } } }),
-    billingPlans(),
-  ]);
+  const rows = await prisma.systemConfig.findMany({ where: { key: { in: [ENFORCE_KEY, DEFAULT_PLAN_KEY] } } });
   const value = (key: string) => rows.find((r) => r.key === key)?.value;
-  const wanted = value(DEFAULT_PLAN_KEY);
-  let defaultPlan = LEGACY_PLAN;
-  if (typeof wanted === 'string' && wanted) {
-    if (plans.get(wanted)?.active) defaultPlan = wanted;
-    else logger.error('billing.defaultPlan is not an active plan; using legacy', 'billing', { defaultPlan: wanted });
+  const stored = value(DEFAULT_PLAN_KEY);
+  if (stored !== undefined && stored !== FREE_PLAN && !strayDefaultLogged) {
+    strayDefaultLogged = true;
+    logger.error('billing.defaultPlan is not free; new organizations start on Free regardless', 'billing', { defaultPlan: stored });
   }
-  return { enforce: value(ENFORCE_KEY) === true, defaultPlan };
+  return { enforce: value(ENFORCE_KEY) === true, defaultPlan: FREE_PLAN };
 }
 
 const GOOD: BillingStatus[] = ['ACTIVE', 'TRIALING'];
 
-/** good: paid or comped; grace: not paid, but inside a grace period; lapsed: neither. */
+/**
+ * good: paid, comped, or on Free (B14: nothing is owed; what Free leaves out is refused as
+ * `free_plan`); grace: not paid, but inside a grace period; lapsed: none of these.
+ */
 export function standingOf(
-  a: Pick<BillingAccount, 'status' | 'compedUntil' | 'graceEndsAt'>,
+  a: Pick<BillingAccount, 'planKey' | 'status' | 'compedUntil' | 'graceEndsAt'>,
   now = new Date(),
 ): Standing {
+  if (a.planKey === FREE_PLAN) return 'good';
   if (GOOD.includes(a.status)) return 'good';
   if (a.status === 'COMPED' && (!a.compedUntil || a.compedUntil > now)) return 'good';
   if (a.graceEndsAt && a.graceEndsAt > now) return 'grace';
@@ -234,12 +244,12 @@ const ACCOUNT_SELECT = {
   stripeSubscriptionId: true,
 } as const;
 
-/** The account for an org without a row: the default plan, comped only if that is legacy. */
+/** The account for an org without a row: the default plan (Free), not paid for. */
 export function defaultAccount(organizationId: string, cfg: BillingConfig): AccountFields {
   return {
     organizationId,
     planKey: cfg.defaultPlan,
-    status: cfg.defaultPlan === LEGACY_PLAN ? 'COMPED' : 'NONE',
+    status: 'NONE',
     compedUntil: null,
     graceEndsAt: null,
     billedByOrgId: null,
@@ -257,11 +267,18 @@ export function defaultAccount(organizationId: string, cfg: BillingConfig): Acco
  * - a Stripe subscription went unpaid (past due or unpaid, whatever Stripe's "if all retries
  *   fail" setting does next), so letting renewals fail is no way to keep a plan; `invoice.paid`
  *   makes it ACTIVE and restores everything at once;
- * - a plan our team arranged until a date is past it.
+ * - a plan our team arranged until a date is past it;
+ * - a paid plan never paid for (`NONE` on any plan but Free, e.g. a row from the old paid default):
+ *   naming a plan gives nothing that paying for it would.
  */
-export function planEnded(a: Pick<AccountFields, 'status' | 'compedUntil' | 'graceEndsAt' | 'stripeSubscriptionId'>, now = new Date()): boolean {
+export function planEnded(a: Pick<AccountFields, 'planKey' | 'status' | 'compedUntil' | 'graceEndsAt' | 'stripeSubscriptionId'>, now = new Date()): boolean {
   if (standingOf(a, now) !== 'lapsed') return false;
-  return a.status === 'CANCELED' || !!a.stripeSubscriptionId || (a.status === 'COMPED' && a.compedUntil !== null);
+  return (
+    a.status === 'CANCELED' ||
+    !!a.stripeSubscriptionId ||
+    (a.status === 'COMPED' && a.compedUntil !== null) ||
+    (a.status === 'NONE' && a.planKey !== FREE_PLAN)
+  );
 }
 
 /**
@@ -440,7 +457,7 @@ export async function entitlements(organizationId: string, now = new Date()): Pr
 function endedLimits(plans: Map<string, PlanInfo>, ended: PlanInfo): Limits {
   let floor: PlanInfo | null = null;
   for (const p of plans.values()) {
-    if (!p.active || !p.selfServe || p.key === LEGACY_PLAN || p.priceUsdMonthly === null) continue;
+    if (!p.active || !p.selfServe || p.key === FREE_PLAN || !p.priceUsdMonthly) continue;
     if (!floor || p.priceUsdMonthly < (floor.priceUsdMonthly as number)) floor = p;
   }
   return floor ? floor.limits : { ...NO_LIMITS, buildsPerMonth: ended.limits.buildsPerMonth };
@@ -448,7 +465,7 @@ function endedLimits(plans: Map<string, PlanInfo>, ended: PlanInfo): Limits {
 
 // ─── Guards ──────────────────────────────────────────────────────────────────
 
-export type BillingRefusalReason = 'billing_lapsed' | 'plan_feature' | 'plan_limit';
+export type BillingRefusalReason = 'billing_lapsed' | 'free_plan' | 'plan_feature' | 'plan_limit';
 
 export interface BillingRefusal {
   ok: false;
@@ -462,23 +479,67 @@ export interface BillingRefusal {
 
 const payerFlag = (ent: Entitlements): { billedThrough?: true } => (ent.payerOrgId !== ent.organizationId ? { billedThrough: true } : {});
 
-/** The cheapest active plan that has the feature, or allows more than `atLeast` of the limit. */
-/** The cheapest active plan above the org's own (never Legacy) that passes the test. */
+/** The cheapest active plan above the org's own (never Free) that passes the test. */
 async function planThatAllows(current: string | null, test: (p: PlanInfo) => boolean): Promise<string | null> {
   const plans = await billingPlans();
   // Only an upgrade helps: the org's own plan may have its figures lowered by an override,
   // and a cheaper plan is a downgrade even when its plain figure is higher. An ended plan
   // (null) has no floor: any plan is a step up from it.
   const floor = current === null ? -Infinity : (plans.get(current)?.sortOrder ?? -Infinity);
-  for (const p of plans.values()) if (p.active && p.key !== LEGACY_PLAN && p.sortOrder > floor && test(p)) return p.key;
+  for (const p of plans.values()) if (p.active && p.key !== FREE_PLAN && p.sortOrder > floor && test(p)) return p.key;
   return null;
 }
 
+/** B14: the org's plan is Free (its own, or its payer's): drafts only. */
+export const onFreePlan = (ent: Pick<Entitlements, 'plan'>): boolean => ent.plan.key === FREE_PLAN;
+
 /**
- * Work that costs money (builds, AI, cut-outs) needs good or grace standing once
- * payment is enforced. With enforcement off, a lapsed org is logged and allowed.
+ * B14: Free never builds, runs AI or publishes, enforced or not (like any plan's limits): the
+ * refusal names the cheapest plan sold online.
  */
-export function requirePaidStanding(ent: Entitlements, action: string): BillingRefusal | null {
+export async function requireNotFree(ent: Entitlements, action: string): Promise<BillingRefusal | null> {
+  const refusal = await freeRefusal(ent, action);
+  if (refusal) logger.info('Billing refused: Free plan', 'billing', { organizationId: ent.organizationId, action });
+  return refusal;
+}
+
+/**
+ * The refusal Free would give, without logging it: for screens that ask ahead (the build panel
+ * polls), which refuse nothing themselves.
+ */
+export async function freeRefusal(ent: Entitlements, action: string): Promise<BillingRefusal | null> {
+  if (!onFreePlan(ent)) return null;
+  const needs = await planThatAllows(FREE_PLAN, (p) => p.selfServe && !!p.priceUsdMonthly);
+  const billedThrough = ent.payerOrgId !== ent.organizationId;
+  return {
+    ok: false,
+    status: 402,
+    reason: 'free_plan',
+    upgrade: { needs },
+    ...payerFlag(ent),
+    error: billedThrough
+      ? `The organization that pays for yours is on the Free plan, which is for drafts: ${FREE_ACTIONS[action] ?? 'this'} needs a paid plan.`
+      : `You’re on the Free plan, which is for drafts: ${FREE_ACTIONS[action] ?? 'this'} needs a paid plan.`,
+  };
+}
+
+/** What Free refuses, in the refusal's words. */
+const FREE_ACTIONS: Record<string, string> = {
+  build: 'building your site',
+  'editor AI': 'writing with AI',
+  'photo cut-out': 'making a photo cut-out',
+  'addition preview': 'previewing a site addition',
+  publish: 'publishing',
+};
+
+/**
+ * Work that costs money (builds, AI, cut-outs) needs a paid plan (B14: never Free) and good
+ * or grace standing once payment is enforced. With enforcement off, a lapsed org is logged
+ * and allowed; Free is refused either way.
+ */
+export async function requirePaidStanding(ent: Entitlements, action: string): Promise<BillingRefusal | null> {
+  const free = await requireNotFree(ent, action);
+  if (free) return free;
   if (ent.standing !== 'lapsed') return null;
   if (!ent.enforce) {
     logger.info('Billing would refuse: not paid', 'billing', { organizationId: ent.organizationId, action, status: ent.status });

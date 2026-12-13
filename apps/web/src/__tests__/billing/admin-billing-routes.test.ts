@@ -25,12 +25,11 @@ jest.mock('@/lib/billing/stripe', () => ({
 }));
 const setLaunch = jest.fn();
 jest.mock('@/lib/billing/launch', () => ({
-  LAUNCH_LEGACY_DAYS: 60,
   MANUAL_STEPS: ['a', 'b'],
   launchChecklist: jest.fn(async () => [{ key: 'database', ok: true, label: 'x', detail: 'y' }]),
   setLaunch: (...a: unknown[]) => setLaunch(...a),
 }));
-jest.mock('@/lib/billing/entitlements', () => ({ billingConfig: jest.fn(async () => ({ enforce: false, defaultPlan: 'legacy' })) }));
+jest.mock('@/lib/billing/entitlements', () => ({ billingConfig: jest.fn(async () => ({ enforce: false, defaultPlan: 'free' })) }));
 jest.mock('@/lib/billing/admin', () => ({ text: (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null) }));
 
 import { DELETE as withdraw, POST as offer } from '@/app/api/admin/organizations/[orgId]/billing/enterprise/route';
@@ -88,7 +87,9 @@ describe('launch route', () => {
   it('reading needs billing:read; changing needs billing:plans', async () => {
     const res = await launchGet();
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ config: { enforce: false }, withoutAccount: 2, legacyDays: 60, manualSteps: ['a', 'b'] });
+    const body = await res.json();
+    // B14: the default is always Free, so neither it nor a count of orgs reading it is offered.
+    expect(body).toEqual({ config: { enforce: false }, checklist: expect.any(Array), manualSteps: ['a', 'b'] });
     expect(requireAdmin).toHaveBeenCalledWith('system_admin_portal:billing:read');
     setLaunch.mockResolvedValue({ ok: true, changes: { after: { enforce: true } } });
     expect((await launchPost(req({ enforce: true, reason: 'Launch', confirmManual: true }))).status).toBe(200);
@@ -101,7 +102,7 @@ describe('launch route', () => {
     const res = await launchPost(req({ enforce: true, reason: 'Launch' }));
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: 'Not ready', checklist: [{ key: 'webhook', ok: false }] });
-    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ status: 'failure', changes: { attempted: { enforce: true, defaultPlan: null, confirmManual: false } } }));
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ status: 'failure', changes: { attempted: { enforce: true, confirmManual: false } } }));
   });
 
   it('a body that is not an object is refused before anything', async () => {

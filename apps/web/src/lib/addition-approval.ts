@@ -35,6 +35,7 @@ import { checkSystemPolicy } from '@/lib/system-policy';
 import { ensureNotificationTemplate } from '@/lib/build-notifications';
 import { platformDomain, platformSiteHost } from '@/lib/site-address';
 import { autoPublishDecision } from '@/lib/go-live-policy';
+import { publishRefusal } from '@/lib/billing/gates';
 import { APPROVAL_EXPIRES_AFTER_MS, APPROVAL_REMIND_AFTER_MS, approversFor, canApprove, publishWhenApproved } from '@/lib/release-approvals';
 import { reconcileStale } from '@/lib/addition-stale';
 import { ADDITION_LIMITS } from '@/lib/additions';
@@ -363,6 +364,9 @@ class DecisionRace extends Error {}
 export async function publishAddition(input: { orgId: string; websiteId: string; releaseId: string; userId: string }): Promise<{ ok: true; liveUrl: string | null } | { ok: false; status: number; error: string }> {
   const link = await siteAndLink(input.websiteId);
   if (!link) return { ok: false, status: 404, error: 'Not found' };
+  // B14: never on the Free plan.
+  const free = await publishRefusal(input.orgId);
+  if (free) return { ok: false, status: free.status, error: free.error };
   const result = await publishWebsite(link.site, input.userId, { releaseId: input.releaseId });
   if (!result.ok) {
     if (result.reason === 'addition_stale') await reconcileStale(input.websiteId);

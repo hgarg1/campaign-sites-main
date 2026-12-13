@@ -52,7 +52,7 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
     return NextResponse.json({ error: 'Parent org not found' }, { status: 404 });
   }
 
-  // BILL-7: a parent's plan must include child organizations (Legacy does). Worded without
+  // BILL-7: a parent's plan must include child organizations (Enterprise does). Worded without
   // naming the plan, so another organization's plan is not revealed.
   if (!(await entitlements(parentOrgId)).features.childOrgs) {
     return NextResponse.json({ error: 'That organization can’t take on child organizations.' }, { status: 409 });

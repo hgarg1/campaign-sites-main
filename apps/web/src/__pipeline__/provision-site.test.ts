@@ -21,10 +21,10 @@ vi.mock('@/lib/system-policy', () => ({ checkSystemPolicy: vi.fn(async () => ({ 
 vi.mock('@/lib/org-policy', () => ({ checkOrgPolicy: vi.fn(async () => ({ allowed: true })) }));
 vi.mock('@/app/api/tenant/auth-utils', () => ({ isOrgAccessible: vi.fn(async () => true), writeAuditLog: vi.fn() }));
 vi.mock('@/lib/notifications', () => ({ createNotification: vi.fn(async () => undefined) }));
-// BILL-5: an existing org on the comped legacy plan.
+// BILL-5: an org on a plan our team arranged, in good standing.
 vi.mock('@/lib/billing/entitlements', async (importOriginal) => {
   const { fakeEntitlements } = await import('../__tests__/billing/helpers');
-  // BILL-7: the real guards (paid standing) over a Legacy org in good standing.
+  // BILL-7: the real guards (paid standing) over an arranged plan in good standing.
   return { ...(await importOriginal<typeof import('@/lib/billing/entitlements')>()), entitlements: vi.fn(async () => fakeEntitlements()) };
 });
 vi.mock('@/lib/email-service', () => ({ emailService: { send: vi.fn(async () => ({ ok: true })) } }));

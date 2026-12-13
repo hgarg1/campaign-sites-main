@@ -3,6 +3,8 @@
 import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useDialogs } from '@/components/ui/Dialogs';
+import { UpgradePrompt } from '@/components/tenant/billing/UpgradePrompt';
+import { planRefusal, type PlanRefusal } from '@/lib/billing/refusal-client';
 
 /**
  * PW-108/109: whether the site is live (separate from pipeline status), the
@@ -91,6 +93,8 @@ export function ReleasesPanel({
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [issues, setIssues] = useState<Issue[]>([]);
+  // B14: publishing on the Free plan is refused with an upgrade, not a red line.
+  const [refusal, setRefusal] = useState<PlanRefusal | null>(null);
 
   const LOAD_FAILED = 'Could not load releases';
   /** Quiet: a live refresh, whose failure is thrown for the indicator and keeps the list shown. */
@@ -122,6 +126,7 @@ export function ReleasesPanel({
     setMessage(null);
     setError(null);
     setIssues([]);
+    setRefusal(null);
     try {
       const res = await fetch(url, {
         method: 'POST',
@@ -140,6 +145,11 @@ export function ReleasesPanel({
           confirmLabel: 'Publish and remove',
         });
         if (ok) await run(key, url, { ...(body as object), dropAdditions: true }, done);
+        return;
+      }
+      const refused = res.ok ? null : planRefusal(data);
+      if (refused) {
+        setRefusal(refused);
         return;
       }
       if (!res.ok) {
@@ -242,6 +252,7 @@ export function ReleasesPanel({
         </div>
       )}
       {message && <p className="text-sm text-green-700 mb-3" role="status">{message}</p>}
+      {refusal && <UpgradePrompt refusal={refusal} orgId={orgId} className="mb-3" onDismiss={() => setRefusal(null)} />}
       {error && (
         <div className="text-sm text-red-700 mb-3" role="alert">
           <p>{error}</p>

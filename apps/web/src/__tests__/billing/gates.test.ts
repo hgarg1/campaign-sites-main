@@ -3,14 +3,14 @@
  *
  * BILL-7: the gates of the enforcement table. Each refuses with 402
  * `{ error, reason, upgrade }` naming the cheapest plan that allows the action;
- * Legacy (every existing org) is never refused; a counted limit is checked under
+ * a plan with every feature is never refused; a counted limit is checked under
  * the org's lock with the insert; only a lapsed standing is relaxed while
- * payment is not enforced; publishing is never gated.
+ * payment is not enforced; publishing is gated only on Free (B14).
  */
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { lapsedEntitlements, SEEDED_PLAN_ROWS, starterEntitlements } from './helpers';
+import { freeEntitlements, lapsedEntitlements, SEEDED_PLAN_ROWS, starterEntitlements } from './helpers';
 
 const db = {
   billingPlan: { findMany: jest.fn(async () => SEEDED_PLAN_ROWS) },
@@ -92,7 +92,7 @@ describe('withinLimit', () => {
   const create = jest.fn(async () => 'made');
   const sites = (used: number, adding = 1) => ({ limit: 'sites' as const, used: async () => used, adding });
 
-  it('on an unlimited plan (Legacy) creates without counting or locking', async () => {
+  it('on an unlimited plan (Enterprise) creates without counting or locking', async () => {
     const used = jest.fn(async () => 999);
     expect(await withinLimit('o1', { limit: 'sites', used, adding: 1 }, create)).toEqual({ ok: true, value: 'made' });
     expect(used).not.toHaveBeenCalled();
@@ -129,7 +129,7 @@ describe('withinLimit', () => {
 });
 
 describe('featureGate', () => {
-  it('allows Legacy, and refuses Starter naming the plan that has it', async () => {
+  it('allows Enterprise, and refuses Starter naming the plan that has it', async () => {
     expect(await featureGate('o1', 'crmSync')).toBeNull();
     mockEntitlements.mockResolvedValue(starterEntitlements());
     expect(await featureGate('o1', 'crmSync')).toMatchObject({ status: 402, reason: 'plan_feature', upgrade: { feature: 'crmSync', needs: 'growth' } });
@@ -147,6 +147,20 @@ describe('featureGate', () => {
   it('features apply whether or not payment is enforced', async () => {
     mockEntitlements.mockResolvedValue(starterEntitlements({ enforce: false }));
     expect(await featureGate('o1', 'photoCutouts')).toMatchObject({ reason: 'plan_feature' });
+  });
+
+  it('B14: paid work on Free is refused as free_plan, enforced or not, naming Starter', async () => {
+    for (const enforce of [true, false]) {
+      mockEntitlements.mockResolvedValue(freeEntitlements({ enforce }));
+      expect(await featureGate('o1', 'photoCutouts', { spends: 'photo cut-out' })).toMatchObject({
+        status: 402,
+        reason: 'free_plan',
+        upgrade: { needs: 'starter' },
+        error: 'You’re on the Free plan, which is for drafts: making a photo cut-out needs a paid plan.',
+      });
+    }
+    // A feature Free lacks, with nothing spent, is the plan's feature refusal.
+    expect(await featureGate('o1', 'crmSync')).toMatchObject({ reason: 'plan_feature', upgrade: { needs: 'growth' } });
   });
 });
 
@@ -279,19 +293,25 @@ describe('gated routes', () => {
 
 describe('never gated', () => {
   const read = (p: string) => readFileSync(join(__dirname, '../../app/api/tenant/[orgId]/websites/[websiteId]', p), 'utf8');
-  it.each(['publish/route.ts', 'unpublish/route.ts', 'releases/route.ts', 'releases/[releaseId]/approve/route.ts', 'releases/[releaseId]/preview/route.ts'])(
-    '%s does not read the plan: publishing, rollback (publish with a release), approving and unpublishing work whatever the billing',
+  it.each(['unpublish/route.ts', 'releases/route.ts', 'releases/[releaseId]/approve/route.ts', 'releases/[releaseId]/preview/route.ts'])(
+    '%s does not read the plan: approving, previewing and unpublishing work whatever the billing',
     (p) => {
       const src = read(p);
       expect(src).not.toMatch(/billing|entitlements/);
     },
   );
+
+  it('publish/route.ts reads the plan only to refuse Free (B14): a lapsed or ended plan still publishes and rolls back', () => {
+    const src = read('publish/route.ts');
+    expect(src).toContain('const free = await publishRefusal(params.orgId);');
+    expect(src).not.toMatch(/requirePaidStanding|requireFeature|requireLimit|standing/);
+  });
 });
 
 describe('componentPlan (BILL-20, B12)', () => {
-  it('Legacy and Enterprise include a new component; nothing to show the tenant', async () => {
+  it('Enterprise includes a new component; nothing to show the tenant', async () => {
     mockEntitlements.mockResolvedValue(fakeEntitlements());
-    expect(await componentPlan('o1')).toEqual({ included: true, planName: 'Legacy', ended: false, refusal: null });
+    expect(await componentPlan('o1')).toEqual({ included: true, planName: 'Enterprise', ended: false, refusal: null });
   });
 
   it('on Starter the request still goes to staff; the tenant is told it is quoted, and which plan includes it', async () => {
@@ -307,7 +327,7 @@ describe('componentPlan (BILL-20, B12)', () => {
 
   it('a plan that ended says so; an org paid for by another says only that org can change it', async () => {
     mockEntitlements.mockResolvedValue(fakeEntitlements({ ended: true, features: { ...fakeEntitlements().features, customComponents: false } }));
-    expect((await componentPlan('o1')).refusal?.error).toMatch(/^Your Legacy plan has ended, so building a new section isn’t included\./);
+    expect((await componentPlan('o1')).refusal?.error).toMatch(/^Your Enterprise plan has ended, so building a new section isn’t included\./);
     mockEntitlements.mockResolvedValue(starterEntitlements({ payerOrgId: 'p1' }));
     expect((await componentPlan('o1')).refusal).toMatchObject({ billedThrough: true });
   });

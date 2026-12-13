@@ -29,6 +29,28 @@ const PRODUCT_LD = {
 export default function PricingPage() {
   const plans = [
     {
+      // B14: where every organization starts; drafts only. Not an offer in PRODUCT_LD.
+      name: 'Free',
+      price: '$0',
+      cadence: '/mo',
+      subtitle: 'For setting up your campaign and drafting your site',
+      cta: 'Start free',
+      highlight: false,
+      features: ['1 draft campaign site', 'Edit every page yourself', 'Upgrade any time to build and publish'],
+      details: {
+        description:
+          'Sign up, upload your campaign brief and work on a draft of your site at no cost. Choose a paid plan when you are ready to build it with AI and put it live.',
+        includes: [
+          '1 draft campaign website',
+          'Your brief, pages, photos and donate links saved as you go',
+          'Team invitations and roles',
+          'Building with AI and publishing need a paid plan; custom domains come with Growth',
+        ],
+        support: 'Email support.',
+        bestFor: 'Campaigns getting set up before launch',
+      },
+    },
+    {
       name: 'Starter',
       price: '$99',
       cadence: '/mo',
@@ -122,7 +144,7 @@ export default function PricingPage() {
             <p className="text-lg text-gray-600 dark:text-gray-300">Click any plan to see details. Scale anytime.</p>
             <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">Prices are in US dollars a month and exclude applicable tax.</p>
           </div>
-          <div className="grid lg:grid-cols-3 gap-8">
+          <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-8">
             {plans.map((plan) => (
               <article
                 key={plan.name}
@@ -133,7 +155,7 @@ export default function PricingPage() {
                     : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 hover:shadow-xl hover:border-gray-300',
                 ].join(' ')}
               >
-                <div className="p-10">
+                <div className="p-8">
                   <div className="flex items-center justify-between mb-4">
                     <h2 className="text-3xl font-bold">{plan.name}</h2>
                     {plan.highlight ? (
@@ -144,7 +166,7 @@ export default function PricingPage() {
                   </div>
                   <p className="text-gray-600 dark:text-gray-400 mb-8 line-clamp-2">{plan.subtitle}</p>
                   <div className="mb-10 pb-8 border-b border-gray-200 dark:border-gray-700">
-                    <span className="text-6xl font-bold text-gray-900 dark:text-white">{plan.price}</span>
+                    <span className="text-5xl font-bold text-gray-900 dark:text-white">{plan.price}</span>
                     <span className="text-gray-500 dark:text-gray-400 ml-2 text-lg">{plan.cadence}</span>
                   </div>
                   <ul className="space-y-4 mb-10 text-gray-700 dark:text-gray-300">
@@ -204,6 +226,7 @@ export default function PricingPage() {
               <thead className="bg-gray-50 dark:bg-gray-900">
                 <tr>
                   <th className="px-6 py-4 text-sm font-semibold text-gray-700 dark:text-gray-300">Capability</th>
+                  <th className="px-6 py-4 text-sm font-semibold text-gray-700 dark:text-gray-300">Free</th>
                   <th className="px-6 py-4 text-sm font-semibold text-gray-700 dark:text-gray-300">Starter</th>
                   <th className="px-6 py-4 text-sm font-semibold text-gray-700 dark:text-gray-300">Growth</th>
                   <th className="px-6 py-4 text-sm font-semibold text-gray-700 dark:text-gray-300">Enterprise</th>
@@ -211,17 +234,19 @@ export default function PricingPage() {
               </thead>
               <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
                 {[
-                  ['Campaign websites', '1', 'Up to 5', 'Unlimited'],
-                  ['Integrations', 'Basic', 'Advanced', 'Advanced + custom'],
-                  ['Workflow controls', 'Standard', 'Advanced', 'Advanced + policy controls'],
-                  ['Support', 'Email', 'Priority', 'Dedicated'],
-                  ['White-labeling', '—', 'Optional add-on', 'Included'],
+                  ['Campaign websites', '1 draft', '1', 'Up to 5', 'Unlimited'],
+                  ['Built with AI and published', '—', 'Included', 'Included', 'Included'],
+                  ['Integrations', 'Basic', 'Basic', 'Advanced', 'Advanced + custom'],
+                  ['Workflow controls', 'Standard', 'Standard', 'Advanced', 'Advanced + policy controls'],
+                  ['Support', 'Email', 'Email', 'Priority', 'Dedicated'],
+                  ['White-labeling', '—', '—', 'Optional add-on', 'Included'],
                 ].map((row) => (
                   <tr key={row[0]}>
                     <td className="px-6 py-4 font-medium text-gray-800 dark:text-gray-200">{row[0]}</td>
                     <td className="px-6 py-4 text-gray-700 dark:text-gray-300">{row[1]}</td>
                     <td className="px-6 py-4 text-gray-700 dark:text-gray-300">{row[2]}</td>
                     <td className="px-6 py-4 text-gray-700 dark:text-gray-300">{row[3]}</td>
+                    <td className="px-6 py-4 text-gray-700 dark:text-gray-300">{row[4]}</td>
                   </tr>
                 ))}
               </tbody>
@@ -235,6 +260,10 @@ export default function PricingPage() {
           <h2 className="text-4xl md:text-5xl font-bold text-center mb-10">Frequently Asked Pricing Questions</h2>
           <div className="space-y-4">
             {[
+              {
+                q: 'Is there a free plan?',
+                a: 'Yes. Every campaign starts on Free: sign up, upload your brief and work on a draft site at no cost. Building it with AI and publishing it need a paid plan. Free is the same for every customer.',
+              },
               {
                 q: 'Can we switch plans as our campaign scales?',
                 a: 'Yes. Teams can move between plans as needs evolve during election cycles.',

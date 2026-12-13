@@ -1,12 +1,12 @@
 /**
  * BILL-8: reading a plan refusal on the client. A gated route answers 402
- * `{ error, reason, upgrade? }` (plan_limit, plan_feature, billing_lapsed); builds
+ * `{ error, reason, upgrade? }` (plan_limit, plan_feature, billing_lapsed, free_plan); builds
  * and AI answer 429 when the month's builds or AI budget are used. Hooks throw a
  * PlanRefusalError for these, so a page can show an UpgradePrompt instead of a
  * red line. Safe to import from client code (no server imports).
  */
 
-export const PLAN_REFUSAL_REASONS = ['plan_limit', 'plan_feature', 'billing_lapsed', 'build_quota_exceeded', 'llm_budget_exceeded'] as const;
+export const PLAN_REFUSAL_REASONS = ['plan_limit', 'plan_feature', 'billing_lapsed', 'free_plan', 'build_quota_exceeded', 'llm_budget_exceeded'] as const;
 export type PlanRefusalReason = (typeof PLAN_REFUSAL_REASONS)[number];
 
 export interface PlanRefusal {
