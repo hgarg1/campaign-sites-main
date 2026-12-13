@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { TenantLayout } from '@/components/tenant/shared';
 import { AdditionForm } from '@/components/tenant/additions/AdditionForm';
 import { CLOSED, Skeleton, StatusBadge, isWorking, nextStep, readJson, targetText, type AdditionsIndex } from '@/components/tenant/additions/shared';
 import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
@@ -66,10 +65,7 @@ export default function AdditionsPage() {
   const detail = (id: string) => `/tenant/${orgId}/websites/${websiteId}/additions/${id}`;
 
   return (
-    <TenantLayout title="Site additions" subtitle="Ask for something new on the site, see a preview, then put it live once it is approved" orgId={orgId}>
-      <Link href={`/tenant/${orgId}/websites/${websiteId}`} className="mb-4 inline-block text-sm font-medium text-brand hover:text-brand-700">
-        ← Back to website
-      </Link>
+    <>
 
       {error && (
         <p className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">
@@ -222,6 +218,6 @@ export default function AdditionsPage() {
           </section>
         );
       })()}
-    </TenantLayout>
+    </>
   );
 }

@@ -6,6 +6,9 @@ import { getRequestUserId } from '@/lib/request-session';
 
 export const dynamic = 'force-dynamic';
 
+/** The fields that change how the portal looks, which the `branding` policy resource governs. */
+const BRANDING_FIELDS = ['primaryColor', 'secondaryColor', 'accentColor', 'sidebarFrom', 'sidebarTo', 'topbarBg', 'logoUrl', 'faviconUrl'] as const;
+
 async function verifyOrgMember(userId: string, orgId: string, requiredRoles?: string[]) {
   const member = await prisma.organizationMember.findFirst({
     where: { userId, organizationId: orgId },
@@ -71,11 +74,23 @@ export async function PATCH(req: NextRequest, { params }: { params: { orgId: str
   const member = await verifyOrgMember(userId, params.orgId, ['OWNER', 'ADMIN']);
   if (!member) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
+  let body: Record<string, any>;
+  try {
+    body = (await req.json()) as Record<string, any>;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error();
+  } catch {
+    return NextResponse.json({ error: 'Body must be a JSON object' }, { status: 400 });
+  }
+
   const denied = await enforceSystemPolicy(params.orgId, 'settings', 'update');
   if (denied) return denied;
+  // The portal's look has its own restriction: a policy may lock branding while settings stay open.
+  if (BRANDING_FIELDS.some((f) => body[f] !== undefined)) {
+    const brandingDenied = await enforceSystemPolicy(params.orgId, 'branding', 'update');
+    if (brandingDenied) return brandingDenied;
+  }
 
   try {
-    const body = await req.json();
     const {
       name,
       slug,

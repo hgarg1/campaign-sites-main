@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { TenantLayout } from '@/components/tenant/shared';
 import { LAUNCH_STEPS } from '@/lib/launch-checklist';
 import { ShowcaseSettings } from '@/components/tenant/ShowcaseSettings';
 
@@ -14,10 +13,7 @@ export default function LaunchChecklistPage() {
   const base = `/tenant/${orgId}/websites/${websiteId}`;
 
   return (
-    <TenantLayout title="Launch checklist" subtitle="Help people find your site when they search for the candidate" orgId={orgId}>
-      <Link href={base} className="mb-4 inline-block text-sm font-medium text-brand hover:text-brand-700">
-        ← Back to website
-      </Link>
+    <>
       <p className="mb-6 max-w-3xl text-sm text-gray-600">
         Your site is built to be found, but search engines rank a candidate&apos;s site by who links to it and whether its owner has
         claimed it. These steps are yours to take: each one takes a few minutes.
@@ -43,6 +39,6 @@ export default function LaunchChecklistPage() {
         ))}
       </ol>
       <ShowcaseSettings api={`/api/tenant/${orgId}/websites/${websiteId}/showcase`} />
-    </TenantLayout>
+    </>
   );
 }

@@ -2,8 +2,6 @@
 
 import { useState } from 'react';
 import { useParams } from 'next/navigation';
-import Link from 'next/link';
-import { TenantLayout } from '@/components/tenant/shared';
 import { useTenantWebsiteIntegrations, TenantWebsiteIntegration } from '@/hooks/useTenantWebsites';
 import { PageLoading } from '@/components/ui/Skeleton';
 import { IntegrationHealth } from '@/components/tenant/IntegrationHealth';
@@ -148,11 +146,8 @@ export default function WebsiteIntegrationsPage() {
   };
 
   return (
-    <TenantLayout title="Website Integrations" subtitle="Connect third-party services" orgId={orgId}>
+    <>
       <div className="mb-4 flex items-center gap-4">
-        <Link href={`/tenant/${orgId}/websites/${websiteId}`} className="text-brand hover:text-brand-700 font-medium text-sm">
-          ← Back to Website
-        </Link>
         {msg && (
           <p className={`text-sm ${msgError ? 'text-red-700' : 'text-green-700'}`} role={msgError ? 'alert' : 'status'}>
             {msg}
@@ -270,6 +265,6 @@ export default function WebsiteIntegrationsPage() {
           </div>
         </div>
       )}
-    </TenantLayout>
+    </>
   );
 }

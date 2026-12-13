@@ -2,12 +2,12 @@
 
 import { seedKey, useDirtyFlag, useReportDirty } from '@/lib/live/form';
 import { ChangedElsewhere } from '@/components/ui/ChangedElsewhere';
+import { useLeaveGuard } from '@/components/tenant/shared/LeaveGuard';
 import { liveJson, useLiveRefresh } from '@/lib/live';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
-import Link from 'next/link';
-import { TenantLayout } from '@/components/tenant/shared';
 import { useTenantSettings } from '@/hooks/useTenant';
+import { useEffectiveRestrictions, RestrictionBanner } from '@/hooks/useRestrictions';
 import { DEFAULT_THEME, PARTY_THEMES, TenantTheme, portalPrimary } from '@/lib/tenant-theme';
 import { PageLoading } from '@/components/ui/Skeleton';
 import { SiteDesignLockCard } from '@/components/tenant/SiteDesignLockCard';
@@ -71,8 +71,12 @@ export default function BrandingPage() {
 
   // LIVE-8: while the form has unsaved edits, a change made elsewhere is held aside (and said), not typed over.
   const [dirty, setDirty] = useDirtyFlag();
+  useLeaveGuard(dirty);
   const [saving, setSaving] = useState(false);
   const { data, loading, updateSettings, changedElsewhere, takeLatest } = useTenantSettings(orgId, { hold: dirty, holdOn: seedOf, paused: saving });
+  // A policy may lock the portal's look; the server refuses the save too.
+  const { isBlocked, blockedReason, restrictions } = useEffectiveRestrictions(orgId);
+  const brandingBlocked = isBlocked('branding', 'update');
   const [msg, setMsg] = useState<string | null>(null);
 
   const [primaryColor, setPrimaryColor] = useState(DEFAULT_THEME.primaryColor);
@@ -169,21 +173,19 @@ export default function BrandingPage() {
 
   if (loading) {
     return (
-      <TenantLayout title="Branding" orgId={orgId}>
+      <>
         <PageLoading />
-      </TenantLayout>
+      </>
     );
   }
 
   return (
-    <TenantLayout title="Branding" subtitle="Customize your organization appearance" orgId={orgId}>
-      <Link href={`/tenant/${orgId}/settings`} className="text-brand hover:text-brand-700 font-medium text-sm mb-6 inline-block">
-        ← Back to Settings
-      </Link>
+    <>
 
-      <div className="flex gap-8 items-start">
+      <div className="flex flex-col items-start gap-8 lg:flex-row">
         {/* Left: form */}
-        <div className="flex-1 max-w-2xl space-y-6">
+        <div className="w-full max-w-2xl flex-1 space-y-6">
+          {restrictions.sources.length > 0 && <RestrictionBanner sources={restrictions.sources} />}
           <ChangedElsewhere show={changedElsewhere} onLoad={takeLatest} what="the branding" />
           {/* Palette */}
           <div className="bg-white rounded-xl border border-gray-200 p-6 space-y-6">
@@ -254,19 +256,27 @@ export default function BrandingPage() {
             </div>
           )}
 
-          <button type="button"
-            onClick={handleSave}
-            disabled={saving}
-            className="bg-brand text-white hover:bg-brand-700 rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50"
-          >
-            {saving ? 'Saving...' : 'Save Branding'}
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button"
+              onClick={handleSave}
+              disabled={saving || brandingBlocked}
+              title={brandingBlocked ? blockedReason('branding', 'update') : undefined}
+              className="bg-brand text-white hover:bg-brand-700 rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {saving ? 'Saving...' : 'Save Branding'}
+            </button>
+            {brandingBlocked && (
+              <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs text-amber-800">
+                <span aria-hidden="true">🔒</span> {blockedReason('branding', 'update') ?? 'Restricted by policy'}
+              </span>
+            )}
+          </div>
 
           <SiteDesignLockCard orgId={orgId} />
         </div>
 
         {/* Right: live preview */}
-        <div className="sticky top-8">
+        <div className="lg:sticky lg:top-8">
           <p className="text-sm font-medium text-gray-700 mb-3">Portal Preview</p>
           <div className="rounded-xl overflow-hidden border border-gray-200 shadow-floating w-48">
             <div className="h-36 p-3" style={{ background: `linear-gradient(to bottom, ${sidebarFrom}, ${sidebarTo})` }}>
@@ -303,6 +313,6 @@ export default function BrandingPage() {
           </div>
         </div>
       </div>
-    </TenantLayout>
+    </>
   );
 }

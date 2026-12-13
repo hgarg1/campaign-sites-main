@@ -2,10 +2,9 @@
 
 import { seedKey, useDirtyFlag, useReportDirty } from '@/lib/live/form';
 import { ChangedElsewhere } from '@/components/ui/ChangedElsewhere';
+import { useLeaveGuard } from '@/components/tenant/shared/LeaveGuard';
 import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
-import Link from 'next/link';
-import { TenantLayout } from '@/components/tenant/shared';
 import { useTenantSettings, WebhookLogEntry } from '@/hooks/useTenant';
 import { PageLoading } from '@/components/ui/Skeleton';
 
@@ -30,6 +29,7 @@ export default function NotificationsPage() {
 
   // LIVE-8: while the form has unsaved edits, a change made elsewhere is held aside (and said), not typed over.
   const [dirty, setDirty] = useDirtyFlag();
+  useLeaveGuard(dirty);
   const [saving, setSaving] = useState(false);
   const { data, loading, updateSettings, refetch, changedElsewhere, takeLatest } = useTenantSettings(orgId, { hold: dirty, holdOn: seedOfNotify, paused: saving });
 
@@ -117,20 +117,17 @@ export default function NotificationsPage() {
 
   if (loading) {
     return (
-      <TenantLayout title="Notifications" orgId={orgId}>
+      <>
         <PageLoading />
-      </TenantLayout>
+      </>
     );
   }
 
   const canTest = webhookUrl.startsWith('https://') && !testingWebhook;
 
   return (
-    <TenantLayout title="Notifications" subtitle="Configure your notification preferences" orgId={orgId}>
+    <>
       <ChangedElsewhere show={changedElsewhere} onLoad={takeLatest} what="these notification settings" />
-      <Link href={`/tenant/${orgId}/settings`} className="text-brand hover:text-brand-700 font-medium text-sm mb-6 inline-block">
-        ← Back to Settings
-      </Link>
 
       <div className="max-w-2xl space-y-6">
         {/* Email notifications */}
@@ -245,6 +242,6 @@ export default function NotificationsPage() {
           {saving ? 'Saving…' : 'Save Preferences'}
         </button>
       </div>
-    </TenantLayout>
+    </>
   );
 }

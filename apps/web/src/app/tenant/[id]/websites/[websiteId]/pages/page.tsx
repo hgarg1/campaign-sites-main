@@ -2,8 +2,6 @@
 
 import { useState } from 'react';
 import { useParams } from 'next/navigation';
-import Link from 'next/link';
-import { TenantLayout } from '@/components/tenant/shared';
 import { useTenantWebsitePages, TenantWebsitePage } from '@/hooks/useTenantWebsites';
 import { PageLoading } from '@/components/ui/Skeleton';
 
@@ -51,11 +49,8 @@ export default function WebsitePagesPage() {
   const inputClass = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand';
 
   return (
-    <TenantLayout title="Pages" subtitle="Manage website pages" orgId={orgId}>
+    <>
       <div className="mb-4 flex items-center gap-4">
-        <Link href={`/tenant/${orgId}/websites/${websiteId}`} className="text-brand hover:text-brand-700 font-medium text-sm">
-          ← Back to Website
-        </Link>
         {msg && <p className="text-sm text-green-700">{msg}</p>}
       </div>
 
@@ -120,6 +115,6 @@ export default function WebsitePagesPage() {
           </div>
         </div>
       )}
-    </TenantLayout>
+    </>
   );
 }

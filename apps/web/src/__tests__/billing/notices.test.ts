@@ -97,7 +97,7 @@ describe('noticeText', () => {
     const t = noticeText('grace_start', ctx);
     expect(t.title).toBe('A payment for Smith for Senate failed');
     expect(t.body).toContain('Everything keeps working until December 25, 2026');
-    expect(t.body).toContain('Under Plans and billing, you can pay the open invoice or change the card.');
+    expect(t.body).toContain('Under Settings → Billing, you can pay the open invoice or change the card.');
   });
 
   it('a grace without a failed payment (its payer stopped paying) asks for a plan, not a payment', () => {
@@ -115,8 +115,8 @@ describe('noticeText', () => {
     const arranged = noticeText('comp_14', { ...ctx, overdue: false, arranged: true }).body;
     expect(arranged).toContain('our team set up');
     // The page offers no plans while an arranged one runs: only after its date.
-    expect(arranged).toContain('After December 25, 2026, you can choose a plan under Plans and billing.');
-    expect(arranged).not.toContain('Under Plans and billing, you can choose');
+    expect(arranged).toContain('After December 25, 2026, you can choose a plan under Settings → Billing.');
+    expect(arranged).not.toContain('Under Settings → Billing, you can choose');
     expect(noticeText('comp_14', { ...ctx, overdue: false, arranged: false }).body).not.toContain('our team');
   });
 

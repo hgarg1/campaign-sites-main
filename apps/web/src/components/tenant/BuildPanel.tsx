@@ -221,7 +221,8 @@ export function BuildPanel({ orgId, websiteId, onFinished }: { orgId: string; we
         >
           {busy === 'cancel' ? 'Cancelling…' : 'Cancel build'}
         </button>
-      ) : free ? null : (
+      ) : free || loading ? null : (
+        // Not before the first answer: a Free plan, which cannot build, would flash it.
         <button
           type="button"
           onClick={start}

@@ -121,10 +121,23 @@ export function useTenantWebsites(orgId: string, options: UseTenantWebsitesOptio
   };
 }
 
+/**
+ * Sites this tab is deleting. Its own delete is not "deleted elsewhere": every view of the
+ * site (the page and the website header around it) stays quiet while the page moves on.
+ */
+const deletingHere = new Set<string>();
+
 export function useTenantWebsite(orgId: string, websiteId: string, live: ResourceLive = {}) {
   const base = `/api/tenant/${orgId}/websites/${websiteId}`;
   const topic = `site:${websiteId}`;
-  const r = useLiveResource<TenantWebsite | null>(base, null, undefined, { topics: [topic], ...live });
+  const { onGone } = live;
+  const r = useLiveResource<TenantWebsite | null>(base, null, undefined, {
+    topics: [topic],
+    ...live,
+    onGone: onGone && (() => {
+      if (!deletingHere.has(websiteId)) onGone();
+    }),
+  });
   const { refetch, setData } = r;
 
   /** A POST that changes the site, then the site again. */
@@ -156,19 +169,22 @@ export function useTenantWebsite(orgId: string, websiteId: string, live: Resourc
   );
 
   const deleteWebsite = useCallback(async () => {
+    deletingHere.add(websiteId);
     let response: Response;
     try {
       response = await globalThis.fetch(base, { method: 'DELETE' });
     } catch {
+      deletingHere.delete(websiteId);
       throw new Error('Check your connection and try again.');
     }
     if (!response.ok) {
+      deletingHere.delete(websiteId);
       // The server says why (a build running, a domain still attached): pass that on.
       const body = (await response.json().catch(() => ({}))) as { error?: string };
       throw new Error(body.error ?? 'Something went wrong. Try again.');
     }
     announceChange(topic, `org:${orgId}:websites`, `org:${orgId}:usage`);
-  }, [base, topic, orgId]);
+  }, [base, topic, orgId, websiteId]);
 
   return {
     data: r.data,

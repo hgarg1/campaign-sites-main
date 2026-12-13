@@ -3,10 +3,8 @@
 import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { usePageError } from '@/lib/live/form';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ENTRY_FEATURES, FORM_DEFS, type EntryFeature, type FormField } from '@campaignsites/site-spec';
-import { TenantLayout } from '@/components/tenant/shared';
 
 /**
  * PW-220: one screen for everything the engagement pack collects or
@@ -206,10 +204,7 @@ export default function ActivityPage() {
   ];
 
   return (
-    <TenantLayout title="Activity" subtitle="What visitors send through the site, and what staff post to it" orgId={orgId}>
-      <Link href={`/tenant/${orgId}/websites/${websiteId}`} className="mb-4 inline-block text-sm font-medium text-brand hover:text-brand-700">
-        ← Back to website
-      </Link>
+    <>
       <div className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
         <nav aria-label="Features" className="space-y-5">
           {!features && !error && <p className="text-sm text-gray-500">Loading…</p>}
@@ -408,6 +403,6 @@ export default function ActivityPage() {
           )}
         </section>
       </div>
-    </TenantLayout>
+    </>
   );
 }

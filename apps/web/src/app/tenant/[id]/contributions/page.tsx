@@ -140,7 +140,7 @@ export default function ContributionsPage() {
         <div className="mb-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
           <span aria-hidden="true">⏸️</span> {held} contribution{held === 1 ? ' is' : 's are'} held here because your plan no longer includes Salesforce and HubSpot sync.
           {held === 1 ? ' It is' : ' They are'} sent to your CRM once the plan includes it again; see{' '}
-          <Link href={`/tenant/${orgId}/settings/billing`} className="underline">Plans and billing</Link>.
+          <Link href={`/tenant/${orgId}/settings/billing`} className="underline">Settings → Billing</Link>.
         </div>
       )}
 

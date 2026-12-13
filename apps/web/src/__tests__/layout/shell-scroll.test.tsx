@@ -15,6 +15,7 @@ jest.mock('@/components/tenant/shared/TenantTopBar', () => ({ TenantTopBar: () =
 jest.mock('@/components/tenant/shared/TenantThemeProvider', () => ({ TenantThemeProvider: () => null }));
 jest.mock('@/components/tenant/SetupModal', () => ({ SetupModal: () => null }));
 jest.mock('@/components/tenant/billing/StandingBanner', () => ({ StandingBanner: () => null }));
+jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }), usePathname: () => '/tenant/o1' }));
 
 import { AdminLayout } from '@/components/admin/shared/AdminLayout';
 import { TenantLayout } from '@/components/tenant/shared/TenantLayout';

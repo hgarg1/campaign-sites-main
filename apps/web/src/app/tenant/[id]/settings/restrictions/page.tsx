@@ -11,7 +11,6 @@
 import { liveJson, useLiveRefresh } from '@/lib/live';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { TenantLayout } from '@/components/tenant/shared';
 import { EmptyState } from '@/components/ui/EmptyState';
 
 interface Rule {
@@ -77,11 +76,7 @@ export default function RestrictionsPage() {
   );
 
   return (
-    <TenantLayout
-      orgId={orgId}
-      title="What your organization can do"
-      subtitle="Restrictions in force, and who set them"
-    >
+    <>
       {error && (
         <div role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
           {error}
@@ -173,6 +168,6 @@ export default function RestrictionsPage() {
           </p>
         </div>
       )}
-    </TenantLayout>
+    </>
   );
 }

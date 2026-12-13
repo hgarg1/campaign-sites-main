@@ -86,7 +86,7 @@ export function noticeText(
         return { title: `${ctx.via}’s plan ends on ${date}`, body: `The ${plan} of ${whose}, ends on ${date}. ${act}` };
     }
   }
-  const owner = 'Under Plans and billing, you can';
+  const owner = 'Under Settings → Billing, you can';
   switch (stage) {
     case 'grace_start':
       return ctx.overdue
@@ -115,7 +115,7 @@ export function noticeText(
         title: `${ctx.orgName}’s ${plan} ends on ${date}`,
         body: ctx.arranged
           ? // While it runs, the billing page offers no plans (arranged with our team), so: after the date.
-            `The ${plan} our team set up for ${ctx.orgName} ends on ${date}. To keep it, contact our team. After ${date}, you can choose a plan under Plans and billing.`
+            `The ${plan} our team set up for ${ctx.orgName} ends on ${date}. To keep it, contact our team. After ${date}, you can choose a plan under Settings → Billing.`
           : `The ${plan} ends on ${date}. ${owner} choose a plan.`,
       };
     case 'comp_ended':
@@ -157,7 +157,7 @@ export async function sendPlanNotices(account: Account, now: Date, opts: { limit
         title,
         body,
         actionPath: `/tenant/${orgId}/settings/billing`,
-        actionText: 'Open Plans and billing',
+        actionText: 'Open Billing',
         data: { organizationId: orgId, payerOrgId: account.organizationId, stage: at.stage },
         roles: ['OWNER'],
       });

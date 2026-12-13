@@ -10,26 +10,11 @@ import { MetricCard } from '@/components/admin/shared';
 import { useTenantOrg } from '@/hooks/useTenant';
 import { useTenantWebsites } from '@/hooks/useTenantWebsites';
 import { PageLoading, SectionLoading } from '@/components/ui/Skeleton';
+import { WebsiteStatusBadge as StatusBadge, websiteStatusLabel } from '@/components/tenant/WebsiteStatusBadge';
 
 interface AncestorNode { id: string; name: string; slug: string; partyAffiliation: string | null; ownStatus: string; depth: number; }
 interface AncestryData { org: { id: string; name: string }; ancestors: AncestorNode[]; }
 interface AggregateData { totalDescendants: number; totalMembers: number; totalWebsites: number; activeDescendants: number; suspendedDescendants: number; deactivatedDescendants: number; recentBuilds: number; }
-
-function StatusBadge({ status }: { status: string }) {
-  const classes: Record<string, string> = {
-    PUBLISHED: 'bg-green-100 text-green-700',
-    DRAFT: 'bg-yellow-100 text-yellow-700',
-    BUILDING: 'bg-brand-100 text-brand-700',
-    AUDITING: 'bg-brand-100 text-brand-700',
-    DEPLOYING: 'bg-brand-100 text-brand-700',
-    FAILED: 'bg-red-100 text-red-700',
-  };
-  return (
-    <span className={`px-2 py-1 rounded-full text-xs font-medium ${classes[status] || 'bg-gray-100 text-gray-700'}`}>
-      {status}
-    </span>
-  );
-}
 
 export default function TenantDashboardPage() {
   const params = useParams();
@@ -216,7 +201,7 @@ export default function TenantDashboardPage() {
               <span className="text-gray-700">
                 <span className="font-medium">{website.name}</span>
                 {' — '}
-                {website.status === 'PUBLISHED' ? 'Published successfully' : website.status === 'FAILED' ? 'Build failed' : `Status: ${website.status}`}
+                {website.status === 'PUBLISHED' ? 'Published successfully' : website.status === 'FAILED' ? 'Build failed' : `Status: ${websiteStatusLabel(website.status)}`}
               </span>
               <span className="text-gray-400 ml-auto text-xs">
                 {website.updatedAt ? new Date(website.updatedAt).toLocaleDateString() : ''}

@@ -3,9 +3,7 @@
 import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { usePageError } from '@/lib/live/form';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { TenantLayout } from '@/components/tenant/shared';
 
 /**
  * PW-219: the supporter-wall moderation queue. Nothing a visitor sends is
@@ -99,10 +97,7 @@ export default function SupporterWallPage() {
   const total = counts[status];
 
   return (
-    <TenantLayout title="Supporter wall" subtitle="Messages visitors left on the site, and which ones are shown" orgId={orgId}>
-      <Link href={`/tenant/${orgId}/websites/${websiteId}`} className="mb-4 inline-block text-sm font-medium text-brand hover:text-brand-700">
-        ← Back to website
-      </Link>
+    <>
       <div className="mb-4 flex flex-wrap gap-1" role="tablist" aria-label="Messages">
         {TABS.map(([k, label]) => (
           <button
@@ -168,6 +163,6 @@ export default function SupporterWallPage() {
           <button type="button" disabled={page * PAGE_SIZE >= total} onClick={() => setPage(page + 1)} className="rounded border border-gray-300 px-2 py-1 disabled:opacity-40">Next</button>
         </div>
       )}
-    </TenantLayout>
+    </>
   );
 }

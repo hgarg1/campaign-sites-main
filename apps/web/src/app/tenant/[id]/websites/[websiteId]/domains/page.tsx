@@ -1,9 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
+import { useLeaveGuard } from '@/components/tenant/shared/LeaveGuard';
 import { useParams } from 'next/navigation';
-import { TenantLayout } from '@/components/tenant/shared';
 import { UpgradePrompt } from '@/components/tenant/billing/UpgradePrompt';
 import { refusalOf, responseError, type PlanRefusal } from '@/lib/billing/refusal-client';
 import { LiveAuthError, LiveGoneError, announceChange, useLiveRefresh } from '@/lib/live';
@@ -202,6 +201,9 @@ function SetupPanel({ api, domain }: { api: string; domain: Domain }) {
 function SearchVerification({ api }: { api: string }) {
   const [google, setGoogle] = useState('');
   const [bing, setBing] = useState('');
+  // What is saved, so codes typed and not saved are not lost by a click away.
+  const [saved, setSaved] = useState({ google: '', bing: '' });
+  useLeaveGuard(google !== saved.google || bing !== saved.bing);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   useEffect(() => {
@@ -211,6 +213,7 @@ function SearchVerification({ api }: { api: string }) {
         if (!d) return;
         setGoogle(d.google ?? '');
         setBing(d.bing ?? '');
+        setSaved({ google: d.google ?? '', bing: d.bing ?? '' });
       })
       .catch(() => undefined);
   }, [api]);
@@ -223,6 +226,7 @@ function SearchVerification({ api }: { api: string }) {
       if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
       setGoogle(d.google ?? '');
       setBing(d.bing ?? '');
+      setSaved({ google: d.google ?? '', bing: d.bing ?? '' });
       setMessage('Saved. Your home page now carries these codes; go back and press Verify.');
     } catch (e) {
       setMessage(e instanceof Error ? e.message : 'Could not save');
@@ -261,6 +265,8 @@ export default function DomainsPage() {
   const api = `/api/tenant/${orgId}/websites/${websiteId}/domains`;
   const [domains, setDomains] = useState<Domain[] | null>(null);
   const [hostname, setHostname] = useState('');
+  // A domain typed and not added yet is not lost by a click away.
+  useLeaveGuard(hostname.trim() !== '');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -353,10 +359,7 @@ export default function DomainsPage() {
     );
 
   return (
-    <TenantLayout title="Custom domains" subtitle="Put the site on a domain you own" orgId={orgId}>
-      <Link href={`/tenant/${orgId}/websites/${websiteId}`} className="mb-4 inline-block text-sm font-medium text-brand hover:text-brand-700">
-        ← Back to website
-      </Link>
+    <>
       <form
         className="mb-6 flex flex-wrap items-end gap-2"
         onSubmit={(e) => {
@@ -428,6 +431,6 @@ export default function DomainsPage() {
         ))}
       </ul>
       <SearchVerification api={`/api/tenant/${orgId}/websites/${websiteId}/search-verification`} />
-    </TenantLayout>
+    </>
   );
 }

@@ -30,6 +30,7 @@ const LIVE_PARTS: Record<string, string> = {
   MobileDevicesCard: 'components/admin/devices/MobileDevicesCard.tsx',
   BillingView: 'components/tenant/billing/BillingView.tsx',
   ShowcaseSettings: 'components/tenant/ShowcaseSettings.tsx',
+  TeamView: 'components/tenant/team/TeamView.tsx',
   // System admin portal (LIVE Phase 3).
   useOrganizations: 'hooks/useOrganizations.ts',
   useOrganization: 'hooks/useOrganizations.ts',
@@ -72,7 +73,6 @@ const EXEMPT: Record<string, string> = {
   'admin/portal/policies/simulate/page.tsx': 'A what-if form: it shows the answer to the question just asked; nothing on it changes elsewhere.',
   'tenant/suspended/page.tsx': 'A notice with a sign-out button; nothing on it changes elsewhere.',
   'tenant/[id]/websites/[websiteId]/editor/page.tsx': 'The site editor has its own save and conflict handling (plan, L4).',
-  'tenant/[id]/team/invite/page.tsx': 'A form that sends an invite; it shows only the answer to its own request.',
 };
 
 /** Phase 2 made the tenant portal live. */

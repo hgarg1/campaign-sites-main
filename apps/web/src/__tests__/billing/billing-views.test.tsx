@@ -6,7 +6,7 @@
  */
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { BillingLinkCard } from '@/components/tenant/billing/BillingLinkCard';
+import { settingsTabs } from '@/components/tenant/shared/sections';
 import { bannerText } from '@/components/tenant/billing/StandingBanner';
 import { PlanMeters } from '@/components/tenant/billing/PlanMeters';
 import type { PlanUsage } from '@/lib/billing/plan-usage';
@@ -17,17 +17,9 @@ const text = (html: string) =>
   html.replace(/<[^>]+>/g, '').replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 
 describe('the Settings billing tab (BILL-13)', () => {
-  const card = renderToStaticMarkup(<BillingLinkCard orgId="org_1" />);
-
-  it('points to the billing page and usage, and invents nothing', () => {
-    expect(card).toContain('href="/tenant/org_1/settings/billing"');
-    expect(card).toContain('href="/tenant/org_1/usage"');
-    for (const fake of ['Pro Plan', '$49', '4242', 'INV-2024', 'Nothing is being charged']) expect(card).not.toContain(fake);
-  });
-
-  it('keeps every decorative emoji away from screen readers', () => {
-    const announced = card.replace(/<span aria-hidden="true">[^<]*<\/span>/g, '');
-    expect(announced).not.toMatch(/\p{Extended_Pictographic}/u);
+  it('is a tab of Settings at the address Stripe and the notices link to, with no card in between', () => {
+    const billing = settingsTabs('org_1').find((t) => t.label === 'Billing');
+    expect(billing).toMatchObject({ href: '/tenant/org_1/settings/billing', icon: '💳' });
   });
 });
 
@@ -48,14 +40,14 @@ describe('the tenant billing banner (BILL-14)', () => {
   it('unpaid after its grace: paid features are off until the invoice is paid, and who pays it', () => {
     const owner = say({ kind: 'unpaid', ended: true });
     expect(owner).toMatchObject({ emoji: '⛔', tone: 'red', title: 'Your Growth plan hasn’t been paid.' });
-    expect(owner.body).toMatch(/^Your sites, domains and forms keep working\. Paid features are off .* Under Plans and billing, you can pay it\.$/);
+    expect(owner.body).toMatch(/^Your sites, domains and forms keep working\. Paid features are off .* Under Settings → Billing, you can pay it\.$/);
     expect(bannerText({ ...base, kind: 'unpaid', ended: true }, true)!.body).toMatch(/You can pay it below\.$/);
     expect(say({ kind: 'unpaid', canChange: false }).body).toMatch(/An owner of your organization can pay it\.$/);
   });
 
   it('a plan ending in its grace (cancelled, not overdue) says when, and that nothing changes until then', () => {
     expect(say({ kind: 'ending', until: '2026-12-20T00:00:00.000Z' })).toMatchObject({ emoji: '⏳', title: 'Your Growth plan ends on December 20.' });
-    expect(say({ kind: 'ending' }).body).toBe('Nothing changes until then. Under Plans and billing, you can choose a plan to keep paid features.');
+    expect(say({ kind: 'ending' }).body).toBe('Nothing changes until then. Under Settings → Billing, you can choose a plan to keep paid features.');
     expect(say({ kind: 'ending', canChange: false }).body).toBe('Nothing changes until then. An owner of your organization can choose a plan to keep paid features.');
   });
 
@@ -63,7 +55,7 @@ describe('the tenant billing banner (BILL-14)', () => {
     const off = say({ kind: 'lapsed', ended: true });
     expect(off).toMatchObject({ emoji: '⛔', tone: 'red', title: 'Your Growth plan has ended.' });
     expect(off.body).toMatch(/^Your sites, domains and forms keep working\. Paid features are off/);
-    expect(say({ kind: 'lapsed', enforce: true }).body).toMatch(/^New builds and AI actions are paused\. Your sites, domains and forms stay live\. Under Plans and billing, you can choose a plan/);
+    expect(say({ kind: 'lapsed', enforce: true }).body).toMatch(/^New builds and AI actions are paused\. Your sites, domains and forms stay live\. Under Settings → Billing, you can choose a plan/);
     expect(say({ kind: 'lapsed', canChange: false }).body).toMatch(/An owner of your organization can choose a plan\.$/);
     expect(say({ kind: 'lapsed' }).title).toBe('Your organization has no active plan.');
   });
@@ -71,7 +63,7 @@ describe('the tenant billing banner (BILL-14)', () => {
   it('B14: Free says it is for drafts and who chooses a plan; through a payer, its owners do', () => {
     const free = say({ kind: 'free' });
     expect(free).toMatchObject({ emoji: '🆓', tone: 'blue', title: 'You’re on the Free plan, for drafts.' });
-    expect(free.body).toBe('Edit your site as much as you like. Building it, writing with AI and publishing need a paid plan. Under Plans and billing, you can choose one.');
+    expect(free.body).toBe('Edit your site as much as you like. Building it, writing with AI and publishing need a paid plan. Under Settings → Billing, you can choose one.');
     expect(bannerText({ ...base, kind: 'free' }, true)!.body).toMatch(/You can choose one below\.$/);
     expect(say({ kind: 'free', canChange: false }).body).toMatch(/An owner of your organization can choose one\.$/);
     const payer = say({ kind: 'free', billedThrough: true, canChange: false });
@@ -82,8 +74,8 @@ describe('the tenant billing banner (BILL-14)', () => {
   it('a plan our team arranged ending soon is extended through our team; one not arranged is replaced by choosing a plan', () => {
     const arranged = say({ kind: 'comp_ending', arranged: true, until: '2026-12-20T00:00:00.000Z' });
     expect(arranged.title).toBe('The plan arranged with our team ends on December 20.');
-    expect(arranged.body).toBe('Contact our team to extend it. After December 20, you can choose a plan under Plans and billing.');
-    expect(say({ kind: 'comp_ending', until: '2026-12-20T00:00:00.000Z' }).body).toMatch(/^Under Plans and billing, you can choose a plan/);
+    expect(arranged.body).toBe('Contact our team to extend it. After December 20, you can choose a plan under Settings → Billing.');
+    expect(say({ kind: 'comp_ending', until: '2026-12-20T00:00:00.000Z' }).body).toMatch(/^Under Settings → Billing, you can choose a plan/);
     expect(bannerText({ ...base, kind: 'comp_ending', arranged: true, until: '2026-12-20T00:00:00.000Z' }, true)!.body).toBe('Contact our team to extend it. After December 20, you can choose a plan below.');
     expect(bannerText({ ...base, kind: 'comp_ending', until: null })).toBeNull();
   });
@@ -192,11 +184,11 @@ describe('plan meters on the Usage page (BILL-5)', () => {
     const href = '/tenant/org_1/settings/billing';
     const ended = text(renderToStaticMarkup(<PlanMeters usage={usage({ standing: 'lapsed', ended: true, account: null })} billingHref={href} />));
     expect(ended).toContain('Plan ended');
-    expect(ended).toContain('An owner of your organization can choose a plan under Plans and billing.');
+    expect(ended).toContain('An owner of your organization can choose a plan under Settings → Billing.');
     expect(ended).not.toContain('Contact our team');
     const unpaid = renderToStaticMarkup(<PlanMeters usage={usage({ standing: 'lapsed', ended: true, overdue: true })} billingHref={href} />);
     expect(text(unpaid)).toContain('Unpaid');
-    expect(text(unpaid)).toContain('An owner of your organization can pay the open invoice under Plans and billing.');
+    expect(text(unpaid)).toContain('An owner of your organization can pay the open invoice under Settings → Billing.');
     expect(unpaid).toContain(`href="${href}"`);
     expect(text(unpaid)).not.toContain('Plan ended');
   });

@@ -153,7 +153,7 @@ export function PlanMeters({
         </Heading>
         {billingHref && (
           <Link href={billingHref} className="text-sm font-medium text-brand-700 hover:text-brand-900">
-            <span aria-hidden="true">💳</span> Plans and billing →
+            <span aria-hidden="true">💳</span> Billing →
           </Link>
         )}
       </div>
@@ -179,11 +179,11 @@ export function PlanMeters({
                     <>
                       {' '}under{' '}
                       <Link href={billingHref} className="font-medium text-brand-700 hover:text-brand-900">
-                        Plans and billing
+                        Settings → Billing
                       </Link>
                     </>
                   ) : (
-                    ' under Plans and billing'
+                    ' under Settings → Billing'
                   )}
                   .
                 </>

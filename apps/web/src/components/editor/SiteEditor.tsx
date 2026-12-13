@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLeaveGuard } from '@/components/tenant/shared/LeaveGuard';
 import {
   AI_ACTION_LABELS,
   checkComposition,
@@ -164,6 +165,8 @@ export function SiteEditor({ orgId, websiteId }: { orgId: string; websiteId: str
   const [selected, setSelected] = useState(0);
   const [theme, setTheme] = useState<Obj | null>(null);
   const [themeDirty, setThemeDirty] = useState(false);
+  // Unsaved sections or theme are not lost by a click on another tab or link.
+  useLeaveGuard(dirty || themeDirty);
   const [tab, setTab] = useState<'sections' | 'page' | 'theme'>('sections');
   const [serverIssues, setServerIssues] = useState<Issue[]>([]);
   const [status, setStatus] = useState<string | null>(null);

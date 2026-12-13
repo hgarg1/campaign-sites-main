@@ -1,10 +1,9 @@
 'use client';
 
 import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
+import { useLeaveGuard } from '@/components/tenant/shared/LeaveGuard';
 import { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'next/navigation';
-import Link from 'next/link';
-import { TenantLayout } from '@/components/tenant/shared';
 import { useEffectiveRestrictions } from '@/hooks/useRestrictions';
 import { PageLoading } from '@/components/ui/Skeleton';
 
@@ -70,6 +69,10 @@ export default function RolesPage() {
   const [formDesc, setFormDesc] = useState('');
   const [formColor, setFormColor] = useState(PRESET_COLORS[0]!);
   const [formPerms, setFormPerms] = useState<PermMap>({});
+  // The form as it was opened: an edit not saved is not lost by a click on another tab or link.
+  const [formStart, setFormStart] = useState('');
+  const formNow = JSON.stringify({ formName, formDesc, formColor, formPerms });
+  useLeaveGuard(modalOpen && formNow !== formStart);
   const [saving, setSaving] = useState(false);
 
   // Delete state
@@ -114,6 +117,7 @@ export default function RolesPage() {
     setFormDesc('');
     setFormColor(PRESET_COLORS[0]!);
     setFormPerms({});
+    setFormStart(JSON.stringify({ formName: '', formDesc: '', formColor: PRESET_COLORS[0]!, formPerms: {} }));
     setModalOpen(true);
   };
 
@@ -123,6 +127,7 @@ export default function RolesPage() {
     setFormDesc(role.description ?? '');
     setFormColor(role.color);
     setFormPerms(toPermMap(role.permissions));
+    setFormStart(JSON.stringify({ formName: role.name, formDesc: role.description ?? '', formColor: role.color, formPerms: toPermMap(role.permissions) }));
     setModalOpen(true);
   };
 
@@ -194,21 +199,7 @@ export default function RolesPage() {
   };
 
   return (
-    <TenantLayout
-      title="Custom Roles"
-      subtitle="Define custom permission sets for your team"
-      orgId={orgId}
-    >
-      {/* Back link */}
-      <div className="mb-4">
-        <Link
-          href={`/tenant/${orgId}/team`}
-          className="text-sm text-gray-500 hover:text-gray-700 flex items-center gap-1"
-        >
-          ← Back to Team
-        </Link>
-      </div>
-
+    <>
       {/* Flash message */}
       {msg && (
         <div
@@ -482,6 +473,6 @@ export default function RolesPage() {
           </div>
         </div>
       )}
-    </TenantLayout>
+    </>
   );
 }

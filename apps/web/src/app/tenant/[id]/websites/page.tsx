@@ -10,22 +10,7 @@ import { useTenantWebsites, TenantWebsite } from '@/hooks/useTenantWebsites';
 import { useDialogs } from '@/components/ui/Dialogs';
 import { UpgradePrompt } from '@/components/tenant/billing/UpgradePrompt';
 import { planRefusal, type PlanRefusal } from '@/lib/billing/refusal-client';
-
-function StatusBadge({ status }: { status: string }) {
-  const classes: Record<string, string> = {
-    PUBLISHED: 'bg-green-100 text-green-700',
-    DRAFT: 'bg-yellow-100 text-yellow-700',
-    BUILDING: 'bg-brand-100 text-brand-700',
-    AUDITING: 'bg-brand-100 text-brand-700',
-    DEPLOYING: 'bg-brand-100 text-brand-700',
-    FAILED: 'bg-red-100 text-red-700',
-  };
-  return (
-    <span className={`px-2 py-1 rounded-full text-xs font-medium ${classes[status] || 'bg-gray-100 text-gray-700'}`}>
-      {status}
-    </span>
-  );
-}
+import { WebsiteStatusBadge as StatusBadge, websiteStatusLabel } from '@/components/tenant/WebsiteStatusBadge';
 
 export default function TenantWebsitesPage() {
   const dialogs = useDialogs();
@@ -115,7 +100,7 @@ export default function TenantWebsitesPage() {
           >
             <option value="">All Statuses</option>
             {['DRAFT', 'BUILDING', 'AUDITING', 'DEPLOYING', 'PUBLISHED', 'FAILED'].map(s => (
-              <option key={s} value={s}>{s}</option>
+              <option key={s} value={s}>{websiteStatusLabel(s)}</option>
             ))}
           </select>
           <div className="ml-auto">

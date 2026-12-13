@@ -7,6 +7,8 @@ import { TenantThemeProvider } from './TenantThemeProvider';
 import { ToastProvider } from '@/components/ui/toast';
 import { SetupModal } from '@/components/tenant/SetupModal';
 import { StandingBanner } from '@/components/tenant/billing/StandingBanner';
+import { LeaveGuardProvider } from './LeaveGuard';
+import { usePathname } from 'next/navigation';
 
 interface TenantLayoutProps {
   children: ReactNode;
@@ -21,6 +23,9 @@ function setupKey(orgId: string) {
 
 export function TenantLayout({ children, title, subtitle, orgId }: TenantLayoutProps) {
   const [navOpen, setNavOpen] = useState(false);
+  // The drawer closes once the page changes, including after "Leave without saving".
+  const pathname = usePathname();
+  useEffect(() => setNavOpen(false), [pathname]);
   // Start as true if we already know setup is done (sessionStorage fast-path)
   const [setupDone, setSetupDone] = useState<boolean | null>(() => {
     if (typeof window !== 'undefined') {
@@ -63,6 +68,7 @@ export function TenantLayout({ children, title, subtitle, orgId }: TenantLayoutP
     // Toasts are mounted here so tenant screens can report outcomes through the
     // same system the admin portal uses, instead of hand-rolled inline banners.
     <ToastProvider>
+      <LeaveGuardProvider>
       {/* h-dscreen so mobile browser chrome does not clip the bottom of the shell. */}
       <div className="flex h-dscreen bg-gray-50">
         {setupDone === false && isOwner && (
@@ -110,6 +116,7 @@ export function TenantLayout({ children, title, subtitle, orgId }: TenantLayoutP
           </main>
         </div>
       </div>
+      </LeaveGuardProvider>
     </ToastProvider>
   );
 }

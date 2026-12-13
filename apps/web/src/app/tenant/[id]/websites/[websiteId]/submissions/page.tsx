@@ -2,10 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { liveJson, useLiveRefresh } from '@/lib/live';
-import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { FORM_DEFS, SUBMISSION_FORM_KINDS } from '@campaignsites/site-spec';
-import { TenantLayout } from '@/components/tenant/shared';
 
 /** PW-116: form submissions for staff, by kind, with CSV export. Viewing and exporting are audited. */
 
@@ -65,10 +63,7 @@ export default function SubmissionsPage() {
   const columns = rows && rows.length ? [...new Set(rows.flatMap((r) => Object.keys(r.fields)))] : [];
 
   return (
-    <TenantLayout title="Form submissions" subtitle="People who signed up, volunteered or wrote in" orgId={orgId}>
-      <Link href={`/tenant/${orgId}/websites/${websiteId}`} className="mb-4 inline-block text-sm font-medium text-brand hover:text-brand-700">
-        ← Back to website
-      </Link>
+    <>
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="flex gap-1" role="tablist" aria-label="Form">
           {KINDS.map(([k, label]) => (
@@ -118,6 +113,6 @@ export default function SubmissionsPage() {
           <button type="button" disabled={page * 50 >= total} onClick={() => setPage(page + 1)} className="rounded border border-gray-300 px-2 py-1 disabled:opacity-40">Next</button>
         </div>
       )}
-    </TenantLayout>
+    </>
   );
 }

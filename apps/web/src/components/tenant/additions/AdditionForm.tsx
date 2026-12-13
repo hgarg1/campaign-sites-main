@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useLeaveGuard } from '@/components/tenant/shared/LeaveGuard';
 import { reservedPageSlug } from '@campaignsites/site-spec';
 import { MediaPicker, thumbUrl } from '@/components/editor/MediaPicker';
 import { PageOutline } from './PageOutline';
@@ -195,16 +196,8 @@ export function AdditionForm({ apiBase, pages, menu = DEFAULT_MENU, limits, init
   const snapshot = useRef(bodyKey);
   const dirty = bodyKey !== snapshot.current;
 
-  // Leaving with unsaved changes asks first.
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
+  // Leaving with unsaved changes asks first: a tab or link in the portal, or the browser.
+  useLeaveGuard(dirty);
 
   // A change answers the last refusal: its message goes, so it never describes something already fixed.
   useEffect(() => {

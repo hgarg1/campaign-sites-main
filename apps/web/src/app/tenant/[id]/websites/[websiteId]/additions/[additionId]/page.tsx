@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { TenantLayout } from '@/components/tenant/shared';
 import { AdditionForm } from '@/components/tenant/additions/AdditionForm';
 import { thumbUrl } from '@/components/editor/MediaPicker';
 import { PreviewCard } from '@/components/tenant/additions/PreviewCard';
@@ -121,10 +120,11 @@ export default function AdditionPage() {
   const mediaBase = `${apiBase}/media/file`;
 
   return (
-    <TenantLayout title={addition?.title ?? 'Site addition'} subtitle="A request for something new on the site" orgId={orgId}>
+    <>
       <Link href={listHref} className="mb-4 inline-block text-sm font-medium text-brand hover:text-brand-700">
         ← All requests
       </Link>
+      {addition && !gone && <h2 className="mb-4 text-xl font-semibold text-gray-900">{addition.title}</h2>}
 
       {error && (
         <p className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">
@@ -375,6 +375,6 @@ export default function AdditionPage() {
           </aside>
         </div>
       )}
-    </TenantLayout>
+    </>
   );
 }

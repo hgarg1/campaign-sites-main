@@ -133,9 +133,9 @@ export async function offerEnterprise(stripe: Stripe, organizationId: string, bo
     organizationId,
     key: `billing:enterprise_offer:${price.id}`,
     title: `Your ${plan.name} plan is ready`,
-    body: `Our team set up the ${plan.name} plan for ${org.name} at ${usd(cents)} ${intervalLabel(interval as string)}, plus any applicable tax. An owner can start it under Plans and billing.`,
+    body: `Our team set up the ${plan.name} plan for ${org.name} at ${usd(cents)} ${intervalLabel(interval as string)}, plus any applicable tax. An owner can start it under Settings → Billing.`,
     actionPath: `/tenant/${organizationId}/settings/billing`,
-    actionText: 'Open Plans and billing',
+    actionText: 'Open Billing',
     data: { organizationId, priceId: price.id },
     roles: ['OWNER'],
   }).catch((e) => logger.warn('Could not tell the owners about their Enterprise price', 'billing', { organizationId, error: e instanceof Error ? e.message : String(e) }));

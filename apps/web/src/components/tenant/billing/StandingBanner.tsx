@@ -53,7 +53,7 @@ export function bannerText(s: BillingStanding, here = false): Banner | null {
     ? 'New builds and AI actions are paused. Your sites, domains and forms stay live.'
     : 'Your sites, domains and forms keep working.';
   const owner = (action: string) =>
-    s.canChange ? (here ? `You can ${action} below.` : `Under Plans and billing, you can ${action}.`) : `An owner of your organization can ${action}.`;
+    s.canChange ? (here ? `You can ${action} below.` : `Under Settings → Billing, you can ${action}.`) : `An owner of your organization can ${action}.`;
 
   if (s.billedThrough) {
     if (s.kind === 'free') {
@@ -113,7 +113,7 @@ export function bannerText(s: BillingStanding, here = false): Banner | null {
         tone: 'amber',
         title: `The plan arranged with our team ends on ${dateLabel(s.until)}.`,
         body: s.arranged
-          ? `Contact our team to extend it. After ${dateLabel(s.until)}, ${s.canChange ? (here ? 'you can choose a plan below' : 'you can choose a plan under Plans and billing') : 'an owner of your organization can choose a plan'}.`
+          ? `Contact our team to extend it. After ${dateLabel(s.until)}, ${s.canChange ? (here ? 'you can choose a plan below' : 'you can choose a plan under Settings → Billing') : 'an owner of your organization can choose a plan'}.`
           : `${owner('choose a plan to keep your limits and features')}`,
       };
     default:
