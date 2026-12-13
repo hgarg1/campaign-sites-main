@@ -28,7 +28,7 @@ export const PARTY_THEMES: Record<string, Partial<TenantTheme>> = {
   LIBERTARIAN: { primaryColor: '#b45309', secondaryColor: '#d97706', accentColor: '#fcd34d', sidebarFrom: '#78350f', sidebarTo: '#92400e' },
   GREEN:       { primaryColor: '#15803d', secondaryColor: '#16a34a', accentColor: '#86efac', sidebarFrom: '#14532d', sidebarTo: '#166534' },
   INDEPENDENT: { primaryColor: '#475569', secondaryColor: '#64748b', accentColor: '#cbd5e1', sidebarFrom: '#1e293b', sidebarTo: '#334155' },
-  NONPARTISAN: { primaryColor: '#1e40af', secondaryColor: '#3b82f6', accentColor: '#bfdbfe', sidebarFrom: '#0f172a', sidebarTo: '#1e3a8a' },
+  NONPARTISAN: { primaryColor: '#0f6e69', secondaryColor: '#14b8a6', accentColor: '#99f6e4', sidebarFrom: '#042f2e', sidebarTo: '#134e4a' },
   OTHER:       { primaryColor: '#7c3aed', secondaryColor: '#8b5cf6', accentColor: '#ddd6fe', sidebarFrom: '#4c1d95', sidebarTo: '#5b21b6' },
 };
 

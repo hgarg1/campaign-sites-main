@@ -74,7 +74,7 @@ export const partyAccents: Record<string, Record<ColorMode, string>> = {
   LIBERTARIAN: { light: '#b45309', dark: '#fbbf24' },
   GREEN: { light: '#15803d', dark: '#4ade80' },
   INDEPENDENT: { light: '#475569', dark: '#94a3b8' },
-  NONPARTISAN: { light: '#1e40af', dark: '#60a5fa' },
+  NONPARTISAN: { light: '#0f6e69', dark: '#2dd4bf' },
   OTHER: { light: '#7c3aed', dark: '#a78bfa' },
 };
 
