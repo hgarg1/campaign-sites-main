@@ -253,12 +253,14 @@ describe('PUT /api/mobile/push-token', () => {
   });
 
   it('will not take a token from another person’s live phone, but takes it from an ended session', async () => {
-    db.mobileDevice.findUnique.mockResolvedValueOnce(device('devX', TOKEN_A, { userId: 'u9' }));
+    // The route judges "live" by the real clock, not NOW: a phone signed in an hour ago.
+    const live = { userId: 'u9', createdAt: new Date(Date.now() - HOUR) };
+    db.mobileDevice.findUnique.mockResolvedValueOnce(device('devX', TOKEN_A, live));
     const res = await registerToken(put({ token: TOKEN_A }));
     expect(res.status).toBe(409);
     expect(db.mobileDevice.updateMany).not.toHaveBeenCalled();
 
-    db.mobileDevice.findUnique.mockResolvedValueOnce(device('devX', TOKEN_A, { userId: 'u9' }, { suspendedAt: NOW }));
+    db.mobileDevice.findUnique.mockResolvedValueOnce(device('devX', TOKEN_A, live, { suspendedAt: NOW }));
     expect((await registerToken(put({ token: TOKEN_A }))).status).toBe(200);
     db.mobileDevice.findUnique.mockResolvedValueOnce(device('devY', TOKEN_A, { userId: 'u1' }));
     expect((await registerToken(put({ token: TOKEN_A }))).status).toBe(200);
