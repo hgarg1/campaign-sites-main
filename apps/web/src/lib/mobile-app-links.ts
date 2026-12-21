@@ -17,6 +17,12 @@
  *   MOBILE_ANDROID_CERT_SHA256  AB:CD:… fingerprints, comma-separated (Play's
  *                               app-signing key, plus the upload key for
  *                               builds installed outside Play)
+ *   MOBILE_ANDROID_DEV_PACKAGE, MOBILE_ANDROID_DEV_CERT_SHA256
+ *                               the same for the dev edition
+ *                               (com.campaignsites.app.dev), which installs
+ *                               beside the Play app. Its key must be private:
+ *                               never a template's public debug keystore, or
+ *                               any app signed with it could use these passkeys.
  * Malformed entries are dropped rather than served.
  *
  * Android's native passkeys answer with the origin
@@ -47,15 +53,23 @@ export function iosLinkPaths(env: Env = process.env): string[] {
   return list(env.MOBILE_IOS_LINK_PATHS).filter((path) => LINK_PATH.test(path) && path.length <= 200);
 }
 
-export function androidPackage(env: Env = process.env): string | null {
-  const name = env.MOBILE_ANDROID_PACKAGE?.trim() ?? '';
-  return ANDROID_PACKAGE.test(name) ? name : null;
-}
+/** The Android apps this domain vouches for: the store app, then the dev edition. */
+const ANDROID_APPS = [
+  { packageKey: 'MOBILE_ANDROID_PACKAGE', certKey: 'MOBILE_ANDROID_CERT_SHA256' },
+  { packageKey: 'MOBILE_ANDROID_DEV_PACKAGE', certKey: 'MOBILE_ANDROID_DEV_CERT_SHA256' },
+] as const;
 
-export function androidCertFingerprints(env: Env = process.env): string[] {
-  return list(env.MOBILE_ANDROID_CERT_SHA256)
-    .map((fingerprint) => fingerprint.toUpperCase())
-    .filter((fingerprint) => CERT_SHA256.test(fingerprint));
+export type AndroidApp = { packageName: string; fingerprints: string[] };
+
+/** Each configured Android app with a well-formed package and at least one fingerprint. */
+export function androidApps(env: Env = process.env): AndroidApp[] {
+  return ANDROID_APPS.flatMap(({ packageKey, certKey }) => {
+    const packageName = env[packageKey]?.trim() ?? '';
+    const fingerprints = list(env[certKey])
+      .map((fingerprint) => fingerprint.toUpperCase())
+      .filter((fingerprint) => CERT_SHA256.test(fingerprint));
+    return ANDROID_PACKAGE.test(packageName) && fingerprints.length > 0 ? [{ packageName, fingerprints }] : [];
+  });
 }
 
 /** The apple-app-site-association document, or null while no iOS app is configured. */
@@ -73,21 +87,20 @@ export function appleAppSiteAssociation(env: Env = process.env) {
 
 /** The assetlinks.json statements, or null while no Android app is configured. */
 export function assetLinks(env: Env = process.env) {
-  const packageName = androidPackage(env);
-  const fingerprints = androidCertFingerprints(env);
-  if (!packageName || fingerprints.length === 0) return null;
-  return [
-    {
-      relation: ['delegate_permission/common.handle_all_urls', 'delegate_permission/common.get_login_creds'],
-      target: { namespace: 'android_app', package_name: packageName, sha256_cert_fingerprints: fingerprints },
-    },
-  ];
+  const apps = androidApps(env);
+  if (apps.length === 0) return null;
+  return apps.map(({ packageName, fingerprints }) => ({
+    relation: ['delegate_permission/common.handle_all_urls', 'delegate_permission/common.get_login_creds'],
+    target: { namespace: 'android_app', package_name: packageName, sha256_cert_fingerprints: fingerprints },
+  }));
 }
 
-/** The origins Android's native passkeys answer with for the configured app. Empty while none is configured. */
+/** The origins Android's native passkeys answer with for the configured apps. Empty while none is configured. */
 export function androidPasskeyOrigins(env: Env = process.env): string[] {
-  if (!androidPackage(env)) return [];
-  return androidCertFingerprints(env).map(
-    (fingerprint) => `android:apk-key-hash:${Buffer.from(fingerprint.replace(/:/g, ''), 'hex').toString('base64url')}`,
+  const origins = androidApps(env).flatMap(({ fingerprints }) =>
+    fingerprints.map(
+      (fingerprint) => `android:apk-key-hash:${Buffer.from(fingerprint.replace(/:/g, ''), 'hex').toString('base64url')}`,
+    ),
   );
+  return [...new Set(origins)];
 }
