@@ -164,8 +164,8 @@ describe('the list and one website', () => {
       createdAt: '2026-02-01T00:00:00.000Z',
       testSite: false,
       identityConfirmed: true,
-      // The error text stays on the web: the stage is enough here.
-      lastBuild: { outcome: 'failed', startedAt: '2026-12-10T10:00:00.000Z', finishedAt: '2026-12-10T10:09:00.000Z', failedStage: 'building the release' },
+      // The stage is enough here; the error is the run's, in Builds (MOB-36).
+      lastBuild: { outcome: 'failed', startedAt: '2026-12-10T10:00:00.000Z', finishedAt: '2026-12-10T10:09:00.000Z', failedStage: 'building the release', runId: 'run_1' },
     });
   });
 
@@ -182,7 +182,7 @@ describe('the list and one website', () => {
       { stage: 'BUILDER', status: 'COMPLETED', error: null, completedAt: new Date('2026-12-10T10:05:00Z') },
       { stage: 'AUDITOR_1', status: 'IN_PROGRESS', error: null, completedAt: null },
     ]);
-    expect(((await DETAIL(get('/x'), P)) as unknown as Res).body.lastBuild).toEqual({ outcome: 'running', startedAt: '2026-12-10T10:00:00.000Z', finishedAt: null, failedStage: null });
+    expect(((await DETAIL(get('/x'), P)) as unknown as Res).body.lastBuild).toEqual({ outcome: 'running', startedAt: '2026-12-10T10:00:00.000Z', finishedAt: null, failedStage: null, runId: 'run_1' });
   });
 
   it('suspended with its organization; never built', async () => {

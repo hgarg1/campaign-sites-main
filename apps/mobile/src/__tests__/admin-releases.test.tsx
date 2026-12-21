@@ -138,7 +138,7 @@ describe('the list', () => {
     await fireEvent.press(screen.getByLabelText('Android'));
     await waitFor(() => expect(mockGet).toHaveBeenCalledWith('/api/mobile/admin/releases?kind=submissions&platform=android'));
     expect(screen.getByLabelText('Android').props.accessibilityState).toMatchObject({ checked: true });
-    await waitFor(() => expect(announce).toHaveBeenLastCalledWith('1 Android store submissions.'));
+    await waitFor(() => expect(announce).toHaveBeenLastCalledWith('1 Android store submission.'));
   });
 
   it('says what it can’t load when switching fails, rather than loading for good', async () => {

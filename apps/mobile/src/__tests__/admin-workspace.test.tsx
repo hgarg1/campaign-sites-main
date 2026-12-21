@@ -200,6 +200,7 @@ describe('what the role allows', () => {
   it('names the tab of an area the app has one for', () => {
     expect(allowedAreas(ALL).filter((a) => a.tab).map((a) => [a.area, a.tab])).toEqual([
       ['Alerts', 'alerts'],
+      ['Builds', 'builds'],
       ['Users', 'users'],
       ['Organizations', 'organizations'],
       ['Websites', 'websites'],

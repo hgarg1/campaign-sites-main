@@ -36,6 +36,29 @@ export function WebsiteStanding({ site, inRow = false }: { site: Standing; inRow
   return site.live ? <StatusChip tone="success" label={word} accessible={a} /> : <StatusChip tone="neutral" label={word} accessible={a} />;
 }
 
+/** How a website's build run went (MOB-36). "Stopped" covers a cancel and a run that died and was ended (the web says cancelled). */
+export function RunOutcome({ outcome, inRow = false }: { outcome: 'running' | 'failed' | 'built' | 'cancelled'; inRow?: boolean }) {
+  const a = !inRow;
+  if (outcome === 'built') return <StatusChip tone="success" label="Built" accessible={a} />;
+  if (outcome === 'failed') return <StatusChip tone="danger" label="Failed" accessible={a} />;
+  if (outcome === 'cancelled') return <StatusChip tone="neutral" label="Stopped" mark={STAGE.cancelled} accessible={a} />;
+  return <StatusChip tone="warning" label="Running" mark={STAGE.running} accessible={a} />;
+}
+
+/** Where one stage of a run stands: a cancelled stage that had started was stopped; one that hadn't, skipped. */
+export function stageWord(status: 'waiting' | 'running' | 'done' | 'failed' | 'cancelled', started: boolean): string {
+  if (status === 'cancelled') return started ? 'Stopped' : 'Skipped';
+  return { waiting: 'Waiting', running: 'Running', done: 'Done', failed: 'Failed' }[status];
+}
+
+export function StageStatus({ status, started }: { status: 'waiting' | 'running' | 'done' | 'failed' | 'cancelled'; started: boolean }) {
+  if (status === 'done') return <StatusChip tone="success" label="Done" accessible={false} />;
+  if (status === 'failed') return <StatusChip tone="danger" label="Failed" accessible={false} />;
+  if (status === 'cancelled') return <StatusChip tone="neutral" label={stageWord(status, started)} mark={STAGE.cancelled} accessible={false} />;
+  if (status === 'running') return <StatusChip tone="warning" label="Running" mark={STAGE.running} accessible={false} />;
+  return <StatusChip tone="neutral" label="Waiting" mark={STAGE.waiting} accessible={false} />;
+}
+
 /** A platform's name. */
 export const PLATFORM = { ios: 'iOS', android: 'Android' } as const;
 

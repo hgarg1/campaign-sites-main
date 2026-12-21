@@ -7,6 +7,7 @@ import { ADMIN, SIGN } from '@campaignsites/design-tokens';
 import { AsOf } from '@/components/AsOf';
 import { PLATFORM, ReleaseStatus } from '@/components/AdminStatus';
 import { buildRowLabel, buildTitle, started, submissionRowLabel, submissionTitle } from '@/lib/admin-releases';
+import { Choice, Choices } from '@/components/Choices';
 import { Card, Chevron, Heading, T, Tap, usePageStyle, useScreenEdges } from '@/components/ui';
 import { TryAgain } from '@/components/TryAgain';
 import { useAdminLoad } from '@/lib/admin-load';
@@ -42,7 +43,8 @@ export default function AdminReleases() {
   const chosen = useRef(false);
   useEffect(() => {
     if (count === null || !chosen.current) return;
-    AccessibilityInfo.announceForAccessibility(count === 0 ? `No ${what} reported yet.` : `${count} ${what}.`);
+    // "1 iOS build", "3 store submissions".
+    AccessibilityInfo.announceForAccessibility(count === 0 ? `No ${what} reported yet.` : `${count} ${count === 1 ? what.replace(/s$/, '') : what}.`);
   }, [count, what]);
   const open = (id: string, of: Kind) => router.push(`/admin/more/releases/${encodeURIComponent(id)}?kind=${of}`);
 
@@ -159,58 +161,6 @@ function Row({ first, label, onPress, children }: { first: boolean; label: strin
     >
       <View style={{ flex: 1, gap: 2 }}>{children}</View>
       <Chevron />
-    </Tap>
-  );
-}
-
-/** A group of choices under its visible name. */
-function Choices({ label, children }: { label: string; children: React.ReactNode }) {
-  const t = useTheme();
-  return (
-    <View style={{ gap: t.space(1) }}>
-      <T kind="footnote" tone="secondary">
-        {label}
-      </T>
-      <View accessibilityRole="radiogroup" accessibilityLabel={label} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.space(2) }}>
-        {children}
-      </View>
-    </View>
-  );
-}
-
-/** One of a few choices: a chip as the app's others are, its state read out. */
-function Choice({
-  label,
-  selected,
-  track,
-  onPress,
-}: {
-  label: string;
-  selected: boolean;
-  track: 'admin_releases.builds' | 'admin_releases.submissions' | 'admin_releases.all' | 'admin_releases.ios' | 'admin_releases.android';
-  onPress: () => void;
-}) {
-  const t = useTheme();
-  return (
-    <Tap
-      track={track}
-      accessibilityRole="radio"
-      accessibilityLabel={label}
-      accessibilityState={{ checked: selected }}
-      onPress={onPress}
-      style={{
-        minHeight: 44,
-        justifyContent: 'center',
-        paddingHorizontal: t.space(3),
-        borderRadius: t.radii.button,
-        borderWidth: 1,
-        borderColor: selected ? t.colors.accent : t.colors.control,
-        backgroundColor: selected ? t.colors.accent : t.colors.surface,
-      }}
-    >
-      <T kind="subhead" style={{ color: selected ? t.colors.onAccent : t.colors.text }}>
-        {label}
-      </T>
     </Tap>
   );
 }

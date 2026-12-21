@@ -118,6 +118,10 @@ business is incorporated; §11 covers what that changes.
 4. Websites: status, rebuild, archive.
 5. Mobile App Operations: build and release history, start a release or an
    over-the-air update (§7).
+6. Website builds (MOB-36, added December 2026): websites' build runs, the
+   queue and AI spend, and why a run failed or stopped, stage by stage. Read
+   only; the AI calls' prompts and responses, and spend by provider or
+   organization, stay on the web.
 
 Stays on the web: roles and permissions, policies, governance configuration,
 email templates, settings, logs.
@@ -657,6 +661,7 @@ Operations) doesn't get it by accident.
 | MOB-33 Websites | search, detail, rebuild, archive; under More, as the tab bar holds five | ✓ | ✓ |
 | MOB-34 App releases | build and submission history (§7), under More; read only | ✓ | ✓ |
 | MOB-35 Admin QA | Maestro flows (`.maestro/admin.yaml`), accessibility pass, store review notes (`docs/MOBILE_STORE_REVIEW.md`: an admin area exists; reviewers get a campaign account); the admin workspace and contributions kept out of screenshots, recordings and the app switcher's snapshot (`expo-screen-capture`, a native module, so it reaches phones with the next build) | | ✓ |
+| MOB-36 Website builds | websites' latest build runs (all, failed, running) with the queue counted in builds (building now, built and failed today, UTC) and, with the web's analytics claim, today's and this month's AI spend; a run's stages in order under the web's names (time, AI calls counted, cost; a stage cut off reads Stopped, one never reached Skipped), why it failed or stopped, which admin started it (by name) and why; a website's last build opens it, and it opens its website without stacking the two; under More; read only (prompts and responses stay on the web, behind its logs permission), with the web's `jobs:read` claim; Alerts' failed builds name the stage the same way | ✓ | ✓ |
 
 Each story is audited (UI/UX, security, and a what-if pass on the admin
 actions) before it ships, one commit each.

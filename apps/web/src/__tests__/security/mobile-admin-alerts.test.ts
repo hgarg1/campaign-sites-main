@@ -99,7 +99,7 @@ describe('what it shows', () => {
         kind: 'build',
         level: 'warning',
         title: 'Site w1',
-        detail: 'The builder stage failed: The model timed out.',
+        detail: 'Failed while reading the brief: The model timed out.',
         since: '2026-12-10T10:00:00.000Z',
         websiteId: 'w1',
         organizationId: 'o1',
@@ -125,7 +125,7 @@ describe('what it shows', () => {
       ])
       // Its own run's DEPLOYMENT row is newer, but isn't a BUILDER row, so the query doesn't return it.
       .mockResolvedValueOnce([]);
-    expect((await failedBuilds(NOW)).map((b) => b.detail)).toEqual(['The builder stage failed.']);
+    expect((await failedBuilds(NOW)).map((b) => b.detail)).toEqual(['Failed while reading the brief.']);
   });
 
   it('makes each detail a sentence', () => {

@@ -5,7 +5,7 @@
  * (lib/admin-website-rebuild) and archive (lib/admin-website-archive),
  * audited with the channel and device.
  */
-import type { JobStatus, SiteMode } from '@prisma/client';
+import type { SiteMode } from '@prisma/client';
 import type { MobileAdminSiteMode, MobileAdminWebsiteDetail, MobileAdminWebsiteList } from '@campaignsites/api-types';
 import { prisma } from './database';
 import { logSystemAdminAction } from './audit-log';
@@ -13,17 +13,11 @@ import { archiveWebsite, type ArchiveResult } from './admin-website-archive';
 import { rebuildWebsiteAsAdmin, type RebuildResult } from './admin-website-rebuild';
 import { effectiveStatuses } from './org-cascade';
 import { mobileChanges, type DenialAudit } from './mobile-admin';
+import { runOutcome, STAGE_WORDS } from './run-words';
+
+export { runOutcome, STAGE_WORDS };
 
 export const PAGE_SIZE = 25;
-
-/** Each stage of a run, in words staff use. */
-const STAGE_WORDS: Record<string, string> = {
-  BUILDER: 'writing the pages',
-  AUDITOR_1: 'checking the content',
-  CICD_BUILDER: 'building the release',
-  AUDITOR_2: 'checking the preview',
-  DEPLOYMENT: 'publishing',
-};
 
 const MODE: Record<SiteMode, MobileAdminSiteMode> = { NORMAL: 'normal', MAINTENANCE: 'maintenance', SUSPENDED: 'suspended', ARCHIVED: 'archived' };
 
@@ -75,18 +69,6 @@ export async function searchWebsites(query: string, page: number): Promise<Mobil
     page,
     pageSize: PAGE_SIZE,
   };
-}
-
-/**
- * A run's outcome from its stage rows: failed if one failed; cancelled if one
- * was (a cancel, or a dead run reclaimed, cancels the stages not yet done);
- * running while one is to do; else built.
- */
-export function runOutcome(statuses: JobStatus[]): 'running' | 'failed' | 'built' | 'cancelled' {
-  if (statuses.includes('FAILED')) return 'failed';
-  if (statuses.includes('CANCELLED')) return 'cancelled';
-  if (statuses.some((s) => s === 'PENDING' || s === 'IN_PROGRESS')) return 'running';
-  return 'built';
 }
 
 /** Builds an admin may start from the app in REBUILD_WINDOW_MS: a phone in the wrong hands can't spend every campaign's quota. */
@@ -160,6 +142,7 @@ export async function websiteDetail(id: string): Promise<MobileAdminWebsiteDetai
             startedAt: last.createdAt.toISOString(),
             finishedAt: finished?.toISOString() ?? null,
             failedStage: failedStage ? (STAGE_WORDS[failedStage.stage] ?? 'building') : null,
+            runId: last.runId!,
           }
         : null,
   };

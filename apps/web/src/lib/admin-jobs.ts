@@ -249,7 +249,7 @@ export async function providerStats(days = 30, now = new Date()) {
   return { data: rows, days, since: since.toISOString() };
 }
 
-async function spendSince(since: Date): Promise<number> {
+export async function spendSince(since: Date): Promise<number> {
   const r = await prisma.lLMLog.aggregate({ where: { createdAt: { gte: since } }, _sum: { costUsd: true } });
   return money(r._sum.costUsd);
 }

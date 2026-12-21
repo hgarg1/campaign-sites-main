@@ -29,7 +29,7 @@ export default function AdminMore() {
       <Heading emoji="☰" kind="largeTitle">
         More
       </Heading>
-      {can.has('websites') || can.has('releases') ? (
+      {can.has('websites') || can.has('builds') || can.has('releases') ? (
         <Card style={{ gap: 0, paddingVertical: t.space(1) }}>
           {can.has('websites') ? (
             <Tap
@@ -48,6 +48,30 @@ export default function AdminMore() {
               <Chevron />
             </Tap>
           ) : null}
+          {can.has('builds') ? (
+            <Tap
+              track="admin_more.builds"
+              accessibilityRole="button"
+              accessibilityLabel="Website builds"
+              accessibilityHint="Opens websites’ latest builds"
+              onPress={() => router.push('/admin/more/builds')}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: t.space(3),
+                minHeight: 56,
+                paddingVertical: t.space(2),
+                borderTopWidth: can.has('websites') ? 1 : 0,
+                borderTopColor: t.colors.border,
+              }}
+            >
+              <Emoji>{ADMIN.builds}</Emoji>
+              <View style={{ flex: 1 }}>
+                <T kind="headline">Website builds</T>
+              </View>
+              <Chevron />
+            </Tap>
+          ) : null}
           {can.has('releases') ? (
             <Tap
               track="admin_more.releases"
@@ -61,7 +85,7 @@ export default function AdminMore() {
                 gap: t.space(3),
                 minHeight: 56,
                 paddingVertical: t.space(2),
-                borderTopWidth: can.has('websites') ? 1 : 0,
+                borderTopWidth: can.has('websites') || can.has('builds') ? 1 : 0,
                 borderTopColor: t.colors.border,
               }}
             >

@@ -533,6 +533,8 @@ export type MobileAdminWebsiteDetail = MobileAdminWebsiteRow & {
     finishedAt: string | null;
     /** What the run was doing when it failed, in words ("building the release"). */
     failedStage: string | null;
+    /** The run, opened in Builds (MOB-36). */
+    runId: string;
   } | null;
 };
 
@@ -588,3 +590,74 @@ export type MobileAdminReleaseList = {
 export type MobileAdminRelease =
   | { kind: 'builds'; build: MobileAdminBuild; submissions: MobileAdminSubmission[] }
   | { kind: 'submissions'; submission: MobileAdminSubmission; build: MobileAdminBuild | null };
+
+/**
+ * MOB-36: Builds in the admin workspace: websites' build runs, as the web's
+ * Build Jobs page reads them (lib/admin-jobs), with the web's jobs:read claim.
+ * A run is one build of a website, a row per stage.
+ */
+export type MobileAdminRunOutcome = 'running' | 'failed' | 'built' | 'cancelled';
+/** Who asked for the run: its campaign, the website's creation, or a platform admin. */
+export type MobileAdminRunSource = 'tenant' | 'create' | 'admin';
+
+export type MobileAdminBuildRun = {
+  /** The run's id. */
+  id: string;
+  website: { id: string; name: string };
+  organization: { id: string; name: string };
+  outcome: MobileAdminRunOutcome;
+  /** What the run was doing when it failed, in words ("building the release"). */
+  failedStage: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+  source: MobileAdminRunSource | null;
+};
+
+/** The queue in builds (not stages): building now, and built and failed today (UTC). */
+export type MobileAdminBuildQueue = {
+  building: number;
+  builtToday: number;
+  failedToday: number;
+  /** Minutes a build took on average today, start to publishing; null when none was published. */
+  averageMinutes: number | null;
+};
+
+export type MobileAdminBuildShow = 'all' | 'failed' | 'running';
+
+/** GET /api/mobile/admin/builds?show=all|failed|running : the latest 25 runs. */
+export type MobileAdminBuildRunList = {
+  show: MobileAdminBuildShow;
+  runs: MobileAdminBuildRun[];
+  /** There are older ones (on the web). */
+  more: boolean;
+  queue: MobileAdminBuildQueue;
+  /** The platform's measured AI spend in US dollars, today and this month (UTC); null for a role the web doesn't show it to. */
+  spend: { today: number; month: number } | null;
+};
+
+export type MobileAdminBuildStageStatus = 'waiting' | 'running' | 'done' | 'failed' | 'cancelled';
+
+export type MobileAdminBuildStage = {
+  /** The stage, in words ("Writing the pages"). */
+  name: string;
+  status: MobileAdminBuildStageStatus;
+  startedAt: string | null;
+  completedAt: string | null;
+  error: string | null;
+  /** 1 for a first try; more when the step was retried. */
+  attempt: number;
+  costUsd: number | null;
+  modelCalls: number;
+  failedModelCalls: number;
+};
+
+/** GET /api/mobile/admin/builds/[id] : one run, its stages in order. Prompts and responses stay on the web. */
+export type MobileAdminBuildRunDetail = MobileAdminBuildRun & {
+  stages: MobileAdminBuildStage[];
+  /** The stages' measured model spend together; null when none was measured. */
+  costUsd: number | null;
+  /** The admin who started it, by name; null unless an admin did. */
+  startedBy: string | null;
+  /** The reason that admin gave. */
+  justification: string | null;
+};

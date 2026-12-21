@@ -7,6 +7,7 @@
  * claim). Section editor actions (EDITOR jobs) aren't builds.
  */
 import type { MobileAdminAlert, MobileAdminAlerts } from '@campaignsites/api-types';
+import { STAGE_WORDS } from './run-words';
 import { prisma } from './database';
 import { monitoringAlerts, monitoringHealth } from './site-monitor';
 
@@ -71,7 +72,7 @@ export async function failedBuilds(now = new Date()): Promise<MobileAdminAlert[]
       kind: 'build' as const,
       level: 'warning' as const,
       title: f.website.name,
-      detail: clip(sentence(`The ${f.stage.toLowerCase().replace(/_/g, ' ')} stage failed${f.error ? `: ${f.error}` : ''}`)),
+      detail: clip(sentence(`Failed while ${STAGE_WORDS[f.stage] ?? 'building'}${f.error ? `: ${f.error}` : ''}`)),
       since: (f.completedAt ?? f.createdAt).toISOString(),
       websiteId: f.websiteId,
       organizationId: f.website.organizationId,

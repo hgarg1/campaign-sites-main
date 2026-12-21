@@ -11,7 +11,7 @@ export const unstable_settings = { initialRouteName: 'index' };
  * The admin workspace's More tab: the account, and the areas without a tab
  * of their own (the bar holds five), each pushed above it with a back button
  * and swipe-back: Websites (MOB-33), and a website's organization; App
- * releases (MOB-34).
+ * releases (MOB-34); Website builds (MOB-36).
  */
 export default function AdminMoreStack() {
   const t = useTheme();
@@ -37,6 +37,9 @@ export default function AdminMoreStack() {
       <Stack.Screen name="releases/index" options={{ headerShown: true, title: 'App releases', headerTitle: () => null, headerBackTitle: 'More' }} />
       {/* Its title and back title are set by the screen, by what it shows and where it was opened from. */}
       <Stack.Screen name="releases/[id]" options={{ headerShown: true }} />
+      <Stack.Screen name="builds/index" options={{ headerShown: true, title: 'Website builds', headerTitle: () => null, headerBackTitle: 'More' }} />
+      {/* Its back title is set by the screen: Website builds, or the website it was opened from. */}
+      <Stack.Screen name="builds/[id]" options={{ headerShown: true }} />
       <Stack.Screen
         name="websites/organization/[id]"
         options={{ headerShown: true, title: 'Organization', headerTitle: () => <Titled emoji={ADMIN.organizations} title="Organization" />, headerBackTitle: 'Website' }}

@@ -102,8 +102,8 @@ export const STEP_UP_CAPABILITIES: MobileAdminCapability[] = ['suspendUsers', 's
 /** One line of "What your role allows": an area, what may be done there, and its tab once it has one here. */
 export type AllowedArea = { emoji: string; area: string; verbs: string[]; tab?: AdminTab };
 
-/** The admin areas in the app so far (MOB-30 on): a tab of their own, or under More (websites, releases). */
-export type AdminTab = 'alerts' | 'users' | 'organizations' | 'websites' | 'releases';
+/** The admin areas in the app so far (MOB-30 on): a tab of their own, or under More (websites, builds, releases). */
+export type AdminTab = 'alerts' | 'users' | 'organizations' | 'websites' | 'builds' | 'releases';
 
 /** Where each opens. */
 export const ADMIN_TAB_HREF: Record<AdminTab, string> = {
@@ -111,6 +111,7 @@ export const ADMIN_TAB_HREF: Record<AdminTab, string> = {
   users: '/admin/users',
   organizations: '/admin/organizations',
   websites: '/admin/more/websites',
+  builds: '/admin/more/builds',
   releases: '/admin/more/releases',
 };
 
@@ -122,7 +123,7 @@ const AREAS: {
   tab?: AdminTab;
 }[] = [
   { emoji: ADMIN.monitoring, area: 'Alerts', see: 'alerts', acts: [], tab: 'alerts' },
-  { emoji: ADMIN.builds, area: 'Builds', see: 'builds', acts: [] },
+  { emoji: ADMIN.builds, area: 'Builds', see: 'builds', acts: [], tab: 'builds' },
   {
     emoji: ADMIN.users,
     area: 'Users',

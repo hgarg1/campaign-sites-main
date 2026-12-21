@@ -27,6 +27,7 @@ jest.mock('expo-router', () => {
   });
   return {
     Tabs,
+    Stack: { Screen: () => null },
     useFocusEffect: (cb: () => void) => useEffect(cb, [cb]),
     useLocalSearchParams: () => mockParams,
     router: { push: (...a: unknown[]) => mockPush(...a), navigate: jest.fn(), dismiss: jest.fn(), canDismiss: () => true, replace: jest.fn() },
@@ -76,7 +77,7 @@ const SITE: MobileAdminWebsiteDetail = {
   createdAt: '2026-02-01T00:00:00.000Z',
   testSite: false,
   identityConfirmed: true,
-  lastBuild: { outcome: 'built', startedAt: new Date(Date.now() - 3 * 3_600_000).toISOString(), finishedAt: new Date(Date.now() - 2 * 3_600_000).toISOString(), failedStage: null },
+  lastBuild: { outcome: 'built', startedAt: new Date(Date.now() - 3 * 3_600_000).toISOString(), finishedAt: new Date(Date.now() - 2 * 3_600_000).toISOString(), failedStage: null, runId: 'run_1' },
 };
 
 function answer(me: MobileAdminMe, site: MobileAdminWebsiteDetail = SITE) {
@@ -144,6 +145,10 @@ describe('its last build', () => {
     expect(lastBuildSentence({ ...SITE, lastBuild: null })).toBe('It hasn’t been built yet.');
     expect(lastBuildSentence({ ...SITE, lastBuild: { ...SITE.lastBuild!, outcome: 'failed', failedStage: 'building the release' } })).toMatch(
       /^The last build failed while building the release, .+\. The error is on the web, at campaign-sites\.com\.$/,
+    );
+    // For a role that may see builds, the error is a tap away in Builds (MOB-36), not on the web.
+    expect(lastBuildSentence({ ...SITE, lastBuild: { ...SITE.lastBuild!, outcome: 'failed', failedStage: 'building the release' } }, true)).toMatch(
+      /^The last build failed while building the release, [^.]+\.$/,
     );
     expect(lastBuildSentence({ ...SITE, lastBuild: { ...SITE.lastBuild!, outcome: 'cancelled' } })).toMatch(/^The last build was stopped before it finished, /);
     expect(lastBuildSentence({ ...SITE, lastBuild: { ...SITE.lastBuild!, outcome: 'running', finishedAt: null } })).toMatch(/^A build is running: it started /);

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, RefreshControl, ScrollView, View, type ScrollViewInstance } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { MobileAdminWebsiteDetail } from '@campaignsites/api-types';
 import { ADMIN, SIGN, STAGE } from '@campaignsites/design-tokens';
@@ -25,15 +25,26 @@ const sentence = (s: string) => (/[.!?…]$/.test(s) ? s : `${s}.`);
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
-/** Its last build, in a sentence. */
-export function lastBuildSentence(site: MobileAdminWebsiteDetail): string {
+/** Its last build, in a sentence. The error is shown in Builds, for a role that may see builds; else it's on the web. */
+export function lastBuildSentence(site: MobileAdminWebsiteDetail, canSeeBuilds = false): string {
   const b = site.lastBuild;
   if (!b) return 'It hasn’t been built yet.';
   if (b.outcome === 'running') return `A build is running: it started ${lower(ago(b.startedAt))}.`;
   const when = lower(ago(b.finishedAt ?? b.startedAt));
-  if (b.outcome === 'failed') return `The last build failed${b.failedStage ? ` while ${b.failedStage}` : ''}, ${when}. The error is on the web, at campaign-sites.com.`;
+  if (b.outcome === 'failed') {
+    const failed = `The last build failed${b.failedStage ? ` while ${b.failedStage}` : ''}, ${when}.`;
+    return canSeeBuilds ? failed : `${failed} The error is on the web, at campaign-sites.com.`;
+  }
   if (b.outcome === 'cancelled') return `The last build was stopped before it finished, ${when}.`;
   return `Last built ${when}.`;
+}
+
+/** The link to the last build, by how it went. */
+export function buildLinkWords(outcome: 'running' | 'failed' | 'built' | 'cancelled'): string {
+  if (outcome === 'failed') return 'See why it failed';
+  if (outcome === 'running') return 'See how it’s going';
+  if (outcome === 'cancelled') return 'See why it stopped';
+  return 'See this build';
 }
 
 const HELD = 'Builds it from its current content. It has never been live, so the result is held for the campaign to publish: an admin doesn’t take a campaign live.';
@@ -70,7 +81,8 @@ export default function AdminWebsite() {
   const t = useTheme();
   const page = usePageStyle();
   const edges = useScreenEdges();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // `from`: the build it was opened from, if any (MOB-36), so Back says so and its link goes back.
+  const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   const { api } = useSession();
   const { me, reload: recheck } = useAdminAccess();
   const can = new Set(me?.can ?? []);
@@ -143,6 +155,7 @@ export default function AdminWebsite() {
 
   return (
     <SafeAreaView edges={edges.filter((e) => e !== 'top')} style={{ flex: 1, backgroundColor: t.colors.background }}>
+      {from ? <Stack.Screen options={{ headerBackTitle: 'Website build' }} /> : null}
       <KeyboardSafe>
         <ScrollView
           ref={scroll}
@@ -227,7 +240,27 @@ export default function AdminWebsite() {
 
               <Card>
                 <Heading emoji={SIGN.build}>Builds</Heading>
-                <T tone="secondary">{lastBuildSentence(load.data)}</T>
+                <T tone="secondary">{lastBuildSentence(load.data, can.has('builds'))}</T>
+                {load.data.lastBuild && can.has('builds') ? (
+                  <Tap
+                    track="admin_website.build"
+                    accessibilityRole="button"
+                    accessibilityLabel={buildLinkWords(load.data.lastBuild.outcome)}
+                    accessibilityHint="Opens the build’s stages"
+                    onPress={() => {
+                      const runId = load.data.lastBuild!.runId;
+                      // Back to the build this was opened from, rather than stacking the two again and again.
+                      if (runId === from) router.back();
+                      else router.push(`/admin/more/builds/${encodeURIComponent(runId)}?from=${encodeURIComponent(load.data.id)}`);
+                    }}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: t.space(2), minHeight: 44 }}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <T tone="accent">{buildLinkWords(load.data.lastBuild.outcome)}</T>
+                    </View>
+                    <Chevron />
+                  </Tap>
+                ) : null}
               </Card>
 
               {load.data.mode === 'archived' ? (
