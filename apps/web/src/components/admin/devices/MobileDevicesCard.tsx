@@ -14,6 +14,7 @@ import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { useCallback, useEffect, useState } from 'react';
 import { useDialogs } from '@/components/ui/Dialogs';
 import { useToast } from '@/components/admin/shared/ToastContext';
+import { topics } from '@/lib/live-topics';
 
 type Device = {
   id: string;
@@ -90,7 +91,7 @@ export function MobileDevicesCard(props: Props) {
       setDevices(body.devices ?? []);
       setLoadError(null);
     },
-    { enabled: devices !== null || loadError !== null, paused: busy !== null, cadence: 'slow', topics: ['devices'] },
+    { enabled: devices !== null || loadError !== null, paused: busy !== null, cadence: 'slow', topics: [topics.me.devices] },
   );
 
   const signOut = async (device: Device) => {
@@ -139,7 +140,7 @@ export function MobileDevicesCard(props: Props) {
       if (!res.ok) throw new Error(body.error || 'The device could not be signed out.');
       toast.success('Phone signed out', `${deviceName(device)} is no longer signed in to the app.`);
       setDevices((list) => (list ?? []).filter((d) => d.id !== device.id));
-      announceChange('devices');
+      announceChange(topics.me.devices);
     } catch (err) {
       toast.error('Could not sign the phone out', err instanceof Error ? err.message : 'Try again.');
     } finally {

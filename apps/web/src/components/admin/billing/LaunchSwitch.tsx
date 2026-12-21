@@ -10,6 +10,7 @@ import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { useToast } from '@/components/admin/shared/ToastContext';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import type { ChecklistItem } from '@/lib/billing/launch';
+import { topics } from '@/lib/live-topics';
 
 interface LaunchData {
   config: { enforce: boolean };
@@ -48,7 +49,7 @@ export function LaunchSwitch({ canChange, onChanged }: { canChange: boolean; onC
       setData(await liveJson<LaunchData>(await fetch('/api/admin/billing/launch', { cache: 'no-store', signal })));
       setFailed(false);
     },
-    { enabled: data !== null || failed, paused: busy, editing: reason !== '', cadence: 'slow', topics: ['admin:billing'] },
+    { enabled: data !== null || failed, paused: busy, editing: reason !== '', cadence: 'slow', topics: [topics.admin.billing] },
   );
 
   if (failed && !data) {
@@ -83,7 +84,7 @@ export function LaunchSwitch({ canChange, onChanged }: { canChange: boolean; onC
         return;
       }
       showToast('success', done);
-      announceChange('admin:billing');
+      announceChange(topics.admin.billing);
       setReason('');
       await load();
       onChanged();

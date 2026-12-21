@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from 'react';
 import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
+import { topics } from '@/lib/live-topics';
 
 /**
  * SEO-27: whether the campaign shows its site as our work. Both choices start
  * off and are the campaign's alone; a test site cannot turn them on.
  */
-export function ShowcaseSettings({ api }: { api: string }) {
+export function ShowcaseSettings({ api, websiteId }: { api: string; websiteId: string }) {
   const [state, setState] = useState<{ gallery: boolean; credit: boolean; testSite: boolean } | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -23,7 +24,7 @@ export function ShowcaseSettings({ api }: { api: string }) {
   // LIVE-7: a choice changed by a teammate shows here; each toggle saves at once, so nothing is held.
   useLiveRefresh(
     async (signal) => setState(await liveJson<{ gallery: boolean; credit: boolean; testSite: boolean }>(await fetch(api, { cache: 'no-store', signal }))),
-    { enabled: tried, paused: saving, cadence: 'slow', topics: [api] },
+    { enabled: tried, paused: saving, cadence: 'slow', topics: [topics.site(websiteId).showcase] },
   );
 
   async function save(next: { gallery: boolean; credit: boolean }) {
@@ -34,7 +35,7 @@ export function ShowcaseSettings({ api }: { api: string }) {
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
       setState(d);
-      announceChange(api);
+      announceChange(topics.site(websiteId).showcase);
       setMessage('Saved.');
     } catch (e) {
       setMessage(e instanceof Error ? e.message : 'Could not save');

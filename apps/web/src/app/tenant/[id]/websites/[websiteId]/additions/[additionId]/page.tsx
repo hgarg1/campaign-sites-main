@@ -11,6 +11,7 @@ import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { UpgradePrompt } from '@/components/tenant/billing/UpgradePrompt';
 import type { PlanRefusal } from '@/lib/billing/refusal-client';
 import { Progress, STATUS, Skeleton, StatusBadge, WorkingBar, isWorking, nextStep, placementText, readJson, targetText, type Addition, type AdditionsIndex } from '@/components/tenant/additions/shared';
+import { topics } from '@/lib/live-topics';
 
 const WITHDRAWABLE = new Set(['DRAFT', 'FITTING', 'FIT_FAILED', 'NEEDS_COMPONENT', 'COMPONENT_BUILDING', 'PREVIEW_READY', 'AWAITING_SIGNOFF', 'AWAITING_APPROVAL', 'APPROVED', 'STALE']);
 
@@ -62,7 +63,7 @@ export default function AdditionPage() {
   }, [load]);
 
   /** A change made here: the person's other tabs (this request, the site's list) follow at once. */
-  const told = () => announceChange(`addition:${additionId}`, `site:${websiteId}:additions`);
+  const told = () => announceChange(topics.addition(additionId), topics.site(websiteId).additions);
 
   /** Routes that change a request answer without the requester's name; keep the one shown. */
   const keep = (next: Addition) => setAddition((cur) => ({ ...next, requester: next.requester ?? cur?.requester ?? null }));
@@ -78,7 +79,11 @@ export default function AdditionPage() {
   useLiveRefresh(
     async (signal) => {
       const d = await liveJson<{ addition: Addition } & ApprovalContext>(await fetch(`${apiBase}/additions/${additionId}`, { cache: 'no-store', signal }));
-      if (shownStatus.current && shownStatus.current !== d.addition.status) setNotice(`Now: ${STATUS[d.addition.status].label}.`);
+      if (shownStatus.current && shownStatus.current !== d.addition.status) {
+        setNotice(`Now: ${STATUS[d.addition.status].label}.`);
+        // A button that was focused may be gone with the old status: keep focus on the page.
+        statusMoved.current = true;
+      }
       keep(d.addition);
       setCtx(d);
     },
@@ -88,9 +93,17 @@ export default function AdditionPage() {
       paused: busy || panelHold.busy || confirming !== null,
       onGone: () => setGone(true),
       cadence: working ? 'working' : 'normal',
-      topics: [`addition:${additionId}`],
+      // The website's list too: a publish there outdates this preview (it goes stale on the next look).
+      topics: [topics.addition(additionId), topics.site(websiteId).additions],
     },
   );
+  const statusMoved = useRef(false);
+  const statusHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!statusMoved.current) return;
+    statusMoved.current = false;
+    if (typeof document !== 'undefined' && (document.activeElement === document.body || document.activeElement === null)) statusHeading.current?.focus();
+  });
 
   const act = async (path: string, method: 'POST' | 'DELETE', done: string) => {
     setBusy(true);
@@ -107,6 +120,8 @@ export default function AdditionPage() {
       const fresh = await fetch(`${apiBase}/additions/${additionId}`).then((r) => (r.ok ? (r.json() as Promise<ApprovalContext>) : null)).catch(() => null);
       if (fresh) setCtx(fresh);
     } catch (e) {
+      // Someone else moved it first: close the confirm, so the paused refresh shows what it is now.
+      setConfirming(null);
       setError(e instanceof Error ? e.message : 'That did not work');
     } finally {
       setBusy(false);
@@ -186,7 +201,7 @@ export default function AdditionPage() {
           <div className="space-y-6 lg:col-span-2">
             <section className="rounded-xl border border-gray-200 bg-white p-4 sm:p-6" aria-labelledby="status-title">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 id="status-title" className="text-sm font-semibold text-gray-900">
+                <h2 id="status-title" ref={statusHeading} tabIndex={-1} className="text-sm font-semibold text-gray-900 outline-none">
                   Where it is
                 </h2>
                 <StatusBadge status={addition.status} />

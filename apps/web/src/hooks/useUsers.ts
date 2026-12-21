@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { announceChange } from '@/lib/live';
 import { useLiveResource, type ResourceLive } from '@/lib/live/resource';
+import { topics } from '@/lib/live-topics';
 
 export interface User {
   id: string;
@@ -97,7 +98,7 @@ export function useUsers(options: UseUsersOptions = {}, live: ResourceLive = {})
     ...(JSON.parse(filterKey) as Record<string, string>),
   });
   // LIVE-11: sign-ups, suspensions and deletions made elsewhere show here.
-  const r = useLiveResource<UsersResponse | null>(`/api/admin/users?${params}`, null, undefined, { topics: ['admin:users'], ...live });
+  const r = useLiveResource<UsersResponse | null>(`/api/admin/users?${params}`, null, undefined, { topics: [topics.admin.users], ...live });
 
   return {
     data: r.data?.data ?? [],
@@ -116,7 +117,7 @@ export function useUsers(options: UseUsersOptions = {}, live: ResourceLive = {})
  */
 export function useUser(userId: string, live: ResourceLive = {}) {
   const r = useLiveResource<UserDetail | null>(userId ? `/api/admin/users/${userId}` : null, null, (j) => (j as { data: UserDetail }).data, {
-    topics: [`admin:user:${userId}`, 'admin:users'],
+    topics: [topics.admin.user(userId), topics.admin.users],
     ...live,
   });
   const fetchUser = r.refetch;
@@ -133,7 +134,7 @@ export function useUser(userId: string, live: ResourceLive = {}) {
           body: JSON.stringify(body),
         })
       );
-      announceChange(`admin:user:${userId}`, 'admin:users');
+      announceChange(topics.admin.user(userId), topics.admin.users);
       return result;
     },
     [userId]

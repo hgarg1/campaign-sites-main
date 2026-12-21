@@ -8,6 +8,7 @@ import { BatchActionsToolbar } from '@/components/admin/shared/BatchActionsToolb
 import { OrganizationsTable, OrganizationFilters } from '@/components/admin/organizations';
 import { useOrganizations, Organization } from '@/hooks/useOrganizations';
 import { useToast } from '@/components/admin/shared/ToastContext';
+import { topics } from '@/lib/live-topics';
 
 export default function OrganizationsPage() {
   const router = useRouter();
@@ -54,7 +55,7 @@ export default function OrganizationsPage() {
     }
 
     // Each organization's pages (both portals, every tab in this browser) refresh at once.
-    announceChange(...selectedIds.map((id) => `org:${id}`), 'admin:organizations', 'admin:hierarchy');
+    announceChange(...selectedIds.map((id) => topics.org(id).all), topics.admin.organizations, topics.admin.hierarchy);
     clearSelection();
     await refetch();
   };
@@ -79,7 +80,7 @@ export default function OrganizationsPage() {
     const failed = result.failed ?? [];
     const nameOf = (id: string) => data.find((o) => o.id === id)?.name ?? 'One organization';
     // Each organization's pages (both portals, every tab in this browser) refresh at once.
-    announceChange(...selectedIds.map((id) => `org:${id}`), 'admin:organizations', 'admin:hierarchy');
+    announceChange(...selectedIds.map((id) => topics.org(id).all), topics.admin.organizations, topics.admin.hierarchy);
     clearSelection();
     await refetch();
     if (failed.length > 0) {

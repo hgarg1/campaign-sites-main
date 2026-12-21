@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { liveJson, useLiveRefresh } from '@/lib/live';
 import { motion } from 'framer-motion';
 import { AREA } from '@campaignsites/design-tokens';
+import { topics } from '@/lib/live-topics';
 
 interface NavItem {
   label: string;
@@ -35,7 +36,7 @@ export function TenantNavigation({ orgId, onNavigate }: TenantNavigationProps) {
     fetchUnread().catch(() => undefined);
   }, [fetchUnread]);
   // LIVE-4: the portal's chrome, so slow and not part of the page's own live state.
-  useLiveRefresh(fetchUnread, { indicator: false, cadence: 'slow', topics: ['notifications'] });
+  useLiveRefresh(fetchUnread, { indicator: false, cadence: 'slow', topics: [topics.me.notifications] });
 
   const navItems: NavItem[] = [
     { label: 'Dashboard', href: `/tenant/${orgId}`, icon: AREA.dashboard },

@@ -8,6 +8,7 @@ import { TenantLayout } from '@/components/tenant/shared';
 import { PageLoading } from '@/components/ui/Skeleton';
 import { useDialogs } from '@/components/ui/Dialogs';
 import { SuspendedByNote } from '@/components/tenant/SuspendedByNote';
+import { topics } from '@/lib/live-topics';
 
 // Types
 interface OrgTreeNode {
@@ -293,7 +294,7 @@ export default function HierarchyPage() {
 
   useEffect(() => { fetchAll(); }, [orgId]);
   // LIVE-8: a child created, suspended or moved elsewhere, and its counts, show here.
-  useLiveRefresh((signal) => fetchAll(true, signal), { enabled: !loading, paused: actionLoading !== null, topics: [`org:${orgId}:hierarchy`, `org:${orgId}:ownership`] });
+  useLiveRefresh((signal) => fetchAll(true, signal), { enabled: !loading, paused: actionLoading !== null, topics: [topics.org(orgId).hierarchy, topics.org(orgId).ownership] });
 
   const handleSuspend = async (childId: string) => {
     setActionLoading(childId + '-suspend');
@@ -306,7 +307,7 @@ export default function HierarchyPage() {
         setGovernanceMessage('Governance proposal created — all co-owners must approve before the suspension takes effect.');
         setTimeout(() => setGovernanceMessage(null), 8000);
       }
-      announceChange(`org:${orgId}:hierarchy`, `org:${childId}`);
+      announceChange(topics.org(orgId).hierarchy, topics.org(childId).all);
       await fetchAll(true).catch(() => undefined);
     } finally {
       setActionLoading(null);
@@ -325,7 +326,7 @@ export default function HierarchyPage() {
         setGovernanceMessage('Governance proposal created — all co-owners must approve before reactivation takes effect.');
         setTimeout(() => setGovernanceMessage(null), 8000);
       }
-      announceChange(`org:${orgId}:hierarchy`, `org:${childId}`);
+      announceChange(topics.org(orgId).hierarchy, topics.org(childId).all);
       await fetchAll(true).catch(() => undefined);
     } finally {
       setActionLoading(null);
@@ -404,7 +405,7 @@ export default function HierarchyPage() {
       )}
 
       {/* Co-Parent Owners */}
-      <CoOwnersSection orgId={orgId} ownerships={ownerships} onRefresh={() => { announceChange(`org:${orgId}:ownership`, `org:${orgId}:hierarchy`); void fetchAll(true).catch(() => undefined); }} />
+      <CoOwnersSection orgId={orgId} ownerships={ownerships} onRefresh={() => { announceChange(topics.org(orgId).ownership, topics.org(orgId).hierarchy); void fetchAll(true).catch(() => undefined); }} />
 
       {/* Direct Children */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">

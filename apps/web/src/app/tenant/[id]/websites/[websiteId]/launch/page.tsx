@@ -38,7 +38,7 @@ export default function LaunchChecklistPage() {
           </li>
         ))}
       </ol>
-      <ShowcaseSettings api={`/api/tenant/${orgId}/websites/${websiteId}/showcase`} />
+      <ShowcaseSettings api={`/api/tenant/${orgId}/websites/${websiteId}/showcase`} websiteId={websiteId} />
     </>
   );
 }

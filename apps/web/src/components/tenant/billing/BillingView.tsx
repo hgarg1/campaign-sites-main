@@ -18,6 +18,7 @@ import { STANDING_CHANGED, standingCacheKey } from '@/components/tenant/billing/
 import { PLAN_SUMMARIES } from '@/lib/plans';
 import { formatUsd } from '@/lib/usage-format';
 import type { BillingInvoice, BillingPlanCard, BillingSummary } from '@/lib/billing/summary';
+import { topics } from '@/lib/live-topics';
 
 type Note = { tone: 'green' | 'amber' | 'blue' | 'red'; emoji: string; text: string };
 
@@ -371,7 +372,7 @@ export function BillingView({ orgId }: { orgId: string }) {
       setFailed(false);
     },
     // Slow: the summary asks the payment provider for invoices (LIVE-12).
-    { enabled: summary !== null || failed, paused: busy !== null, cadence: 'slow', topics: [`org:${orgId}:billing`, `org:${orgId}:usage`] },
+    { enabled: summary !== null || failed, paused: busy !== null, cadence: 'slow', topics: [topics.org(orgId).billing, topics.org(orgId).usage] },
   );
   const returnNote = useCheckoutReturn(orgId, load);
 

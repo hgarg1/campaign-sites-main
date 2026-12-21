@@ -1,0 +1,379 @@
+# Live push — plan, epic and stories
+
+**Status:** planned 2026-12-20; building phase by phase after MOB-37. Each phase ships only
+after UI/UX, security and live-push what-if audits report clean.
+
+A change reaches every open screen as it happens: the web portals and the phone app. A staff
+member approves a site addition; the campaign's request page, on a laptop or in the app, says so
+within a second, not within a polling cadence. A build moves to its next stage; the admin's
+Website builds screen on the phone shows it without a pull.
+
+Today the web portals poll (`docs/LIVE_STATE_PLAN.md`, decision L2): every 15 s, 4 s while the
+platform works. `announceChange` reaches only the same person's other tabs in the same browser,
+over a `BroadcastChannel`. The phone app does not refresh at all until a screen is opened again
+or pulled down; coming back from the background does not reload either.
+
+This epic adds a server-to-client change signal on Vercel: WebSockets on Vercel Functions,
+fanned out across function instances by Redis pub/sub. Polling stays as the safety net, much
+slower.
+
+## The rules that shape everything
+
+- **Only topics travel, never data.** A message says `site:w1:build` changed, nothing more. The
+  screen reloads through the routes it already uses, under their own authentication and claims.
+  The socket is never a second way to read anything.
+- **A person hears only topics they could read.** Which topics a connection may hear is decided
+  by the server when it connects, from the person's session, organizations and admin access.
+  The client asks to listen; the server filters.
+- **Access that ends ends the socket.** Sign-out, a revoked session or passkey, removal from an
+  organization, a role change or a suspension closes the person's sockets at once. A socket
+  never outlives the function's maximum duration either, so a reconnect checks access again
+  within minutes, whatever happens.
+- **A publish never fails a write.** Publishing happens after the write commits. A bus that is
+  down is logged and skipped; the safety poll catches the screen up.
+- **Nothing is missed for long.** Redis pub/sub is fire-and-forget. A client that reconnects
+  refreshes what it shows once, and the safety poll runs while connected (P6).
+- **No background work on the phone.** The app holds a socket only while it is open on screen.
+  In the background the socket is closed; coming back reconnects and refreshes once. No silent
+  push and no background app refresh.
+- **The LIVE rules still hold.** A refresh is invisible until something changed. It never
+  overwrites what someone is typing, never shows a skeleton, and a failed one keeps what is shown.
+
+## Decisions (defaults taken)
+
+| # | Decision | Default built | Who confirms |
+|---|---|---|---|
+| P1 | Transport | **WebSockets on Vercel Functions**: `upgradeWebSocket()` from `@vercel/functions` (3.12 installed; needs 3.10+ and Fluid Compute) in a route handler at `GET /api/live/socket`. One socket per browser tab or app, shared by every screen in it. **Proved on Next.js 14.2 by PUSH-1 (2026-12-21)**: a route handler upgrades, echoes and is pushed to; `@vercel/functions` is listed in `serverComponentsExternalPackages` and finds `ws` through its own dependency. The SSE fallback is not needed. | Decided, proved |
+| P2 | Change bus | **Redis pub/sub, from the Vercel Marketplace** (Upstash Redis or Redis Cloud), through the `redis` client already in `apps/web`. One channel, `live:changes`. Each function instance keeps **one** subscriber connection (not one per socket) and hands each message to its own sockets. Not Postgres `LISTEN`: production functions get one database connection each (`connection_limit=1`). Not Vercel Queues: a queue hands each message to one consumer in a group, and every instance holding sockets needs every message. PUSH-1 measured it: a publish reached 100 of 100 sockets on every instance (6, and 40 in a burst), 2–3 ms after it was sent by server clocks. | Decided; store provisioned 2026-12-20; proved |
+| P3 | Its own variable | `LIVE_REDIS_URL`, not `REDIS_URL`. Setting `REDIS_URL` would also switch on the old cache paths (`lib/redis.ts`, the WebAuthn challenge cache), which this epic must not change. | Decided |
+| P4 | Who hears what | Tickets. `POST /api/live/ticket` checks the session (the web's cookie, or the app's bearer token) and returns a random single-use ticket that lasts 60 s, kept in Redis with the person's id, session id and allowed topic patterns. The socket is opened with the ticket and never with a session token, so no token sits in a URL or a log. Allowed patterns: `user:<their id>:*`; `org:<id>` and below for every organization they belong to, and `site:<id>` and below for those organizations' websites; `admin:*`, `org:*` and `site:*` only with access to the system admin portal. In the app, only a passkey session gets the admin patterns, as `requireMobileAdmin` requires. A topic name says only that something changed; each claim is still enforced when the screen reloads. | Security |
+| P5 | Who publishes | The server, after the write commits: `publishChange(...topics)` from `lib/live-bus`, handed to `waitUntil` from `@vercel/functions` through `lib/live-publish` (Next.js 14 has no `after()`). A workflow step runs inside a function too, so the same call keeps it alive there. It resolves within 250 ms plus at most 2 s, and never rejects. Changes made from the app, the build workflow, webhooks and crons all publish, not only those made in a browser. The web's `announceChange` stays for instant same-browser updates. | Decided |
+| P6 | Polling while connected | A safety net. While the socket is up: `normal` 15 s → 60 s, `working` 4 s → 30 s, `slow` 30 s → 120 s. `fast` (a build reporting step by step) stays at 3 s until the build workflow publishes each stage (PUSH-7), then becomes 30 s. While the socket is down, today's cadences apply. | Product |
+| P7 | Topic names | One vocabulary, from builders in `lib/live-topics` shared by server and clients, so a published name cannot drift from a listened one. The existing topics stay as they are (`org:<id>:team`, `site:<id>:build`, `admin:additions` and the rest). Per-person topics carry the person's id on the server and the bus: `user:<id>:notifications`, `user:<id>:profile`, `user:<id>:devices`. A screen keeps listening for its own short names (`notifications`, `profile`, `devices`, as `topics.me`), so no page needs its person's id. The socket delivers `user:<their id>:x` to that person, and only to them, as `x` (`asOwnTopic`). Control topics (`control:session-ended:<session>`, `control:access-changed:<user>`) travel on the same bus, and no client may listen for them. | Decided (PUSH-2) |
+| P8 | Burst control | The server coalesces a topic's publishes for 250 ms (a build step that writes many rows sends one message). A client refreshes no sooner than LIVE's 2 s minimum gap. | Decided |
+| P9 | Socket lifetime | Closed by the platform at the function's maximum duration: 300 s by default, 800 s with `maxDuration` on Pro. The client reconnects with a fresh ticket after a random 0–3 s (so a deploy, which drops every socket at once, doesn't arrive as one burst), with backoff (1 s up to 30 s) if that fails. The server pings every 25 s so idle connections stay up. PUSH-1 found that the platform ends a socket at its maximum duration without a close frame (code 1006, about 1 s after the limit), the same as a network failure. So the server closes its own sockets cleanly a few seconds before `getDeadline()`, with 4000 ("renew"), and the client reconnects at once on 4000 and with backoff on anything else. A browser tab hidden for 5 minutes closes its socket and reconnects when shown. | Decided |
+| P10 | Cost | Active CPU only while handling a message. Provisioned memory while a socket is open, shared by every socket on the instance: in practice about one standard instance kept warm while anyone has a portal or the app open. Redis: one publish per change and one subscriber per instance. PUSH-1 measured the shape: sockets that arrive over time pack onto one instance (100 arriving ten a second: 87 on one instance, 6 in all; its memory went from about 124 to 136 MB, about 0.15 MB a socket), but 100 opened at the same instant spread over 40 instances, each keeping one Redis subscriber. A day's cost can only be measured from real use, so it is read from the usage dashboard a day after PUSH-5 ships and recorded here before Phase 2. | Product |
+| P11 | Local development | `next dev` cannot upgrade a socket. Without `LIVE_REDIS_URL`, or when the socket cannot connect, clients keep polling at today's cadences, silently. Tests use an in-memory bus. | Decided |
+| P12 | The app's live state | This replaces the planned MOB-38 (polling in the app). LIVE's L3 ("the phone app is out of scope") is closed by Phase 3. | Decided |
+
+## How it works
+
+**Server (`apps/web`)**
+
+- `lib/live-topics`: topic builders (`topics.site(id).build`, `topics.org(id).team`,
+  `topics.user(id).notifications`, `topics.admin.additions` …), `topicMatches` (moved here from
+  `lib/live`), and `allowedPatterns(person)` for tickets.
+- `lib/live-bus`:
+  - `publishChange(...topics)` coalesces for 250 ms and publishes `{ topics, at }` on
+    `live:changes`. It never throws.
+  - `subscribe(handler)` opens the instance's one subscriber lazily and reconnects it.
+  - `sessionEnded(sessionId)` and `accessChanged(userId)` publish control topics that close
+    sockets.
+- `POST /api/live/ticket`: mints the ticket (P4). Rate-limited per session.
+- `GET /api/live/socket?ticket=…`: `upgradeWebSocket`. It spends the ticket (Redis `GETDEL`;
+  a missing, spent or expired ticket closes with 4401).
+  - **Client messages:** only `{ subscribe: [...] }` and `{ unsubscribe: [...] }`. A topic
+    outside the allowed patterns is dropped silently. At most 200 topics per socket.
+  - **Server messages:** `{ changed: [...] }` for matching topics, a `ping` every 25 s, and a
+    close with 4401 (session ended) or 4403 (access changed).
+
+**Web client (`lib/live`)**
+
+- One socket per tab: a module-level connection that every `useLiveRefresh` in the tab
+  subscribes through, with its `topics`.
+- A `changed` message for a hook's topics triggers the same refresh a broadcast does today.
+- On connect: the cadence relaxes (P6). On disconnect: back to today's cadences, then reconnect.
+  On reconnect: one catch-up refresh.
+- A 4401 close stops, as a 401 does today. A 4403 close asks for a new ticket, whose patterns
+  reflect the access that changed.
+- `<LiveIndicator />` is unchanged for people: "🟢 Live" whether the update came by push or by
+  poll.
+
+**The app (`apps/mobile/src/lib/live`)**
+
+- One socket while the app is in the foreground and signed in (`AppState`), opened with a ticket
+  minted under the bearer token. In the background it is closed. Coming back reconnects and
+  refreshes the screen on show once.
+- `useAdminLoad` gains `topics` and quiet refreshes: no spinner, it keeps what is shown on a
+  failure, and it pauses while a sheet or form on the screen is open. The tenant loaders get
+  the same.
+- `AsOf` says "🟢 Live" while connected, instead of "Updated 2 min ago".
+
+## The epic: PUSH — every open screen hears a change as it happens
+
+## Stories
+
+### Phase 1 — the pipe, proved on one flow
+
+- **PUSH-1** Prove it on Vercel before building on it. **Done 2026-12-21.**
+  - A throwaway `upgradeWebSocket` route (`/api/live/probe`, its `maxDuration` 60 s) on a
+    **preview** deployment of `apps/web` (Next.js 14.2.35, `@vercel/functions` 3.12.1), from a
+    local branch that was never merged. Reached through Vercel's own authentication; deployment
+    protection stayed on.
+  - Measured:
+    - **Connect:** about 0.9 s for the first socket on a cold instance; an echo came straight back.
+    - **Close at max duration:** at 61 s, code 1006 with no close frame (P9 adds a clean server
+      close before the deadline). A reconnect took 0.8 s and landed on another instance.
+    - **100 sockets:**
+      - All opened in a burst: 1.9 s in all, connect p50 1.7 s, spread over 40 instances (57 on
+        one).
+      - Ten a second: 6 instances, 87 on one, whose memory rose about 12 MB.
+    - **Publish through the Marketplace Redis:** 100 of 100 sockets heard every publish on
+      every instance, 2–3 ms after it was sent by server clocks. From the publishing request's
+      start to the message on a socket took 50–190 ms, nearly all of it that request's own round
+      trip.
+  - **Not measured here:**
+    - The app's connection: the Android app's WebSocket is the platform's standard client, and
+      it is proved against production when PUSH-9 connects it.
+    - A day's cost: it needs real use (P10).
+  - Found on the way:
+    - Previews of `web` can't build: the preview environment has no `DATABASE_URL`, and the build
+      runs migrations. The probe built without migrations and without `schedules`.
+    - PUSH-3's ticket route needs a database, so later stories are tested by their suites and
+      then on production behind their own access checks, unless a preview database is added.
+      That is a product call, not made here.
+  - The Redis store is ready: Upstash for Redis `live-push-bus`, in `iad1`, provisioned on
+    2026-12-20 from the Vercel Marketplace and connected to `web` for production and preview
+    with the prefix `LIVE` (`LIVE_REDIS_URL`, and `LIVE_KV_*` for its REST API). No plain
+    `REDIS_URL` was added (P3).
+- **PUSH-2** `lib/live-topics` and `lib/live-bus` on the server: the topic builders,
+  `topicMatches`, coalescing, the instance's single subscriber, never-throw publishing.
+  **Built 2026-12-21.**
+  - The web's existing `announceChange` calls move onto the builders, and per-person topics
+    gain the person's id (P7).
+  - A test fails on any topic string written by hand outside `lib/live-topics`.
+  - As built:
+    - Every topic the web used is now built by `topics` (`topics.org(id).team`,
+      `topics.site(id).build`, `topics.admin.jobs`, `topics.me.notifications` …) in about 75
+      files. The names are unchanged except one: the showcase settings listened on their API
+      address, and now listen on `site:<id>:showcase`.
+    - The bus has these parts:
+      - `publishChange(...topics)` coalesces for 250 ms, drops malformed topics, sends at most
+        100 topics a message, gives up after 2 s and never rejects.
+      - `subscribeChanges(handler)` opens one subscriber per instance and reports `ready`.
+      - `sessionEnded` and `accessChanged` publish control topics.
+    - The bus runs on `LIVE_REDIS_URL` only, and does nothing without it. Tests use an in-memory
+      bus.
+- **PUSH-3** Tickets and the socket route: `POST /api/live/ticket`, and `GET /api/live/socket`.
+  - The ticket route accepts the web session or the app's bearer session. Admin patterns go
+    only to admin-portal access, and on the app only to a passkey session.
+  - Tickets are single-use and last 60 s.
+  - The socket route handles subscribe and unsubscribe, filtering by the allowed patterns, the
+    ping, and the 4401 and 4403 closes.
+  - Security tests:
+    - another organization's topics;
+    - admin topics for a tenant, and for the app without a passkey;
+    - a spent ticket, an expired one, a forged one;
+    - 201 topics.
+  - Both routes join the route-guard sweep.
+  - **Built 2026-12-21.** As built:
+    - **What a socket may hear** (`lib/live-access`, `mayHear`):
+      - A person's own `notifications`, `profile` and `devices`.
+      - `org:` for each organization `getAccessibleOrgIds` allows (memberships, and everything
+        below the ones they administer), `site:` for those organizations' websites, and
+        `addition:<id>` after looking up that the addition is theirs.
+      - Admin: everything under `admin:`, `org:`, `site:` and `addition:`. On the web this is a
+        `GLOBAL_ADMIN` holding at least one claim (as the portal's layout admits). In the app it
+        is only a session the admin workspace admits (its access claim and a live passkey).
+      - Never a `user:` or `control:` topic by name, admin or not.
+    - **A session is named by a key:** the app's device (`d-<id>`), or for the web a SHA-256
+      hash of its token. Sign-out can name it, and no token is stored.
+      - A ticket is 24 random bytes in Redis, lasting 60 s, read and deleted in one step
+        (`GETDEL`).
+      - 30 tickets a minute per session; then 429.
+    - **The socket (`lib/live-socket`):**
+      - It says `{ ready: true }` once it is listening on the bus.
+      - It sends `{ changed: [...] }`, and pings every 25 s.
+      - It closes with:
+        - 4401 when its session ends, or when its ticket is missing, spent, expired or forged
+          (after the upgrade, since a browser can't read an upgrade's status);
+        - 4403 when its person's access changes;
+        - 4000 five seconds before the platform's deadline;
+        - 1013 when the bus can't be reached.
+      - Messages are capped at 16 KB. Subscribes are handled in order, so a lookup can't be
+        overtaken.
+    - **Routes:** `maxDuration` 300. The socket route reads no session at all.
+    - **Tests:** 12 access, 9 socket and 6 route tests. The guard sweep checks that the socket
+      route spends its ticket before it upgrades. `lib/live-access` joined the short list of
+      files that accept the app's session.
+- **PUSH-4** The web client listens.
+  - `lib/live` opens one socket per tab, routes `changed` to the matching hooks, relaxes the
+    cadence while connected, and catches up once on reconnect.
+  - A tab hidden for 5 minutes closes its socket.
+  - Fake-socket tests with fake timers.
+  - **Built 2026-12-21.** As built (`lib/live/socket.ts`, wired into `useLiveRefresh`):
+    - One socket per tab, opened while a hook with topics is mounted and the tab is visible;
+      closed 10 s after the last one leaves, or after 5 minutes hidden.
+    - **Relaxing waits for publishing.** A hook relaxes its safety poll (`CONNECTED_MS`:
+      fast 3 s, working 30 s, normal 60 s, slow 120 s) only when every topic it listens for is
+      one the server publishes already (`isPublished` in `lib/live-topics`). Each story that adds
+      publishers adds their topics there; PUSH-12 makes it all of them. Until then a page
+      hearing pushes keeps its full cadence for anything not yet published.
+    - Leaving `live` puts every hook back on its full cadence at once, unless a refresh is
+      already owed sooner.
+    - Closes as P9 says. A renew (4000) reconnects at once only from a socket that came up, so
+      a server closing straight away can't loop. A wait the server asked for (1013, a 503
+      ticket) holds when the tab is shown again or a page arrives; `online` skips only a
+      network backoff.
+    - A catch-up refresh follows a reconnect after an unchosen close (a drop, a renew, the
+      bus). It does not follow one after a chosen close (hidden, idle), where the pages
+      refresh on their own as they come back. A renew's catch-up is about one extra refresh
+      every 5 minutes per hook: accepted, since changes in the gap would otherwise wait for the
+      slow poll.
+    - A sign-out stop (4401, a 401 ticket) lasts until no page listens; the next page to
+      arrive (a sign-in in the tab) tries again.
+    - **Tests:** 19 with a fake socket and fake timers. One billing test stopped counting the
+      ticket request as a billing POST.
+- **PUSH-5** Site additions, end to end (the flow LIVE started with).
+  - The routes that change an addition, its approval and its assembly publish
+    `addition:<id>`, `site:<id>:additions` and `admin:additions`.
+  - Acceptance: an admin approves in one browser, and the campaign's request page in another
+    browser says so within a second.
+  - **Built 2026-12-21.** As built:
+    - `lib/live-publish`: `additionChanged(id, websiteId?)` and `publishSoon(...topics)`
+      return at once and never throw. The publish is handed to `waitUntil`; outside a
+      request (a workflow step) it simply runs on.
+    - Called after each committed change, never inside a transaction and never for a write
+      that matched nothing. It covers:
+      - draft created, edited, discarded, submitted;
+      - fit failed, needs a component, preview assembled or held for sign-off;
+      - stale, refreshed, page changed;
+      - each staff action;
+      - asked, decided, expired (open, held and stuck);
+      - withdrawn and live.
+    - A guard test fails if any web file that writes `additionRequest` doesn't call
+      `additionChanged`.
+    - The addition topics are the first in `isPublished`, so the additions pages relax first.
+    - After its QA:
+      - Staff actions publish as each status commits, before the notification and email
+        sends, so a sign-off or a decline isn't held up by them.
+      - The fit runner's "could not start" failure publishes too. The guard now reads writes
+        split over lines.
+      - Promoting a component publishes `admin:additions`, for the Components tab.
+      - A site publish publishes `site:<id>:additions`, so pages look again and find their
+        previews stale.
+      - **A grant grows.** A socket asked for an `org:`, `site:` or `addition:` topic its
+        ticket's grant lacks reads that member's access again (`memberAccess`), at most every
+        30 s, so a site made or an org joined after the ticket is heard. Admin, own and
+        control topics never trigger a read.
+
+#### Phase 1 audit (2026-12-21)
+
+Three auditors (security, what-if, UI/UX) looked at PUSH-2 to PUSH-5 together. Found and fixed:
+
+- **An unheard socket error would bring the instance down.** One frame over the 16 KB limit was
+  enough. Fixed: the route and the socket both listen for errors.
+- **A subscribe flood.** Refused topics were uncounted and lookups uncached, so one member
+  could pin the instance's one database connection. Fixed:
+  - topics are deduped, and each socket remembers every addition's organization once;
+  - more than 400 refusals, 60 messages a minute, or 8 queued messages closes it with 1008.
+- **Redis down at a cold start** hung the ticket and the socket until the function's end, since
+  a numeric reconnect strategy retries the first connect for ever. Fixed (`lib/live-redis`):
+  - the first connect gives up after one 2 s timeout;
+  - each store command answers within 2 s;
+  - the client's ticket fetch times out at 10 s.
+- **A lost subscriber went unnoticed.** Messages published while it reconnected were missed,
+  and sockets stayed "live" on the slow poll. Fixed: it isn't reconnected in place. It is
+  dropped, its sockets close with 1013 (their tabs reconnect and catch up), and the next
+  socket opens a fresh one.
+- **A store error was taken for a bad ticket** (4401 stopped the tab for good). It now closes
+  with 1013.
+- **The rate count could outlive its window.** INCR and EXPIRE were separate commands; it is
+  now one MULTI.
+- **A dead socket could look live** (sleep, network change). Fixed:
+  - the server sends `{ alive: true }` with every 25 s ping;
+  - a minute of silence is a drop.
+- **Synchronised renewals.** Tabs that connected together renewed together for ever. Fixed:
+  - the server renews 5 s plus a random 0–60 s before its deadline;
+  - the client waits a random 0–3 s after a 4000.
+- **Sockets that heard nothing.** Every page with any topic opened a socket, though only
+  additions publish. Fixed: a page opens one only when it listens for something published.
+- **Workflow steps** await their publish (about 2.25 s at most), since a step may have nothing
+  keeping its instance up.
+- **Shared connections and environments:**
+  - the publisher and the ticket store share one connection, so an instance holds at most two;
+  - outside production, keys and the channel carry `VERCEL_ENV`, so a preview can't reach
+    production sockets or mint their tickets by accident;
+  - the upgrade refuses another site's `Origin` (the app sends none).
+- **The UI:**
+  - The tenant request page also listens for its website's additions, so a publish there
+    shows its preview stale at once.
+  - A refused withdraw or discard closes its confirmation, and the page shows what the
+    request is now.
+  - The staff drawer says what the request is now after a refused action, keeps the unsent
+    note in the toast, and keeps focus inside when a refresh takes the focused button away.
+  - The "Reload it" messages now say someone else changed it first.
+
+Left, on purpose:
+
+- **Revocation lag until PUSH-8.** A suspended or removed person keeps their socket's
+  subscriptions until its renew, at most about 5 minutes. Topics carry only ids, and every
+  screen reloads under its own checks. PUSH-8 must also prune `listening` when access shrinks.
+- **The admin "All" view can reorder under the pointer** as changes arrive. A "new changes"
+  pill while hovering is a later nicety.
+- **The Redis plan.** Each open tab costs about 6 commands per renewal: SET, GETDEL, and
+  MULTI/SET/INCR/EXEC. That is about 1,700 a day for a tab open all day. The free tier's
+  500K a month covers only about 10 such tabs, so the store needs pay-as-you-go before real
+  use. The owner decides.
+- **Preview shares production's store.** Key and channel names keep them apart by accident,
+  not by intent. Removing `LIVE_REDIS_URL` from Preview, or giving Preview its own store, is
+  the owner's call. Previews can't build today anyway.
+
+### Phase 2 — every writer publishes
+
+- **PUSH-6** Every mutating route handler under `app/api` (POST, PUT, PATCH, DELETE) publishes
+  the topics it touched, through `after()`.
+  - Done for the tenant portal, the admin portal and the app's routes (`api/mobile/**`).
+  - The guard: a test lists every mutating handler and fails unless it publishes, or is on an
+    exempt list with a reason (sign-in, telemetry, a public form …).
+- **PUSH-7** Writers outside routes publish:
+  - **The build workflow**, at every stage start and finish and in `finishRun`:
+    `site:<id>:build`, `org:<id>:websites`, `admin:websites`, `admin:builds`. After this, P6's
+    `fast` cadence relaxes.
+  - **Notifications**, to each recipient's `user:<id>:notifications`.
+  - **Approvals and assembly:** site-addition approval and assembly, and governance push.
+  - **Billing webhooks** (Stripe, Paddle): `org:<id>:billing` and `admin:billing`.
+  - **Site monitoring and donate-link health:** `admin:monitoring` and `site:<id>`.
+  - **Other crons** that change what a screen shows.
+- **PUSH-8** Access that ends closes sockets at once.
+  - Sign-out, a revoked session, device or passkey, removal from an organization, a role or
+    claim change, and suspending an organization or a person each publish their control topic.
+  - The sockets close (4401 or 4403), and the clients ask again with the access they now have.
+
+### Phase 3 — the phone app
+
+- **PUSH-9** `lib/live` in the app.
+  - One socket while the app is in the foreground and signed in. The ticket is minted under the
+    bearer token.
+  - Reconnect with backoff. Closed in the background; a reconnect and one refresh in the
+    foreground.
+  - `useAdminLoad` takes `topics` and refreshes quietly, keeping what is shown on a failure and
+    pausing while a sheet or form is open.
+  - All nine admin screens declare their topics.
+  - `AsOf` says "🟢 Live".
+- **PUSH-10** The campaign side of the app follows.
+  - Home and Sites (the workspace reload), activity, votes, contributions, team, and
+    notification settings.
+  - A notification that arrives while the app is open also refreshes its screen. It is a no-op
+    when its topic already came.
+- **PUSH-11** The app's tests, with a fake socket:
+  - a change refreshes the right screen and not the others;
+  - an open reason sheet is not reset;
+  - a reconnect catches up;
+  - the background closes the socket;
+  - a 4401 signs out and a 4403 rechecks admin access.
+
+### Phase 4 — settle
+
+- **PUSH-12** Relax every cadence to P6. Measure a week of cost and load, and record it in P10.
+- **PUSH-13** Update the decisions that point here:
+  - `LIVE_STATE_PLAN.md` L2 (polling) and L3 (the app);
+  - `MOBILE_APP_PLAN.md`, where MOB-38 is replaced.
+
+## Not in scope
+
+- **Delivery to an app in the background:** no silent push and no background app refresh.
+  Notifications stay as they are.
+- **Sending data over the socket**, presence ("who else is looking"), or typing indicators.
+- **Other surfaces:** the site editor (LIVE's L4), the public sites, the renderer, and the
+  marketing pages.

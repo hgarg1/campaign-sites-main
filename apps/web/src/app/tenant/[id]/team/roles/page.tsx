@@ -6,6 +6,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'next/navigation';
 import { useEffectiveRestrictions } from '@/hooks/useRestrictions';
 import { PageLoading } from '@/components/ui/Skeleton';
+import { topics } from '@/lib/live-topics';
 
 interface OrgCustomRole {
   id: string;
@@ -108,7 +109,7 @@ export default function RolesPage() {
       const json = await liveJson<{ data: OrgCustomRole[] } | OrgCustomRole[]>(await fetch(`/api/tenant/${orgId}/roles`, { cache: 'no-store', signal }));
       setRoles(Array.isArray(json) ? json : (json.data ?? []));
     },
-    { enabled: !loading, editing: modalOpen, paused: saving || deleting || deleteTarget !== null, topics: [`org:${orgId}:roles`] },
+    { enabled: !loading, editing: modalOpen, paused: saving || deleting || deleteTarget !== null, topics: [topics.org(orgId).roles] },
   );
 
   const openCreate = () => {
@@ -169,7 +170,7 @@ export default function RolesPage() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       showMsg(editingRole ? 'Role updated.' : 'Role created.');
       setModalOpen(false);
-      announceChange(`org:${orgId}:roles`, `org:${orgId}:team`);
+      announceChange(topics.org(orgId).roles, topics.org(orgId).team);
       fetchRoles();
     } catch (e) {
       showMsg(e instanceof Error ? e.message : 'Failed to save role', true);
@@ -189,7 +190,7 @@ export default function RolesPage() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       showMsg('Role deleted.');
       setDeleteTarget(null);
-      announceChange(`org:${orgId}:roles`, `org:${orgId}:team`);
+      announceChange(topics.org(orgId).roles, topics.org(orgId).team);
       fetchRoles();
     } catch (e) {
       showMsg(e instanceof Error ? e.message : 'Failed to delete role', true);

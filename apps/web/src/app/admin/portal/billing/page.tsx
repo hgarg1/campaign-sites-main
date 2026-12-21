@@ -20,6 +20,7 @@ import { PageLoading } from '@/components/ui/Skeleton';
 import { formatBytes } from '@/lib/usage-format';
 import { BillingOverview } from '@/components/admin/billing/BillingOverview';
 import { LaunchSwitch } from '@/components/admin/billing/LaunchSwitch';
+import { topics } from '@/lib/live-topics';
 
 const READ = 'system_admin_portal:billing:read';
 const PLANS = 'system_admin_portal:billing:plans';
@@ -113,7 +114,7 @@ function PlanEditor({ plan, onSaved }: { plan: Plan; onSaved: () => void }) {
         return;
       }
       showToast('success', `${plan.name} saved`);
-      announceChange('admin:billing');
+      announceChange(topics.admin.billing);
       setReason('');
       onSaved();
     } finally {
@@ -221,7 +222,7 @@ function StripeCard({ canEdit, planName }: { canEdit: boolean; planName: (key: s
       setState(await liveJson<NonNullable<typeof state>>(await fetch('/api/admin/billing/stripe', { cache: 'no-store', signal })));
       setFailed(false);
     },
-    { enabled: state !== null || failed, paused: syncing, cadence: 'slow', topics: ['admin:billing'] },
+    { enabled: state !== null || failed, paused: syncing, cadence: 'slow', topics: [topics.admin.billing] },
   );
 
   const sync = async () => {
@@ -243,7 +244,7 @@ function StripeCard({ canEdit, planName }: { canEdit: boolean; planName: (key: s
         showToast('error', 'Not synced', body.error ?? 'Stripe refused the plans');
         return;
       }
-      announceChange('admin:billing');
+      announceChange(topics.admin.billing);
       const made = (body.plans as { planKey: string; created: string[] }[]).filter((p) => p.created.length).map((p) => planName(p.planKey));
       showToast('success', 'Plans synced to Stripe', made.length ? `New or changed in Stripe: ${made.join(', ')}.` : 'Stripe already matched every plan.');
     } catch {
@@ -338,7 +339,7 @@ function PlansView() {
       setData(await liveJson<PlansData>(await fetch('/api/admin/billing/plans', { cache: 'no-store', signal })));
       setError(null);
     },
-    { enabled: data !== null || error !== null, editing: editing !== null, topics: ['admin:billing'] },
+    { enabled: data !== null || error !== null, editing: editing !== null, topics: [topics.admin.billing] },
   );
 
   if (error) {

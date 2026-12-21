@@ -17,7 +17,7 @@ const nextConfig = {
   experimental: {
     instrumentationHook: true,
     // PW-208: release verification runs axe-core in jsdom; both load files at runtime and must not be bundled.
-    serverComponentsExternalPackages: ['jsdom', 'axe-core'],
+    serverComponentsExternalPackages: ['jsdom', 'axe-core', '@vercel/functions'],
   },
 };
 

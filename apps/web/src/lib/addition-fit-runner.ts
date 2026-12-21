@@ -9,6 +9,7 @@ import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
 import { fitAdditionWorkflow } from '@/workflows/addition-fit';
 import { tellStaff } from '@/lib/addition-staff';
+import { additionChanged } from '@/lib/live-publish';
 
 /** `byStaff`: a platform admin started it, so the org's paid standing is not checked (BILL-7). */
 export async function startAdditionFit(requestId: string, opts: { byStaff?: boolean } = {}): Promise<void> {
@@ -24,6 +25,9 @@ export async function startAdditionFit(requestId: string, opts: { byStaff?: bool
           fitAttempts: { increment: 1 },
           fit: { kind: 'failed', error: `The fit could not start: ${error instanceof Error ? error.message : String(error)}`.slice(0, 2000), summary: 'The preview could not be prepared automatically. Platform staff have been told and will follow up.' },
         },
+      })
+      .then(async (moved) => {
+        if (moved.count === 1) await additionChanged(requestId);
       })
       .catch(() => undefined);
     await tellStaff(requestId, 'fit_failed');

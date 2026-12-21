@@ -6,6 +6,7 @@ import { useParams } from 'next/navigation';
 import { UpgradePrompt } from '@/components/tenant/billing/UpgradePrompt';
 import { refusalOf, responseError, type PlanRefusal } from '@/lib/billing/refusal-client';
 import { LiveAuthError, LiveGoneError, announceChange, useLiveRefresh } from '@/lib/live';
+import { topics } from '@/lib/live-topics';
 
 /**
  * PW-303/304/314: custom domains. Connect a domain, then follow the records
@@ -304,7 +305,7 @@ export default function DomainsPage() {
     return () => window.removeEventListener('message', onMessage);
   }, [load]);
   // LIVE-4: followed closely while a domain settles; otherwise on the normal cadence.
-  useLiveRefresh((signal) => load(true, signal), { enabled: domains !== null, paused: busy !== null, onGone: () => setError('This website is gone, so its domains cannot be shown.'), cadence: settling ? 'working' : 'normal', topics: [`site:${websiteId}:domains`] });
+  useLiveRefresh((signal) => load(true, signal), { enabled: domains !== null, paused: busy !== null, onGone: () => setError('This website is gone, so its domains cannot be shown.'), cadence: settling ? 'working' : 'normal', topics: [topics.site(websiteId).domains] });
 
   async function call(key: string, url: string, init: RequestInit, done?: (d: Record<string, unknown>) => void) {
     setBusy(key);
@@ -316,7 +317,7 @@ export default function DomainsPage() {
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw responseError(d, r.status);
       done?.(d);
-      announceChange(`site:${websiteId}:domains`);
+      announceChange(topics.site(websiteId).domains);
       await load();
     } catch (e) {
       // BILL-8: the plan's custom domains are used, or not included.

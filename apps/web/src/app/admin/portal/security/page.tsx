@@ -4,6 +4,7 @@ import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { useState, useEffect, useCallback } from 'react';
 import { AdminLayout } from '@/components/admin/shared';
 import { useSystemAdminPermissions } from '@/hooks/use-system-admin-permissions';
+import { topics } from '@/lib/live-topics';
 
 interface AdminUser {
   id: string;
@@ -90,7 +91,7 @@ export default function AdminPasskeyManagementPage() {
         setCredentials((prev) => ({ ...prev, [expanded]: keys.data ?? [] }));
       }
     },
-    { enabled: !loading, paused: pending !== null || toggling !== null || revoking !== null, topics: ['admin:security'] },
+    { enabled: !loading, paused: pending !== null || toggling !== null || revoking !== null, topics: [topics.admin.security] },
   );
 
   function openAction(action: PendingAction) {
@@ -142,7 +143,7 @@ export default function AdminPasskeyManagementPage() {
       );
       setTimeout(() => setSuccess(null), 4000);
       setPending(null);
-      announceChange('admin:security');
+      announceChange(topics.admin.security);
       load();
       if (pending.kind === 'revoke') await reloadCredentials(user.id);
     } catch {

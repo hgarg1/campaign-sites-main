@@ -6,6 +6,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { AdditionForm } from '@/components/tenant/additions/AdditionForm';
 import { CLOSED, Skeleton, StatusBadge, isWorking, nextStep, readJson, targetText, type AdditionsIndex } from '@/components/tenant/additions/shared';
 import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
+import { topics } from '@/lib/live-topics';
 
 /**
  * ADD-7: site additions. Ask for something new on the site (photos, your own
@@ -57,7 +58,7 @@ export default function AdditionsPage() {
       enabled: !!index,
       editing: creating,
       cadence: index?.data.some(isWorking) ? 'working' : 'normal',
-      topics: [`site:${websiteId}:additions`],
+      topics: [topics.site(websiteId).additions],
     },
   );
 
@@ -94,7 +95,7 @@ export default function AdditionsPage() {
             limits={index.limits}
             onCancel={() => setCreating(false)}
             onSaved={(a) => {
-              announceChange(`site:${websiteId}:additions`);
+              announceChange(topics.site(websiteId).additions);
               router.push(detail(a.id));
             }}
           />

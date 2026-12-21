@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useLiveResource, type ResourceLive } from '@/lib/live/resource';
+import { topics } from '@/lib/live-topics';
 
 /**
  * Reads /api/admin/logs/{audit,server} (lib/admin-logs). The previous hook
@@ -53,7 +54,7 @@ export function useLogs<K extends LogKind>(kind: K, filters: LogFilters, page: n
   ).toString();
   const r = useLiveResource<{ data?: Row[]; pagination?: LogPagination | null } | null>(`/api/admin/logs/${kind}?${query}`, null, undefined, {
     cadence: 'slow',
-    topics: ['admin:logs'],
+    topics: [topics.admin.logs],
     ...live,
   });
   return {
@@ -97,7 +98,7 @@ const queryOf = (filters: LogFilters) => new URLSearchParams(Object.entries(filt
 /** The audit trail's totals, activity and filter choices, for the filters in force. */
 export function useAuditSummary(filters: LogFilters, live: ResourceLive = {}) {
   const query = queryOf(filters);
-  const r = useLiveResource<AuditSummary | null>(`/api/admin/logs/audit/summary?${query}`, null, undefined, { cadence: 'slow', topics: ['admin:logs'], ...live });
+  const r = useLiveResource<AuditSummary | null>(`/api/admin/logs/audit/summary?${query}`, null, undefined, { cadence: 'slow', topics: [topics.admin.logs], ...live });
   return { data: r.data, error: r.error ? r.error.message : null, loading: r.loading };
 }
 

@@ -5,6 +5,8 @@ import { ADDITION_CLAIMS } from '@/lib/addition-staff';
 import { promoteComponent } from '@/lib/addition-staff-actions';
 import { staffAbilities } from '@/lib/addition-queue';
 import { logger } from '@/lib/logger';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -52,6 +54,8 @@ export async function POST(req: NextRequest) {
   try {
     const result = await promoteComponent(body.key, auth.userId, body.reason);
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+    // The Components tab of every admin's additions page.
+    publishSoon(topics.admin.additions);
     return NextResponse.json({ ok: true });
   } catch (error) {
     logger.error('Component promotion failed', 'admin', error, { key: body.key });

@@ -12,6 +12,7 @@ import { Prisma, type AdditionRequest, type AdditionStatus } from '@prisma/clien
 import { prisma } from '@/lib/database';
 import { pathToSlug, upgradeStoredSpec } from '@campaignsites/provisioning-core';
 import { NAV_LABEL_MAX, NAV_MAX_ITEMS, reservedPageSlug, siteNav, type SiteSpec } from '@campaignsites/site-spec';
+import { additionChanged } from '@/lib/live-publish';
 
 export const ADDITION_LIMITS = {
   title: 120,
@@ -331,6 +332,7 @@ export async function submitDraft(id: string, websiteId: string, userId: string,
     });
     if (moved.count !== 1) throw new SubmitRaceError();
   });
+  additionChanged(id, websiteId);
 }
 
 /**
@@ -339,12 +341,14 @@ export async function submitDraft(id: string, websiteId: string, userId: string,
  * at once cannot both pass the count.
  */
 export async function createDraft(data: Prisma.AdditionRequestUncheckedCreateInput): Promise<AdditionRequest> {
-  return prisma.$transaction(async (tx) => {
+  const created = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`addition-open:${data.websiteId}`}))`;
     const open = await tx.additionRequest.count({ where: { websiteId: data.websiteId, status: { notIn: [...CLOSED_STATUSES] } } });
     if (open >= ADDITION_LIMITS.openPerSite) throw new OpenLimitError();
     return tx.additionRequest.create({ data });
   });
+  additionChanged(created.id, created.websiteId);
+  return created;
 }
 
 /** What the tenant routes return: never the fit's internals. */

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useLiveResource, type ResourceLive } from '@/lib/live/resource';
 import { useToast } from '@/components/admin/shared/ToastContext';
+import { topics } from '@/lib/live-topics';
 
 // Types
 export interface GrowthMetric {
@@ -66,7 +67,7 @@ export interface CostBreakdown {
  */
 function useAnalytic<T>(url: string, initial: T, what: string, enabled: boolean, live: ResourceLive) {
   const { error: showError } = useToast();
-  const r = useLiveResource<T>(enabled ? url : null, initial, undefined, { cadence: 'slow', topics: ['admin:analytics'], ...live });
+  const r = useLiveResource<T>(enabled ? url : null, initial, undefined, { cadence: 'slow', topics: [topics.admin.analytics], ...live });
   const message = r.error?.message ?? null;
   useEffect(() => {
     if (message) showError('Error', `Failed to load ${what}: ${message}`);

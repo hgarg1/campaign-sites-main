@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react';
 import { announceChange } from '@/lib/live';
 import { useLiveResource, type ResourceLive } from '@/lib/live/resource';
 import { responseError } from '@/lib/billing/refusal-client';
+import { topics } from '@/lib/live-topics';
 
 export interface TenantWebsite {
   id: string;
@@ -91,7 +92,7 @@ export function useTenantWebsites(orgId: string, options: UseTenantWebsitesOptio
     ...(status && { status }),
     ...(search && { search }),
   });
-  const r = useLiveResource<TenantWebsitesResponse | null>(`/api/tenant/${orgId}/websites?${params}`, null, undefined, { topics: [`org:${orgId}:websites`], ...live });
+  const r = useLiveResource<TenantWebsitesResponse | null>(`/api/tenant/${orgId}/websites?${params}`, null, undefined, { topics: [topics.org(orgId).websites], ...live });
   const { refetch } = r;
 
   const createWebsite = useCallback(
@@ -103,7 +104,7 @@ export function useTenantWebsites(orgId: string, options: UseTenantWebsitesOptio
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const result = await response.json();
-      announceChange(`org:${orgId}:websites`, `org:${orgId}:usage`);
+      announceChange(topics.org(orgId).websites, topics.org(orgId).usage);
       await refetch();
       return result;
     },
@@ -129,7 +130,7 @@ const deletingHere = new Set<string>();
 
 export function useTenantWebsite(orgId: string, websiteId: string, live: ResourceLive = {}) {
   const base = `/api/tenant/${orgId}/websites/${websiteId}`;
-  const topic = `site:${websiteId}`;
+  const topic = topics.site(websiteId).all;
   const { onGone } = live;
   const r = useLiveResource<TenantWebsite | null>(base, null, undefined, {
     topics: [topic],
@@ -145,7 +146,7 @@ export function useTenantWebsite(orgId: string, websiteId: string, live: Resourc
     async (path: string) => {
       const response = await globalThis.fetch(`${base}${path}`, { method: 'POST' });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      announceChange(topic, `org:${orgId}:websites`);
+      announceChange(topic, topics.org(orgId).websites);
       await refetch();
     },
     [base, topic, orgId, refetch],
@@ -163,7 +164,7 @@ export function useTenantWebsite(orgId: string, websiteId: string, live: Resourc
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       setData(await response.json());
-      announceChange(topic, `org:${orgId}:websites`);
+      announceChange(topic, topics.org(orgId).websites);
     },
     [base, topic, orgId, setData],
   );
@@ -183,7 +184,7 @@ export function useTenantWebsite(orgId: string, websiteId: string, live: Resourc
       const body = (await response.json().catch(() => ({}))) as { error?: string };
       throw new Error(body.error ?? 'Something went wrong. Try again.');
     }
-    announceChange(topic, `org:${orgId}:websites`, `org:${orgId}:usage`);
+    announceChange(topic, topics.org(orgId).websites, topics.org(orgId).usage);
   }, [base, topic, orgId, websiteId]);
 
   return {
@@ -204,7 +205,7 @@ export function useTenantWebsite(orgId: string, websiteId: string, live: Resourc
 
 export function useTenantWebsitePages(orgId: string, websiteId: string, live: ResourceLive = {}) {
   const base = `/api/tenant/${orgId}/websites/${websiteId}/pages`;
-  const r = useLiveResource<TenantWebsitePage[]>(base, [], list, { topics: [`site:${websiteId}:pages`], ...live });
+  const r = useLiveResource<TenantWebsitePage[]>(base, [], list, { topics: [topics.site(websiteId).pages], ...live });
   const { refetch } = r;
 
   const updatePage = useCallback(
@@ -215,7 +216,7 @@ export function useTenantWebsitePages(orgId: string, websiteId: string, live: Re
         body: JSON.stringify(updates),
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      announceChange(`site:${websiteId}:pages`);
+      announceChange(topics.site(websiteId).pages);
       await refetch();
     },
     [base, websiteId, refetch],
@@ -226,7 +227,7 @@ export function useTenantWebsitePages(orgId: string, websiteId: string, live: Re
 
 export function useTenantWebsiteIntegrations(orgId: string, websiteId: string, live: ResourceLive = {}) {
   const base = `/api/tenant/${orgId}/websites/${websiteId}/integrations`;
-  const r = useLiveResource<TenantWebsiteIntegration[]>(base, [], list, { topics: [`site:${websiteId}:integrations`], ...live });
+  const r = useLiveResource<TenantWebsiteIntegration[]>(base, [], list, { topics: [topics.site(websiteId).integrations], ...live });
   const { refetch } = r;
 
   /** BILL-8: keeps the server's message, and a plan refusal for the upgrade prompt. */
@@ -234,7 +235,7 @@ export function useTenantWebsiteIntegrations(orgId: string, websiteId: string, l
     async (url: string, init: RequestInit) => {
       const response = await globalThis.fetch(url, init);
       if (!response.ok) throw responseError(await response.json().catch(() => ({})), response.status);
-      announceChange(`site:${websiteId}:integrations`);
+      announceChange(topics.site(websiteId).integrations);
       await refetch();
     },
     [websiteId, refetch],

@@ -6,6 +6,7 @@ import { isOrgAccessible, writeAuditLog } from '@/app/api/tenant/auth-utils';
 import { WITHDRAWABLE_STATUSES, additionView } from '@/lib/additions';
 import { canApprove } from '@/lib/release-approvals';
 import { tellWithdrawn } from '@/lib/addition-approval';
+import { additionChanged } from '@/lib/live-publish';
 
 export const dynamic = 'force-dynamic';
 
@@ -64,7 +65,8 @@ export async function POST(_req: NextRequest, { params }: Params) {
       if (error instanceof Lost || (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034')) return false;
       throw error;
     });
-    if (!moved) return NextResponse.json({ error: 'This request changed meanwhile. Reload it.' }, { status: 409 });
+    if (!moved) return NextResponse.json({ error: 'Someone else changed this request first. It now shows what it is.' }, { status: 409 });
+    additionChanged(row.id, websiteId);
     // A notice that fails never fails the withdraw, which has happened.
     await tellWithdrawn({ orgId: params.orgId, websiteId, request: { id: row.id, title: row.title, requestedById: row.requestedById }, from: row.status, actorId: access.userId }).catch(() => undefined);
     await writeAuditLog({ orgId: params.orgId, actorUserId: access.userId, action: 'website.addition.withdraw', extra: { websiteId, additionId: row.id, from: row.status } });

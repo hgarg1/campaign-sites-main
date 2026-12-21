@@ -27,6 +27,7 @@ import { useSystemAdminPermissions } from '@/hooks/use-system-admin-permissions'
 import { PermissionGatedButton } from '@/components/admin/rbac/PermissionGate';
 import { OrgBillingTab } from '@/components/admin/billing/OrgBillingTab';
 import { PageLoading } from '@/components/ui/Skeleton';
+import { topics } from '@/lib/live-topics';
 
 // ─── Hierarchy tab types ────────────────────────────────────────────────────
 
@@ -99,7 +100,7 @@ function HierarchyTab({ orgId }: { orgId: string }) {
       enabled: !hierarchyLoading,
       cadence: 'slow', // the tree is built with a query per descendant
       paused: showSuspendModal || showDeactivateModal || showReactivateModal || actionLoading,
-      topics: [`org:${orgId}`, 'admin:hierarchy'],
+      topics: [topics.org(orgId).all, topics.admin.hierarchy],
     },
   );
 
@@ -464,7 +465,7 @@ function PoliciesTab({ orgId }: { orgId: string }) {
       if (inheritedRes.ok) setInheritedPolicies((await inheritedRes.json()).data ?? []);
       clearLoadError();
     },
-    { enabled: !loading, cadence: 'slow', paused: assigning || removing !== null, topics: [`org:${orgId}:policies`, 'admin:policies'] },
+    { enabled: !loading, cadence: 'slow', paused: assigning || removing !== null, topics: [topics.org(orgId).policies, topics.admin.policies] },
   );
 
   const assignedIds = new Set(assignments.map((p) => p.id));
@@ -488,7 +489,7 @@ function PoliciesTab({ orgId }: { orgId: string }) {
       } else {
         setSelectedPolicyId('');
         // The tenant's restrictions page (any tab, this browser) shows it at once.
-        announceChange(`org:${orgId}:policies`, 'admin:policies');
+        announceChange(topics.org(orgId).policies, topics.admin.policies);
         load();
       }
     } finally {
@@ -503,7 +504,7 @@ function PoliciesTab({ orgId }: { orgId: string }) {
       const res = await globalThis.fetch(`/api/admin/organizations/${orgId}/policies/${policyId}`, {
         method: 'DELETE',
       });
-      if (res.ok) announceChange(`org:${orgId}:policies`, 'admin:policies');
+      if (res.ok) announceChange(topics.org(orgId).policies, topics.admin.policies);
       else setActionError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? 'Failed to remove policy');
       load();
     } finally {

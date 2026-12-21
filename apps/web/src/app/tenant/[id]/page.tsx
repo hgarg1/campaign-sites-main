@@ -11,6 +11,7 @@ import { useTenantOrg } from '@/hooks/useTenant';
 import { useTenantWebsites } from '@/hooks/useTenantWebsites';
 import { PageLoading, SectionLoading } from '@/components/ui/Skeleton';
 import { WebsiteStatusBadge as StatusBadge, websiteStatusLabel } from '@/components/tenant/WebsiteStatusBadge';
+import { topics } from '@/lib/live-topics';
 
 interface AncestorNode { id: string; name: string; slug: string; partyAffiliation: string | null; ownStatus: string; depth: number; }
 interface AncestryData { org: { id: string; name: string }; ancestors: AncestorNode[]; }
@@ -47,7 +48,7 @@ export default function TenantDashboardPage() {
       if (g.ok) setAggregateData(await g.json());
       assertAllOk(a, g);
     },
-    { cadence: 'slow', topics: [`org:${orgId}:hierarchy`] },
+    { cadence: 'slow', topics: [topics.org(orgId).hierarchy] },
   );
 
   const loading = orgLoading;

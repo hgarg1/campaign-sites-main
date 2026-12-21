@@ -5,6 +5,7 @@ import { usePageError } from '@/lib/live/form';
 import { useState, useEffect, useCallback } from 'react';
 import { AdminLayout } from '@/components/admin/shared';
 import { startRegistration } from '@simplewebauthn/browser';
+import { topics } from '@/lib/live-topics';
 
 interface PasskeyCredential {
   id: string;
@@ -56,7 +57,7 @@ export default function PasskeysPage() {
       setCredentials(d.data ?? []);
       clearLoadError();
     },
-    { enabled: !loading, paused: registering || revoking !== null, topics: ['admin:security'] },
+    { enabled: !loading, paused: registering || revoking !== null, topics: [topics.admin.security] },
   );
 
   async function handleRegister() {
@@ -81,7 +82,7 @@ export default function PasskeysPage() {
       setSuccess('Passkey registered successfully!');
       setDeviceName('');
       setTimeout(() => setSuccess(null), 4000);
-      announceChange('admin:security');
+      announceChange(topics.admin.security);
       load();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Registration failed';
@@ -98,7 +99,7 @@ export default function PasskeysPage() {
       if (!res.ok) throw new Error('Failed to revoke');
       setSuccess('Passkey revoked.');
       setTimeout(() => setSuccess(null), 3000);
-      announceChange('admin:security');
+      announceChange(topics.admin.security);
       load();
     } catch {
       setActionError('Failed to revoke passkey');

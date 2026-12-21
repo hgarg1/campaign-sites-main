@@ -3,6 +3,7 @@
 import { useCallback, useState } from 'react';
 import { announceChange } from '@/lib/live';
 import { useLiveResource, type ResourceLive } from '@/lib/live/resource';
+import { topics } from '@/lib/live-topics';
 
 export interface BuildJob {
   id: string;
@@ -124,7 +125,7 @@ export function useBuildJobs(options: UseBuildJobsOptions = {}, live: ResourceLi
     ...(websiteId && { websiteId }),
   });
   const r = useLiveResource<BuildJobsResponse | null>(`/api/admin/jobs?${params}`, null, undefined, {
-    topics: websiteId ? [`site:${websiteId}:build`, 'admin:jobs'] : ['admin:jobs'],
+    topics: websiteId ? [topics.site(websiteId).build, topics.admin.jobs] : [topics.admin.jobs],
     ...live,
   });
   return {
@@ -138,7 +139,7 @@ export function useBuildJobs(options: UseBuildJobsOptions = {}, live: ResourceLi
 }
 
 export function useBuildJob(jobId: string, live: ResourceLive = {}) {
-  const r = useLiveResource<BuildJob | null>(`/api/admin/jobs/${jobId}`, null, undefined, { cadence: 'fast', topics: ['admin:jobs'], ...live });
+  const r = useLiveResource<BuildJob | null>(`/api/admin/jobs/${jobId}`, null, undefined, { cadence: 'fast', topics: [topics.admin.jobs], ...live });
   const { refetch } = r;
 
   const cancelJob = useCallback(async () => {
@@ -146,7 +147,7 @@ export function useBuildJob(jobId: string, live: ResourceLive = {}) {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     // The site's build panels (both portals) show the cancelled run at once.
     const site = r.data?.websiteId;
-    announceChange('admin:jobs', ...(site ? [`site:${site}:build`] : []));
+    announceChange(topics.admin.jobs, ...(site ? [topics.site(site).build] : []));
     await refetch();
   }, [jobId, refetch, r.data?.websiteId]);
 
@@ -154,7 +155,7 @@ export function useBuildJob(jobId: string, live: ResourceLive = {}) {
 }
 
 export function useQueueStatus(live: ResourceLive = {}) {
-  const r = useLiveResource<QueueStatus | null>('/api/admin/jobs/queue-status', null, undefined, { topics: ['admin:jobs'], ...live });
+  const r = useLiveResource<QueueStatus | null>('/api/admin/jobs/queue-status', null, undefined, { topics: [topics.admin.jobs], ...live });
   return { data: r.data, loading: r.loading, error: r.error, refetch: r.refetch };
 }
 
@@ -170,6 +171,6 @@ export function useCostAnalytics(live: ResourceLive = {}) {
 
 export function useLLMLogs(websiteId: string, live: ResourceLive = {}) {
   // Slow: the list carries the calls' full text; a build started in this browser refreshes it at once.
-  const r = useLiveResource<LLMLog[]>(`/api/admin/websites/${websiteId}/llm-logs`, [], listOf, { cadence: 'slow', topics: [`site:${websiteId}:build`], ...live });
+  const r = useLiveResource<LLMLog[]>(`/api/admin/websites/${websiteId}/llm-logs`, [], listOf, { cadence: 'slow', topics: [topics.site(websiteId).build], ...live });
   return { data: r.data, loading: r.loading, error: r.error, refetch: r.refetch };
 }

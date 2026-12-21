@@ -9,6 +9,7 @@ import { PageLoading } from '@/components/ui/Skeleton';
 import { ConfirmationModal } from '@/components/shared/ConfirmationModal';
 import { useToast } from '@/components/admin/shared/ToastContext';
 import { changeOrgStatus, ORG_STATUS_DONE, type OrgStatusAction } from '@/lib/org-status-action';
+import { topics } from '@/lib/live-topics';
 
 /** Throws the route's error message when it refused, so nothing is reported done that was not. */
 async function ensureOk(res: Response): Promise<void> {
@@ -131,7 +132,7 @@ export default function HierarchyOrgDetailPage() {
     }
   }, [orgId]);
   // The parent's pages (both portals) list this organization as a child.
-  const parentTopic = () => (data?.ancestors[0]?.id ? [`org:${data.ancestors[0].id}`] : []);
+  const parentTopic = () => (data?.ancestors[0]?.id ? [topics.org(data.ancestors[0].id).all] : []);
 
   // LIVE-13: the tree and settings follow changes made elsewhere. The settings form is reseeded only
   // while it has no edits; nothing refreshes under an open dialog or a running action.
@@ -156,7 +157,7 @@ export default function HierarchyOrgDetailPage() {
       cadence: 'slow',
       editing: settingsDirty,
       paused: showParentModal || showSuspendModal || showDeactivateModal || showReactivateModal || statusBusy || savingSettings || assigningParent || removingParent,
-      topics: [`org:${orgId}`, 'admin:hierarchy'],
+      topics: [topics.org(orgId).all, topics.admin.hierarchy],
       onGone: () => setError('This organization was deleted.'),
     },
   );
@@ -190,7 +191,7 @@ export default function HierarchyOrgDetailPage() {
       setSettingsSaved(true);
       setTimeout(() => setSettingsSaved(false), 2000);
       await refreshQuietly(true);
-      announceChange(`org:${orgId}`, 'admin:hierarchy');
+      announceChange(topics.org(orgId).all, topics.admin.hierarchy);
     } catch (err) {
       showToast('error', 'Settings not saved', err instanceof Error ? err.message : String(err));
     } finally {
@@ -210,7 +211,7 @@ export default function HierarchyOrgDetailPage() {
       setShowParentModal(false);
       const before = parentTopic();
       await refreshQuietly();
-      announceChange(`org:${orgId}`, `org:${selectedParentId}`, ...before, 'admin:hierarchy', 'admin:organizations');
+      announceChange(topics.org(orgId).all, topics.org(selectedParentId).all, ...before, topics.admin.hierarchy, topics.admin.organizations);
     } catch (err) {
       showToast('error', 'Parent not assigned', err instanceof Error ? err.message : String(err));
     } finally {
@@ -224,7 +225,7 @@ export default function HierarchyOrgDetailPage() {
       await ensureOk(await globalThis.fetch(`/api/admin/organizations/${orgId}/parent`, { method: 'DELETE' }));
       const before = parentTopic();
       await refreshQuietly();
-      announceChange(`org:${orgId}`, ...before, 'admin:hierarchy', 'admin:organizations');
+      announceChange(topics.org(orgId).all, ...before, topics.admin.hierarchy, topics.admin.organizations);
     } catch (err) {
       showToast('error', 'Parent not removed', err instanceof Error ? err.message : String(err));
     } finally {

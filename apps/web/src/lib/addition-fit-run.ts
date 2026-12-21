@@ -25,6 +25,7 @@ import { budgetRefusal } from '@/lib/billing/budget';
 import { assembleAddition, storedFit, type AssembleDeps } from '@/lib/addition-assemble';
 import { ADDITION_LIMITS, type NewPage, type TextBlock } from '@/lib/additions';
 import { tellStaff } from '@/lib/addition-staff';
+import { additionChanged } from '@/lib/live-publish';
 
 /**
  * A fit costs at most about this many editor section actions: two decisions,
@@ -42,10 +43,11 @@ export type Prepared = { ok: true; jobId: string } | { ok: false; reason: string
 const FAILED_SUMMARY = 'The preview could not be prepared automatically. Platform staff have been told and will follow up.';
 
 async function failRequest(requestId: string, where: Prisma.AdditionRequestWhereInput, error: string, summary = FAILED_SUMMARY): Promise<void> {
-  await prisma.additionRequest.updateMany({
+  const failed = await prisma.additionRequest.updateMany({
     where: { id: requestId, ...where },
     data: { status: 'FIT_FAILED', fitAttempts: { increment: 1 }, fit: { kind: 'failed', error: error.slice(0, 2000), summary } },
   });
+  if (failed.count === 1) await additionChanged(requestId);
 }
 
 export async function prepareFit(requestId: string, opts: { byStaff?: boolean } = {}): Promise<Prepared> {
@@ -251,12 +253,14 @@ export async function settleFit(requestId: string, jobId: string, fit: AdditionF
   if (fit.kind === 'component') {
     const moved = await prisma.additionRequest.updateMany({ where: { id: requestId, ...mine }, data: { status: 'NEEDS_COMPONENT', fit: storedFit(fit) } });
     if (moved.count !== 1) return 'gone';
+    await additionChanged(requestId);
     // The platform staff who may build components (ADD-15).
     await tellStaff(requestId, 'needs_component');
     return 'NEEDS_COMPONENT';
   }
   const moved = await prisma.additionRequest.updateMany({ where: { id: requestId, ...mine }, data: { status: 'FIT_FAILED', fitAttempts: { increment: 1 }, fit: storedFit(fit) } });
   if (moved.count !== 1) return 'gone';
+  await additionChanged(requestId);
   // Not for a budget refusal: that is the tenant's to know, and nothing staff can do.
   if ((fit as { error?: string }).error !== 'llm_budget_exceeded') await tellStaff(requestId, 'fit_failed');
   return 'FIT_FAILED';

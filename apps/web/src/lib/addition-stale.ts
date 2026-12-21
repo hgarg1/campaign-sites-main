@@ -18,6 +18,7 @@
 import { start } from 'workflow/api';
 import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
+import { additionChanged } from '@/lib/live-publish';
 
 // APPROVED too: an approval held for a person to publish is for the live site of its day.
 // AWAITING_SIGNOFF too: staff sign off a preview of the live site of its day.
@@ -45,7 +46,10 @@ export async function markStale(websiteId: string): Promise<string[]> {
       });
       return true;
     });
-    if (done) marked.push(row.id);
+    if (done) {
+      marked.push(row.id);
+      additionChanged(row.id, websiteId);
+    }
   }
   return marked;
 }

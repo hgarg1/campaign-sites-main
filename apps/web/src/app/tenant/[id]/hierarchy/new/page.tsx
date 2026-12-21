@@ -8,6 +8,7 @@ import { TenantLayout } from '@/components/tenant/shared';
 import { PageLoading } from '@/components/ui/Skeleton';
 import { UpgradePrompt } from '@/components/tenant/billing/UpgradePrompt';
 import { refusalOf, responseError, type PlanRefusal } from '@/lib/billing/refusal-client';
+import { topics } from '@/lib/live-topics';
 
 function slugify(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
@@ -40,7 +41,7 @@ export default function NewChildOrgPage() {
       const data = await liveJson<{ tree?: { canCreateChildren?: boolean } }>(await globalThis.fetch(`/api/tenant/${orgId}/hierarchy`, { cache: 'no-store', signal }));
       setCanCreate(data?.tree?.canCreateChildren ?? false);
     },
-    { cadence: 'slow', paused: submitting, topics: [`org:${orgId}:hierarchy`] },
+    { cadence: 'slow', paused: submitting, topics: [topics.org(orgId).hierarchy] },
   );
 
   useEffect(() => {
@@ -80,7 +81,7 @@ export default function NewChildOrgPage() {
         body: JSON.stringify({ name, slug }),
       });
       if (!res.ok) throw responseError(await res.json().catch(() => ({})), res.status, 'The organization wasn’t created. Try again.');
-      announceChange(`org:${orgId}:hierarchy`);
+      announceChange(topics.org(orgId).hierarchy);
       router.push(`/tenant/${orgId}/hierarchy`);
     } catch (e) {
       // BILL-8: organizations under yours are a plan feature.

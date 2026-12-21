@@ -13,6 +13,7 @@ import { useTenantMembers, TenantMember } from '@/hooks/useTenant';
 import { useEffectiveRestrictions, RestrictionBanner } from '@/hooks/useRestrictions';
 import { PageLoading, SectionLoading } from '@/components/ui/Skeleton';
 import { useMyOrgRole } from '@/components/tenant/team/useMyOrgRole';
+import { topics } from '@/lib/live-topics';
 
 const ROLE_COLORS: Record<string, string> = {
   OWNER: 'bg-purple-100 text-purple-700',
@@ -199,7 +200,7 @@ export function TeamView({ tab }: { tab: TeamTab }) {
       if (activeTab === 'invites') setInvites((tab.data ?? []) as OrgInvite[]);
       else setAuditLogs((tab.data ?? []) as AuditEntry[]);
     },
-    { paused: holding || invitesLoading || auditLoading, topics: [`org:${orgId}:team`, `org:${orgId}:roles`] },
+    { paused: holding || invitesLoading || auditLoading, topics: [topics.org(orgId).team, topics.org(orgId).roles] },
   );
 
   // A member removed elsewhere leaves the selection, so the bulk bar and its dialog agree.
@@ -233,7 +234,7 @@ export function TeamView({ tab }: { tab: TeamTab }) {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       showMsg('Custom role updated.');
       setAssignModal(null);
-      announceChange(`org:${orgId}:team`);
+      announceChange(topics.org(orgId).team);
       refetch();
     } catch (e) {
       showMsg(e instanceof Error ? e.message : 'Failed to assign role', true);
@@ -318,7 +319,7 @@ export function TeamView({ tab }: { tab: TeamTab }) {
       const res = await fetch(`/api/tenant/${orgId}/invites/${inviteId}`, { method: 'DELETE' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       showMsg('Invite revoked.');
-      announceChange(`org:${orgId}:team`);
+      announceChange(topics.org(orgId).team);
       fetchInvites();
     } catch (e) {
       showMsg(e instanceof Error ? e.message : 'Failed to revoke', true);
@@ -333,7 +334,7 @@ export function TeamView({ tab }: { tab: TeamTab }) {
       const res = await fetch(`/api/tenant/${orgId}/invites/${inviteId}/resend`, { method: 'POST' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       showMsg('Invite resent. New expiry: 7 days from now.');
-      announceChange(`org:${orgId}:team`);
+      announceChange(topics.org(orgId).team);
       fetchInvites();
     } catch (e) {
       showMsg(e instanceof Error ? e.message : 'Failed to resend', true);

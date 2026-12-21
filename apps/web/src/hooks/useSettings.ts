@@ -3,6 +3,7 @@
 import { useCallback } from 'react';
 import { announceChange } from '@/lib/live';
 import { useLiveResource, type ResourceLive } from '@/lib/live/resource';
+import { topics } from '@/lib/live-topics';
 
 // Email Configuration Types
 /** GET /api/admin/settings/email: Resend delivery status (read-only; set by environment variables). */
@@ -42,7 +43,7 @@ export interface SecuritySettingsView {
 
 // Hook for email configuration. LIVE-11: follows changes made elsewhere (shown, not edited here).
 export function useEmailSettings(live: ResourceLive = {}) {
-  const r = useLiveResource<EmailDeliverySettings | null>('/api/admin/settings/email', null, undefined, { cadence: 'slow', topics: ['admin:settings'], ...live });
+  const r = useLiveResource<EmailDeliverySettings | null>('/api/admin/settings/email', null, undefined, { cadence: 'slow', topics: [topics.admin.settings], ...live });
 
   const testEmail = useCallback(async (recipientEmail: string) => {
     const response = await globalThis.fetch('/api/admin/settings/email/test', {
@@ -65,7 +66,7 @@ export function useEmailSettings(live: ResourceLive = {}) {
 // Hook for the sign-in and password rules: read them, and save a change with a reason.
 // LIVE-11: a change another admin saves shows here; under edits (live.hold) it is held aside.
 export function useSecuritySettings(enabled = true, live: ResourceLive = {}) {
-  const r = useLiveResource<SecuritySettingsView | null>(enabled ? '/api/admin/settings/security' : null, null, undefined, { cadence: 'slow', topics: ['admin:settings'], ...live });
+  const r = useLiveResource<SecuritySettingsView | null>(enabled ? '/api/admin/settings/security' : null, null, undefined, { cadence: 'slow', topics: [topics.admin.settings], ...live });
   const { setData } = r;
 
   /** Saves; resolves to null, or the server's message when it refused. */
@@ -78,7 +79,7 @@ export function useSecuritySettings(enabled = true, live: ResourceLive = {}) {
     const body = await response.json().catch(() => ({}));
     if (!response.ok) return (body as { error?: string }).error ?? `HTTP ${response.status}`;
     setData(body as SecuritySettingsView);
-    announceChange('admin:settings');
+    announceChange(topics.admin.settings);
     return null;
   }, [setData]);
 

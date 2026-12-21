@@ -1,6 +1,7 @@
 'use client';
 
 import { useLiveResource, type ResourceLive } from '@/lib/live/resource';
+import { topics } from '@/lib/live-topics';
 
 export interface ServiceStatus {
   name: string;
@@ -66,7 +67,7 @@ const listOf = <T,>(json: unknown): T[] => {
 
 // Hook for system health status
 export function useSystemHealth(autoRefresh = true, _refreshInterval = 30000, enabled = true, live: ResourceLive = {}) {
-  const r = useLiveResource<ServiceStatus[]>(enabled ? '/api/admin/monitoring/health' : null, [], listOf, { enabled: autoRefresh, topics: ['admin:monitoring'], ...live });
+  const r = useLiveResource<ServiceStatus[]>(enabled ? '/api/admin/monitoring/health' : null, [], listOf, { enabled: autoRefresh, topics: [topics.admin.monitoring], ...live });
   return { data: r.data, loading: r.loading, error: r.error, refetch: r.refetch };
 }
 
@@ -80,14 +81,14 @@ export function useSystemMetrics(timeRange: '1h' | '24h' | '7d' | '30d' = '24h',
       // Why there is no series, when the server says so (it collects none on serverless functions).
       return { data: Array.isArray(j?.data) ? (j.data as SystemMetrics[]) : [], note: typeof j?.note === 'string' ? j.note : null };
     },
-    { cadence: 'slow', topics: ['admin:monitoring'], ...live },
+    { cadence: 'slow', topics: [topics.admin.monitoring], ...live },
   );
   return { data: r.data.data, note: r.data.note, loading: r.loading, error: r.error, refetch: r.refetch };
 }
 
 // Hook for performance metrics
 export function usePerformanceMetrics(autoRefresh = true, _refreshInterval = 60000, enabled = true, live: ResourceLive = {}) {
-  const r = useLiveResource<PerformanceMetrics | null>(enabled ? '/api/admin/monitoring/performance' : null, null, undefined, { cadence: 'slow', enabled: autoRefresh, topics: ['admin:monitoring'], ...live });
+  const r = useLiveResource<PerformanceMetrics | null>(enabled ? '/api/admin/monitoring/performance' : null, null, undefined, { cadence: 'slow', enabled: autoRefresh, topics: [topics.admin.monitoring], ...live });
   return { data: r.data, loading: r.loading, error: r.error, refetch: r.refetch };
 }
 
@@ -102,6 +103,6 @@ export function useAlerts(
   const params = new URLSearchParams();
   if (filters?.status) params.append('status', filters.status);
   if (filters?.level) params.append('level', filters.level);
-  const r = useLiveResource<Alert[]>(enabled ? `/api/admin/monitoring/alerts?${params.toString()}` : null, [], listOf, { enabled: autoRefresh, topics: ['admin:monitoring'], ...live });
+  const r = useLiveResource<Alert[]>(enabled ? `/api/admin/monitoring/alerts?${params.toString()}` : null, [], listOf, { enabled: autoRefresh, topics: [topics.admin.monitoring], ...live });
   return { data: r.data, loading: r.loading, error: r.error, refetch: r.refetch };
 }

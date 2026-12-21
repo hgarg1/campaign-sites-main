@@ -148,3 +148,29 @@ describe('tenant website route guards', () => {
     }
   );
 });
+
+/**
+ * PUSH-3: the live routes. The ticket route reads the session through issueTicket (lib/live-access,
+ * which uses the shared session reader); the socket route spends a ticket before it upgrades,
+ * and is never opened with a session.
+ */
+describe('live API route guards', () => {
+  const LIVE_API_DIR = path.join(process.cwd(), 'src/app/api/live');
+  const routes = findRoutes(LIVE_API_DIR);
+  it('finds the live routes', () => {
+    expect(routes.map((r) => path.relative(LIVE_API_DIR, r).split(path.sep).join('/')).sort()).toEqual(['socket/route.ts', 'ticket/route.ts']);
+  });
+  it('the ticket route issues tickets only through issueTicket', () => {
+    const source = fs.readFileSync(path.join(LIVE_API_DIR, 'ticket', 'route.ts'), 'utf-8');
+    for (const s of handlerSlices(source)) expect(s.body).toMatch(/issueTicket\(request\)/);
+    expect(fs.readFileSync(path.join(process.cwd(), 'src/lib/live-access.ts'), 'utf-8')).toMatch(/getRequestSession\(request, \{ allowMobile: true \}\)/);
+  });
+  it('the socket route spends a ticket before it upgrades, and reads no session', () => {
+    const source = fs.readFileSync(path.join(LIVE_API_DIR, 'socket', 'route.ts'), 'utf-8');
+    const [get] = handlerSlices(source);
+    expect(get.method).toBe('GET');
+    expect(get.body.indexOf('spendTicket(')).toBeGreaterThan(-1);
+    expect(get.body.indexOf('spendTicket(')).toBeLessThan(get.body.indexOf('upgradeWebSocket('));
+    expect(source).not.toMatch(/getRequestSession|readSessionToken|authorization|cookies/i);
+  });
+});

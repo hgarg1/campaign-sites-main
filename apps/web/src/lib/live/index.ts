@@ -11,6 +11,8 @@
  * thrown error keeps what is shown; the top bar's indicator says it is retrying.
  */
 import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { isPublished, topicMatches } from '@/lib/live-topics';
+import { listenLive, liveSocketState, onLiveSocketState } from './socket';
 
 export type Cadence = 'fast' | 'working' | 'normal' | 'slow';
 export type LiveState = 'live' | 'paused' | 'retrying' | 'signed-out' | 'forbidden';
@@ -23,6 +25,12 @@ export type LiveState = 'live' | 'paused' | 'retrying' | 'signed-out' | 'forbidd
 export const MIN_GAP_MS = 2_000;
 
 export const CADENCE_MS = { fast: 3_000, working: 4_000, normal: 15_000, slow: 30_000, maxBackoff: 60_000, jitter: 2_000 } as const;
+
+/**
+ * PUSH-4 (P6): the safety poll while the tab's live socket is up, for a loader with topics; a change
+ * arrives by the socket. `fast` stays until the build workflow publishes each stage (PUSH-7).
+ */
+export const CONNECTED_MS = { fast: 3_000, working: 30_000, normal: 60_000, slow: 120_000 } as const;
 
 /**
  * Thrown by a loader (or `liveJson`) when the session ended (401: refreshing stops) or access
@@ -94,13 +102,8 @@ function getChannel(): BroadcastChannel | null {
   return channel;
 }
 
-/**
- * A listener on `org:1` hears `org:1` and `org:1:team`; one on `org:1:team` hears `org:1:team` and
- * `org:1` too (a change to the whole organization, a suspension say, touches its team), but not
- * `org:1:billing` or `org:10`.
- */
-export const topicMatches = (listening: string, announced: string) =>
-  announced === listening || announced.startsWith(`${listening}:`) || listening.startsWith(`${announced}:`);
+/** Moved to `lib/live-topics` (PUSH-2), shared with the server; still exported here. */
+export { topicMatches };
 
 /** Call after a change succeeds, with the topics it touched (e.g. `addition:<id>`, `admin:additions`). */
 export function announceChange(...topics: string[]): void {
@@ -244,9 +247,13 @@ export function useLiveRefresh(refresh: (signal: AbortSignal) => unknown, opts: 
     let working: number = CADENCE_MS.working;
     let attempted = Date.now(); // the page's own load just ran
 
+    const want = topicKey ? topicKey.split('\n') : [];
+    // Relaxed only when the server publishes every topic this loader listens for (see isPublished).
+    const pushed = want.length > 0 && want.every(isPublished);
     const delay = () => {
       if (forbidden) return CADENCE_MS.maxBackoff;
       if (errors) return Math.min(CADENCE_MS.maxBackoff, CADENCE_MS.normal * 2 ** (errors - 1));
+      if (pushed && liveSocketState() === 'live') return CONNECTED_MS[cadence] + (cadence === 'fast' ? 0 : Math.round(Math.random() * CADENCE_MS.jitter));
       if (cadence === 'fast') return CADENCE_MS.fast;
       if (cadence === 'working') {
         const d = working;
@@ -360,8 +367,20 @@ export function useLiveRefresh(refresh: (signal: AbortSignal) => unknown, opts: 
     const onVisible = () => visible() && fresh();
     const onFocus = () => now(true);
     const onOnline = () => fresh();
-    const want = topicKey ? topicKey.split('\n') : [];
     const off = want.length ? onAnnounced((t) => want.some((w) => topicMatches(w, t)) && now()) : () => undefined;
+    // PUSH-4: a change heard on the tab's socket (or its catch-up after a gap) refreshes as an announced one does.
+    // Only for a page that listens for something published already: no socket hearing nothing.
+    const offSocket = want.some(isPublished) ? listenLive(want, () => now()) : () => undefined;
+    // The socket going down: back to the full cadence at once, not after a relaxed wait.
+    let wasLive = liveSocketState() === 'live';
+    const offState = want.length
+      ? onLiveSocketState(() => {
+          const isLive = liveSocketState() === 'live';
+          // Not over a refresh already owed (a change heard within the gap): that one stays due.
+          if (wasLive && !isLive && !stopped && !controller && !errors && !owed) schedule();
+          wasLive = isLive;
+        })
+      : () => undefined;
 
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onFocus);
@@ -373,6 +392,8 @@ export function useLiveRefresh(refresh: (signal: AbortSignal) => unknown, opts: 
       controller?.abort();
       onPause.current = null;
       off();
+      offSocket();
+      offState();
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onFocus);
       window.removeEventListener('online', onOnline);

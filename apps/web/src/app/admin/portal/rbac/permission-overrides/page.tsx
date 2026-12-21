@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { AdminLayout } from '@/components/admin/shared/AdminLayout';
 import { PermissionOverrideManager } from '@/components/admin/rbac/PermissionOverrideManager';
+import { topics } from '@/lib/live-topics';
 
 interface SystemAdmin {
   id: string;
@@ -54,7 +55,7 @@ export default function PermissionOverridesPage() {
       const data = await liveJson<{ admins?: SystemAdmin[] }>(await fetch('/api/admin/system-admins', { cache: 'no-store', signal }));
       setAdmins(data.admins || []);
     },
-    { enabled: !loading, cadence: 'slow', topics: ['admin:rbac', 'admin:users'] },
+    { enabled: !loading, cadence: 'slow', topics: [topics.admin.rbac, topics.admin.users] },
   );
 
   const selectedAdmin = admins.find((a) => a.id === selectedAdminId);

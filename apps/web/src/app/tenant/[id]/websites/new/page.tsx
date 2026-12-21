@@ -8,6 +8,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { TenantLayout } from '@/components/tenant/shared';
 import { UpgradePrompt } from '@/components/tenant/billing/UpgradePrompt';
 import { refusalOf, responseError, type PlanRefusal } from '@/lib/billing/refusal-client';
+import { topics } from '@/lib/live-topics';
 
 interface TemplateOption {
   id: string;
@@ -84,7 +85,7 @@ export default function NewWebsitePage() {
     checkRoom(ctl.signal).catch(() => {});
     return () => ctl.abort();
   }, [checkRoom]);
-  useLiveRefresh((signal) => checkRoom(signal), { cadence: 'slow', paused: submitting, topics: [`org:${orgId}:websites`, `org:${orgId}:usage`] });
+  useLiveRefresh((signal) => checkRoom(signal), { cadence: 'slow', paused: submitting, topics: [topics.org(orgId).websites, topics.org(orgId).usage] });
 
   useEffect(() => {
     fetch(`/api/tenant/${orgId}/templates`)
@@ -129,7 +130,7 @@ export default function NewWebsitePage() {
       });
       if (!res.ok) throw responseError(await res.json().catch(() => ({})), res.status, 'The website wasn’t created. Try again.');
       const result = await res.json();
-      announceChange(`org:${orgId}:websites`, `org:${orgId}:usage`);
+      announceChange(topics.org(orgId).websites, topics.org(orgId).usage);
       router.push(`/tenant/${orgId}/websites/${result.id || result.data?.id}`);
     } catch (err) {
       const refused = refusalOf(err);

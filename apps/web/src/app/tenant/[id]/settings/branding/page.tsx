@@ -11,6 +11,7 @@ import { useEffectiveRestrictions, RestrictionBanner } from '@/hooks/useRestrict
 import { DEFAULT_THEME, PARTY_THEMES, TenantTheme, portalPrimary } from '@/lib/tenant-theme';
 import { PageLoading } from '@/components/ui/Skeleton';
 import { SiteDesignLockCard } from '@/components/tenant/SiteDesignLockCard';
+import { topics } from '@/lib/live-topics';
 
 function ColorField({
   label,
@@ -128,7 +129,7 @@ export default function BrandingPage() {
   useEffect(() => {
     loadInherited().catch(() => {});
   }, [loadInherited]);
-  useLiveRefresh(loadInherited, { cadence: 'slow', topics: [`org:${orgId}:settings`] });
+  useLiveRefresh(loadInherited, { cadence: 'slow', topics: [topics.org(orgId).settings] });
 
   const handleSave = async () => {
     setSaving(true);

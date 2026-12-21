@@ -7,6 +7,7 @@ import { TeamView } from '@/components/tenant/team/TeamView';
 import { useLeaveGuard } from '@/components/tenant/shared/LeaveGuard';
 import { useMyOrgRole } from '@/components/tenant/team/useMyOrgRole';
 import { useEffectiveRestrictions } from '@/hooks/useRestrictions';
+import { topics } from '@/lib/live-topics';
 
 interface InviteResult {
   id: string;
@@ -54,7 +55,7 @@ export default function InviteMemberPage() {
       }
       const invite = await res.json() as InviteResult;
       setResult(invite);
-      announceChange(`org:${orgId}:team`);
+      announceChange(topics.org(orgId).team);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to send invitation');
     } finally {

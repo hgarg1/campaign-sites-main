@@ -7,6 +7,7 @@ import type { AdditionFitResult } from '@campaignsites/ai-pipeline';
 import { canonicalJson, upgradeStoredSpec } from '@campaignsites/provisioning-core';
 import { prisma } from '@/lib/database';
 import { assembleAddition, type AssembleDeps } from '@/lib/addition-assemble';
+import { additionChanged } from '@/lib/live-publish';
 
 type PageOf = { slug: string } & Record<string, unknown>;
 
@@ -46,6 +47,7 @@ export async function refitStale(requestId: string, deps: Partial<AssembleDeps> 
         },
       },
     });
+    await additionChanged(requestId, request.websiteId);
     return 'page_changed';
   }
   const out = await assembleAddition(requestId, request.buildJobId, fit, { ...deps, from: 'STALE' });

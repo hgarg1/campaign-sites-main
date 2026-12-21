@@ -7,6 +7,7 @@ import { reconcileStale } from '@/lib/addition-stale';
 import { approvalContext } from '@/lib/addition-approval';
 import { componentPlan } from '@/lib/billing/gates';
 import { AdditionInputError, EDITABLE_STATUSES, additionView, checkAgainstSite, parseAdditionInput, requesters } from '@/lib/additions';
+import { additionChanged } from '@/lib/live-publish';
 
 export const dynamic = 'force-dynamic';
 
@@ -65,6 +66,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       },
     });
     if (updated.count !== 1) return NextResponse.json({ error: 'The request changed while you were editing. Reload it.' }, { status: 409 });
+    additionChanged(params.additionId, access.website!.id);
     await writeAuditLog({ orgId: params.orgId, actorUserId: access.userId, action: 'website.addition.update', extra: { websiteId, additionId: row.id } });
     const fresh = await prisma.additionRequest.findFirst({ where: { id: row.id, websiteId } });
     return NextResponse.json({ addition: additionView(fresh!) });
@@ -87,6 +89,7 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
       if (row.requestedById !== access.userId) return NextResponse.json({ error: 'Only the person who asked can discard this draft' }, { status: 403 });
       return NextResponse.json({ error: 'Only a draft can be discarded. Withdraw a submitted request instead.' }, { status: 409 });
     }
+    additionChanged(params.additionId, access.website!.id);
     await writeAuditLog({ orgId: params.orgId, actorUserId: access.userId, action: 'website.addition.withdraw', extra: { websiteId, additionId: params.additionId, discardedDraft: true } });
     return NextResponse.json({ ok: true });
   } catch {

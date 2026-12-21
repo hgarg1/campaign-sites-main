@@ -54,6 +54,7 @@ export interface OrganizationWebsite {
 
 /** PW-408: the org's usage report, as the org sees it (lib/usage). */
 import type { TenantUsage } from './useTenant';
+import { topics } from '@/lib/live-topics';
 export type OrganizationUsage = TenantUsage;
 
 interface OrganizationsResponse {
@@ -92,7 +93,7 @@ export function useOrganizations(options: UseOrganizationsOptions = {}, live: Re
     ...(status && { status }),
     ...(search && { search }),
   });
-  const r = useLiveResource<OrganizationsResponse | null>(`/api/admin/organizations?${params}`, null, undefined, { cadence: 'slow', topics: ['admin:organizations'], ...live });
+  const r = useLiveResource<OrganizationsResponse | null>(`/api/admin/organizations?${params}`, null, undefined, { cadence: 'slow', topics: [topics.admin.organizations], ...live });
   return {
     data: r.data?.data ?? [],
     loading: r.loading,
@@ -104,7 +105,7 @@ export function useOrganizations(options: UseOrganizationsOptions = {}, live: Re
 }
 
 export function useOrganization(organizationId: string, live: ResourceLive = {}) {
-  const r = useLiveResource<Organization | null>(`/api/admin/organizations/${organizationId}`, null, undefined, { cadence: 'slow', topics: [`org:${organizationId}`, 'admin:organizations'], ...live });
+  const r = useLiveResource<Organization | null>(`/api/admin/organizations/${organizationId}`, null, undefined, { cadence: 'slow', topics: [topics.org(organizationId).all, topics.admin.organizations], ...live });
   const { refetch } = r;
 
   /** White label only: status changes go through the suspend and reactivate routes (lib/org-status-action). */
@@ -115,7 +116,7 @@ export function useOrganization(organizationId: string, live: ResourceLive = {})
       body: JSON.stringify({ ...updates, justification }),
     });
     if (!response.ok) throw await failure(response);
-    announceChange(`org:${organizationId}`, 'admin:organizations');
+    announceChange(topics.org(organizationId).all, topics.admin.organizations);
     await refetch();
   }, [organizationId, refetch]);
 
@@ -123,7 +124,7 @@ export function useOrganization(organizationId: string, live: ResourceLive = {})
 }
 
 export function useOrganizationMembers(organizationId: string, live: ResourceLive = {}) {
-  const r = useLiveResource<OrganizationMember[]>(`/api/admin/organizations/${organizationId}/members`, [], listOf, { topics: [`org:${organizationId}:team`], ...live });
+  const r = useLiveResource<OrganizationMember[]>(`/api/admin/organizations/${organizationId}/members`, [], listOf, { topics: [topics.org(organizationId).team], ...live });
   const { refetch } = r;
 
   // Both require a justification (it goes in the audit log) and surface the route's refusal,
@@ -135,7 +136,7 @@ export function useOrganizationMembers(organizationId: string, live: ResourceLiv
       body: JSON.stringify({ role, justification }),
     });
     if (!response.ok) throw await failure(response);
-    announceChange(`org:${organizationId}:team`);
+    announceChange(topics.org(organizationId).team);
     await refetch();
   }, [organizationId, refetch]);
 
@@ -146,7 +147,7 @@ export function useOrganizationMembers(organizationId: string, live: ResourceLiv
       body: JSON.stringify({ justification }),
     });
     if (!response.ok) throw await failure(response);
-    announceChange(`org:${organizationId}:team`);
+    announceChange(topics.org(organizationId).team);
     await refetch();
   }, [organizationId, refetch]);
 
@@ -154,11 +155,11 @@ export function useOrganizationMembers(organizationId: string, live: ResourceLiv
 }
 
 export function useOrganizationWebsites(organizationId: string, live: ResourceLive = {}) {
-  const r = useLiveResource<OrganizationWebsite[]>(`/api/admin/organizations/${organizationId}/websites`, [], listOf, { cadence: 'slow', topics: [`org:${organizationId}:websites`], ...live });
+  const r = useLiveResource<OrganizationWebsite[]>(`/api/admin/organizations/${organizationId}/websites`, [], listOf, { cadence: 'slow', topics: [topics.org(organizationId).websites], ...live });
   return { data: r.data, loading: r.loading, error: r.error, refetch: r.refetch };
 }
 
 export function useOrganizationUsage(organizationId: string, live: ResourceLive = {}) {
-  const r = useLiveResource<OrganizationUsage | null>(`/api/admin/organizations/${organizationId}/usage`, null, undefined, { cadence: 'slow', topics: [`org:${organizationId}:usage`], ...live });
+  const r = useLiveResource<OrganizationUsage | null>(`/api/admin/organizations/${organizationId}/usage`, null, undefined, { cadence: 'slow', topics: [topics.org(organizationId).usage], ...live });
   return { data: r.data, loading: r.loading, error: r.error, refetch: r.refetch };
 }

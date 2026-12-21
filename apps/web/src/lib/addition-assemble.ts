@@ -22,6 +22,7 @@ import { logger } from '@/lib/logger';
 import { createNotification } from '@/lib/notifications';
 import { checkMemberPermission } from '@/lib/member-policy';
 import { ADDITION_LIMITS, type NewPage, type Placement } from '@/lib/additions';
+import { additionChanged } from '@/lib/live-publish';
 
 type Section = Record<string, unknown> & { type: string; variant: string; id?: string; style?: { background?: Background } };
 type Page = Record<string, unknown> & { slug: string; sections: Section[] };
@@ -227,10 +228,11 @@ export async function assembleAddition(
 
   const fail = async (reason: string, summary = 'The preview could not be prepared automatically. Platform staff have been told and will follow up.'): Promise<AssembleOutcome> => {
     logger.warn('Site addition could not be assembled', 'provisioning', { requestId, reason });
-    await prisma.additionRequest.updateMany({
+    const failed = await prisma.additionRequest.updateMany({
       where: { id: requestId, status: from, buildJobId: jobId },
       data: { status: 'FIT_FAILED', fit: { ...(storedFit(fit) as object), kind: 'failed', error: reason, summary } as Prisma.InputJsonValue },
     });
+    if (failed.count === 1) await additionChanged(requestId, request.websiteId);
     return { status: 'FIT_FAILED', reason };
   };
 
@@ -283,6 +285,7 @@ export async function assembleAddition(
     },
   });
   if (moved.count !== 1) return { status: 'gone' };
+  await additionChanged(requestId, request.websiteId);
   if (held) {
     await tellStaff(requestId, 'signoff');
     return { status: 'AWAITING_SIGNOFF', releaseId: built.release.id };

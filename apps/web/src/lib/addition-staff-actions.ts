@@ -15,6 +15,7 @@ import { tellPreviewReady } from '@/lib/addition-assemble';
 import { reconcileStale } from '@/lib/addition-stale';
 import { ADDITION_CLAIMS } from '@/lib/addition-staff';
 import { systemAdminsWithClaim } from '@/lib/notifications';
+import { additionChanged } from '@/lib/live-publish';
 
 export type StaffAction = 'refit' | 'send_back' | 'decline' | 'accept' | 'link' | 'signoff';
 
@@ -162,6 +163,7 @@ class Refused extends Error {
   }
 }
 
+/** A staff action on an addition. Each status change is published as it commits, before anyone is told (PUSH-5). */
 export async function staffAct(input: StaffActionInput): Promise<StaffResult> {
   // Only send back's and decline's notes reach the tenant (staffNote); the others' stay in the audit log.
   const note = input.note?.trim().slice(0, NOTE_MAX) || null;
@@ -190,6 +192,7 @@ export async function staffAct(input: StaffActionInput): Promise<StaffResult> {
       case 'refit': {
         const moved = await prisma.additionRequest.updateMany({ where, data: { status: 'FITTING', staffById: input.staffId } });
         if (moved.count !== 1) throw new Moved();
+        additionChanged(r.id, r.websiteId);
         await audit('FITTING');
         await startAdditionFit(r.id, { byStaff: true });
         return { ok: true, status: 'FITTING' };
@@ -197,6 +200,7 @@ export async function staffAct(input: StaffActionInput): Promise<StaffResult> {
       case 'send_back': {
         const moved = await prisma.additionRequest.updateMany({ where, data: { status: 'DRAFT', staffNote: note, staffById: input.staffId, fit: Prisma.DbNull } });
         if (moved.count !== 1) throw new Moved();
+        additionChanged(r.id, r.websiteId);
         await audit('DRAFT');
         await tellRequester(r, `Sent back to you: ${r.title}`, `Platform staff looked at your request for ${r.website.name} and sent it back with a note: ${note} Change it and send it again.`, input.staffId, `Platform staff sent your request for ${r.website.name} back with a note. Open it on the web to read it.`);
         return { ok: true, status: 'DRAFT' };
@@ -213,6 +217,7 @@ export async function staffAct(input: StaffActionInput): Promise<StaffResult> {
             await tx.buildJob.updateMany({ where: { id: r.buildJobId, websiteId: r.websiteId, status: { in: ['PENDING', 'IN_PROGRESS'] } }, data: { status: 'CANCELLED', completedAt: new Date() } });
           }
         });
+        additionChanged(r.id, r.websiteId);
         await audit('DECLINED');
         await tellRequester(r, `Declined: ${r.title}`, `Platform staff declined your request for ${r.website.name}. Their note: ${note}`, input.staffId, `Platform staff declined your request for ${r.website.name}. Open it on the web to read why.`);
         return { ok: true, status: 'DECLINED' };
@@ -228,6 +233,7 @@ export async function staffAct(input: StaffActionInput): Promise<StaffResult> {
           if (moved.count !== 1) throw new Moved();
           return outcome;
         });
+        additionChanged(r.id, r.websiteId);
         await audit('COMPONENT_BUILDING', key ? { componentKey: key, reserved } : {});
         if (key && reserved) await auditScope(key, reserved, r, input.staffId);
         await tellRequester(r, `Being built: ${r.title}`, `Nothing in the catalogue does what you asked for on ${r.website.name}, so platform staff are building it. You will get a preview when it is ready.`, input.staffId);
@@ -239,7 +245,7 @@ export async function staffAct(input: StaffActionInput): Promise<StaffResult> {
         return await signOff(input, r, where, audit);
     }
   } catch (error) {
-    if (error instanceof Moved) return { ok: false, status: 409, error: 'It changed while you were looking at it. Reload to see it.' };
+    if (error instanceof Moved) return { ok: false, status: 409, error: 'Someone else changed it first. It now shows what it is.' };
     if (error instanceof Refused) return { ok: false, status: error.status, error: error.message };
     throw error;
   }
@@ -280,6 +286,7 @@ async function link(input: StaffActionInput, r: Req, where: Where, note: string 
     if (moved.count !== 1) throw new Moved();
     return result;
   });
+  additionChanged(r.id, r.websiteId);
   await audit('FITTING', { componentKey: key, scope, outcome: outcome.scope });
   await auditScope(key, outcome.scope, r, input.staffId);
   if (outcome.promotedFromScoped !== undefined) {
@@ -325,6 +332,7 @@ async function signOff(input: StaffActionInput, r: Req, where: Where, audit: (s:
   if (!r.baseReleaseId || live?.liveReleaseId !== r.baseReleaseId) throw new Refused(409, 'The live site changed since this preview was made. It is being prepared again.');
   const moved = await prisma.additionRequest.updateMany({ where, data: { status: 'PREVIEW_READY', signedOffById: input.staffId, signedOffAt: new Date() } });
   if (moved.count !== 1) throw new Moved();
+  additionChanged(r.id, r.websiteId);
   await audit('PREVIEW_READY', { componentKey: r.componentKey, previewReleaseId: r.previewReleaseId });
   await tellPreviewReady(r.id);
   return { ok: true, status: 'PREVIEW_READY' };

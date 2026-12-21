@@ -16,6 +16,7 @@ import { useDialogs } from '@/components/ui/Dialogs';
 import { relativeTime } from '@/components/admin/audit/audit-format';
 import { ComponentBrief } from '@/components/admin/additions/ComponentBrief';
 import { LiveAuthError, LiveGoneError, announceChange, useLiveRefresh } from '@/lib/live';
+import { topics } from '@/lib/live-topics';
 
 type Action = 'refit' | 'send_back' | 'decline' | 'accept' | 'link' | 'signoff';
 
@@ -470,14 +471,22 @@ function Drawer({
     }
   };
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (announce = false) => {
     setError(null);
     try {
-      setDetail(await api<Detail>(`/api/admin/additions/${encodeURIComponent(id)}`));
+      const next = await api<Detail>(`/api/admin/additions/${encodeURIComponent(id)}`);
+      // Someone else moved it (a refused action reloads it): say what it is now.
+      if (announce && shownStatus.current && shownStatus.current !== next.status) setChanged(`Now: ${STATUS[next.status]?.label ?? next.status}.`);
+      setDetail(next);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load it');
     }
   }, [id]);
+  // A refresh can take away the focused button (its status is gone): focus stays in the drawer.
+  const detailStatus = detail?.status;
+  useEffect(() => {
+    if (detailStatus && (document.activeElement === document.body || document.activeElement === null)) panelRef.current?.focus();
+  }, [detailStatus]);
   useEffect(() => {
     setDetail(null);
     setLinking(false);
@@ -495,7 +504,7 @@ function Drawer({
       enabled: !!detail,
       editing: linking,
       paused: busy !== null || asking,
-      topics: [`addition:${id}`],
+      topics: [topics.addition(id)],
       onGone: () => {
         setGone(true);
         setChanged('This request is gone. It was discarded or withdrawn.');
@@ -577,12 +586,14 @@ function Drawer({
         `Now: ${STATUS[out.status]?.label ?? out.status}`
       );
       setLinking(false);
-      announceChange(`addition:${detail.id}`, 'admin:additions', `site:${detail.website.id}:additions`);
+      announceChange(topics.addition(detail.id), topics.admin.additions, topics.site(detail.website.id).additions);
       await load();
       onChanged();
     } catch (e) {
-      showToast('error', 'Could not do that', e instanceof Error ? e.message : undefined);
-      await load();
+      const why = e instanceof Error ? e.message : '';
+      // A note typed for an action that could not go is not lost.
+      showToast('error', 'Could not do that', [why, note ? `Your note was not sent: “${note}”` : ''].filter(Boolean).join(' ') || undefined);
+      await load(true);
     } finally {
       setBusy(null);
     }
@@ -667,7 +678,7 @@ function Drawer({
           {error && (
             <div className="rounded-lg bg-red-50 p-3 text-sm text-red-800 ring-1 ring-inset ring-red-200">
               {error}{' '}
-              <button type="button" className="font-medium underline" onClick={load}>
+              <button type="button" className="font-medium underline" onClick={() => void load()}>
                 Try again
               </button>
             </div>
@@ -981,7 +992,7 @@ function ComponentsTab() {
       setItems(out.items);
       setCanCatalog(out.canCatalog);
     },
-    { enabled: items !== null, paused: promoting !== null, topics: ['admin:additions'] },
+    { enabled: items !== null, paused: promoting !== null, topics: [topics.admin.additions] },
   );
 
   const promote = async (c: Component) => {
@@ -1125,7 +1136,7 @@ function AdditionsQueue() {
   }, [load]);
   // LIVE-4: the queue follows new requests and every change of status, keeping the view, page and search.
   // Not while a load the person asked for (a new view, page or search) is under way.
-  useLiveRefresh((signal) => load(true, signal), { enabled: view !== 'components' && queue !== null, paused: loading, topics: ['admin:additions'] });
+  useLiveRefresh((signal) => load(true, signal), { enabled: view !== 'components' && queue !== null, paused: loading, topics: [topics.admin.additions] });
 
   const chooseView = (v: string) => {
     const sp = new URLSearchParams(params.toString());

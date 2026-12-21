@@ -40,6 +40,7 @@ import { APPROVAL_EXPIRES_AFTER_MS, APPROVAL_REMIND_AFTER_MS, approversFor, canA
 import { reconcileStale } from '@/lib/addition-stale';
 import { ADDITION_LIMITS } from '@/lib/additions';
 import { tellStaff } from '@/lib/addition-staff';
+import { additionChanged } from '@/lib/live-publish';
 
 type Approver = { userId: string; email: string | null; disabledTypes: string[] };
 
@@ -211,7 +212,8 @@ export async function askForApproval(input: { orgId: string; websiteId: string; 
     await tx.releaseApproval.upsert({ where: { releaseId }, create: { releaseId, ...fields }, update: fields });
     return true;
   });
-  if (!asked) return { ok: false, status: 409, error: 'This request changed meanwhile. Reload it.' };
+  if (!asked) return { ok: false, status: 409, error: 'Someone else changed this request first. It now shows what it is.' };
+  additionChanged(request.id, input.websiteId);
 
   const link = await siteAndLink(input.websiteId);
   const name = link?.site.name ?? 'your site';
@@ -294,6 +296,7 @@ export async function decideAddition(input: {
     throw error;
   });
   if (!closed) return { ok: false, status: 409, error: 'Someone else decided first, or the addition changed. Reload it.' };
+  additionChanged(request.id, input.websiteId);
 
   const link = await siteAndLink(input.websiteId);
   const name = link?.site.name ?? 'your site';
@@ -386,6 +389,8 @@ type DraftSection = { id?: string } & Record<string, unknown>;
 export async function afterAdditionLive(input: { orgId: string; websiteId: string; releaseId: string; userId: string; liveUrl?: string; siteName?: string }): Promise<void> {
   const request = await prisma.additionRequest.findFirst({ where: { previewReleaseId: input.releaseId, websiteId: input.websiteId, status: 'LIVE' } });
   if (!request) return;
+  // Announced before the draft work and the notifications below, so open pages hear at once.
+  additionChanged(request.id, input.websiteId);
   const fit = (request.fit ?? {}) as { sectionId?: string };
   let skipped: string | null = null;
   let draftNote = '';
@@ -558,6 +563,7 @@ export async function sweepAdditions(opts: { now?: Date } = {}): Promise<Record<
         return tx.additionRequest.findFirst({ where: { id: a.additionRequestId, websiteId: a.websiteId }, select: { id: true, title: true, requestedById: true } });
       });
     if (!done) continue;
+    additionChanged(done.id, a.websiteId);
     out.expired += 1;
     await tell({
       type: NotificationEventType.ADDITION_UPDATED,
@@ -582,6 +588,7 @@ export async function sweepAdditions(opts: { now?: Date } = {}): Promise<Record<
     if (!h.additionRequestId) continue;
     const moved = await prisma.additionRequest.updateMany({ where: { id: h.additionRequestId, websiteId: h.websiteId, status: 'APPROVED' }, data: { status: 'EXPIRED' } });
     if (moved.count !== 1) continue;
+    additionChanged(h.additionRequestId, h.websiteId);
     out.heldExpired += 1;
     const r = await prisma.additionRequest.findFirst({ where: { id: h.additionRequestId, websiteId: h.websiteId }, select: { id: true, title: true, requestedById: true } });
     if (!r) continue;
@@ -609,6 +616,7 @@ export async function sweepAdditions(opts: { now?: Date } = {}): Promise<Record<
       data: { status: 'FIT_FAILED', fitAttempts: { increment: 1 }, fit: { kind: 'failed', error: 'The fit did not finish within two hours', summary: 'The preview could not be prepared automatically. Platform staff have been told and will follow up.' } },
     });
     if (moved.count !== 1) continue;
+    additionChanged(r.id, r.websiteId);
     if (r.buildJobId) {
       await prisma.buildJob.updateMany({ where: { id: r.buildJobId, websiteId: r.websiteId, status: { in: ['PENDING', 'IN_PROGRESS'] } }, data: { status: 'FAILED', completedAt: now, error: 'Timed out' } });
     }

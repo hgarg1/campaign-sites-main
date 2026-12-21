@@ -14,6 +14,7 @@ import { useToast } from '@/components/admin/shared/ToastContext';
 import { PageLoading } from '@/components/ui/Skeleton';
 import { useSystemAdminPermissions } from '@/hooks/use-system-admin-permissions';
 import type { PlanUsage } from '@/lib/billing/plan-usage';
+import { topics } from '@/lib/live-topics';
 
 const WRITE = 'system_admin_portal:billing:write';
 const LIMITS = [
@@ -187,7 +188,7 @@ export function OrgBillingTab({ orgId }: { orgId: string }) {
       setData(await liveJson<BillingData>(await fetch(`/api/admin/organizations/${orgId}/billing`, { cache: 'no-store', signal })));
       setError(null);
     },
-    { enabled: data !== null || error !== null, paused: busy, cadence: 'slow', topics: [`org:${orgId}:billing`, `org:${orgId}:usage`, 'admin:billing'] },
+    { enabled: data !== null || error !== null, paused: busy, cadence: 'slow', topics: [topics.org(orgId).billing, topics.org(orgId).usage, topics.admin.billing] },
   );
 
   const post = async (payload: Record<string, unknown>, done: string, path = '', method = 'POST'): Promise<boolean> => {
@@ -207,7 +208,7 @@ export function OrgBillingTab({ orgId }: { orgId: string }) {
       }
       showToast('success', done);
       // The tenant's billing page (any tab, this browser) shows the decision at once.
-      announceChange(`org:${orgId}:billing`, `org:${orgId}:usage`, 'admin:billing');
+      announceChange(topics.org(orgId).billing, topics.org(orgId).usage, topics.admin.billing);
       await load();
       return true;
     } finally {

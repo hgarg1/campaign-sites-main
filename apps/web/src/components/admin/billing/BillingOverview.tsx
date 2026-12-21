@@ -10,6 +10,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { liveJson, useLiveRefresh } from '@/lib/live';
 import { PageLoading } from '@/components/ui/Skeleton';
 import type { BillingOverview as Overview, OverviewOrg, PayerUsage } from '@/lib/billing/overview';
+import { topics } from '@/lib/live-topics';
 
 const STATUS: Record<string, { label: string; emoji: string }> = {
   ACTIVE: { label: 'Paying', emoji: '✅' },
@@ -196,7 +197,7 @@ export function BillingOverview() {
       setData(await liveJson<Overview>(await fetch('/api/admin/billing/overview', { cache: 'no-store', signal })));
       setError(false);
     },
-    { enabled: data !== null || error, cadence: 'slow', topics: ['admin:billing'] },
+    { enabled: data !== null || error, cadence: 'slow', topics: [topics.admin.billing] },
   );
 
   if (error && !data) {

@@ -4,6 +4,7 @@ import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { ChangedElsewhere } from '@/components/ui/ChangedElsewhere';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { US_STATES as STATES } from '@/lib/us-states';
+import { topics } from '@/lib/live-topics';
 
 /**
  * PW-110: the committee details behind the legally required "Paid for by"
@@ -73,7 +74,7 @@ export function CompliancePanel({ orgId, websiteId }: { orgId: string; websiteId
         if (changed || data.disclaimer !== disclaimer || JSON.stringify(data.issues) !== JSON.stringify(issues)) apply(data);
       } else setHeld(changed ? data : null);
     },
-    { paused: saving, cadence: 'slow', topics: [`site:${websiteId}:compliance`] },
+    { paused: saving, cadence: 'slow', topics: [topics.site(websiteId).compliance] },
   );
 
   const save = async () => {
@@ -88,7 +89,7 @@ export function CompliancePanel({ orgId, websiteId }: { orgId: string; websiteId
         throw new Error(data.error || `HTTP ${res.status}`);
       }
       apply(data);
-      announceChange(`site:${websiteId}:compliance`);
+      announceChange(topics.site(websiteId).compliance);
       setSaved(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save');

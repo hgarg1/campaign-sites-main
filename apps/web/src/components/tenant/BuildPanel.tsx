@@ -5,6 +5,7 @@ import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { useDialogs } from '@/components/ui/Dialogs';
 import { UpgradePrompt } from '@/components/tenant/billing/UpgradePrompt';
 import { planRefusal, refusalOf, responseError, type PlanRefusal } from '@/lib/billing/refusal-client';
+import { topics } from '@/lib/live-topics';
 
 /**
  * PW-210: start a build, watch it stage by stage, cancel it. While a run is
@@ -115,7 +116,7 @@ export function BuildPanel({ orgId, websiteId, onFinished }: { orgId: string; we
   }, [load]);
 
   // LIVE-4: a run started elsewhere (another teammate, the phone) shows here; a running one is followed closely.
-  useLiveRefresh((signal) => load(true, signal), { cadence: run?.active ? 'fast' : 'slow', paused: busy !== null, topics: [`site:${websiteId}:build`] });
+  useLiveRefresh((signal) => load(true, signal), { cadence: run?.active ? 'fast' : 'slow', paused: busy !== null, topics: [topics.site(websiteId).build] });
 
   const start = async () => {
     setBusy('start');
@@ -126,7 +127,7 @@ export function BuildPanel({ orgId, websiteId, onFinished }: { orgId: string; we
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw responseError(body, res.status, 'The build could not be started. Try again.');
       wasActive.current = true;
-      announceChange(`site:${websiteId}:build`);
+      announceChange(topics.site(websiteId).build);
       await load();
     } catch (e) {
       const refused = refusalOf(e);
@@ -145,7 +146,7 @@ export function BuildPanel({ orgId, websiteId, onFinished }: { orgId: string; we
       const res = await fetch(`${base}/cancel`, { method: 'POST' });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : `HTTP ${res.status}`);
-      announceChange(`site:${websiteId}:build`);
+      announceChange(topics.site(websiteId).build);
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'The build could not be cancelled');

@@ -68,6 +68,8 @@ describe('one session reader', () => {
       /^app\/api\/auth\/me\/route\.ts$/,
       /^app\/api\/auth\/devices\//,
       /^app\/api\/mobile\//,
+      // PUSH-3: a live ticket for the app's session too; what it may hear is decided from that session.
+      /^lib\/live-access\.ts$/,
       /^lib\/request-session\.ts$/,
       /^lib\/mobile-admin\.ts$/,
     ];

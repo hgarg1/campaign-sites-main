@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useDialogs } from '@/components/ui/Dialogs';
 import { UpgradePrompt } from '@/components/tenant/billing/UpgradePrompt';
 import { planRefusal, type PlanRefusal } from '@/lib/billing/refusal-client';
+import { topics } from '@/lib/live-topics';
 
 /**
  * PW-108/109: whether the site is live (separate from pipeline status), the
@@ -119,7 +120,7 @@ export function ReleasesPanel({
     load();
   }, [load]);
   // LIVE-7: a release built, approved, published or rolled back elsewhere shows here.
-  useLiveRefresh((signal) => load(true, signal), { paused: busy !== null || asking, topics: [`site:${websiteId}:releases`, `site:${websiteId}:build`] });
+  useLiveRefresh((signal) => load(true, signal), { paused: busy !== null || asking, topics: [topics.site(websiteId).releases, topics.site(websiteId).build] });
 
   async function run(key: string, url: string, body: unknown, done: (data: Record<string, unknown>) => string) {
     setBusy(key);
@@ -160,7 +161,7 @@ export function ReleasesPanel({
       let text = done(data);
       if (data.cacheRefreshed === false) text += ' The live site may take up to an hour to show it.';
       setMessage(text);
-      announceChange(`site:${websiteId}:releases`);
+      announceChange(topics.site(websiteId).releases);
       await load();
       onChanged?.();
     } catch {

@@ -11,6 +11,7 @@ import { useDialogs } from '@/components/ui/Dialogs';
 import { UpgradePrompt } from '@/components/tenant/billing/UpgradePrompt';
 import { planRefusal, type PlanRefusal } from '@/lib/billing/refusal-client';
 import { WebsiteStatusBadge as StatusBadge, websiteStatusLabel } from '@/components/tenant/WebsiteStatusBadge';
+import { topics } from '@/lib/live-topics';
 
 export default function TenantWebsitesPage() {
   const dialogs = useDialogs();
@@ -40,7 +41,7 @@ export default function TenantWebsitesPage() {
         const refused = planRefusal(body);
         if (refused) setRefusal(refused);
         else void dialogs.alert({ title: "The build didn't start", body: body.error ?? 'Something went wrong. Try again.', emoji: '🏗️', tone: 'warning', okLabel: 'OK' });
-      } else announceChange(`site:${websiteId}:build`, `org:${orgId}:websites`);
+      } else announceChange(topics.site(websiteId).build, topics.org(orgId).websites);
       refetch();
     } catch {
       void dialogs.alert({ title: "The build didn't start", body: 'Check your connection and try again.', emoji: '🏗️', tone: 'warning', okLabel: 'OK' });
@@ -57,7 +58,7 @@ export default function TenantWebsitesPage() {
         // The server says why (a build running, a domain still attached).
         const body = (await res.json().catch(() => ({}))) as { error?: string };
         void dialogs.alert({ title: "The website wasn't deleted", body: body.error ?? 'Something went wrong. Try again.', emoji: '🗑️', tone: 'danger', okLabel: 'OK' });
-      } else announceChange(`site:${websiteId}`, `org:${orgId}:websites`, `org:${orgId}:usage`);
+      } else announceChange(topics.site(websiteId).all, topics.org(orgId).websites, topics.org(orgId).usage);
       refetch();
     } catch {
       void dialogs.alert({ title: "The website wasn't deleted", body: 'Check your connection and try again.', emoji: '🗑️', tone: 'danger', okLabel: 'OK' });

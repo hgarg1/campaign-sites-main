@@ -6,6 +6,7 @@ import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import { TenantLayout } from '@/components/tenant/shared';
 import { PageLoading } from '@/components/ui/Skeleton';
+import { topics } from '@/lib/live-topics';
 
 interface UserProfile {
   id: string;
@@ -70,7 +71,7 @@ export default function ProfilePage() {
       setHeld(null);
       setProfileMsg('Profile updated successfully.');
       window.dispatchEvent(new Event('user-profile-updated'));
-      announceChange('profile');
+      announceChange(topics.me.profile);
       setTimeout(() => setProfileMsg(null), 3000);
     } catch (err) {
       setProfileMsg(err instanceof Error ? err.message : 'Failed to update profile');
@@ -132,7 +133,7 @@ export default function ProfilePage() {
         else setHeld(null);
       } else setHeld(changed ? next : null);
     },
-    { enabled: !loading, paused: savingProfile || savingPassword, cadence: 'slow', topics: ['profile'] },
+    { enabled: !loading, paused: savingProfile || savingPassword, cadence: 'slow', topics: [topics.me.profile] },
   );
 
   const inputClass = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand';

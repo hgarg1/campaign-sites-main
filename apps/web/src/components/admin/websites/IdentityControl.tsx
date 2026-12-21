@@ -12,6 +12,7 @@ import { useSystemAdminPermissions } from '@/hooks/use-system-admin-permissions'
 import { ChangedElsewhere } from '@/components/ui/ChangedElsewhere';
 import { announceChange } from '@/lib/live';
 import { useLiveResource } from '@/lib/live/resource';
+import { topics } from '@/lib/live-topics';
 
 interface State {
   confirmedAt: string | null;
@@ -32,7 +33,7 @@ export function IdentityControl({ websiteId }: { websiteId: string }) {
     takeLatest,
   } = useLiveResource<State | null>(`/api/admin/websites/${websiteId}/identity`, null, undefined, {
     cadence: 'slow',
-    topics: [`site:${websiteId}`],
+    topics: [topics.site(websiteId).all],
     paused: saving,
     hold: evidence.trim().length > 0,
     // Only the confirmation: a site marked as a test site has no candidate to confirm, so the
@@ -63,7 +64,7 @@ export function IdentityControl({ websiteId }: { websiteId: string }) {
       savedRef.current = shows(next);
       setState(next);
       setEvidence('');
-      announceChange(`site:${websiteId}`);
+      announceChange(topics.site(websiteId).all);
       setMessage(json.purged === false ? 'Saved. The live site could not be refreshed; the change shows within the hour.' : 'Saved.');
     } catch (e) {
       setMessage(e instanceof Error ? e.message : 'Could not save');

@@ -5,6 +5,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { AdminLayout } from '@/components/admin/shared';
 import { PageLoading } from '@/components/ui/Skeleton';
+import { topics } from '@/lib/live-topics';
 
 interface OrgTreeNode {
   id: string;
@@ -196,7 +197,7 @@ export default function HierarchyPage() {
       setError(null);
     },
     // Slow: the whole tree is built with a query per organization.
-    { enabled: !loading, cadence: 'slow', topics: ['admin:organizations', 'admin:hierarchy'] },
+    { enabled: !loading, cadence: 'slow', topics: [topics.admin.organizations, topics.admin.hierarchy] },
   );
 
   const filtersActive = !!(search || statusFilter !== 'ALL' || partyFilter !== 'ALL');

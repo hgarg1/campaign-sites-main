@@ -5,6 +5,7 @@ import { announceChange } from '@/lib/live';
 import { useLiveResource, type ResourceLive } from '@/lib/live/resource';
 import { responseError } from '@/lib/billing/refusal-client';
 import type { PlanUsage } from '@/lib/billing/plan-usage';
+import { topics } from '@/lib/live-topics';
 
 export interface WebhookLogEntry {
   id: string;
@@ -162,12 +163,12 @@ const list = <T,>(json: unknown): T[] => {
 };
 
 export function useTenantOrg(orgId: string, live: ResourceLive = {}) {
-  const r = useLiveResource<TenantOrg | null>(`/api/tenant/${orgId}`, null, undefined, { topics: [`org:${orgId}:profile`], ...live });
+  const r = useLiveResource<TenantOrg | null>(`/api/tenant/${orgId}`, null, undefined, { topics: [topics.org(orgId).profile], ...live });
   return { data: r.data, loading: r.loading, error: r.error, refetch: r.refetch, changedElsewhere: r.changedElsewhere, takeLatest: r.takeLatest };
 }
 
 export function useTenantMembers(orgId: string, live: ResourceLive = {}) {
-  const r = useLiveResource<TenantMember[]>(`/api/tenant/${orgId}/members`, [], list, { topics: [`org:${orgId}:team`], ...live });
+  const r = useLiveResource<TenantMember[]>(`/api/tenant/${orgId}/members`, [], list, { topics: [topics.org(orgId).team], ...live });
   const { refetch } = r;
 
   const updateMemberRole = useCallback(
@@ -178,7 +179,7 @@ export function useTenantMembers(orgId: string, live: ResourceLive = {}) {
         body: JSON.stringify({ role }),
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      announceChange(`org:${orgId}:team`);
+      announceChange(topics.org(orgId).team);
       await refetch();
     },
     [orgId, refetch],
@@ -188,7 +189,7 @@ export function useTenantMembers(orgId: string, live: ResourceLive = {}) {
     async (memberId: string) => {
       const response = await globalThis.fetch(`/api/tenant/${orgId}/members/${memberId}`, { method: 'DELETE' });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      announceChange(`org:${orgId}:team`);
+      announceChange(topics.org(orgId).team);
       await refetch();
     },
     [orgId, refetch],
@@ -199,12 +200,12 @@ export function useTenantMembers(orgId: string, live: ResourceLive = {}) {
 
 export function useTenantUsage(orgId: string, live: ResourceLive = {}) {
   // Slow: the usage report measures storage and counts (LIVE-12).
-  const r = useLiveResource<TenantUsage | null>(`/api/tenant/${orgId}/usage`, null, undefined, { cadence: 'slow', topics: [`org:${orgId}:usage`], ...live });
+  const r = useLiveResource<TenantUsage | null>(`/api/tenant/${orgId}/usage`, null, undefined, { cadence: 'slow', topics: [topics.org(orgId).usage], ...live });
   return { data: r.data, loading: r.loading, error: r.error, refetch: r.refetch };
 }
 
 export function useTenantIntegrations(orgId: string, live: ResourceLive = {}) {
-  const r = useLiveResource<TenantIntegration[]>(`/api/tenant/${orgId}/integrations`, [], list, { topics: [`org:${orgId}:integrations`], ...live });
+  const r = useLiveResource<TenantIntegration[]>(`/api/tenant/${orgId}/integrations`, [], list, { topics: [topics.org(orgId).integrations], ...live });
   const { refetch } = r;
 
   /** BILL-8: keeps the server's message, and a plan refusal for the upgrade prompt. */
@@ -212,7 +213,7 @@ export function useTenantIntegrations(orgId: string, live: ResourceLive = {}) {
     async (url: string, init: RequestInit) => {
       const response = await globalThis.fetch(url, init);
       if (!response.ok) throw responseError(await response.json().catch(() => ({})), response.status);
-      announceChange(`org:${orgId}:integrations`);
+      announceChange(topics.org(orgId).integrations);
       await refetch();
     },
     [orgId, refetch],
@@ -240,7 +241,7 @@ export function useTenantAnalytics(orgId: string, live: ResourceLive = {}) {
 }
 
 export function useTenantSettings(orgId: string, live: ResourceLive = {}) {
-  const r = useLiveResource<TenantSettings | null>(`/api/tenant/${orgId}/settings`, null, undefined, { topics: [`org:${orgId}:settings`], ...live });
+  const r = useLiveResource<TenantSettings | null>(`/api/tenant/${orgId}/settings`, null, undefined, { topics: [topics.org(orgId).settings], ...live });
   const { setData } = r;
 
   const updateSettings = useCallback(
@@ -252,7 +253,7 @@ export function useTenantSettings(orgId: string, live: ResourceLive = {}) {
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       setData(await response.json());
-      announceChange(`org:${orgId}:settings`, `org:${orgId}:profile`);
+      announceChange(topics.org(orgId).settings, topics.org(orgId).profile);
     },
     [orgId, setData],
   );

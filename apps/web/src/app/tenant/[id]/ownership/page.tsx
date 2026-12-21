@@ -14,6 +14,7 @@ import { usePageError } from '@/lib/live/form';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { TenantLayout } from '@/components/tenant/shared';
+import { topics } from '@/lib/live-topics';
 
 interface Ownership {
   parentOrgId: string;
@@ -88,7 +89,7 @@ export default function OwnershipPage() {
       setProxies(p.data ?? []);
       clearLoadError();
     },
-    { enabled: !loading, topics: [`org:${orgId}:ownership`] },
+    { enabled: !loading, topics: [topics.org(orgId).ownership] },
   );
 
   const active = owners.filter((o) => o.status === 'ACTIVE');
@@ -100,7 +101,7 @@ export default function OwnershipPage() {
       method: 'DELETE',
     });
     if (res.ok) {
-      announceChange(`org:${orgId}:ownership`);
+      announceChange(topics.org(orgId).ownership);
       load();
     }
     else setActionError((await res.json()).error ?? 'Could not revoke that proxy');

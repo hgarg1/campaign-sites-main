@@ -5,6 +5,7 @@ import { useState, useEffect, useRef } from 'react';
 import { AdminLayout } from '@/components/admin/shared';
 import { TemplateList } from '@/components/admin/email';
 import { TemplatePreview } from '@/components/admin/email';
+import { topics } from '@/lib/live-topics';
 
 interface TemplateDetails {
   key: string;
@@ -61,7 +62,7 @@ export default function EmailTemplatesPage() {
       setCurrentTemplate(next);
       setError(null);
     },
-    { enabled: !!selectedTemplate && !loading, cadence: 'slow', topics: ['admin:email'] },
+    { enabled: !!selectedTemplate && !loading, cadence: 'slow', topics: [topics.admin.email] },
   );
 
   return (

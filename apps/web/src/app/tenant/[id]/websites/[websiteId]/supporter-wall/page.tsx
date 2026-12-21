@@ -4,6 +4,7 @@ import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { usePageError } from '@/lib/live/form';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
+import { topics } from '@/lib/live-topics';
 
 /**
  * PW-219: the supporter-wall moderation queue. Nothing a visitor sends is
@@ -73,7 +74,7 @@ export default function SupporterWallPage() {
       setCounts(d.counts);
       clearLoadError();
     },
-    { enabled: rows !== null || error !== null, paused: busy !== null, topics: [`site:${websiteId}:wall`] },
+    { enabled: rows !== null || error !== null, paused: busy !== null, topics: [topics.site(websiteId).wall] },
   );
 
   async function decide(m: Message, to: 'APPROVED' | 'REJECTED') {
@@ -85,7 +86,7 @@ export default function SupporterWallPage() {
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
       if (d.refreshed === false) setNotice('Saved. The live site could not be told to refresh, so the change may take up to an hour to show.');
-      announceChange(`site:${websiteId}:wall`);
+      announceChange(topics.site(websiteId).wall);
       await load();
     } catch (e) {
       setActionError(e instanceof Error ? e.message : 'Could not save that decision');

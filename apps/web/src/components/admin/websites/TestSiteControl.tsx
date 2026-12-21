@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useSystemAdminPermissions } from '@/hooks/use-system-admin-permissions';
 import { announceChange } from '@/lib/live';
 import { useLiveResource } from '@/lib/live/resource';
+import { topics } from '@/lib/live-topics';
 
 interface State {
   testSite: boolean;
@@ -22,7 +23,7 @@ export function TestSiteControl({ websiteId }: { websiteId: string }) {
   const [message, setMessage] = useState<string | null>(null);
   const { data: state, setData: setState } = useLiveResource<State | null>(`/api/admin/websites/${websiteId}/test-site`, null, undefined, {
     cadence: 'slow',
-    topics: [`site:${websiteId}`],
+    topics: [topics.site(websiteId).all],
     paused: saving,
   });
   // "Saved." belongs to what this person saved: once a change made elsewhere is shown, it goes.
@@ -49,7 +50,7 @@ export function TestSiteControl({ websiteId }: { websiteId: string }) {
       const next: State = { testSite: json.testSite, live: json.live };
       savedRef.current = shows(next);
       setState(next);
-      announceChange(`site:${websiteId}`);
+      announceChange(topics.site(websiteId).all);
       setMessage(json.purged === false ? 'Saved. The live site could not be refreshed; the change shows within the hour.' : 'Saved.');
     } catch (e) {
       setMessage(e instanceof Error ? e.message : 'Could not save');

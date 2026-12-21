@@ -11,6 +11,7 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { TenantLayout } from '@/components/tenant/shared';
 import { PageLoading } from '@/components/ui/Skeleton';
+import { topics } from '@/lib/live-topics';
 
 interface Row {
   id: string;
@@ -99,7 +100,7 @@ export default function ContributionsPage() {
       setCounts(json.counts ?? {});
       setError(null);
     },
-    { enabled: !loading, paused: retrying !== null, topics: [`org:${orgId}:contributions`] },
+    { enabled: !loading, paused: retrying !== null, topics: [topics.org(orgId).contributions] },
   );
 
   const retry = async (ids?: string[]) => {
@@ -110,7 +111,7 @@ export default function ContributionsPage() {
       if (!res.ok) throw new Error(json.error ?? 'Could not retry');
       setMsg(`${json.retried} sent again. The results show here as they come in.`);
       setTimeout(() => setMsg(null), 5000);
-      announceChange(`org:${orgId}:contributions`);
+      announceChange(topics.org(orgId).contributions);
       await load();
     } catch (e) {
       setMsg(e instanceof Error ? e.message : 'Could not retry');

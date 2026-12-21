@@ -4,6 +4,7 @@ import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ConfirmationModal } from '@/components/shared/ConfirmationModal';
+import { topics } from '@/lib/live-topics';
 
 interface Permission {
   id: string;
@@ -59,7 +60,7 @@ export function PermissionOverrideManager({
       setAllPermissions(data.allPermissions || []);
       setOverrides(data.overrides || []);
     },
-    { enabled: !loading, editing: showCreateModal || showDeleteModal, topics: ['admin:rbac'] },
+    { enabled: !loading, editing: showCreateModal || showDeleteModal, topics: [topics.admin.rbac] },
   );
 
   const fetchData = async () => {
@@ -134,7 +135,7 @@ export function PermissionOverrideManager({
         setExpirationDays('');
         setJustification('');
         await fetchData();
-        announceChange('admin:rbac');
+        announceChange(topics.admin.rbac);
         onOverridesUpdated?.();
       }
     } catch (error) {
@@ -156,7 +157,7 @@ export function PermissionOverrideManager({
         setDeleteTargetId(null);
         setDeleteJustification('');
         await fetchData();
-        announceChange('admin:rbac');
+        announceChange(topics.admin.rbac);
         onOverridesUpdated?.();
       }
     } catch (error) {

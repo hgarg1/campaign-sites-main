@@ -6,6 +6,7 @@ import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { SectionLoading } from '@/components/ui/Skeleton';
 import { useDialogs } from '@/components/ui/Dialogs';
+import { topics } from '@/lib/live-topics';
 
 interface Permission {
   id: string;
@@ -50,7 +51,7 @@ export default function PermissionsPage() {
     async (signal) => {
       setPermissions(await liveJson<Permission[]>(await fetch('/api/admin/rbac/permissions-list', { cache: 'no-store', signal })));
     },
-    { enabled: !loading, cadence: 'slow', topics: ['admin:rbac'] },
+    { enabled: !loading, cadence: 'slow', topics: [topics.admin.rbac] },
   );
 
   const filteredPermissions = permissions.filter(p => {

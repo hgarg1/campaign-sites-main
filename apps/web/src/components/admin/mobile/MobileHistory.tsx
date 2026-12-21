@@ -2,6 +2,7 @@
 
 import { assertLive, useLiveRefresh } from '@/lib/live';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { topics } from '@/lib/live-topics';
 
 /**
  * MOB-8: the mobile app's EAS builds and store submissions, as Expo's webhooks
@@ -144,7 +145,7 @@ export function MobileHistory() {
       if (kept.length === 0) setNext(b.next);
       setError(null);
     },
-    { enabled: items !== null || error !== null, paused: loadingMore, cadence: 'slow', topics: ['admin:mobile'] },
+    { enabled: items !== null || error !== null, paused: loadingMore, cadence: 'slow', topics: [topics.admin.mobile] },
   );
 
   const more = async () => {

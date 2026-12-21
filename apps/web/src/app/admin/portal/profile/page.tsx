@@ -9,6 +9,7 @@ import { AdminLayout } from '@/components/admin/shared';
 import { NotificationPreferences } from '@/components/admin/notifications/NotificationPreferences';
 import { MobileDevicesCard } from '@/components/admin/devices/MobileDevicesCard';
 import { startRegistration } from '@simplewebauthn/browser';
+import { topics } from '@/lib/live-topics';
 
 type SessionUser = {
   id: string;
@@ -62,7 +63,7 @@ function PasskeySection({ requirePasskey }: { requirePasskey: boolean }) {
       setCredentials(d.data ?? []);
       clearLoadError();
     },
-    { enabled: !loading, paused: registering || revoking !== null, topics: ['admin:security'] },
+    { enabled: !loading, paused: registering || revoking !== null, topics: [topics.admin.security] },
   );
 
   async function handleRegister() {
@@ -85,7 +86,7 @@ function PasskeySection({ requirePasskey }: { requirePasskey: boolean }) {
       setSuccess('Passkey registered successfully!');
       setDeviceName('');
       setTimeout(() => setSuccess(null), 4000);
-      announceChange('admin:security');
+      announceChange(topics.admin.security);
       load();
     } catch (err) {
       if (err instanceof Error && err.name === 'NotAllowedError') return;
@@ -104,7 +105,7 @@ function PasskeySection({ requirePasskey }: { requirePasskey: boolean }) {
       if (!res.ok) throw new Error(d.error ?? 'Failed to revoke');
       setSuccess('Passkey revoked.');
       setTimeout(() => setSuccess(null), 3000);
-      announceChange('admin:security');
+      announceChange(topics.admin.security);
       load();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Failed to revoke passkey');
@@ -287,7 +288,7 @@ export default function ProfilePage() {
       }
       setUser(nameDirty && user ? { ...data, name: user.name } : data);
     },
-    { enabled: !loading && user !== null, paused: saving, topics: ['profile'] },
+    { enabled: !loading && user !== null, paused: saving, topics: [topics.me.profile] },
   );
 
   const onSave = async (event: FormEvent) => {
@@ -307,7 +308,7 @@ export default function ProfilePage() {
       setUser(data);
       setName(data.name ?? '');
       setHeldName(null);
-      announceChange('profile');
+      announceChange(topics.me.profile);
       setMessage('Profile updated successfully.');
       window.dispatchEvent(new Event('user-profile-updated'));
       setTimeout(() => setMessage(null), 3000);

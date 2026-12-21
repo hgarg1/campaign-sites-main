@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { noticeEmoji } from '@campaignsites/design-tokens';
 import { tenantNoticeTarget } from '@/lib/notice-links';
 import { LiveAuthError, announceChange, useLiveRefresh } from '@/lib/live';
+import { topics } from '@/lib/live-topics';
 
 /**
  * The tenant top bar's bell. ADD-20: "For you" lists this person's own
@@ -107,7 +108,7 @@ export function TenantBell({ orgId }: { orgId: string }) {
   useEffect(() => {
     load().catch(() => undefined);
   }, [load]);
-  useLiveRefresh(load, { indicator: false, cadence: 'slow', paused: marking || pendingReads > 0, topics: ['notifications'] });
+  useLiveRefresh(load, { indicator: false, cadence: 'slow', paused: marking || pendingReads > 0, topics: [topics.me.notifications] });
 
   // Escape or a click outside closes it; Escape puts focus back on the bell.
   useEffect(() => {
@@ -153,7 +154,7 @@ export function TenantBell({ orgId }: { orgId: string }) {
           ? await fetch('/api/notifications', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ all: true, orgId, exclude: 'governance' }) })
           : await fetch(`/api/tenant/${orgId}/notifications/governance`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ all: true }) });
       if (!res.ok) setMarkFailed(true);
-      else announceChange('notifications');
+      else announceChange(topics.me.notifications);
       await load();
     } catch {
       setMarkFailed(true);
@@ -167,7 +168,7 @@ export function TenantBell({ orgId }: { orgId: string }) {
     setMine((cur) => ({ ...cur, items: cur.items.map((x) => (x.id === n.id ? { ...x, readAt: new Date().toISOString() } : x)), unread: Math.max(0, cur.unread - 1) }));
     setPendingReads((k) => k + 1);
     fetch('/api/notifications', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [n.id] }) })
-      .then((r) => r.ok && announceChange('notifications'))
+      .then((r) => r.ok && announceChange(topics.me.notifications))
       .catch(() => undefined)
       .finally(() => setPendingReads((k) => k - 1));
   };

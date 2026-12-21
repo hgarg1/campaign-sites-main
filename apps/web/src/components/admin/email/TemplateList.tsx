@@ -6,6 +6,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useToast } from '../shared/ToastContext';
 import { useSystemAdminPermissions } from '@/hooks/use-system-admin-permissions';
 import { useDialogs } from '@/components/ui/Dialogs';
+import { topics } from '@/lib/live-topics';
 
 /** As /api/admin/email/templates returns it (archived templates are not listed). */
 interface Template {
@@ -80,7 +81,7 @@ export function TemplateList({ onSelectTemplate, selectedKey }: TemplateListProp
       setTemplates(Array.isArray(data) ? data : data.templates || []);
       setError(null);
     },
-    { enabled: !loading, paused: updating !== null, cadence: 'slow', topics: ['admin:email'] },
+    { enabled: !loading, paused: updating !== null, cadence: 'slow', topics: [topics.admin.email] },
   );
 
   // POST /templates/{key}/active sets EmailTemplate.isActive. The email service
@@ -109,7 +110,7 @@ export function TemplateList({ onSelectTemplate, selectedKey }: TemplateListProp
           prev.map((t) => (t.key === template.key ? { ...t, isActive: result.isActive === true } : t)),
         );
         showToast('success', 'Updated', `“${template.name}” ${result.isActive ? 'activated' : 'deactivated'}`);
-        announceChange('admin:email');
+        announceChange(topics.admin.email);
       } catch (err) {
         showToast('error', 'Not changed', err instanceof Error ? err.message : 'Could not update template status');
       } finally {

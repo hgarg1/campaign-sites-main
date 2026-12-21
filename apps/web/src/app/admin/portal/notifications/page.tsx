@@ -5,6 +5,7 @@ import { usePageError } from '@/lib/live/form';
 import { useCallback, useEffect, useState } from 'react';
 import { AdminLayout } from '@/components/admin/shared';
 import { NotificationPreferences } from '@/components/admin/notifications/NotificationPreferences';
+import { topics } from '@/lib/live-topics';
 
 /**
  * Every notification sent to the signed-in user (the top bar's bell shows the
@@ -66,7 +67,7 @@ export default function NotificationsPage() {
       setUnreadCount(d.unreadCount ?? 0);
       clearLoadError();
     },
-    { enabled: !loading, paused: marking, topics: ['notifications'] },
+    { enabled: !loading, paused: marking, topics: [topics.me.notifications] },
   );
 
   async function markRead(body: { ids: string[] } | { all: true }) {
@@ -80,7 +81,7 @@ export default function NotificationsPage() {
         body: JSON.stringify(body),
       });
       if (!r.ok) throw new Error();
-      announceChange('notifications');
+      announceChange(topics.me.notifications);
       await load();
     } catch {
       setActionError('Failed to mark notifications as read');

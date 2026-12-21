@@ -4,6 +4,7 @@ import { liveJson, useLiveRefresh } from '@/lib/live';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { AdminLayout } from '@/components/admin/shared';
+import { topics } from '@/lib/live-topics';
 
 export default function EmailPortalPage() {
   const [stats, setStats] = useState<{
@@ -39,7 +40,7 @@ export default function EmailPortalPage() {
       setStats(await liveJson<NonNullable<typeof stats>>(await fetch('/api/admin/email/stats', { cache: 'no-store', signal })));
       setError(null);
     },
-    { enabled: !loading, cadence: 'slow', topics: ['admin:email'] },
+    { enabled: !loading, cadence: 'slow', topics: [topics.admin.email] },
   );
 
   // There is no /email/send-test or /email/settings page (the settings card said

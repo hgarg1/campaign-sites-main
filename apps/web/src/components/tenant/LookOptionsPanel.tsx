@@ -2,6 +2,7 @@
 
 import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { useCallback, useEffect, useState } from 'react';
+import { topics } from '@/lib/live-topics';
 
 /**
  * PW-237: the build designs a look for the site (direction, colors, photo
@@ -55,7 +56,7 @@ export function LookOptionsPanel({ orgId, websiteId, refreshKey }: { orgId: stri
       const body = await liveJson<{ lookOptions: LookOptions | null }>(await fetch(url, { cache: 'no-store', signal }));
       setData(body.lookOptions);
     },
-    { paused: busy !== null, cadence: 'slow', topics: [`site:${websiteId}:build`, `site:${websiteId}:look`] },
+    { paused: busy !== null, cadence: 'slow', topics: [topics.site(websiteId).build, topics.site(websiteId).look] },
   );
 
   if (!data) return null;
@@ -68,7 +69,7 @@ export function LookOptionsPanel({ orgId, websiteId, refreshKey }: { orgId: stri
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(typeof body.error === 'string' ? body.error : `HTTP ${res.status}`);
       setData({ ...data, chosen: index });
-      announceChange(`site:${websiteId}:look`);
+      announceChange(topics.site(websiteId).look);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'The look could not be changed');
     } finally {

@@ -12,6 +12,7 @@ import { liveJson, useLiveRefresh } from '@/lib/live';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { topics } from '@/lib/live-topics';
 
 interface Rule {
   resource: string;
@@ -72,7 +73,7 @@ export default function RestrictionsPage() {
       setData(await liveJson(await fetch(`/api/tenant/${orgId}/policy-explain`, { cache: 'no-store', signal })));
       setError('');
     },
-    { enabled: !loading, topics: [`org:${orgId}:policies`] },
+    { enabled: !loading, topics: [topics.org(orgId).policies] },
   );
 
   return (

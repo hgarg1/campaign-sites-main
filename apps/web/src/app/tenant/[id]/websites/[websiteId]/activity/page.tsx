@@ -5,6 +5,7 @@ import { usePageError } from '@/lib/live/form';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useParams } from 'next/navigation';
 import { ENTRY_FEATURES, FORM_DEFS, type EntryFeature, type FormField } from '@campaignsites/site-spec';
+import { topics } from '@/lib/live-topics';
 
 /**
  * PW-220: one screen for everything the engagement pack collects or
@@ -141,7 +142,7 @@ export default function ActivityPage() {
       }
       clearLoadError();
     },
-    { enabled: rows !== null, paused: busy !== null, editing: Object.values(replies).some((v) => v.trim() !== ''), topics: [`site:${websiteId}:activity`] },
+    { enabled: rows !== null, paused: busy !== null, editing: Object.values(replies).some((v) => v.trim() !== ''), topics: [topics.site(websiteId).activity] },
   );
 
   function pick(f: EntryFeature) {
@@ -160,7 +161,7 @@ export default function ActivityPage() {
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
       if (d.refreshed === false) setNotice('Saved. The live site could not be told to refresh, so the change may take a few minutes to show.');
-      announceChange(`site:${websiteId}:activity`);
+      announceChange(topics.site(websiteId).activity);
       await Promise.all([load(), loadSummary()]);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Could not save that');
@@ -187,7 +188,7 @@ export default function ActivityPage() {
       if (!r.ok) throw new Error(d.issues?.map((i: { message: string }) => i.message).join(' ') || d.error || `HTTP ${r.status}`);
       form.reset();
       setNotice(d.refreshed === false ? 'Posted. The live site could not be told to refresh, so it may take a few minutes to show.' : 'Posted. It is on the live site now.');
-      announceChange(`site:${websiteId}:activity`);
+      announceChange(topics.site(websiteId).activity);
       await Promise.all([load(), loadSummary()]);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Could not post that');

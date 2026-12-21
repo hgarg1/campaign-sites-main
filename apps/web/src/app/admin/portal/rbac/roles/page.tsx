@@ -8,6 +8,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import Link from 'next/link';
 import { SectionLoading } from '@/components/ui/Skeleton';
 import { useDialogs } from '@/components/ui/Dialogs';
+import { topics } from '@/lib/live-topics';
 
 interface Role {
   id: string;
@@ -150,7 +151,7 @@ export default function RolesPage() {
       setPermissions(permsData);
       clearLoadError();
     },
-    { enabled: !loading, editing: showCreateModal || showEditModal || showPermissionsModal, paused: isSubmitting, topics: ['admin:rbac'] },
+    { enabled: !loading, editing: showCreateModal || showEditModal || showPermissionsModal, paused: isSubmitting, topics: [topics.admin.rbac] },
   );
 
   const openCreateModal = () => {
@@ -199,7 +200,7 @@ export default function RolesPage() {
 
       const newRole = await res.json();
       setRoles([...roles, newRole]);
-      announceChange('admin:rbac');
+      announceChange(topics.admin.rbac);
       setShowCreateModal(false);
       setFormData({ name: '', description: '' });
       setActionError(null);
@@ -231,7 +232,7 @@ export default function RolesPage() {
 
       const updatedRole = await res.json();
       setRoles(roles.map(r => r.id === selectedRole.id ? updatedRole : r));
-      announceChange('admin:rbac');
+      announceChange(topics.admin.rbac);
       setShowEditModal(false);
       setSelectedRole(null);
       setActionError(null);
@@ -286,7 +287,7 @@ export default function RolesPage() {
       }
 
       setRoles(roles.filter(r => r.id !== role.id));
-      announceChange('admin:rbac');
+      announceChange(topics.admin.rbac);
       setActionError(null);
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'Failed to delete role');

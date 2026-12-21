@@ -11,6 +11,7 @@ import { ContributionWebhook } from '@/components/tenant/ContributionWebhook';
 import { useDialogs } from '@/components/ui/Dialogs';
 import { UpgradePrompt } from '@/components/tenant/billing/UpgradePrompt';
 import { errorText, refusalOf, type PlanRefusal } from '@/lib/billing/refusal-client';
+import { topics } from '@/lib/live-topics';
 
 interface ProviderDef {
   id: string;
@@ -169,7 +170,7 @@ export default function OrgIntegrationsPage() {
           body: JSON.stringify({ config: modalConfig }),
         });
         if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? 'Failed to save');
-        announceChange(`org:${orgId}:integrations`);
+        announceChange(topics.org(orgId).integrations);
         await refetch();
       } else {
         await createIntegration({

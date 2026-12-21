@@ -5,6 +5,7 @@ import { useConfirm } from '@/components/ui/ConfirmDialog';
 
 import { useState, useEffect, useCallback } from 'react';
 import { AdminLayout } from '@/components/admin/shared';
+import { topics } from '@/lib/live-topics';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -137,7 +138,7 @@ function StatsPanel() {
   // LIVE-13: counts follow votes and proposals as they happen.
   useLiveRefresh(async (signal) => setStats(await liveJson<GovernanceStats>(await fetch('/api/admin/governance/stats', { cache: 'no-store', signal }))), {
     enabled: !loading,
-    topics: ['admin:governance'],
+    topics: [topics.admin.governance],
   });
 
   const cards = [
@@ -228,7 +229,7 @@ function ConfigTab() {
       setTtlDays(ttl);
       setOriginalTtlDays(ttl);
     },
-    { enabled: !loading, editing: configDirty, paused: saving, cadence: 'slow', topics: ['admin:governance'] },
+    { enabled: !loading, editing: configDirty, paused: saving, cadence: 'slow', topics: [topics.admin.governance] },
   );
 
   useEffect(() => {
@@ -271,7 +272,7 @@ function ConfigTab() {
       setSuccess(true);
       setOriginalMaxCoParents(maxCoParents);
       setOriginalTtlDays(ttlDays);
-      announceChange('admin:governance');
+      announceChange(topics.admin.governance);
       setTimeout(() => setSuccess(false), 3000);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to save config');
@@ -392,7 +393,7 @@ function RulesTab() {
       const json = await liveJson<{ data?: GovernanceRule[] }>(await fetch('/api/admin/governance/rules', { cache: 'no-store', signal }));
       setRules(json.data ?? []);
     },
-    { enabled: !loading, editing: editingId !== null, paused: saving || bulkApplying, topics: ['admin:governance'] },
+    { enabled: !loading, editing: editingId !== null, paused: saving || bulkApplying, topics: [topics.admin.governance] },
   );
 
   const startEdit = (rule: GovernanceRule) => {
@@ -422,7 +423,7 @@ function RulesTab() {
       if (!res.ok) throw new Error(`Save failed: ${res.status}`);
       const updated: GovernanceRule = await res.json();
       setRules((prev) => prev.map((r) => (r.id === id ? updated : r)));
-      announceChange('admin:governance');
+      announceChange(topics.admin.governance);
       setEditingId(null);
       setEditState({});
     } catch (e) {
@@ -451,7 +452,7 @@ function RulesTab() {
         )
       );
       const failed = results.filter((r) => r.status === 'rejected');
-      announceChange('admin:governance');
+      announceChange(topics.admin.governance);
       await loadRules();
       if (failed.length > 0) {
         setError(`${failed.length} rule(s) failed to update. Reload to verify.`);
@@ -715,7 +716,7 @@ function ProposalSlideOver({ proposalId, onClose }: ProposalSlideOverProps) {
       const d = await liveJson<{ data?: GovernanceProposalDetail }>(await fetch(`/api/admin/governance/proposals/${proposalId}`, { cache: 'no-store', signal }));
       setDetail(d.data ?? null);
     },
-    { enabled: !!proposalId && !loading, indicator: false, topics: ['admin:governance'] },
+    { enabled: !!proposalId && !loading, indicator: false, topics: [topics.admin.governance] },
   );
 
   if (!proposalId) return null;
@@ -909,7 +910,7 @@ function ProposalsTab() {
       setProposals(json.data ?? []);
       setTotal(json.total ?? 0);
     },
-    { enabled: !loading, paused: resolving !== null || asking, topics: ['admin:governance'] },
+    { enabled: !loading, paused: resolving !== null || asking, topics: [topics.admin.governance] },
   );
 
   const forceResolve = async (id: string, decision: 'APPROVED' | 'REJECTED') => {
@@ -951,7 +952,7 @@ function ProposalsTab() {
       const out = (await res.json().catch(() => ({}))) as { ownerOrgIds?: string[] };
       const p = proposals.find((x) => x.id === id);
       const orgs = new Set([p?.childOrg?.id, p?.initiatorOrg?.id, ...(out.ownerOrgIds ?? [])].filter((o): o is string => !!o));
-      announceChange('admin:governance', 'admin:hierarchy', 'notifications', ...[...orgs].map((o) => `org:${o}`));
+      announceChange(topics.admin.governance, topics.admin.hierarchy, topics.me.notifications, ...[...orgs].map((o) => topics.org(o).all));
       await loadProposals(statusFilter, page);
       setForceSuccess(`Proposal force-${decision.toLowerCase()} successfully.`);
       setTimeout(() => setForceSuccess(''), 4000);

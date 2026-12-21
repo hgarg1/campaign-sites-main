@@ -5,6 +5,8 @@ import { publishWebsite, releaseSummary } from '@campaignsites/provisioning-core
 import { afterAdditionLive } from '@/lib/addition-approval';
 import { reconcileStale } from '@/lib/addition-stale';
 import { publishRefusal, refusalResponse } from '@/lib/billing/gates';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,6 +53,9 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
         { status: result.status },
       );
     }
+    // A new live site outdates the previews made on the old one: the additions pages look again,
+    // and the look finds them stale (reconcileStale) and announces each.
+    if (result.action !== 'unchanged') publishSoon(topics.site(access.website!.id).additions);
     if (result.additionWentLive) {
       // The draft gets the section and the requester hears it is live (not again on a rollback); never fails the publish.
       await afterAdditionLive({ orgId: params.orgId, websiteId: access.website!.id, releaseId: result.release.id, userId: access.userId }).catch(() => undefined);

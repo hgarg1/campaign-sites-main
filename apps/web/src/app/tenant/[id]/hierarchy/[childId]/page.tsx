@@ -9,6 +9,7 @@ import { PageLoading } from '@/components/ui/Skeleton';
 import { useDialogs } from '@/components/ui/Dialogs';
 import { SuspendedByNote } from '@/components/tenant/SuspendedByNote';
 import { POLICY_ACTION_HINTS, policyActionLabel } from '@/lib/policy-action-labels';
+import { topics } from '@/lib/live-topics';
 
 interface PolicyRule {
   resource: string;
@@ -196,7 +197,7 @@ export default function ChildOrgPage() {
         const data = await res.json().catch(() => ({}));
         void dialogs.alert({ title: "It wasn't suspended", body: data.error ?? 'Something went wrong. Try again.', emoji: '⏸️', tone: 'danger', okLabel: 'OK' });
       }
-      announceChange(`org:${orgId}:hierarchy`, `org:${childId}`);
+      announceChange(topics.org(orgId).hierarchy, topics.org(childId).all);
       await fetchAll(true).catch(() => undefined);
     } finally { setActionLoading(null); }
   };
@@ -210,7 +211,7 @@ export default function ChildOrgPage() {
         const data = await res.json().catch(() => ({}));
         void dialogs.alert({ title: "It wasn't reactivated", body: data.error ?? 'Something went wrong. Try again.', emoji: '▶️', tone: 'danger', okLabel: 'OK' });
       }
-      announceChange(`org:${orgId}:hierarchy`, `org:${childId}`);
+      announceChange(topics.org(orgId).hierarchy, topics.org(childId).all);
       await fetchAll(true).catch(() => undefined);
     } finally { setActionLoading(null); }
   };
@@ -256,7 +257,7 @@ export default function ChildOrgPage() {
       assertLive(res);
       if (res.ok) setPolicy((await res.json()).policy);
     },
-    { enabled: !loading && (accessOk === true || lostWhileOpen), editing: policyEdit, paused: actionLoading !== null || policySaving, topics: [`org:${childId}`, `org:${orgId}:hierarchy`] },
+    { enabled: !loading && (accessOk === true || lostWhileOpen), editing: policyEdit, paused: actionLoading !== null || policySaving, topics: [topics.org(childId).all, topics.org(orgId).hierarchy] },
   );
 
   const savePolicy = async () => {
@@ -274,7 +275,7 @@ export default function ChildOrgPage() {
       } else {
         const d = await res.json();
         setPolicy(d.policy);
-        announceChange(`org:${childId}:policies`, `org:${orgId}:hierarchy`);
+        announceChange(topics.org(childId).policies, topics.org(orgId).hierarchy);
         setPolicyEdit(false);
         setPolicyMsg('Policy saved.');
         setTimeout(() => setPolicyMsg(null), 3000);
@@ -286,7 +287,7 @@ export default function ChildOrgPage() {
     setPolicySaving(true);
     try {
       await globalThis.fetch(`/api/tenant/${orgId}/children/${childId}/policy`, { method: 'DELETE' });
-      announceChange(`org:${childId}:policies`, `org:${orgId}:hierarchy`);
+      announceChange(topics.org(childId).policies, topics.org(orgId).hierarchy);
       setPolicy(null);
       setEditRules([]);
       setEditNote('');

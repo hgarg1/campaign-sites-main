@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { announceChange, liveJson, useLiveRefresh } from '@/lib/live';
 import { LiveIndicator } from '@/components/ui/LiveIndicator';
+import { topics } from '@/lib/live-topics';
 
 interface TopBarProps {
   title: string;
@@ -62,7 +63,7 @@ export function TopBar({ title, subtitle, onMenuClick }: TopBarProps) {
   useEffect(() => {
     fetchCount().catch(() => undefined);
   }, [fetchCount]);
-  useLiveRefresh((signal) => (notifOpen ? fetchNotifs(signal) : fetchCount(signal)), { indicator: false, cadence: 'slow', topics: ['notifications'] });
+  useLiveRefresh((signal) => (notifOpen ? fetchNotifs(signal) : fetchCount(signal)), { indicator: false, cadence: 'slow', topics: [topics.me.notifications] });
 
   // Close bell dropdown on outside click
   useEffect(() => {
@@ -213,7 +214,7 @@ export function TopBar({ title, subtitle, onMenuClick }: TopBarProps) {
                               headers: { 'Content-Type': 'application/json' },
                               body: JSON.stringify({ all: true }),
                             });
-                            announceChange('notifications');
+                            announceChange(topics.me.notifications);
                             await fetchNotifs();
                           } catch {} finally { setMarkingRead(false); }
                         }}

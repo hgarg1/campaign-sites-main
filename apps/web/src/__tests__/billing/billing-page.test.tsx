@@ -69,7 +69,8 @@ async function mount() {
 }
 const text = () => host.textContent ?? '';
 const button = (label: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.includes(label));
-const posts = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST').map(([url, init]) => [url, init.body ? JSON.parse(init.body) : undefined]);
+// The tab's live-socket ticket (PUSH-4) is no billing action.
+const posts = () => fetchMock.mock.calls.filter(([url, init]) => init?.method === 'POST' && url !== '/api/live/ticket').map(([url, init]) => [url, init.body ? JSON.parse(init.body) : undefined]);
 
 beforeEach(() => {
   jest.clearAllMocks();

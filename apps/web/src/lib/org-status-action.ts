@@ -6,6 +6,7 @@
  * than carry on as if the change happened.
  */
 import { announceChange } from '@/lib/live';
+import { topics } from '@/lib/live-topics';
 
 export type OrgStatusAction = 'suspend' | 'deactivate' | 'reactivate';
 
@@ -31,5 +32,5 @@ export async function changeOrgStatus(orgId: string, action: OrgStatusAction, ju
   // the hierarchy pages of the organizations above it, which show its status (LIVE-16).
   const body = (await res.json().catch(() => null)) as { aboveOrgIds?: unknown } | null;
   const above = Array.isArray(body?.aboveOrgIds) ? body.aboveOrgIds.filter((id): id is string => typeof id === 'string') : [];
-  announceChange(`org:${orgId}`, 'admin:organizations', 'admin:hierarchy', ...above.map((id) => `org:${id}:hierarchy`));
+  announceChange(topics.org(orgId).all, topics.admin.organizations, topics.admin.hierarchy, ...above.map((id) => topics.org(id).hierarchy));
 }

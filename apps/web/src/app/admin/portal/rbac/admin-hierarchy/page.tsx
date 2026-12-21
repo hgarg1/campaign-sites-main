@@ -16,6 +16,7 @@ import { AdminLayout } from '@/components/admin/shared/AdminLayout';
 import { ReactFlowProvider } from 'reactflow';
 import { AdminHierarchyGraph } from '@/components/admin/rbac/AdminHierarchyGraph';
 import type { Node, Edge } from 'reactflow';
+import { topics } from '@/lib/live-topics';
 
 interface HierarchyData {
   nodes: Node[];
@@ -87,7 +88,7 @@ export default function AdminHierarchyPage() {
       } else setNewer(next);
     },
     // Paused while a save or 🔄 is under way: their answer is the newest, and a background one must not drop it.
-    { enabled: !loading && hierarchyData !== null, paused: saving || refreshing, topics: ['admin:rbac'] },
+    { enabled: !loading && hierarchyData !== null, paused: saving || refreshing, topics: [topics.admin.rbac] },
   );
   // Edits discarded (or saved) with a newer version waiting: show it now, there is nothing to keep.
   useEffect(() => {
@@ -164,7 +165,7 @@ export default function AdminHierarchyPage() {
       }
 
       // Refetch hierarchy after successful save
-      announceChange('admin:rbac');
+      announceChange(topics.admin.rbac);
       await fetchHierarchy('saved');
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Unknown error');

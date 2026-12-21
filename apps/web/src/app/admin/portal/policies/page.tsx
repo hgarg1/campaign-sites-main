@@ -6,6 +6,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { AdminLayout } from '@/components/admin/shared';
 import { useDialogs } from '@/components/ui/Dialogs';
 import { POLICY_ACTION_HINTS, policyActionLabel } from '@/lib/policy-action-labels';
+import { topics } from '@/lib/live-topics';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -323,7 +324,7 @@ export default function PoliciesPage() {
       setPolicies(d.data ?? []);
       clearLoadError();
     },
-    { enabled: !loading, editing: modal !== null, paused: deleting !== null, topics: ['admin:policies'] },
+    { enabled: !loading, editing: modal !== null, paused: deleting !== null, topics: [topics.admin.policies] },
   );
 
   async function handleDelete(policyId: string) {
@@ -337,7 +338,7 @@ export default function PoliciesPage() {
         throw new Error(err.error ?? 'Delete failed');
       }
       setSuccess('Policy deleted.');
-      announceChange('admin:policies');
+      announceChange(topics.admin.policies);
       setTimeout(() => setSuccess(null), 3000);
       load();
     } catch (err) {
@@ -449,7 +450,7 @@ export default function PoliciesPage() {
       {modal && (
         <PolicyModal
           initial={modal === 'create' ? undefined : (modal as Policy)}
-          onSave={() => { setModal(null); announceChange('admin:policies'); load(); setSuccess('Policy saved.'); setTimeout(() => setSuccess(null), 3000); }}
+          onSave={() => { setModal(null); announceChange(topics.admin.policies); load(); setSuccess('Policy saved.'); setTimeout(() => setSuccess(null), 3000); }}
           onClose={() => setModal(null)}
         />
       )}
