@@ -112,7 +112,7 @@ export default function PasskeysPage() {
 
   return (
     <AdminLayout title="My Passkeys" subtitle="Manage your passkey credentials">
-      <div className="max-w-2xl mx-auto px-4 py-8">
+      <div className="max-w-2xl mx-auto py-2 sm:px-4 sm:py-8">
         <h1 className="text-2xl font-bold text-gray-900 mb-1">My Passkeys</h1>
         <p className="text-sm text-gray-500 mb-6">
           Passkeys use your device&apos;s biometrics or PIN to sign in — no password needed.
@@ -125,27 +125,27 @@ export default function PasskeysPage() {
         )}
         {error && (
           <div className="mb-4 px-4 py-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm flex items-center justify-between">
-            <span>{error}</span>
-            <button type="button" onClick={() => setActionError(null)} className="ml-2 text-red-400 hover:text-red-600">×</button>
+            <span className="min-w-0 break-words">{error}</span>
+            <button type="button" onClick={() => setActionError(null)} className="ml-2 min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 shrink-0 text-red-400 hover:text-red-600">×</button>
           </div>
         )}
 
         {/* Register new passkey */}
-        <div className="bg-white border border-gray-200 rounded-xl p-5 mb-6 shadow-raised">
+        <div className="bg-white border border-gray-200 rounded-xl p-4 sm:p-5 mb-6 shadow-raised">
           <h2 className="text-base font-semibold text-gray-800 mb-3">Register a New Passkey</h2>
-          <div className="flex gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row">
             <input
               type="text"
               value={deviceName}
               onChange={(e) => setDeviceName(e.target.value)}
               placeholder="Device name (e.g. MacBook Touch ID)"
-              className="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="min-h-11 sm:min-h-0 min-w-0 flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               disabled={registering}
             />
             <button type="button"
               onClick={handleRegister}
               disabled={registering}
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50 whitespace-nowrap"
+              className="min-h-11 sm:min-h-0 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50 whitespace-nowrap"
             >
               {registering ? 'Registering…' : '+ Register Passkey'}
             </button>
@@ -169,9 +169,9 @@ export default function PasskeysPage() {
           ) : (
             <ul className="divide-y divide-gray-100">
               {active.map((c) => (
-                <li key={c.id} className="flex items-center justify-between px-5 py-3">
-                  <div>
-                    <p className="text-sm font-medium text-gray-800">{c.deviceName ?? 'Unnamed device'}</p>
+                <li key={c.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-gray-800 break-words">{c.deviceName ?? 'Unnamed device'}</p>
                     <p className="text-xs text-gray-400">
                       Registered {formatDate(c.createdAt)} · Last used {formatDate(c.lastUsedAt)}
                     </p>
@@ -182,7 +182,7 @@ export default function PasskeysPage() {
                   <button type="button"
                     onClick={() => handleRevoke(c.id)}
                     disabled={revoking === c.id}
-                    className="ml-4 px-3 py-1.5 text-xs text-red-600 border border-red-200 rounded-lg hover:bg-red-50 disabled:opacity-50"
+                    className="min-h-11 self-start sm:min-h-0 sm:self-auto sm:shrink-0 sm:ml-4 px-3 py-1.5 text-xs text-red-600 border border-red-200 rounded-lg hover:bg-red-50 disabled:opacity-50"
                   >
                     {revoking === c.id ? 'Revoking…' : 'Revoke'}
                   </button>
@@ -199,9 +199,9 @@ export default function PasskeysPage() {
             </div>
             <ul className="divide-y divide-gray-100">
               {revoked.map((c) => (
-                <li key={c.id} className="flex items-center px-5 py-3 opacity-50">
-                  <div>
-                    <p className="text-sm text-gray-600 line-through">{c.deviceName ?? 'Unnamed'}</p>
+                <li key={c.id} className="flex items-center px-4 sm:px-5 py-3 opacity-50">
+                  <div className="min-w-0">
+                    <p className="text-sm text-gray-600 line-through break-words">{c.deviceName ?? 'Unnamed'}</p>
                     <p className="text-xs text-gray-400">Revoked {formatDate(c.revokedAt)}</p>
                   </div>
                 </li>

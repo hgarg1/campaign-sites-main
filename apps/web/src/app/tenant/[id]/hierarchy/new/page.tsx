@@ -126,7 +126,7 @@ export default function NewChildOrgPage() {
           ← Back to Hierarchy
         </Link>
 
-        <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
           <h2 className="text-lg font-bold text-gray-900 mb-6">New Child Organization</h2>
 
           <div role="status">

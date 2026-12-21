@@ -74,19 +74,19 @@ export function PerformanceMonitor({ metrics, loading }: PerformanceMonitorProps
   return (
     <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
       {/* Header */}
-      <div className="px-6 py-4 border-b border-gray-200 bg-gray-50">
+      <div className="px-4 sm:px-6 py-4 border-b border-gray-200 bg-gray-50">
         <h3 className="text-lg font-semibold text-gray-900">Performance Metrics</h3>
         <p className="text-sm text-gray-600 mt-1">Latency percentiles across system components</p>
       </div>
 
       {/* Metrics Grid */}
-      <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div className="p-4 sm:p-6 grid grid-cols-1 md:grid-cols-2 gap-6">
         {performanceCategories.map((category, index) => {
           const categoryMetrics = metrics[category.key];
           const colors = colorClasses[category.color as keyof typeof colorClasses];
           if (!categoryMetrics) {
             return (
-              <div key={category.key} className={`rounded-lg border-2 ${colors.border} ${colors.bg} p-6`}>
+              <div key={category.key} className={`rounded-lg border-2 ${colors.border} ${colors.bg} p-4 sm:p-6`}>
                 <div className="flex items-center gap-3">
                   <div className="text-3xl">{category.icon}</div>
                   <div>
@@ -109,18 +109,18 @@ export function PerformanceMonitor({ metrics, loading }: PerformanceMonitorProps
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.2, delay: Math.min(index, 6) * 0.04 }}
-              className={`rounded-lg border-2 ${colors.border} ${colors.bg} p-6`}
+              className={`rounded-lg border-2 ${colors.border} ${colors.bg} p-4 sm:p-6`}
             >
               {/* Header */}
-              <div className="flex items-start justify-between mb-4">
-                <div className="flex items-center gap-3">
+              <div className="flex items-start justify-between gap-3 mb-4">
+                <div className="flex min-w-0 items-center gap-3">
                   <div className="text-3xl">{category.icon}</div>
-                  <div>
+                  <div className="min-w-0">
                     <h4 className={`font-semibold ${colors.text}`}>{category.label}</h4>
                     <p className="text-sm text-gray-600 mt-0.5">{category.description}</p>
                   </div>
                 </div>
-                <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${status.color}`}>
+                <span className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-medium ${status.color}`}>
                   {status.label}
                 </span>
               </div>
@@ -183,7 +183,7 @@ export function PerformanceMonitor({ metrics, loading }: PerformanceMonitorProps
       </div>
 
       {/* Footer */}
-      <div className="px-6 py-3 bg-gray-50 border-t border-gray-200">
+      <div className="px-4 sm:px-6 py-3 bg-gray-50 border-t border-gray-200">
         <p className="text-xs text-gray-500">
           Auto-refreshes every minute · Percentiles over the last 24 hours, from recorded stage durations and model calls
         </p>

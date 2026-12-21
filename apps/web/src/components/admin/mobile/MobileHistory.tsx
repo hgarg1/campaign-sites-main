@@ -171,7 +171,7 @@ export function MobileHistory() {
   const select = 'rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500';
 
   return (
-    <section className="bg-white rounded-xl border border-gray-200 p-6" aria-labelledby="mobile-history">
+    <section className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6" aria-labelledby="mobile-history">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 id="mobile-history" className="text-base font-semibold text-gray-900">Builds and store submissions</h2>

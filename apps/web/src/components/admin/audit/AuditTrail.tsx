@@ -161,7 +161,7 @@ function TimelineRow({ row, onOpen }: { row: AuditLogRow; onOpen: () => void }) 
           </span>
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-sm text-gray-700">
+          <span className="block break-words text-sm text-gray-700">
             <span className="font-medium text-gray-900">{who}</span>{' '}
             <span className={isView(row.action) ? 'text-gray-500' : 'font-semibold text-gray-900'}>{humanizeAction(row.action).toLowerCase()}</span>
             {row.resourceName && (
@@ -366,7 +366,7 @@ function AuditTrailView() {
       </div>
 
       {/* Activity */}
-      <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+      <section className="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5 shadow-sm">
         <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold text-gray-900">Activity</h2>
@@ -450,9 +450,9 @@ function AuditTrailView() {
           </div>
 
           {error ? (
-            <div className="flex items-center justify-between bg-red-50 px-5 py-4 text-sm text-red-700">
-              <span>Couldn’t load the audit trail: {error}</span>
-              <button type="button" onClick={reload} className="font-medium underline">
+            <div className="flex items-center justify-between gap-3 bg-red-50 px-4 sm:px-5 py-4 text-sm text-red-700">
+              <span className="min-w-0 break-words">Couldn’t load the audit trail: {error}</span>
+              <button type="button" onClick={reload} className="min-h-11 sm:min-h-0 shrink-0 font-medium underline">
                 Retry
               </button>
             </div>
@@ -505,13 +505,13 @@ function AuditTrailView() {
 
           {pagination && pagination.totalPages > 1 && (
             <div className="flex items-center justify-between border-t border-gray-100 px-4 py-3 text-sm">
-              <button type="button" onClick={() => setPage((p) => p - 1)} disabled={page <= 1 || loading} className="rounded-lg px-3 py-1.5 font-medium text-blue-700 hover:bg-blue-50 disabled:text-gray-300 disabled:hover:bg-transparent">
+              <button type="button" onClick={() => setPage((p) => p - 1)} disabled={page <= 1 || loading} className="min-h-11 sm:min-h-0 rounded-lg px-3 py-1.5 font-medium text-blue-700 hover:bg-blue-50 disabled:text-gray-300 disabled:hover:bg-transparent">
                 ← Newer
               </button>
               <span className="tabular-nums text-gray-500">
                 Page {pagination.page} of {pagination.totalPages}
               </span>
-              <button type="button" onClick={() => setPage((p) => p + 1)} disabled={page >= pagination.totalPages || loading} className="rounded-lg px-3 py-1.5 font-medium text-blue-700 hover:bg-blue-50 disabled:text-gray-300 disabled:hover:bg-transparent">
+              <button type="button" onClick={() => setPage((p) => p + 1)} disabled={page >= pagination.totalPages || loading} className="min-h-11 sm:min-h-0 rounded-lg px-3 py-1.5 font-medium text-blue-700 hover:bg-blue-50 disabled:text-gray-300 disabled:hover:bg-transparent">
                 Older →
               </button>
             </div>

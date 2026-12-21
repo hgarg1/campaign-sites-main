@@ -55,7 +55,7 @@ export default function UsagePage() {
             {data.history.length === 0 ? (
               <p className="p-4 text-sm text-gray-600">Nothing yet: this is your organization&apos;s first month.</p>
             ) : (
-              <table className="mt-2 min-w-full text-sm">
+              <table className="mt-2 min-w-full max-sm:min-w-[36rem] text-sm">
                 <thead className="bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
                   <tr>
                     <th scope="col" className="px-4 py-3">Month</th>

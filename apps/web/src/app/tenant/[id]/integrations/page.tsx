@@ -242,7 +242,7 @@ export default function OrgIntegrationsPage() {
         <span>Credentials are encrypted at rest. Secret fields are masked after saving.</span>
       </div>
 
-      <div className="mb-4 flex items-center justify-between">
+      <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-gray-500">These apply to every website in this organization, unless a website sets up its own integration of the same kind.</p>
         {msg && (
           <p className={`text-sm ${msgError ? 'text-red-700' : 'text-green-700'}`} role={msgError ? 'alert' : 'status'}>
@@ -262,12 +262,12 @@ export default function OrgIntegrationsPage() {
 
             return (
               <div key={provider.id} className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-                <div className="flex items-center justify-between p-6">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-4 sm:p-6">
                   {/* Left: icon + name + description + type */}
-                  <div className="flex items-center gap-4">
+                  <div className="flex min-w-0 items-center gap-3 sm:gap-4">
                     <span className="text-2xl">{provider.icon}</span>
-                    <div>
-                      <div className="flex items-center gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
                         <p className="font-semibold text-gray-900">{provider.name}</p>
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${TYPE_BADGE[provider.type] ?? 'bg-gray-100 text-gray-600'}`}>
                           {provider.type}
@@ -284,7 +284,7 @@ export default function OrgIntegrationsPage() {
                   </div>
 
                   {/* Right: actions */}
-                  <div className="flex items-center gap-3 flex-shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 sm:gap-3 sm:flex-shrink-0">
                     {existing ? (
                       <>
                         <span className={`px-2 py-1 rounded-full text-xs font-medium ${existing.isActive ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-700'}`}>
@@ -295,7 +295,7 @@ export default function OrgIntegrationsPage() {
                         <button type="button"
                           onClick={() => handleTest(existing.id)}
                           disabled={testing === existing.id}
-                          className="text-xs font-medium px-2 py-1 rounded border border-brand-200 text-brand hover:bg-brand-50 disabled:opacity-50 flex items-center gap-1"
+                          className="min-h-11 sm:min-h-0 text-xs font-medium px-2 py-1 rounded border border-brand-200 text-brand hover:bg-brand-50 disabled:opacity-50 flex items-center gap-1"
                         >
                           {testing === existing.id ? (
                             <><span className="animate-spin inline-block">⟳</span> Testing…</>
@@ -305,20 +305,20 @@ export default function OrgIntegrationsPage() {
                         {/* Edit credentials */}
                         <button type="button"
                           onClick={() => openModal(provider)}
-                          className="text-xs font-medium px-2 py-1 rounded border border-gray-200 text-gray-600 hover:bg-gray-50"
+                          className="min-h-11 sm:min-h-0 text-xs font-medium px-2 py-1 rounded border border-gray-200 text-gray-600 hover:bg-gray-50"
                         >
                           Edit
                         </button>
 
                         <button type="button"
                           onClick={() => handleToggle(existing.id, !existing.isActive)}
-                          className="text-xs font-medium px-2 py-1 rounded border border-gray-200 text-gray-600 hover:bg-gray-50"
+                          className="min-h-11 sm:min-h-0 text-xs font-medium px-2 py-1 rounded border border-gray-200 text-gray-600 hover:bg-gray-50"
                         >
                           {existing.isActive ? 'Disable' : 'Enable'}
                         </button>
                         <button type="button"
                           onClick={() => handleDelete(existing.id, provider.name)}
-                          className="text-xs font-medium px-2 py-1 rounded border border-red-200 text-red-600 hover:bg-red-50"
+                          className="min-h-11 sm:min-h-0 text-xs font-medium px-2 py-1 rounded border border-red-200 text-red-600 hover:bg-red-50"
                         >
                           Remove
                         </button>
@@ -328,7 +328,7 @@ export default function OrgIntegrationsPage() {
                         <span className="text-xs text-gray-400">Not configured</span>
                         <button type="button"
                           onClick={() => openModal(provider)}
-                          className="text-xs font-medium px-3 py-1.5 rounded bg-brand text-white hover:bg-brand-700"
+                          className="min-h-11 sm:min-h-0 text-xs font-medium px-3 py-1.5 rounded bg-brand text-white hover:bg-brand-700"
                         >
                           Configure
                         </button>
@@ -384,7 +384,7 @@ export default function OrgIntegrationsPage() {
       {/* ── Configure / Edit Modal ── */}
       {modalProvider && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl border border-gray-200 p-6 w-full max-w-md shadow-overlay">
+          <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6 w-full max-w-md shadow-overlay">
             <h3 className="text-lg font-bold text-gray-900 mb-1">
               Configure {modalProvider.name}
             </h3>

@@ -64,7 +64,7 @@ export function TenantNavigation({ orgId, onNavigate }: TenantNavigationProps) {
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 0.5 }}
-        className="flex-shrink-0 p-6 border-b border-slate-700"
+        className="flex-shrink-0 p-4 sm:p-6 border-b border-slate-700"
       >
         <Link href={`/tenant/${orgId}`} className="flex items-center gap-2">
           <span className="text-2xl">{AREA.organization}</span>

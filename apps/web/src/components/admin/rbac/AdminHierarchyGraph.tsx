@@ -117,7 +117,7 @@ export function AdminHierarchyGraph({
 
   return (
     <motion.div
-      className="w-full h-[600px] border border-gray-200 rounded-xl overflow-hidden bg-gray-50"
+      className="w-full h-[420px] sm:h-[600px] border border-gray-200 rounded-xl overflow-hidden bg-gray-50"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.2 }}

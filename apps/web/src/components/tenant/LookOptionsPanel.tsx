@@ -77,7 +77,7 @@ export function LookOptionsPanel({ orgId, websiteId, refreshKey }: { orgId: stri
   };
 
   return (
-    <div className="bg-white rounded-xl border border-gray-200 p-6">
+    <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
       <h3 className="text-sm font-semibold text-gray-900 mb-1">Look</h3>
       <p className="text-xs text-gray-600 mb-3">
         The build designed {data.options.length} looks for your site. Pick one for your draft; it goes live when you next publish, and later builds keep it.

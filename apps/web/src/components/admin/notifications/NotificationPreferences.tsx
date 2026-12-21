@@ -26,7 +26,7 @@ const CHANNELS = [
 
 function Toggle({ checked, onChange, disabled, label }: { checked: boolean; onChange: (on: boolean) => void; disabled: boolean; label: string }) {
   return (
-    <label className="relative inline-flex items-center cursor-pointer flex-shrink-0">
+    <label className="relative inline-flex min-h-11 sm:min-h-0 items-center cursor-pointer flex-shrink-0">
       <input
         type="checkbox"
         checked={checked}
@@ -164,7 +164,7 @@ export function NotificationPreferences() {
 
   return (
     <div className="mt-8">
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex items-start justify-between gap-3 mb-4 sm:items-center">
         <div>
           <h2 className="text-lg font-bold text-gray-900">Notification Preferences</h2>
           <p className="text-sm text-gray-500">Choose where you are told, and about what. Saved to your account, so it applies on every device.</p>
@@ -190,12 +190,12 @@ export function NotificationPreferences() {
       ) : !loaded ? null : (
         <div className="space-y-4">
           <div className="bg-white border border-gray-200 rounded-xl shadow-raised overflow-hidden">
-            <div className="px-5 py-3 bg-gray-50 border-b border-gray-100">
+            <div className="px-4 sm:px-5 py-3 bg-gray-50 border-b border-gray-100">
               <h3 className="text-sm font-semibold text-gray-700">Where you’re notified</h3>
             </div>
             <ul className="divide-y divide-gray-100">
               {CHANNELS.map(({ key, label, help }) => (
-                <li key={key} className="flex items-center justify-between gap-4 px-5 py-3">
+                <li key={key} className="flex items-center justify-between gap-4 px-4 sm:px-5 py-3">
                   <div className="min-w-0">
                     <p className="text-sm text-gray-700">{label}</p>
                     <p className="text-xs text-gray-500">{help}</p>
@@ -209,15 +209,15 @@ export function NotificationPreferences() {
           {/* Per-type toggles by category */}
           {NOTIFICATION_CATEGORIES.map((cat) => (
             <div key={cat.label} className="bg-white border border-gray-200 rounded-xl shadow-raised overflow-hidden">
-              <div className="px-5 py-3 bg-gray-50 border-b border-gray-100">
+              <div className="px-4 sm:px-5 py-3 bg-gray-50 border-b border-gray-100">
                 <h3 className="text-sm font-semibold text-gray-700">{cat.label}</h3>
               </div>
               <ul className="divide-y divide-gray-100">
                 {cat.types.map(({ key, label }) => {
                   const enabled = !disabledTypes.includes(key);
                   return (
-                    <li key={key} className="flex items-center justify-between px-5 py-3">
-                      <span className="text-sm text-gray-700">{label}</span>
+                    <li key={key} className="flex items-center justify-between gap-4 px-4 sm:px-5 py-3">
+                      <span className="min-w-0 text-sm text-gray-700">{label}</span>
                       <Toggle checked={enabled} onChange={(on) => handleTypeToggle(key, on)} disabled={saving} label={label} />
                     </li>
                   );

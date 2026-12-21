@@ -181,22 +181,22 @@ export default function AdditionsPage() {
               </div>
             </div>
             {shown.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-gray-300 p-6 text-center text-sm text-gray-600">{view === 'open' ? 'Nothing open.' : 'Nothing finished yet.'}</p>
+              <p className="rounded-xl border border-dashed border-gray-300 p-4 sm:p-6 text-center text-sm text-gray-600">{view === 'open' ? 'Nothing open.' : 'Nothing finished yet.'}</p>
             ) : (
               <ul className="divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200 bg-white">
                 {shown.map((a) => (
                   <li key={a.id}>
-                    <Link href={detail(a.id)} className="flex flex-col gap-1 px-5 py-4 hover:bg-gray-50 focus:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-ring sm:flex-row sm:items-center sm:gap-4">
+                    <Link href={detail(a.id)} className="flex flex-col gap-1 px-4 sm:px-5 py-4 hover:bg-gray-50 focus:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-ring sm:flex-row sm:items-center sm:gap-4">
                       <div className="min-w-0 flex-1">
-                        <p className="flex min-w-0 items-center gap-2">
-                          <span className="truncate font-medium text-gray-900">{a.title}</span>
+                        <p className="flex min-w-0 items-center gap-2 max-sm:flex-wrap max-sm:gap-y-1">
+                          <span className="min-w-0 font-medium text-gray-900 max-sm:break-words sm:truncate">{a.title}</span>
                           {forMe(a) && <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">Needs your decision</span>}
                         </p>
-                        <p className="truncate text-sm text-gray-600">{nextStep(a).lead}</p>
+                        <p className="text-sm text-gray-600 sm:truncate">{nextStep(a).lead}</p>
                         {(() => {
                           const t = targetText(a, index.pages.find((p) => p.slug === a.pageSlug));
                           return (
-                            <p className="mt-0.5 truncate text-xs text-gray-500">
+                            <p className="mt-0.5 text-xs text-gray-500 sm:truncate">
                               <span aria-hidden="true">{t.emoji} </span>
                               {t.text}
                             </p>

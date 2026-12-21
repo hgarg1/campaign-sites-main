@@ -66,14 +66,14 @@ export default function WebsitePagesPage() {
             {data.map(page => (
               <div key={page.id}>
                 <div
-                  className={`flex items-center justify-between px-6 py-4 cursor-pointer hover:bg-gray-50 transition-colors ${editingId === page.id ? 'bg-brand-50' : ''}`}
+                  className={`flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3 px-4 sm:px-6 py-4 cursor-pointer hover:bg-gray-50 transition-colors ${editingId === page.id ? 'bg-brand-50' : ''}`}
                   onClick={() => editingId === page.id ? cancelEdit() : startEdit(page)}
                 >
-                  <div>
-                    <p className="font-medium text-gray-900">{page.title}</p>
-                    <p className="text-xs text-gray-500">{page.path}</p>
+                  <div className="min-w-0">
+                    <p className="font-medium text-gray-900 break-words">{page.title}</p>
+                    <p className="text-xs text-gray-500 break-all">{page.path}</p>
                   </div>
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-3 sm:shrink-0">
                     <span className="text-xs text-gray-400">{page.updatedAt ? new Date(page.updatedAt).toLocaleDateString() : ''}</span>
                     <button type="button"
                       onClick={e => { e.stopPropagation(); editingId === page.id ? cancelEdit() : startEdit(page); }}
@@ -85,8 +85,8 @@ export default function WebsitePagesPage() {
                 </div>
 
                 {editingId === page.id && (
-                  <div className="px-6 py-4 bg-brand-50 border-t border-brand-100">
-                    <div className="grid grid-cols-2 gap-4 mb-4">
+                  <div className="px-4 sm:px-6 py-4 bg-brand-50 border-t border-brand-100">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
                       <div>
                         <label className="block text-xs font-medium text-gray-700 mb-1">Page Title</label>
                         <input type="text" value={editTitle} onChange={e => setEditTitle(e.target.value)} className={inputClass} />

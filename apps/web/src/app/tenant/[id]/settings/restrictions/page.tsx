@@ -148,13 +148,13 @@ export default function RestrictionsPage() {
           <section>
             <h2 className="mb-3 text-sm font-semibold text-gray-900">Structure</h2>
             <div className="divide-y rounded-lg border text-sm">
-              <div className="flex items-center justify-between px-4 py-2">
+              <div className="flex items-center justify-between gap-4 px-4 py-2">
                 <span className="text-gray-700">Can create child organizations</span>
                 <span className="text-gray-900">
                   {data.structure.canCreateChildren ? 'Yes' : 'No'}
                 </span>
               </div>
-              <div className="flex items-center justify-between px-4 py-2">
+              <div className="flex items-center justify-between gap-4 px-4 py-2">
                 <span className="text-gray-700">Maximum depth beneath this organization</span>
                 <span className="text-gray-900">{data.structure.maxChildDepth ?? 'Unlimited'}</span>
               </div>

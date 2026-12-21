@@ -32,15 +32,15 @@ export function WebsiteOverview({ website, onTriggerRebuild, onDelete, rebuildin
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
-      className="bg-white rounded-xl border border-gray-200 p-6"
+      className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6"
     >
-      <div className="flex items-start justify-between mb-6">
-        <div>
-          <h3 className="text-2xl font-bold text-gray-900">{website.name}</h3>
-          <p className="text-gray-600 font-mono text-sm mt-1">{website.slug}</p>
+      <div className="flex flex-col-reverse items-start gap-3 sm:flex-row sm:justify-between sm:gap-0 mb-6">
+        <div className="min-w-0">
+          <h3 className="text-xl sm:text-2xl font-bold text-gray-900 break-words">{website.name}</h3>
+          <p className="text-gray-600 font-mono text-xs sm:text-sm mt-1 break-all">{website.slug}</p>
         </div>
 
-        <span className={`inline-flex items-center px-3 py-1.5 rounded-full text-sm font-medium ${
+        <span className={`inline-flex shrink-0 items-center px-3 py-1.5 rounded-full text-sm font-medium ${
           statusColors[website.status].bg
         } ${statusColors[website.status].text}`}>
           {website.status}
@@ -61,22 +61,22 @@ export function WebsiteOverview({ website, onTriggerRebuild, onDelete, rebuildin
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-6 mb-6">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6 mb-6">
         <div>
           <label className="text-sm font-medium text-gray-600">Organization</label>
           <Link
             href={`/admin/portal/organizations/${website.organization.id}`}
-            className="text-gray-900 font-medium hover:text-blue-600 block mt-1"
+            className="text-gray-900 font-medium hover:text-blue-600 block mt-1 break-words"
           >
             {website.organization.name}
           </Link>
-          <p className="text-gray-500 text-sm">{website.organization.slug}</p>
+          <p className="text-gray-500 text-sm break-all">{website.organization.slug}</p>
         </div>
 
         <div>
           <label className="text-sm font-medium text-gray-600">Owner</label>
-          <p className="text-gray-900 font-medium mt-1">{website.owner.name || 'Unnamed'}</p>
-          <p className="text-gray-500 text-sm">{website.owner.email}</p>
+          <p className="text-gray-900 font-medium mt-1 break-words">{website.owner.name || 'Unnamed'}</p>
+          <p className="text-gray-500 text-sm break-all">{website.owner.email}</p>
         </div>
 
         <div>
@@ -106,7 +106,7 @@ export function WebsiteOverview({ website, onTriggerRebuild, onDelete, rebuildin
         </div>
 
         {website.publishedAt && (
-          <div className="col-span-2">
+          <div className="sm:col-span-2">
             <label className="text-sm font-medium text-gray-600">Published</label>
             <p className="text-gray-900 text-sm mt-1">
               {new Date(website.publishedAt).toLocaleDateString('en-US', {
@@ -121,12 +121,12 @@ export function WebsiteOverview({ website, onTriggerRebuild, onDelete, rebuildin
         )}
       </div>
 
-      <div className="flex gap-3 pt-6 border-t border-gray-200">
+      <div className="flex flex-wrap gap-3 pt-4 sm:pt-6 border-t border-gray-200">
         <button type="button"
           onClick={onTriggerRebuild}
           disabled={rebuilding || !canRebuild}
           title={!canRebuild ? 'No permission to rebuild websites' : ''}
-          className={`px-6 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition-colors disabled:bg-gray-300 disabled:cursor-not-allowed ${
+          className={`min-h-11 sm:min-h-0 px-5 sm:px-6 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition-colors disabled:bg-gray-300 disabled:cursor-not-allowed ${
             rebuilding || !canRebuild ? 'opacity-50' : ''
           }`}
         >
@@ -138,7 +138,7 @@ export function WebsiteOverview({ website, onTriggerRebuild, onDelete, rebuildin
             onClick={onDelete}
             disabled={!canDelete}
             title={!canDelete ? 'No permission to archive websites' : 'Show visitors “This campaign has ended”; nothing is deleted'}
-            className="px-6 py-2 bg-red-50 text-red-600 rounded-lg font-medium hover:bg-red-100 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed transition-colors"
+            className="min-h-11 sm:min-h-0 px-5 sm:px-6 py-2 bg-red-50 text-red-600 rounded-lg font-medium hover:bg-red-100 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed transition-colors"
           >
             Archive Website
           </button>

@@ -377,8 +377,8 @@ export function TeamView({ tab }: { tab: TeamTab }) {
             </span>
           </button>
           {restrictionsExpanded && (
-            <div className="bg-white px-4 py-3">
-              <table className="min-w-full text-sm">
+            <div className="bg-white px-4 py-3 overflow-x-auto">
+              <table className="min-w-full max-sm:min-w-[28rem] text-sm">
                 <thead>
                   <tr className="text-xs text-gray-500 uppercase">
                     <th className="text-left pb-2 pr-4">Resource</th>
@@ -445,7 +445,7 @@ export function TeamView({ tab }: { tab: TeamTab }) {
           {loading ? (
             <PageLoading />
           ) : error ? (
-            <div className="bg-red-50 border border-red-200 rounded-xl p-6 text-red-700">
+            <div className="bg-red-50 border border-red-200 rounded-xl p-4 sm:p-6 text-red-700">
               Failed to load team members: {error.message}
             </div>
           ) : (
@@ -463,7 +463,7 @@ export function TeamView({ tab }: { tab: TeamTab }) {
 
               {/* Bulk action bar */}
               {selected.size > 0 && (
-                <div className="flex items-center gap-3 mb-4 px-4 py-3 bg-brand-50 border border-brand-200 rounded-lg">
+                <div className="flex flex-wrap items-center gap-3 mb-4 px-4 py-3 bg-brand-50 border border-brand-200 rounded-lg">
                   <span className="text-sm font-medium text-brand-700">{selected.size} selected</span>
                   <button type="button"
                     onClick={() => setBulkConfirm(true)}
@@ -481,7 +481,7 @@ export function TeamView({ tab }: { tab: TeamTab }) {
               )}
 
               <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-                <div className="px-6 py-4 bg-gray-50 border-b border-gray-200 flex items-center gap-3">
+                <div className="px-4 sm:px-6 py-4 bg-gray-50 border-b border-gray-200 flex items-center gap-3">
                   <input
                     type="checkbox"
                     checked={filtered.length > 0 && selected.size === filtered.length}
@@ -501,8 +501,8 @@ export function TeamView({ tab }: { tab: TeamTab }) {
                     filtered.map(member => {
                       const customRole = getCustomRole(member);
                       return (
-                      <div key={member.id} className="flex items-center justify-between px-6 py-4">
-                        <div className="flex items-center gap-4">
+                      <div key={member.id} className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                        <div className="flex min-w-0 items-center gap-3 sm:gap-4">
                           <input
                             type="checkbox"
                             checked={selected.has(member.id)}
@@ -513,22 +513,22 @@ export function TeamView({ tab }: { tab: TeamTab }) {
                             type="button"
                             onClick={() => openPermDrawer(member)}
                             title="View permissions"
-                            className="w-10 h-10 rounded-full bg-gradient-to-br from-brand to-purple-500 flex items-center justify-center text-white font-bold hover:opacity-80 transition-opacity"
+                            className="w-10 h-10 shrink-0 rounded-full bg-gradient-to-br from-brand to-purple-500 flex items-center justify-center text-white font-bold hover:opacity-80 transition-opacity"
                           >
                             {(member.user.name || member.user.email).charAt(0).toUpperCase()}
                           </button>
-                          <div>
+                          <div className="min-w-0">
                             <button
                               type="button"
                               onClick={() => openPermDrawer(member)}
-                              className="font-medium text-gray-900 hover:text-brand transition-colors text-left"
+                              className="font-medium text-gray-900 hover:text-brand transition-colors text-left break-words"
                             >
                               {member.user.name || '(No name)'}
                             </button>
-                            <p className="text-sm text-gray-500">{member.user.email}</p>
+                            <p className="text-sm text-gray-500 break-all">{member.user.email}</p>
                           </div>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
                           <span className={`px-2 py-1 rounded-full text-xs font-medium ${ROLE_COLORS[member.role] ?? 'bg-gray-100 text-gray-700'}`}>
                             {member.role}
                           </span>
@@ -551,7 +551,7 @@ export function TeamView({ tab }: { tab: TeamTab }) {
                               memberName: member.user.name || member.user.email,
                               newRole: e.target.value as 'OWNER' | 'ADMIN' | 'MEMBER',
                             })}
-                            className="rounded border border-gray-300 px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-brand"
+                            className="min-h-11 sm:min-h-0 rounded border border-gray-300 px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-brand"
                           >
                             <option value="MEMBER">MEMBER</option>
                             <option value="ADMIN">ADMIN</option>
@@ -567,7 +567,7 @@ export function TeamView({ tab }: { tab: TeamTab }) {
                               });
                               setAssignRoleId(member.customRoleId ?? null);
                             }}
-                            className="text-xs text-purple-600 hover:text-purple-700 px-2 py-1 rounded border border-purple-200 hover:bg-purple-50"
+                            className="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 text-xs text-purple-600 hover:text-purple-700 px-2 py-1 rounded border border-purple-200 hover:bg-purple-50"
                             title="Assign custom role"
                           >
                             🎭
@@ -577,7 +577,7 @@ export function TeamView({ tab }: { tab: TeamTab }) {
                               setSelected(new Set([member.id]));
                               setBulkConfirm(true);
                             }}
-                            className="text-red-600 hover:text-red-700 text-xs font-medium px-2 py-1 rounded border border-red-200 hover:bg-red-50"
+                            className="min-h-11 sm:min-h-0 text-red-600 hover:text-red-700 text-xs font-medium px-2 py-1 rounded border border-red-200 hover:bg-red-50"
                           >
                             Remove
                           </button>
@@ -612,7 +612,8 @@ export function TeamView({ tab }: { tab: TeamTab }) {
             </div>
           ) : (
             <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-              <table className="min-w-full divide-y divide-gray-200">
+              <div className="overflow-x-auto">
+              <table className="min-w-full max-sm:min-w-[40rem] divide-y divide-gray-200">
                 <thead className="bg-gray-50">
                   <tr>
                     {['Email', 'Role', 'Sent', 'Expires', 'Status', 'Actions'].map(h => (
@@ -627,7 +628,7 @@ export function TeamView({ tab }: { tab: TeamTab }) {
                     const days = daysUntil(invite.expiresAt);
                     return (
                       <tr key={invite.id} className="hover:bg-gray-50">
-                        <td className="px-4 py-3 text-sm text-gray-900">{invite.email}</td>
+                        <td className="px-4 py-3 text-sm text-gray-900 break-all">{invite.email}</td>
                         <td className="px-4 py-3 text-sm">
                           <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${ROLE_COLORS[invite.role] ?? 'bg-gray-100 text-gray-700'}`}>
                             {invite.role}
@@ -671,6 +672,7 @@ export function TeamView({ tab }: { tab: TeamTab }) {
                   })}
                 </tbody>
               </table>
+              </div>
             </div>
           )}
         </>
@@ -679,7 +681,7 @@ export function TeamView({ tab }: { tab: TeamTab }) {
       {/* ── Activity Tab ── */}
       {activeTab === 'activity' && (
         <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-          <div className="px-6 py-4 bg-gray-50 border-b border-gray-200">
+          <div className="px-4 sm:px-6 py-4 bg-gray-50 border-b border-gray-200">
             <p className="text-sm font-semibold text-gray-700">Recent Team Activity</p>
             <p className="text-xs text-gray-500 mt-0.5">Last 50 events for this organization</p>
           </div>
@@ -695,7 +697,7 @@ export function TeamView({ tab }: { tab: TeamTab }) {
                 const target = meta.targetEmail ?? meta.targetUserId?.slice(0, 8) ?? '';
                 const roleChange = meta.fromRole && meta.toRole ? ` (${meta.fromRole} → ${meta.toRole})` : (meta.toRole ? ` as ${meta.toRole}` : '');
                 return (
-                  <li key={entry.id} className="px-6 py-3 flex items-start gap-3">
+                  <li key={entry.id} className="px-4 sm:px-6 py-3 flex items-start gap-3">
                     <span className="mt-0.5 w-7 h-7 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center text-xs font-bold flex-shrink-0">
                       {label.charAt(0)}
                     </span>
@@ -722,7 +724,7 @@ export function TeamView({ tab }: { tab: TeamTab }) {
       {/* ── Role change confirmation modal ── */}
       {roleConfirm && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl border border-gray-200 p-6 w-full max-w-md shadow-overlay">
+          <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6 w-full max-w-md shadow-overlay">
             <h3 className="text-lg font-bold text-gray-900 mb-2">Change Role</h3>
             <p className="text-sm text-gray-600 mb-6">
               Change <strong>{roleConfirm.memberName}</strong>&apos;s role to{' '}
@@ -756,7 +758,7 @@ export function TeamView({ tab }: { tab: TeamTab }) {
       {/* ── Bulk remove confirmation modal ── */}
       {bulkConfirm && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl border border-gray-200 p-6 w-full max-w-md shadow-overlay">
+          <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6 w-full max-w-md shadow-overlay">
             <h3 className="text-lg font-bold text-gray-900 mb-2">Remove Members</h3>
             <p className="text-sm text-gray-600 mb-3">
               The following {selectedMembers.length} member{selectedMembers.length !== 1 ? 's' : ''} will be removed:
@@ -793,7 +795,7 @@ export function TeamView({ tab }: { tab: TeamTab }) {
       {/* ── Assign Custom Role modal ── */}
       {assignModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl border border-gray-200 p-6 w-full max-w-sm shadow-overlay">
+          <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6 w-full max-w-sm shadow-overlay">
             <h3 className="text-lg font-bold text-gray-900 mb-1">Assign Custom Role</h3>
             <p className="text-sm text-gray-500 mb-4">
               for <strong>{assignModal.memberName}</strong>
@@ -840,7 +842,7 @@ export function TeamView({ tab }: { tab: TeamTab }) {
           {/* Drawer panel */}
           <div className="fixed right-0 top-0 h-full w-full max-w-md bg-white shadow-modal z-50 flex flex-col">
             {/* Drawer header */}
-            <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200">
+            <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-gray-200">
               <h3 className="text-lg font-bold text-gray-900">Member Permissions</h3>
               <button type="button"
                 onClick={() => setPermDrawer(null)}
@@ -850,19 +852,19 @@ export function TeamView({ tab }: { tab: TeamTab }) {
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto px-6 py-5">
+            <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5">
               {/* Member info */}
               <div className="flex items-center gap-3 mb-5">
-                <div className="w-12 h-12 rounded-full bg-gradient-to-br from-brand to-purple-500 flex items-center justify-center text-white font-bold text-lg">
+                <div className="w-12 h-12 shrink-0 rounded-full bg-gradient-to-br from-brand to-purple-500 flex items-center justify-center text-white font-bold text-lg">
                   {(permDrawer.member.user.name || permDrawer.member.user.email)
                     .charAt(0)
                     .toUpperCase()}
                 </div>
-                <div>
-                  <p className="font-semibold text-gray-900">
+                <div className="min-w-0">
+                  <p className="font-semibold text-gray-900 break-words">
                     {permDrawer.member.user.name || '(No name)'}
                   </p>
-                  <p className="text-sm text-gray-500">{permDrawer.member.user.email}</p>
+                  <p className="text-sm text-gray-500 break-all">{permDrawer.member.user.email}</p>
                 </div>
               </div>
 

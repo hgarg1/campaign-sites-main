@@ -96,13 +96,13 @@ function TreeNode({ node, depth, expandedIds, onToggle, filtersActive, parentId 
   return (
     <div>
       <div
-        className="flex items-center gap-2 py-2 px-3 hover:bg-gray-50 rounded-lg group"
+        className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2 px-3 hover:bg-gray-50 rounded-lg group sm:flex-nowrap"
         style={{ paddingLeft: `${depth * 20 + 12}px` }}
       >
         {/* Expand/collapse toggle */}
         <button type="button"
           onClick={(e) => { e.stopPropagation(); onToggle(node.id); }}
-          className="w-5 h-5 flex items-center justify-center text-gray-400 hover:text-gray-600 flex-shrink-0"
+          className="w-8 h-8 -m-1.5 sm:m-0 sm:w-5 sm:h-5 flex items-center justify-center text-gray-400 hover:text-gray-600 flex-shrink-0"
         >
           {hasChildren ? (isExpanded ? '▼' : '▶') : <span className="w-4" />}
         </button>
@@ -110,12 +110,12 @@ function TreeNode({ node, depth, expandedIds, onToggle, filtersActive, parentId 
         {/* Org name */}
         <button type="button"
           onClick={() => router.push(`/admin/portal/hierarchy/${node.id}`)}
-          className="font-medium text-gray-900 hover:text-blue-600 text-sm text-left"
+          className="min-w-0 break-words font-medium text-gray-900 hover:text-blue-600 text-sm text-left"
         >
           {node.name}
         </button>
 
-        <span className="text-xs text-gray-400 font-mono">{node.slug}</span>
+        <span className="min-w-0 break-all text-xs text-gray-400 font-mono">{node.slug}</span>
 
         {/* Party badge */}
         {node.partyAffiliation && (
@@ -231,7 +231,7 @@ export default function HierarchyPage() {
     <AdminLayout title="Organization Hierarchy" subtitle="Browse and manage the full organization tree">
       {/* Header actions */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-        <div className="flex items-center gap-4 text-sm text-gray-600">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-600">
           <span>{filtersActive ? `${filteredCount} of ${totalCount}` : totalCount} organizations</span>
           <span className="text-gray-300">|</span>
           <span>{tree.length} root orgs</span>
@@ -239,7 +239,7 @@ export default function HierarchyPage() {
         <div className="flex items-center gap-2">
           <button type="button"
             onClick={() => router.push('/admin/portal/master-tenants')}
-            className="bg-blue-600 text-white rounded-lg px-4 py-2 text-sm font-medium hover:bg-blue-700"
+            className="min-h-11 sm:min-h-0 bg-blue-600 text-white rounded-lg px-4 py-2 text-sm font-medium hover:bg-blue-700"
           >
             Manage Master Tenants
           </button>
@@ -250,13 +250,13 @@ export default function HierarchyPage() {
       <div className="bg-white rounded-xl border border-gray-200 p-4 mb-4">
         <div className="flex flex-col gap-3">
           {/* Search row */}
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap">
             <input
               type="text"
               placeholder="Search by name or slug…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="min-h-11 sm:min-h-0 min-w-0 flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
             {filtersActive && (
               <button type="button"
@@ -320,17 +320,17 @@ export default function HierarchyPage() {
       <div className="bg-white rounded-xl border border-gray-200">
         {/* Tree toolbar */}
         {!loading && !error && tree.length > 0 && (
-          <div className="flex items-center justify-between px-4 py-2 border-b border-gray-100">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2 border-b border-gray-100">
             <span className="text-xs text-gray-500">
               {filtersActive ? `Showing ${filteredCount} matching organizations (auto-expanded)` : `${totalCount} organizations`}
             </span>
             {!filtersActive && (
               <div className="flex items-center gap-2">
-                <button type="button" onClick={expandAll} className="text-xs text-blue-600 hover:text-blue-700 font-medium">
+                <button type="button" onClick={expandAll} className="min-h-11 sm:min-h-0 text-xs text-blue-600 hover:text-blue-700 font-medium">
                   Expand All
                 </button>
                 <span className="text-gray-300">·</span>
-                <button type="button" onClick={collapseAll} className="text-xs text-blue-600 hover:text-blue-700 font-medium">
+                <button type="button" onClick={collapseAll} className="min-h-11 sm:min-h-0 text-xs text-blue-600 hover:text-blue-700 font-medium">
                   Collapse All
                 </button>
               </div>

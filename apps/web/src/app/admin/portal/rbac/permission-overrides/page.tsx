@@ -103,7 +103,7 @@ export default function PermissionOverridesPage() {
       title="Permission Overrides"
       subtitle="Manage fine-grained permission exceptions"
     >
-      <div className="max-w-6xl mx-auto p-6">
+      <div className="max-w-6xl mx-auto sm:p-6">
         {/* Header */}
         <motion.div
           className="mb-8"
@@ -112,11 +112,11 @@ export default function PermissionOverridesPage() {
         >
           <button type="button"
             onClick={() => router.back()}
-            className="mb-4 text-blue-600 hover:text-blue-800 text-sm font-medium flex items-center gap-1"
+            className="mb-4 min-h-11 sm:min-h-0 text-blue-600 hover:text-blue-800 text-sm font-medium flex items-center gap-1"
           >
             ← Back
           </button>
-          <h1 className="text-3xl font-bold text-gray-900">Permission Overrides</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Permission Overrides</h1>
           <p className="text-gray-600 mt-2">
             Create fine-grained permission exceptions for system admins. Overrides
             take absolute precedence over role-based permissions.
@@ -125,7 +125,7 @@ export default function PermissionOverridesPage() {
 
         {/* Admin Selector */}
         <motion.div
-          className="bg-white rounded-xl border border-gray-200 p-6 mb-8"
+          className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6 mb-8"
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
         >
@@ -143,10 +143,10 @@ export default function PermissionOverridesPage() {
                     : 'border-gray-200 bg-white hover:border-gray-300'
                 }`}
               >
-                <div className="font-medium text-gray-900">
+                <div className="font-medium text-gray-900 break-words">
                   {admin.name || admin.email}
                 </div>
-                <div className="text-xs text-gray-500 mt-1">{admin.email}</div>
+                <div className="text-xs text-gray-500 mt-1 break-all">{admin.email}</div>
                 <div className="flex gap-2 mt-2 flex-wrap">
                   {admin.roles?.map((role) => (
                     <span

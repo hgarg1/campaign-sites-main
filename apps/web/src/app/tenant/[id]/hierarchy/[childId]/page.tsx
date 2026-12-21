@@ -329,7 +329,7 @@ export default function ChildOrgPage() {
   if (error) {
     return (
       <TenantLayout title={title} orgId={orgId}>
-        <div className="bg-red-50 border border-red-200 rounded-xl p-6 text-red-700">{error}</div>
+        <div className="bg-red-50 border border-red-200 rounded-xl p-4 sm:p-6 text-red-700">{error}</div>
       </TenantLayout>
     );
   }
@@ -343,11 +343,11 @@ export default function ChildOrgPage() {
       </Link>
 
       {/* Header card */}
-      <div className="bg-white rounded-xl border border-gray-200 p-6 mb-6">
+      <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6 mb-6">
         <div className="flex items-start justify-between flex-wrap gap-4">
-          <div>
-            <h2 className="text-2xl font-bold text-gray-900">{childName}</h2>
-            {(childOrg?.slug ?? standing?.slug) && <p className="text-sm text-gray-500">/{childOrg?.slug ?? standing?.slug}</p>}
+          <div className="min-w-0">
+            <h2 className="text-xl sm:text-2xl font-bold text-gray-900 break-words">{childName}</h2>
+            {(childOrg?.slug ?? standing?.slug) && <p className="text-sm text-gray-500 break-all">/{childOrg?.slug ?? standing?.slug}</p>}
             {childOrg?.partyAffiliation && (
               <span className="mt-2 inline-block bg-gray-100 text-gray-700 px-2 py-1 rounded-full text-xs font-medium">
                 {childOrg.partyAffiliation}
@@ -397,7 +397,7 @@ export default function ChildOrgPage() {
       </div>
 
       {/* Members table */}
-      <div className="bg-white rounded-xl border border-gray-200 p-6 mb-6">
+      <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6 mb-6">
         <h3 className="text-lg font-bold text-gray-900 mb-4">Members</h3>
         {members.length === 0 ? (
           <p className="text-gray-500 text-sm">No members found.</p>
@@ -428,7 +428,7 @@ export default function ChildOrgPage() {
       </div>
 
       {/* Websites */}
-      <div className="bg-white rounded-xl border border-gray-200 p-6 mb-6">
+      <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6 mb-6">
         <h3 className="text-lg font-bold text-gray-900 mb-4">Websites</h3>
         {websites.length === 0 ? (
           <p className="text-gray-500 text-sm">No websites found.</p>
@@ -450,8 +450,8 @@ export default function ChildOrgPage() {
       </div>
 
       {/* Policy Restrictions */}
-      <div className="bg-white rounded-xl border border-gray-200 p-6 mb-6">
-        <div className="flex items-center justify-between mb-4">
+      <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6 mb-6">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-4">
           <div>
             <h3 className="text-lg font-bold text-gray-900">Policy Restrictions</h3>
             <p className="text-sm text-gray-500 mt-1">
@@ -560,11 +560,11 @@ export default function ChildOrgPage() {
             </div>
           </div>
         ) : policy && policy.rules.length > 0 ? (
-          <div className="space-y-2">
+          <div className="space-y-2 overflow-x-auto">
             {policy.note && (
               <p className="text-sm text-gray-600 italic mb-3">&quot;{policy.note}&quot;</p>
             )}
-            <table className="w-full text-sm">
+            <table className="w-full max-sm:min-w-[22rem] text-sm">
               <thead>
                 <tr className="border-b border-gray-200">
                   <th className="text-left py-2 px-3 text-gray-500 font-medium">Resource</th>
@@ -594,14 +594,14 @@ export default function ChildOrgPage() {
 
       {/* Sub-children */}
       {subChildren.length > 0 && (
-        <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
           <h3 className="text-lg font-bold text-gray-900 mb-4">Child&apos;s Organizations</h3>
           <div className="space-y-2">
             {subChildren.map(sc => (
-              <div key={sc.id} className="flex items-center justify-between py-2 border-b border-gray-100 last:border-0">
-                <div className="flex items-center gap-3">
+              <div key={sc.id} className="flex items-center justify-between gap-3 py-2 border-b border-gray-100 last:border-0">
+                <div className="flex min-w-0 flex-wrap items-center gap-x-3">
                   <span className="text-gray-700 font-medium">{sc.name}</span>
-                  <span className="text-xs text-gray-500">/{sc.slug}</span>
+                  <span className="text-xs text-gray-500 break-all">/{sc.slug}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <OrgStatusBadge status={sc.effectiveStatus} />

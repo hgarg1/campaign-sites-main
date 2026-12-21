@@ -155,7 +155,7 @@ export function MobileDevicesCard(props: Props) {
       aria-labelledby="mobile-devices-heading"
       className="bg-white border border-gray-200 rounded-xl shadow-raised overflow-hidden"
     >
-      <div className="px-5 py-3 bg-gray-50 border-b border-gray-100 flex items-center justify-between gap-3">
+      <div className="px-4 sm:px-5 py-3 bg-gray-50 border-b border-gray-100 flex items-center justify-between gap-3">
         <h3 id="mobile-devices-heading" className="text-sm font-semibold text-gray-700">
           {props.mode === 'self' ? 'Phones signed in to the app' : 'Mobile devices'}
         </h3>
@@ -174,7 +174,7 @@ export function MobileDevicesCard(props: Props) {
           {[1, 2].map((i) => <div key={i} className="skeleton h-10 rounded" />)}
         </div>
       ) : count === 0 ? (
-        <div className="p-6 text-center">
+        <div className="p-4 sm:p-6 text-center">
           <p className="text-sm text-gray-600">
             {props.mode === 'self'
               ? 'You are not signed in to the CampaignSites app on any phone.'
@@ -189,11 +189,11 @@ export function MobileDevicesCard(props: Props) {
       ) : (
         <ul className="divide-y divide-gray-100">
           {devices.map((d) => (
-            <li key={d.id} className="flex items-center justify-between px-5 py-3 gap-4">
+            <li key={d.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5">
               <div className="min-w-0 flex items-start gap-3">
                 <span aria-hidden="true" className="text-lg leading-6">📱</span>
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-gray-800 truncate">{deviceName(d)}</p>
+                  <p className="text-sm font-medium text-gray-800 break-words sm:truncate" title={deviceName(d)}>{deviceName(d)}</p>
                   <p className="text-xs text-gray-500">
                     {platformLabel(d.platform)}
                     {d.appVersion ? ` · app ${d.appVersion}` : ''}
@@ -210,7 +210,7 @@ export function MobileDevicesCard(props: Props) {
                   onClick={() => void signOut(d)}
                   disabled={busy !== null}
                   aria-label={`Sign out ${deviceName(d)}`}
-                  className="flex-shrink-0 px-3 py-1.5 text-xs font-medium text-red-700 border border-red-200 rounded-lg hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-50 transition-colors"
+                  className="min-h-11 self-start sm:min-h-0 sm:self-auto flex-shrink-0 px-3 py-1.5 text-xs font-medium text-red-700 border border-red-200 rounded-lg hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-50 transition-colors"
                 >
                   {busy === d.id ? 'Signing out…' : 'Sign out'}
                 </button>

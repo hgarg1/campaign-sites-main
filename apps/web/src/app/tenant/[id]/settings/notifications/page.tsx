@@ -131,7 +131,7 @@ export default function NotificationsPage() {
 
       <div className="max-w-2xl space-y-6">
         {/* Email notifications */}
-        <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
           <h2 className="text-lg font-bold text-gray-900 mb-2">Email Notifications</h2>
           <p className="text-sm text-gray-500 mb-4">Choose which events trigger email notifications.</p>
           <div className="space-y-3">
@@ -152,7 +152,7 @@ export default function NotificationsPage() {
         </div>
 
         {/* Webhook */}
-        <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
           <h2 className="text-lg font-bold text-gray-900 mb-2">Webhook Notifications</h2>
           <p className="text-sm text-gray-500 mb-4">Send event payloads to your own endpoint via HTTP POST.</p>
 
@@ -194,13 +194,13 @@ export default function NotificationsPage() {
         </div>
 
         {/* Delivery log */}
-        <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
           <h2 className="text-lg font-bold text-gray-900 mb-4">Recent Webhook Deliveries</h2>
           {webhookLog.length === 0 ? (
             <p className="text-sm text-gray-500">No deliveries yet.</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-200">
+              <table className="min-w-full max-sm:min-w-[36rem] divide-y divide-gray-200">
                 <thead className="bg-gray-50">
                   <tr>
                     {['Time', 'Event', 'Status', 'Duration', 'Response'].map(h => (

@@ -142,7 +142,7 @@ export function TopBar({ title, subtitle, onMenuClick }: TopBarProps) {
 
   return (
     <nav className="sticky top-0 bg-white border-b border-gray-200 shadow-raised z-40">
-      <div className="px-4 sm:px-6 py-3 sm:py-4 flex items-center gap-3">
+      <div className="px-3 sm:px-6 py-3 sm:py-4 flex items-center gap-2 sm:gap-3">
         {/* Hamburger — mobile only */}
         <button type="button"
           onClick={onMenuClick}
@@ -166,14 +166,16 @@ export function TopBar({ title, subtitle, onMenuClick }: TopBarProps) {
            * the worst place for `bg-clip-text text-transparent`: the text has no
            * computed colour, so it disappears entirely in forced-colors mode.
            */}
-          <h1 className="truncate text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">
+          {/* On a phone the title and subtitle wrap to two lines rather than cutting a
+              long organization or site name to a few characters; from sm up, one line. */}
+          <h1 title={title} className="text-lg font-bold tracking-tight text-gray-900 max-sm:leading-snug max-sm:line-clamp-2 max-sm:break-words sm:truncate sm:text-2xl">
             {title}
           </h1>
-          {subtitle && <p className="text-xs sm:text-sm text-gray-600 truncate">{subtitle}</p>}
+          {subtitle && <p title={subtitle} className="text-xs sm:text-sm text-gray-600 max-sm:line-clamp-2 max-sm:break-words sm:truncate">{subtitle}</p>}
         </div>
 
         {/* Live state, Notification Bell + User Menu */}
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           <LiveIndicator />
           {/* Bell */}
           <div className="relative" ref={notifRef}>

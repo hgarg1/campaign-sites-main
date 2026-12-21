@@ -105,18 +105,18 @@ export default function EmailTemplatesPage() {
             ) : selectedTemplate && currentTemplate ? (
               <div className="space-y-6">
                 {/* Template Metadata */}
-                <div className="rounded-lg border border-gray-200 bg-white p-6">
+                <div className="rounded-lg border border-gray-200 bg-white p-4 sm:p-6">
                   <div className="flex items-start justify-between">
-                    <div>
-                      <h2 className="text-2xl font-bold text-gray-900">
+                    <div className="min-w-0">
+                      <h2 className="text-xl sm:text-2xl font-bold text-gray-900 break-words">
                         {currentTemplate.name}
                       </h2>
                       <p className="mt-1 text-sm text-gray-600">
-                        Key: <code className="bg-gray-100 px-2 py-1 rounded font-mono">
+                        Key: <code className="bg-gray-100 px-2 py-1 rounded font-mono break-all">
                           {currentTemplate.key}
                         </code>
                       </p>
-                      <div className="mt-3 flex gap-2">
+                      <div className="mt-3 flex flex-wrap gap-2">
                         <span className="inline-flex items-center rounded-full bg-gray-100 px-3 py-1 text-sm font-medium text-gray-800">
                           {currentTemplate.category}
                         </span>
@@ -180,7 +180,7 @@ export default function EmailTemplatesPage() {
                 </div>
 
                 {/* Preview */}
-                <div className="rounded-lg border border-gray-200 bg-white p-6">
+                <div className="rounded-lg border border-gray-200 bg-white p-4 sm:p-6">
                   <h3 className="font-semibold text-gray-900 mb-4">Template Preview</h3>
                   <TemplatePreview
                     templateKey={selectedTemplate}

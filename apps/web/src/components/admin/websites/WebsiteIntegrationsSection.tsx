@@ -19,7 +19,7 @@ const typeColors = {
 export function WebsiteIntegrationsSection({ integrations, loading }: WebsiteIntegrationsProps) {
   if (loading) {
     return (
-      <div className="bg-white rounded-xl border border-gray-200 p-6">
+      <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
         <PageLoading />
       </div>
     );
@@ -30,7 +30,7 @@ export function WebsiteIntegrationsSection({ integrations, loading }: WebsiteInt
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2, delay: 0.3 }}
-      className="bg-white rounded-xl border border-gray-200 p-6"
+      className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6"
     >
       <h3 className="text-lg font-semibold text-gray-900 mb-4">Integrations ({integrations.length})</h3>
       
@@ -41,10 +41,10 @@ export function WebsiteIntegrationsSection({ integrations, loading }: WebsiteInt
             initial={{ opacity: 0, x: -8 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.2, delay: Math.min(index, 6) * 0.04 }}
-            className="flex items-center justify-between p-4 bg-gray-50 rounded-lg"
+            className="flex items-center justify-between gap-3 p-3 sm:p-4 bg-gray-50 rounded-lg"
           >
-            <div className="flex-1">
-              <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
                 <p className="font-medium text-gray-900 capitalize">{integration.provider}</p>
                 <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
                   typeColors[integration.type].bg
@@ -61,7 +61,7 @@ export function WebsiteIntegrationsSection({ integrations, loading }: WebsiteInt
               </p>
             </div>
 
-            <div>
+            <div className="shrink-0">
               <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
                 integration.isActive 
                   ? 'bg-green-100 text-green-800' 

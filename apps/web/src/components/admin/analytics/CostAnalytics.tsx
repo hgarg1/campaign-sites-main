@@ -88,20 +88,20 @@ export function CostAnalytics({ data, loading, onPeriodChange }: CostAnalyticsPr
         className="grid grid-cols-1 md:grid-cols-2 gap-4"
       >
         {topByProvider.length > 0 && (
-          <div className="bg-white rounded-lg border border-gray-200 p-6">
+          <div className="bg-white rounded-lg border border-gray-200 p-4 sm:p-6">
             <h3 className="text-lg font-semibold mb-4">Cost by Provider</h3>
             <div className="space-y-3">
               {topByProvider.map((item) => (
-                <div key={item.provider} className="flex items-center justify-between pb-3 border-b border-gray-100 last:border-0">
-                  <div className="text-sm font-medium text-gray-700">{item.provider}</div>
-                  <div className="text-sm font-semibold text-gray-900">{formatCurrency(item.cost)}</div>
+                <div key={item.provider} className="flex items-center justify-between gap-3 pb-3 border-b border-gray-100 last:border-0">
+                  <div className="min-w-0 break-words text-sm font-medium text-gray-700">{item.provider}</div>
+                  <div className="shrink-0 text-sm font-semibold text-gray-900">{formatCurrency(item.cost)}</div>
                 </div>
               ))}
             </div>
           </div>
         )}
 
-        <div className="bg-white rounded-lg border border-gray-200 p-6">
+        <div className="bg-white rounded-lg border border-gray-200 p-4 sm:p-6">
           <h3 className="text-lg font-semibold mb-4">Infrastructure</h3>
           {data.infrastructure === null ? (
             <>
@@ -143,7 +143,7 @@ export function CostAnalytics({ data, loading, onPeriodChange }: CostAnalyticsPr
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.3 }}
-        className="bg-white rounded-lg border border-gray-200 p-6"
+        className="bg-white rounded-lg border border-gray-200 p-4 sm:p-6"
       >
         <h3 className="text-lg font-semibold mb-4">
           Top 5 by {selectedBreakdown.charAt(0).toUpperCase() + selectedBreakdown.slice(1)}

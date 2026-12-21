@@ -186,7 +186,7 @@ export default function MasterTenantsPage() {
       )}
 
       {/* Stats */}
-      <div className="grid grid-cols-3 gap-4 mb-6">
+      <div className="grid grid-cols-3 gap-3 sm:gap-4 mb-6">
         <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-raised">
           <p className="text-xs text-gray-500 mb-1">Total Parties</p>
           <p className="text-2xl font-bold text-gray-900">{ALL_PARTIES.length}</p>
@@ -216,7 +216,7 @@ export default function MasterTenantsPage() {
       {loading ? (
         <PageLoading />
       ) : error ? (
-        <div className="bg-red-50 border border-red-200 rounded-xl p-6 text-center text-red-700">
+        <div className="bg-red-50 border border-red-200 rounded-xl p-4 sm:p-6 text-center text-red-700">
           <p className="font-medium mb-2">{error}</p>
           <button type="button" onClick={fetchTenants} className="text-sm underline">Retry</button>
         </div>
@@ -235,7 +235,7 @@ export default function MasterTenantsPage() {
                 }`}
               >
                 {/* Header */}
-                <div className={`px-4 py-3 flex items-center gap-3 ${meta.bg} border-b ${meta.border}`}>
+                <div className={`px-4 py-3 flex flex-wrap items-center gap-2 sm:flex-nowrap sm:gap-3 ${meta.bg} border-b ${meta.border}`}>
                   <div className="flex-1 min-w-0">
                     <p className={`font-semibold text-sm ${meta.color}`}>{meta.label}</p>
                     <p className="text-xs text-gray-500">Party Affiliation</p>
@@ -256,10 +256,10 @@ export default function MasterTenantsPage() {
                     <div className="space-y-2">
                       <div>
                         <p className="text-xs text-gray-400 uppercase tracking-wide mb-0.5">Organization</p>
-                        <p className="font-semibold text-gray-900 text-sm truncate">{tenant.organization.name}</p>
+                        <p className="font-semibold text-gray-900 text-sm break-words sm:truncate" title={tenant.organization.name}>{tenant.organization.name}</p>
                       </div>
                       <div className="flex items-center gap-3 text-xs flex-wrap">
-                        <span className="font-mono bg-gray-100 text-gray-600 px-2 py-0.5 rounded">/{tenant.organization.slug}</span>
+                        <span className="font-mono bg-gray-100 text-gray-600 px-2 py-0.5 rounded break-all">/{tenant.organization.slug}</span>
                         <span className={tenant.organization.canCreateChildren ? 'text-green-600 font-medium' : 'text-amber-600 font-medium'}>
                           {tenant.organization.canCreateChildren ? '\u2713 Can accept children' : '\u26A0 No children allowed'}
                         </span>
@@ -279,13 +279,13 @@ export default function MasterTenantsPage() {
                     <>
                       <Link
                         href={`/admin/portal/organizations/${tenant.organizationId}`}
-                        className="text-xs text-blue-600 hover:text-blue-700 font-medium"
+                        className="inline-flex min-h-11 items-center sm:min-h-0 text-xs text-blue-600 hover:text-blue-700 font-medium"
                       >
                         View org \u2192
                       </Link>
                       <button type="button"
                         onClick={() => openEdit(party)}
-                        className="text-xs bg-white border border-gray-300 text-gray-700 rounded-lg px-3 py-1.5 hover:bg-gray-50 font-medium"
+                        className="min-h-11 sm:min-h-0 text-xs bg-white border border-gray-300 text-gray-700 rounded-lg px-3 py-1.5 hover:bg-gray-50 font-medium"
                       >
                         Change
                       </button>
@@ -293,7 +293,7 @@ export default function MasterTenantsPage() {
                   ) : (
                     <button type="button"
                       onClick={() => openEdit(party)}
-                      className={`w-full text-xs font-medium rounded-lg px-3 py-1.5 ${meta.bg} ${meta.color} border ${meta.border} hover:opacity-80 transition-opacity`}
+                      className={`min-h-11 sm:min-h-0 w-full text-xs font-medium rounded-lg px-3 py-1.5 ${meta.bg} ${meta.color} border ${meta.border} hover:opacity-80 transition-opacity`}
                     >
                       + Assign Master Tenant
                     </button>
@@ -312,7 +312,7 @@ export default function MasterTenantsPage() {
           onClick={(e) => { if (e.target === e.currentTarget) setEditingParty(null); }}
         >
           <div className="bg-white rounded-xl shadow-modal w-full max-w-lg flex flex-col overflow-hidden max-h-[90vh]">
-            <div className={`px-6 py-4 flex items-center gap-3 ${PARTY_META[editingParty].bg} border-b ${PARTY_META[editingParty].border}`}>
+            <div className={`px-4 sm:px-6 py-4 flex items-center gap-3 ${PARTY_META[editingParty].bg} border-b ${PARTY_META[editingParty].border}`}>
               <div className="flex-1">
                 <h3 className={`text-base font-semibold ${PARTY_META[editingParty].color}`}>
                   {tenantMap.has(editingParty) ? 'Change' : 'Assign'} Master Tenant
@@ -321,7 +321,7 @@ export default function MasterTenantsPage() {
               </div>
               <button type="button"
                 onClick={() => setEditingParty(null)}
-                className="w-7 h-7 rounded-full flex items-center justify-center text-gray-400 hover:bg-black/10 transition-colors"
+                className="w-11 h-11 sm:w-7 sm:h-7 shrink-0 rounded-full flex items-center justify-center text-gray-400 hover:bg-black/10 transition-colors"
                 aria-label="Close"
               >
                 &#x2715;
@@ -329,7 +329,7 @@ export default function MasterTenantsPage() {
             </div>
 
             {tenantMap.has(editingParty) && (
-              <div className="px-6 py-3 bg-amber-50 border-b border-amber-100 flex items-center gap-2 text-sm">
+              <div className="px-4 sm:px-6 py-3 bg-amber-50 border-b border-amber-100 flex items-center gap-2 text-sm">
                 <span className="text-amber-500 flex-shrink-0">&#x26A0;</span>
                 <span className="text-amber-800">
                   Currently: <strong>{tenantMap.get(editingParty)?.organization.name}</strong>.
@@ -338,7 +338,7 @@ export default function MasterTenantsPage() {
               </div>
             )}
 
-            <div className="px-6 pt-4 pb-2">
+            <div className="px-4 sm:px-6 pt-4 pb-2">
               <label className="block text-sm font-medium text-gray-700 mb-2">Select Organization</label>
               <input
                 type="text"
@@ -350,7 +350,7 @@ export default function MasterTenantsPage() {
               />
             </div>
 
-            <div className="mx-6 mb-4 border border-gray-200 rounded-xl overflow-hidden">
+            <div className="mx-4 sm:mx-6 mb-4 border border-gray-200 rounded-xl overflow-hidden">
               <div className="overflow-y-auto max-h-60">
                 {orgsLoading ? (
                   <div className="flex justify-center py-8">
@@ -376,8 +376,8 @@ export default function MasterTenantsPage() {
                           {isSelected && <span className="text-white text-[10px] leading-none">&#x2713;</span>}
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="font-medium text-gray-900 truncate">{o.name}</p>
-                          <p className="text-xs text-gray-400 font-mono">/{o.slug}</p>
+                          <p className="font-medium text-gray-900 break-words sm:truncate" title={o.name}>{o.name}</p>
+                          <p className="text-xs text-gray-400 font-mono break-all">/{o.slug}</p>
                         </div>
                         <span className={`text-xs px-1.5 py-0.5 rounded-full flex-shrink-0 ${orgStatus.bg} ${orgStatus.color}`}>
                           {orgStatus.label}
@@ -389,7 +389,7 @@ export default function MasterTenantsPage() {
               </div>
             </div>
 
-            <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-between gap-3">
+            <div className="px-4 sm:px-6 py-4 bg-gray-50 border-t border-gray-200 flex flex-wrap items-center justify-between gap-3">
               {tenantMap.has(editingParty) ? (
                 <button type="button"
                   onClick={() => clearTenant(editingParty)}

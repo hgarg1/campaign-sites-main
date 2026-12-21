@@ -80,7 +80,7 @@ export default function PolicySimulatorPage() {
       title="Policy simulator"
       subtitle="Check whether an organization may take an action, and which layer decides"
     >
-      <form onSubmit={run} className="mb-8 max-w-2xl space-y-4 rounded-xl border bg-white p-5">
+      <form onSubmit={run} className="mb-8 max-w-2xl space-y-4 rounded-xl border bg-white p-4 sm:p-5">
         <TextField
           label="Organization ID"
           required
@@ -156,11 +156,11 @@ export default function PolicySimulatorPage() {
                       {g.name}
                       <span className="sr-only">{g.passed ? ' passed' : ' blocked'}</span>
                     </div>
-                    <div className="text-sm text-gray-600">{g.detail}</div>
+                    <div className="text-sm text-gray-600 break-words">{g.detail}</div>
                     {g.policyName && (
                       <div className="mt-0.5 text-xs text-gray-500">
                         Policy: {g.policyName}
-                        {g.policyId && <span className="font-mono"> ({g.policyId})</span>}
+                        {g.policyId && <span className="font-mono break-all"> ({g.policyId})</span>}
                       </div>
                     )}
                   </div>
@@ -180,7 +180,7 @@ export default function PolicySimulatorPage() {
                     <span className={r.allow ? 'text-green-700' : 'text-red-700'}>
                       {r.allow ? 'Allow' : 'Deny'}
                     </span>{' '}
-                    <span className="text-gray-700">
+                    <span className="text-gray-700 break-words">
                       {r.actions.join(', ')} on {r.resource}
                     </span>
                   </li>

@@ -150,18 +150,18 @@ export default function ProfilePage() {
     <TenantLayout title="Profile" subtitle="Your personal account settings" orgId={orgId}>
       <div className="max-w-2xl space-y-6">
         {/* Avatar */}
-        <div className="bg-white rounded-xl border border-gray-200 p-6 flex items-center gap-4">
+        <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6 flex items-center gap-4">
           <div className="w-16 h-16 rounded-full bg-gradient-to-br from-brand to-purple-500 flex items-center justify-center text-white font-bold text-2xl flex-shrink-0">
             {avatarLetter}
           </div>
-          <div>
-            <p className="font-bold text-gray-900 text-lg">{user?.name || '(No name)'}</p>
-            <p className="text-gray-500">{user?.email}</p>
+          <div className="min-w-0">
+            <p className="font-bold text-gray-900 text-lg break-words">{user?.name || '(No name)'}</p>
+            <p className="text-gray-500 break-all">{user?.email}</p>
           </div>
         </div>
 
         {/* Profile form */}
-        <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
           <h2 className="text-lg font-bold text-gray-900 mb-4">Personal Information</h2>
           <ChangedElsewhere show={!!held && profileDirty} onLoad={() => held && takeProfile(held)} what="your profile" by="You (in another tab or device)" />
           <form onSubmit={handleSaveProfile} className="space-y-4">
@@ -183,7 +183,7 @@ export default function ProfilePage() {
         </div>
 
         {/* Change password */}
-        <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
           <h2 className="text-lg font-bold text-gray-900 mb-4">Change Password</h2>
           <form onSubmit={handleChangePassword} className="space-y-4">
             <div>

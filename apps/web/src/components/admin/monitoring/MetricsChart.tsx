@@ -57,7 +57,7 @@ export function MetricsChart({ metrics, note, loading, timeRange, onTimeRangeCha
   // Nothing measured: say so, rather than draw "Current: 0.0 %".
   if (metrics.length === 0) {
     return (
-      <div className="bg-white rounded-xl border border-gray-200 px-6 py-5">
+      <div className="bg-white rounded-xl border border-gray-200 px-4 sm:px-6 py-5">
         <h3 className="text-lg font-semibold text-gray-900">System Metrics</h3>
         <p className="text-sm text-gray-600 mt-1">
           {note ?? 'No system metrics have been recorded.'} CPU, memory, disk and network figures are not available here.
@@ -79,8 +79,8 @@ export function MetricsChart({ metrics, note, loading, timeRange, onTimeRangeCha
   return (
     <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
       {/* Header */}
-      <div className="px-6 py-4 border-b border-gray-200 bg-gray-50">
-        <div className="flex items-center justify-between">
+      <div className="px-4 py-4 sm:px-6 border-b border-gray-200 bg-gray-50">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-lg font-semibold text-gray-900">System Metrics</h3>
             <p className="text-sm text-gray-600 mt-1">Historical performance data</p>
@@ -106,7 +106,7 @@ export function MetricsChart({ metrics, note, loading, timeRange, onTimeRangeCha
       </div>
 
       {/* Metric Selector */}
-      <div className="px-6 py-4 border-b border-gray-200">
+      <div className="px-4 sm:px-6 py-4 border-b border-gray-200">
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
           {(Object.keys(metricLabels) as MetricType[]).map((metric) => {
             const isSelected = selectedMetric === metric;
@@ -136,7 +136,7 @@ export function MetricsChart({ metrics, note, loading, timeRange, onTimeRangeCha
       </div>
 
       {/* Chart */}
-      <div className="px-6 py-8">
+      <div className="px-4 sm:px-6 py-8">
         <div className="h-64 flex items-end gap-1">
           {metrics.map((metric, index) => {
             const value = getMetricValue(metric, selectedMetric);

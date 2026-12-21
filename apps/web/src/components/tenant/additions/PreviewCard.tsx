@@ -40,7 +40,7 @@ export function PreviewCard({ apiBase, addition, page }: { apiBase: string; addi
   const at = addition.placedAt ?? sections.length;
 
   return (
-    <section className="rounded-xl border border-gray-200 bg-white p-6" aria-labelledby="preview-title">
+    <section className="rounded-xl border border-gray-200 bg-white p-4 sm:p-6" aria-labelledby="preview-title">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id="preview-title" className="text-sm font-semibold text-gray-900">

@@ -27,32 +27,32 @@ export function ServiceStatusDashboard({ services, loading }: ServiceStatusDashb
   return (
     <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
       {/* Header */}
-      <div className="px-6 py-4 border-b border-gray-200 bg-gray-50">
+      <div className="px-4 py-4 sm:px-6 border-b border-gray-200 bg-gray-50">
         <h3 className="text-lg font-semibold text-gray-900">Service Status</h3>
         <p className="text-sm text-gray-600 mt-1">Real-time infrastructure health monitoring</p>
       </div>
 
       {/* Table */}
       <div className="overflow-x-auto">
-        <table className="w-full">
+        <table className="w-full min-w-[44rem] sm:min-w-0">
           <thead>
             <tr className="bg-gray-50 border-b border-gray-200">
-              <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
+              <th className="px-4 sm:px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
                 Service
               </th>
-              <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
+              <th className="px-4 sm:px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
                 Status
               </th>
-              <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
+              <th className="px-4 sm:px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
                 Uptime
               </th>
-              <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
+              <th className="px-4 sm:px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
                 Latency
               </th>
-              <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
+              <th className="px-4 sm:px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
                 Load
               </th>
-              <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
+              <th className="px-4 sm:px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider">
                 Last Checked
               </th>
             </tr>
@@ -70,7 +70,7 @@ export function ServiceStatusDashboard({ services, loading }: ServiceStatusDashb
                   className="hover:bg-gray-50"
                 >
                   {/* Service Name */}
-                  <td className="px-6 py-4 whitespace-nowrap">
+                  <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
                     <div className="font-medium text-gray-900">{service.name}</div>
                     {service.message && (
                       <div className="text-sm text-gray-500 mt-1">{service.message}</div>
@@ -78,7 +78,7 @@ export function ServiceStatusDashboard({ services, loading }: ServiceStatusDashb
                   </td>
 
                   {/* Status */}
-                  <td className="px-6 py-4 whitespace-nowrap">
+                  <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
                     <span
                       className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border ${colors.bg} ${colors.text} ${colors.border}`}
                     >
@@ -88,7 +88,7 @@ export function ServiceStatusDashboard({ services, loading }: ServiceStatusDashb
                   </td>
 
                   {/* Uptime */}
-                  <td className="px-6 py-4 whitespace-nowrap">
+                  <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
                     {service.uptime === null ? (
                       <span className="text-sm text-gray-400">N/A</span>
                     ) : (
@@ -113,7 +113,7 @@ export function ServiceStatusDashboard({ services, loading }: ServiceStatusDashb
                   </td>
 
                   {/* Latency */}
-                  <td className="px-6 py-4 whitespace-nowrap">
+                  <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
                     {service.latency !== null ? (
                       <span
                         className={`text-sm font-medium ${
@@ -132,7 +132,7 @@ export function ServiceStatusDashboard({ services, loading }: ServiceStatusDashb
                   </td>
 
                   {/* Load */}
-                  <td className="px-6 py-4 whitespace-nowrap">
+                  <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
                     {service.load === null ? (
                       <span className="text-sm text-gray-400">N/A</span>
                     ) : (
@@ -155,7 +155,7 @@ export function ServiceStatusDashboard({ services, loading }: ServiceStatusDashb
                   </td>
 
                   {/* Last Checked */}
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
+                  <td className="px-4 sm:px-6 py-4 whitespace-nowrap text-sm text-gray-600">
                     {new Date(service.lastChecked).toLocaleTimeString()}
                   </td>
                 </motion.tr>
@@ -166,7 +166,7 @@ export function ServiceStatusDashboard({ services, loading }: ServiceStatusDashb
       </div>
 
       {/* Footer */}
-      <div className="px-6 py-3 bg-gray-50 border-t border-gray-200">
+      <div className="px-4 sm:px-6 py-3 bg-gray-50 border-t border-gray-200">
         <p className="text-xs text-gray-500">
           Auto-refreshes every 30 seconds · Last updated: {new Date().toLocaleTimeString()}
         </p>

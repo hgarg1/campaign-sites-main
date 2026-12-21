@@ -78,19 +78,19 @@ export default function EmailPortalPage() {
         {/* Quick Stats */}
         {stats && !loading && (
           <div className="mb-12 grid grid-cols-1 gap-4 md:grid-cols-3">
-            <div className="rounded-lg border border-gray-200 bg-white p-6">
+            <div className="rounded-lg border border-gray-200 bg-white p-4 sm:p-6">
               <p className="text-sm font-medium text-gray-600">Total Templates</p>
               <p className="mt-2 text-3xl font-bold text-gray-900">
                 {stats.totalTemplates}
               </p>
             </div>
-            <div className="rounded-lg border border-gray-200 bg-white p-6">
+            <div className="rounded-lg border border-gray-200 bg-white p-4 sm:p-6">
               <p className="text-sm font-medium text-gray-600">Active Templates</p>
               <p className="mt-2 text-3xl font-bold text-gray-900">
                 {stats.activeTemplates}
               </p>
             </div>
-            <div className="rounded-lg border border-gray-200 bg-white p-6">
+            <div className="rounded-lg border border-gray-200 bg-white p-4 sm:p-6">
               <p className="text-sm font-medium text-gray-600">Sent / failed (last 7 days)</p>
               <p className="mt-2 text-3xl font-bold text-gray-900">
                 {stats.sentLast7Days}
@@ -116,7 +116,7 @@ export default function EmailPortalPage() {
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           {features.map((feature) => (
             <Link key={feature.title} href={feature.href}>
-              <div className="group h-full rounded-lg border border-gray-200 bg-white p-6 transition duration-200 hover:border-gray-300 hover:shadow-floating">
+              <div className="group h-full rounded-lg border border-gray-200 bg-white p-4 sm:p-6 transition duration-200 hover:border-gray-300 hover:shadow-floating">
                 <div
                   className={`inline-flex rounded-lg ${feature.color} p-3 transition-transform group-hover:scale-110 text-2xl`}
                 >
@@ -144,7 +144,7 @@ export default function EmailPortalPage() {
         </div>
 
         {/* Info Section */}
-        <div className="mt-12 rounded-lg bg-blue-50 p-6">
+        <div className="mt-12 rounded-lg bg-blue-50 p-4 sm:p-6">
           <h3 className="font-semibold text-blue-900">About Email Management</h3>
           <p className="mt-2 text-sm text-blue-800">
             Platform emails (password resets, invitations, notifications) are sent from these

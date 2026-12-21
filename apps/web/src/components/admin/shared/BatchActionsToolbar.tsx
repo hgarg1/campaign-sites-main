@@ -64,7 +64,7 @@ export function BatchActionsToolbar({
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: -8 }}
         transition={{ duration: 0.2 }}
-        className="mb-6 bg-blue-50 border border-blue-200 rounded-xl p-4 flex items-center justify-between"
+        className="mb-6 bg-blue-50 border border-blue-200 rounded-xl p-3 sm:p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
       >
         <div className="flex items-center gap-4">
           <span className="text-sm font-medium text-blue-900">
@@ -72,7 +72,7 @@ export function BatchActionsToolbar({
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {onSuspend && (
             <button type="button"
               onClick={() => setModalState({ action: 'suspend' })}

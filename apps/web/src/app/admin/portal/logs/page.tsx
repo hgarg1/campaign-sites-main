@@ -38,7 +38,7 @@ export default function LogsPage() {
   if (!permsLoading && !hasPermission('system_admin_portal:logs:read')) {
     return (
       <AdminLayout title="Logs & Audit" subtitle="">
-        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-800">
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 sm:p-6 text-sm text-amber-800">
           🔒 You need the <code>system_admin_portal:logs:read</code> permission to view logs.
         </div>
       </AdminLayout>

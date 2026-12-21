@@ -118,7 +118,7 @@ export default function InviteMemberPage() {
                         type="text"
                         readOnly
                         value={inviteLink}
-                        className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm bg-gray-50 text-gray-700 select-all"
+                        className="min-w-0 flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm bg-gray-50 text-gray-700 select-all"
                       />
                       <button type="button"
                         onClick={copyLink}

@@ -53,7 +53,7 @@ const statusColors = {
 export function BuildJobsTimeline({ jobs, loading }: BuildJobsTimelineProps) {
   if (loading) {
     return (
-      <div className="bg-white rounded-xl border border-gray-200 p-6">
+      <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
         <PageLoading />
       </div>
     );
@@ -72,7 +72,7 @@ export function BuildJobsTimeline({ jobs, loading }: BuildJobsTimelineProps) {
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2, delay: 0.1 }}
-      className="bg-white rounded-xl border border-gray-200 p-6"
+      className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6"
     >
       <h3 className="text-lg font-semibold text-gray-900 mb-4">Build Jobs History ({jobs.length})</h3>
 
@@ -103,10 +103,10 @@ export function BuildJobsTimeline({ jobs, loading }: BuildJobsTimelineProps) {
                 statusInfo.bg
               } border-2 border-white shadow-raised`}></div>
 
-              <div className="bg-gray-50 rounded-lg p-4">
-                <div className="flex items-start justify-between mb-2">
-                  <div>
-                    <h4 className="font-semibold text-gray-900 flex items-center gap-2">
+              <div className="bg-gray-50 rounded-lg p-3 sm:p-4">
+                <div className="flex items-start justify-between gap-2 mb-2">
+                  <div className="min-w-0">
+                    <h4 className="font-semibold text-gray-900 flex flex-wrap items-center gap-2">
                       {stageLabels[job.stage]}
                       {job.source === 'admin' && (
                         <span
@@ -117,9 +117,9 @@ export function BuildJobsTimeline({ jobs, loading }: BuildJobsTimelineProps) {
                         </span>
                       )}
                     </h4>
-                    <p className="text-xs text-gray-500 font-mono mt-1">{job.id}</p>
+                    <p className="text-xs text-gray-500 font-mono mt-1 break-all">{job.id}</p>
                   </div>
-                  <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                  <span className={`inline-flex shrink-0 items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium ${
                     statusInfo.bg
                   } ${statusInfo.text}`}>
                     <span>{statusInfo.icon}</span>

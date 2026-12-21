@@ -69,13 +69,13 @@ export function UsageAnalytics({ data, loading }: UsageAnalyticsProps) {
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         <p className="text-sm text-gray-600">
           Sign-ins count each user&apos;s latest sign-in only, so they are shown for windows ending now, not per day.
         </p>
         <a
           href="/api/admin/analytics/export?kind=usage"
-          className="shrink-0 px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50"
+          className="inline-flex min-h-11 items-center sm:min-h-0 sm:inline shrink-0 px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50"
         >
           Download CSV
         </a>
@@ -101,7 +101,7 @@ export function UsageAnalytics({ data, loading }: UsageAnalyticsProps) {
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ delay: 0.3 }}
-        className="bg-white rounded-lg border border-gray-200 p-6"
+        className="bg-white rounded-lg border border-gray-200 p-4 sm:p-6"
       >
         <h3 className="text-lg font-semibold mb-4">Activity (last 7 days)</h3>
         <div className="space-y-4">

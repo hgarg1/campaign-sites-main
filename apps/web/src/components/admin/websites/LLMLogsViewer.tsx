@@ -16,7 +16,7 @@ export function LLMLogsViewer({ logs, loading }: LLMLogsViewerProps) {
 
   if (loading) {
     return (
-      <div className="bg-white rounded-xl border border-gray-200 p-6">
+      <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
         <h3 className="text-lg font-semibold text-gray-900 mb-4">LLM Execution Logs</h3>
         <PageLoading />
       </div>
@@ -34,8 +34,8 @@ export function LLMLogsViewer({ logs, loading }: LLMLogsViewerProps) {
     : 0;
 
   return (
-    <div className="bg-white rounded-xl border border-gray-200 p-6">
-      <div className="flex items-center justify-between mb-6">
+    <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <h3 className="text-lg font-semibold text-gray-900">
           LLM Execution Logs ({filteredLogs.length})
         </h3>
@@ -44,7 +44,7 @@ export function LLMLogsViewer({ logs, loading }: LLMLogsViewerProps) {
         <select
           value={filterProvider}
           onChange={(e) => setFilterProvider(e.target.value)}
-          className="px-4 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+          className="min-h-11 sm:min-h-0 px-4 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
         >
           <option value="">All Providers</option>
           {providers.map(provider => (
@@ -56,20 +56,20 @@ export function LLMLogsViewer({ logs, loading }: LLMLogsViewerProps) {
       </div>
 
       {/* Summary Stats */}
-      <div className="grid grid-cols-3 gap-4 mb-6">
-        <div className="bg-blue-50 p-4 rounded-lg">
-          <p className="text-sm text-blue-700 font-medium mb-1">Total Calls</p>
-          <p className="text-2xl font-bold text-blue-900">{filteredLogs.length}</p>
+      <div className="grid grid-cols-3 gap-2 sm:gap-4 mb-6">
+        <div className="bg-blue-50 p-3 sm:p-4 rounded-lg">
+          <p className="text-sm text-blue-700 font-medium mb-1 max-sm:text-xs">Total Calls</p>
+          <p className="text-lg sm:text-2xl font-bold break-words text-blue-900">{filteredLogs.length}</p>
         </div>
 
-        <div className="bg-purple-50 p-4 rounded-lg">
-          <p className="text-sm text-purple-700 font-medium mb-1">Total Tokens</p>
-          <p className="text-2xl font-bold text-purple-900">{totalTokens.toLocaleString()}</p>
+        <div className="bg-purple-50 p-3 sm:p-4 rounded-lg">
+          <p className="text-sm text-purple-700 font-medium mb-1 max-sm:text-xs">Total Tokens</p>
+          <p className="text-lg sm:text-2xl font-bold break-words text-purple-900">{totalTokens.toLocaleString()}</p>
         </div>
 
-        <div className="bg-orange-50 p-4 rounded-lg">
-          <p className="text-sm text-orange-700 font-medium mb-1">Avg. Latency</p>
-          <p className="text-2xl font-bold text-orange-900">{avgLatency}ms</p>
+        <div className="bg-orange-50 p-3 sm:p-4 rounded-lg">
+          <p className="text-sm text-orange-700 font-medium mb-1 max-sm:text-xs">Avg. Latency</p>
+          <p className="text-lg sm:text-2xl font-bold break-words text-orange-900">{avgLatency}ms</p>
         </div>
       </div>
 
@@ -81,17 +81,17 @@ export function LLMLogsViewer({ logs, loading }: LLMLogsViewerProps) {
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.2, delay: Math.min(index, 6) * 0.04 }}
-            className="bg-gray-50 rounded-lg p-4 hover:bg-gray-100 transition-colors cursor-pointer"
+            className="bg-gray-50 rounded-lg p-3 sm:p-4 hover:bg-gray-100 transition-colors cursor-pointer"
             onClick={() => setSelectedLog(log)}
           >
-            <div className="flex items-start justify-between mb-2">
-              <div className="flex-1">
-                <div className="flex items-center gap-2 mb-1">
+            <div className="flex items-start justify-between gap-3 mb-2">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-x-2 mb-1">
                   <span className="font-medium text-gray-900 capitalize">{log.provider}</span>
                   <span className="text-xs text-gray-500">•</span>
                   <span className="text-sm text-gray-600">{log.model}</span>
                 </div>
-                <p className="text-xs text-gray-500 font-mono">{log.id}</p>
+                <p className="text-xs text-gray-500 font-mono break-all">{log.id}</p>
               </div>
 
               <button type="button"
@@ -99,13 +99,13 @@ export function LLMLogsViewer({ logs, loading }: LLMLogsViewerProps) {
                   e.stopPropagation();
                   setSelectedLog(log);
                 }}
-                className="text-blue-600 hover:text-blue-700 text-sm font-medium"
+                className="shrink-0 text-blue-600 hover:text-blue-700 text-sm font-medium"
               >
                 View Details
               </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-4 text-sm">
+            <div className="grid grid-cols-1 gap-1 sm:grid-cols-3 sm:gap-4 text-sm">
               {log.tokenCount && (
                 <div>
                   <span className="text-gray-600">Tokens:</span>
@@ -157,43 +157,43 @@ export function LLMLogsViewer({ logs, loading }: LLMLogsViewerProps) {
               className="bg-white rounded-xl shadow-modal max-w-4xl w-full max-h-[90vh] overflow-hidden"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="p-6 border-b border-gray-200">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <h3 className="text-xl font-bold text-gray-900 capitalize">
+              <div className="p-4 sm:p-6 border-b border-gray-200">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="text-lg sm:text-xl font-bold text-gray-900 capitalize break-words">
                       {selectedLog.provider} - {selectedLog.model}
                     </h3>
-                    <p className="text-sm text-gray-500 font-mono mt-1">{selectedLog.id}</p>
+                    <p className="text-sm text-gray-500 font-mono mt-1 break-all">{selectedLog.id}</p>
                   </div>
                   <button type="button"
                     onClick={() => setSelectedLog(null)}
-                    className="text-gray-400 hover:text-gray-600 text-2xl font-bold"
+                    className="shrink-0 max-sm:min-h-11 max-sm:min-w-11 text-gray-400 hover:text-gray-600 text-2xl font-bold"
                   >
                     ×
                   </button>
                 </div>
               </div>
 
-              <div className="p-6 overflow-y-auto max-h-[calc(90vh-80px)]">
+              <div className="p-4 sm:p-6 overflow-y-auto max-h-[calc(90vh-80px)]">
                 {/* Metadata */}
-                <div className="grid grid-cols-3 gap-4 mb-6">
-                  <div className="bg-blue-50 p-4 rounded-lg">
-                    <p className="text-sm text-blue-700 font-medium mb-1">Tokens</p>
-                    <p className="text-2xl font-bold text-blue-900">
+                <div className="grid grid-cols-3 gap-2 sm:gap-4 mb-6">
+                  <div className="bg-blue-50 p-3 sm:p-4 rounded-lg">
+                    <p className="text-sm text-blue-700 font-medium mb-1 max-sm:text-xs">Tokens</p>
+                    <p className="text-lg sm:text-2xl font-bold break-words text-blue-900">
                       {selectedLog.tokenCount?.toLocaleString() || 'N/A'}
                     </p>
                   </div>
 
-                  <div className="bg-purple-50 p-4 rounded-lg">
-                    <p className="text-sm text-purple-700 font-medium mb-1">Latency</p>
-                    <p className="text-2xl font-bold text-purple-900">
+                  <div className="bg-purple-50 p-3 sm:p-4 rounded-lg">
+                    <p className="text-sm text-purple-700 font-medium mb-1 max-sm:text-xs">Latency</p>
+                    <p className="text-lg sm:text-2xl font-bold break-words text-purple-900">
                       {selectedLog.latency ? `${selectedLog.latency}ms` : 'N/A'}
                     </p>
                   </div>
 
-                  <div className="bg-green-50 p-4 rounded-lg">
-                    <p className="text-sm text-green-700 font-medium mb-1">Timestamp</p>
-                    <p className="text-lg font-bold text-green-900">
+                  <div className="bg-green-50 p-3 sm:p-4 rounded-lg">
+                    <p className="text-sm text-green-700 font-medium mb-1 max-sm:text-xs">Timestamp</p>
+                    <p className="text-base sm:text-lg font-bold text-green-900 break-words">
                       {new Date(selectedLog.createdAt).toLocaleTimeString()}
                     </p>
                   </div>

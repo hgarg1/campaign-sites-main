@@ -147,7 +147,7 @@ function HierarchyTab({ orgId }: { orgId: string }) {
   const descendantCount = countDescendants(org);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Ancestor breadcrumb */}
       {ancestors.length > 0 && (
         <div className="bg-white rounded-xl border border-gray-200 p-4">
@@ -174,8 +174,8 @@ function HierarchyTab({ orgId }: { orgId: string }) {
       )}
 
       {/* Hierarchy info card */}
-      <div className="bg-white rounded-xl border border-gray-200 p-6">
-        <div className="flex items-center justify-between mb-4">
+      <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <h3 className="text-lg font-semibold text-gray-900">Hierarchy Info</h3>
           <a
             href={`/admin/portal/hierarchy/${orgId}`}
@@ -256,7 +256,7 @@ function HierarchyTab({ orgId }: { orgId: string }) {
       </div>
 
       {/* Status control card */}
-      <div className="bg-white rounded-xl border border-gray-200 p-6">
+      <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
         <h3 className="text-lg font-semibold text-gray-900 mb-1">Status Control</h3>
         {descendantCount > 0 && (
           <p className="text-xs text-gray-500 mb-4">
@@ -265,7 +265,7 @@ function HierarchyTab({ orgId }: { orgId: string }) {
           </p>
         )}
         <div className="flex items-center gap-3 flex-wrap">
-          <div className="text-sm text-gray-600">
+          <div className="text-sm text-gray-600 max-sm:basis-full">
             Current:{' '}
             <span
               className={`px-2 py-0.5 rounded-full text-xs font-medium ${STATUS_COLORS[org.ownStatus]}`}
@@ -282,7 +282,7 @@ function HierarchyTab({ orgId }: { orgId: string }) {
             <PermissionGatedButton
               claim="system_admin_portal:organizations:deactivate"
               onClick={() => setShowDeactivateModal(true)}
-              className="bg-gray-900 text-white rounded-lg px-4 py-2 text-sm font-medium hover:bg-gray-800"
+              className="min-h-11 sm:min-h-0 bg-gray-900 text-white rounded-lg px-4 py-2 text-sm font-medium hover:bg-gray-800"
             >
               Deactivate
             </PermissionGatedButton>
@@ -291,7 +291,7 @@ function HierarchyTab({ orgId }: { orgId: string }) {
             <PermissionGatedButton
               claim="system_admin_portal:organizations:suspend"
               onClick={() => setShowSuspendModal(true)}
-              className="bg-amber-600 text-white rounded-lg px-4 py-2 text-sm font-medium hover:bg-amber-700"
+              className="min-h-11 sm:min-h-0 bg-amber-600 text-white rounded-lg px-4 py-2 text-sm font-medium hover:bg-amber-700"
             >
               Suspend
             </PermissionGatedButton>
@@ -301,7 +301,7 @@ function HierarchyTab({ orgId }: { orgId: string }) {
               claim="system_admin_portal:organizations:reactivate"
               onClick={() => setShowReactivateModal(true)}
               disabled={actionLoading}
-              className="bg-green-600 text-white rounded-lg px-4 py-2 text-sm font-medium hover:bg-green-700 disabled:opacity-60"
+              className="min-h-11 sm:min-h-0 bg-green-600 text-white rounded-lg px-4 py-2 text-sm font-medium hover:bg-green-700 disabled:opacity-60"
             >
               {actionLoading ? 'Reactivating...' : 'Reactivate'}
             </PermissionGatedButton>
@@ -310,7 +310,7 @@ function HierarchyTab({ orgId }: { orgId: string }) {
       </div>
 
       {/* Hierarchy visualization */}
-      <div className="bg-white rounded-xl border border-gray-200 p-6">
+      <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
         <h3 className="text-lg font-semibold text-gray-900 mb-4">Organization Hierarchy</h3>
         <div style={{ height: '500px', width: '100%' }}>
           <HierarchyGraph
@@ -526,7 +526,7 @@ function PoliciesTab({ orgId }: { orgId: string }) {
       )}
 
       {/* Assigned Policies */}
-      <div className="bg-white rounded-xl border border-gray-200 p-6">
+      <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
         <div className="flex items-center justify-between mb-4">
           <div>
             <h3 className="text-lg font-semibold text-gray-900">Applied Policies</h3>
@@ -544,9 +544,9 @@ function PoliciesTab({ orgId }: { orgId: string }) {
             {assignments.map((p) => (
               <div
                 key={p.id}
-                className="flex items-center justify-between bg-blue-50 border border-blue-200 rounded-lg px-4 py-3"
+                className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between bg-blue-50 border border-blue-200 rounded-lg px-3 py-3 sm:px-4"
               >
-                <div>
+                <div className="min-w-0">
                   <span className="font-medium text-gray-900 text-sm">{p.name}</span>
                   {p.description && <p className="text-xs text-gray-500 mt-0.5">{p.description}</p>}
                 </div>
@@ -554,7 +554,7 @@ function PoliciesTab({ orgId }: { orgId: string }) {
                   type="button"
                   onClick={() => unassign(p.id)}
                   disabled={removing === p.id}
-                  className="text-sm text-red-600 hover:text-red-700 font-medium disabled:opacity-50"
+                  className="min-h-11 self-start sm:min-h-0 sm:self-auto sm:shrink-0 text-sm text-red-600 hover:text-red-700 font-medium disabled:opacity-50"
                 >
                   {removing === p.id ? 'Removing...' : 'Remove'}
                 </button>
@@ -565,11 +565,11 @@ function PoliciesTab({ orgId }: { orgId: string }) {
 
         {/* Assign new */}
         {unassignedPolicies.length > 0 && (
-          <div className="flex items-center gap-3 mt-4 pt-4 border-t border-gray-200">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center mt-4 pt-4 border-t border-gray-200">
             <select
               value={selectedPolicyId}
               onChange={(e) => setSelectedPolicyId(e.target.value)}
-              className="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="min-h-11 sm:min-h-0 min-w-0 flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
               <option value="">Select policy to assign…</option>
               {unassignedPolicies.map((p) => (
@@ -582,7 +582,7 @@ function PoliciesTab({ orgId }: { orgId: string }) {
               type="button"
               onClick={assign}
               disabled={!selectedPolicyId || assigning}
-              className="bg-blue-600 text-white rounded-lg px-4 py-2 text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
+              className="min-h-11 sm:min-h-0 bg-blue-600 text-white rounded-lg px-4 py-2 text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
             >
               {assigning ? 'Assigning…' : 'Assign'}
             </button>
@@ -592,7 +592,7 @@ function PoliciesTab({ orgId }: { orgId: string }) {
 
       {/* Inherited policies from parent orgs */}
       {inheritedPolicies.length > 0 && (
-        <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
           <h3 className="text-lg font-semibold text-gray-900 mb-1">Parent-Set Restrictions</h3>
           <p className="text-sm text-gray-500 mb-4">
             Policies imposed on this org by its parent organizations.
@@ -607,7 +607,8 @@ function PoliciesTab({ orgId }: { orgId: string }) {
                   <p className="text-xs text-amber-700 italic mb-2">&quot;{ip.note}&quot;</p>
                 )}
                 {ip.rules.length > 0 ? (
-                  <table className="w-full text-xs">
+                  <div className="overflow-x-auto">
+                  <table className="w-full min-w-[20rem] text-xs">
                     <thead>
                       <tr className="border-b border-amber-200">
                         <th className="text-left py-1 px-2 text-amber-700 font-medium">Resource</th>
@@ -633,6 +634,7 @@ function PoliciesTab({ orgId }: { orgId: string }) {
                       ))}
                     </tbody>
                   </table>
+                  </div>
                 ) : (
                   <p className="text-xs text-amber-600">No rules.</p>
                 )}
@@ -644,7 +646,7 @@ function PoliciesTab({ orgId }: { orgId: string }) {
 
       {/* Effective policy view */}
       {effectivePolicy && (
-        <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
           <h3 className="text-lg font-semibold text-gray-900 mb-1">Effective Policy Rules</h3>
           <p className="text-sm text-gray-500 mb-4">
             Source: <span className="font-medium text-gray-700">{effectivePolicy.source}</span>
@@ -772,7 +774,7 @@ export default function OrganizationDetailPage() {
       <button
         type="button"
         onClick={() => router.push('/admin/portal/organizations')}
-        className="mb-6 text-blue-600 hover:text-blue-700 font-medium flex items-center gap-2"
+        className="mb-4 sm:mb-6 min-h-11 sm:min-h-0 text-blue-600 hover:text-blue-700 font-medium flex items-center gap-2"
       >
         ← Back to Organizations
       </button>
@@ -803,7 +805,7 @@ export default function OrganizationDetailPage() {
             tabIndex={activeTab === tab.id ? 0 : -1}
             aria-selected={activeTab === tab.id}
             aria-controls="org-tab-panel"
-            className={`whitespace-nowrap px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
+            className={`whitespace-nowrap px-3 py-3 sm:px-4 sm:py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
               activeTab === tab.id
                 ? 'border-blue-600 text-blue-600'
                 : 'border-transparent text-gray-500 hover:text-gray-700'
@@ -817,9 +819,9 @@ export default function OrganizationDetailPage() {
       {/* Tab content */}
       <div role="tabpanel" id="org-tab-panel" aria-labelledby={`org-tab-${activeTab}`}>
       {activeTab === 'overview' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
           {/* Main Content */}
-          <div className="lg:col-span-2 space-y-6">
+          <div className="lg:col-span-2 space-y-4 sm:space-y-6">
             {/* Profile */}
             <OrganizationProfile organization={organization} />
 
@@ -836,7 +838,7 @@ export default function OrganizationDetailPage() {
           </div>
 
           {/* Sidebar */}
-          <div className="space-y-6">
+          <div className="space-y-4 sm:space-y-6">
             {/* Settings */}
             <OrganizationSettings organization={organization} onUpdate={updateOrganization} onChanged={refetchOrganization} />
 

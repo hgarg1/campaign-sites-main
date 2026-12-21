@@ -59,7 +59,7 @@ export default function WebsiteLayout({ children }: { children: ReactNode }) {
       {website && (
         <div className="flex min-w-0 items-center gap-2 text-sm text-gray-600">
           <WebsiteStatusBadge status={website.status} />
-          <span className="truncate">{website.domain || website.slug}</span>
+          <span title={website.domain || website.slug} className="min-w-0 break-all sm:truncate">{website.domain || website.slug}</span>
         </div>
       )}
     </div>

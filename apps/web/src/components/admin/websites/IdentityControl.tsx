@@ -75,7 +75,7 @@ export function IdentityControl({ websiteId }: { websiteId: string }) {
   if (!state || state.testSite) return null;
   const pending = state.confirmedAt === null;
   return (
-    <section aria-labelledby="identity-heading" className={`rounded-xl border p-5 ${pending ? 'border-amber-300 bg-amber-50' : 'border-gray-200 bg-white'}`}>
+    <section aria-labelledby="identity-heading" className={`rounded-xl border p-4 sm:p-5 ${pending ? 'border-amber-300 bg-amber-50' : 'border-gray-200 bg-white'}`}>
       <ChangedElsewhere
         show={changedElsewhere}
         onLoad={() => {
@@ -97,7 +97,7 @@ export function IdentityControl({ websiteId }: { websiteId: string }) {
       </p>
       {canEdit && (
         <div className="mt-3 flex flex-wrap items-end gap-2">
-          <label className="flex flex-col text-sm text-gray-700">
+          <label className="flex w-full flex-col text-sm text-gray-700 sm:w-auto">
             How it was checked
             <input
               value={evidence}

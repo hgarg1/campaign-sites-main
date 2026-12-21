@@ -77,7 +77,7 @@ export function ApprovalPanel({
   const a = ctx.approval;
 
   return (
-    <section className="rounded-xl border border-gray-200 bg-white p-6" aria-labelledby="approval-title">
+    <section className="rounded-xl border border-gray-200 bg-white p-4 sm:p-6" aria-labelledby="approval-title">
       <h2 id="approval-title" className="text-sm font-semibold text-gray-900">
         {addition.status === 'LIVE' ? 'Live' : 'Approval'}
       </h2>

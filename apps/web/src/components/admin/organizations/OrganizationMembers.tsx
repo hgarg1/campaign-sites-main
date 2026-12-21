@@ -67,7 +67,7 @@ export function OrganizationMembers({ members, loading, onUpdateRole, onRemoveMe
 
   if (loading) {
     return (
-      <div className="bg-white rounded-xl border border-gray-200 p-6">
+      <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
         <PageLoading />
       </div>
     );
@@ -78,7 +78,7 @@ export function OrganizationMembers({ members, loading, onUpdateRole, onRemoveMe
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2, delay: 0.1 }}
-      className="bg-white rounded-xl border border-gray-200 p-6"
+      className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6"
     >
       <h3 className="text-lg font-semibold text-gray-900 mb-4">Members ({members.length})</h3>
 
@@ -89,21 +89,21 @@ export function OrganizationMembers({ members, loading, onUpdateRole, onRemoveMe
             initial={{ opacity: 0, x: -8 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.2, delay: Math.min(index, 6) * 0.04 }}
-            className="flex items-center justify-between gap-3 p-4 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors"
+            className="flex flex-col gap-3 p-3 sm:p-4 sm:flex-row sm:items-center sm:justify-between bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors"
           >
             <div className="flex-1 min-w-0">
-              <p className="font-medium text-gray-900 truncate">
+              <p className="font-medium text-gray-900 break-words sm:truncate">
                 {member.user.name || 'Unnamed'}
                 {member.user.suspendedAt && <span className="ml-2 text-xs font-medium text-amber-700">suspended</span>}
               </p>
-              <p className="text-sm text-gray-600 truncate">{member.user.email}</p>
+              <p className="text-sm text-gray-600 break-all sm:truncate" title={member.user.email}>{member.user.email}</p>
               <p className="text-xs text-gray-500">
                 {member.customRole ? `Custom role: ${member.customRole.name} · ` : ''}
                 {member.user.lastLoginAt ? `Last sign-in ${new Date(member.user.lastLoginAt).toLocaleString()}` : 'No sign-in recorded'}
               </p>
             </div>
 
-            <div className="flex items-center gap-3 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3 sm:shrink-0">
               {canManage ? (
                 <select
                   aria-label={`Role of ${who(member)}`}
@@ -113,7 +113,7 @@ export function OrganizationMembers({ members, loading, onUpdateRole, onRemoveMe
                     if (role !== member.role) setPending({ kind: 'role', member, role });
                   }}
                   disabled={busy}
-                  className="px-3 py-1.5 text-sm rounded-lg border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:opacity-50"
+                  className="min-h-11 sm:min-h-0 px-3 py-1.5 text-sm rounded-lg border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:opacity-50"
                 >
                   <option value="MEMBER">Member</option>
                   <option value="ADMIN">Admin</option>
@@ -129,7 +129,7 @@ export function OrganizationMembers({ members, loading, onUpdateRole, onRemoveMe
                 <button type="button"
                   onClick={() => setPending({ kind: 'remove', member })}
                   disabled={busy}
-                  className="text-red-600 hover:text-red-700 text-sm font-medium disabled:opacity-50"
+                  className="min-h-11 sm:min-h-0 px-2 sm:px-0 text-red-600 hover:text-red-700 text-sm font-medium disabled:opacity-50"
                 >
                   Remove
                 </button>

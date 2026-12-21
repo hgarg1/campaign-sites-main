@@ -373,7 +373,7 @@ function PlansView() {
 
       <ul className="space-y-4" aria-label="Plans">
         {data.plans.map((p) => (
-          <li key={p.key} className="rounded-xl border border-gray-200 bg-white p-5">
+          <li key={p.key} className="rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 className="flex flex-wrap items-center gap-2 text-lg font-semibold text-gray-900">
@@ -444,7 +444,7 @@ export default function BillingPlansPage() {
     <AdminLayout title="Billing & Plans" subtitle="Who pays for what, the launch switch, and what each plan includes">
       <PermissionGate
         claim={READ}
-        fallback={<p className="rounded-xl border border-gray-200 bg-white p-6 text-sm text-gray-700"><span aria-hidden="true">🔒</span> Seeing billing needs the billing:read claim.</p>}
+        fallback={<p className="rounded-xl border border-gray-200 bg-white p-4 sm:p-6 text-sm text-gray-700"><span aria-hidden="true">🔒</span> Seeing billing needs the billing:read claim.</p>}
       >
         <PlansView />
       </PermissionGate>

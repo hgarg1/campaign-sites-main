@@ -82,21 +82,21 @@ export function OrganizationSettings({ organization, onUpdate, onChanged }: Orga
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2, delay: 0.4 }}
-      className="bg-white rounded-xl border border-gray-200 p-6"
+      className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6"
     >
       <h3 className="text-lg font-semibold text-gray-900 mb-4">Settings</h3>
 
       <div className="space-y-4">
         {/* Status */}
-        <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-          <div>
+        <div className="flex flex-col gap-3 p-3 sm:p-4 sm:flex-row sm:items-center sm:justify-between bg-gray-50 rounded-lg">
+          <div className="min-w-0">
             <p className="font-medium text-gray-900">Organization Status</p>
             <p className="text-sm text-gray-600">{STATUS_TEXT[organization.status] ?? organization.status}</p>
           </div>
           <button type="button"
             onClick={() => setStatusIntent(active ? 'suspend' : 'reactivate')}
             disabled={updating}
-            className={`px-4 py-2 rounded-lg font-medium transition-colors ${
+            className={`min-h-11 self-start sm:min-h-0 sm:self-auto sm:shrink-0 px-4 py-2 rounded-lg font-medium transition-colors ${
               active
                 ? 'bg-yellow-100 text-yellow-800 hover:bg-yellow-200'
                 : 'bg-green-100 text-green-800 hover:bg-green-200'
@@ -107,8 +107,8 @@ export function OrganizationSettings({ organization, onUpdate, onChanged }: Orga
         </div>
 
         {/* White Label */}
-        <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-          <div>
+        <div className="flex flex-col gap-3 p-3 sm:p-4 sm:flex-row sm:items-center sm:justify-between bg-gray-50 rounded-lg">
+          <div className="min-w-0">
             <p className="font-medium text-gray-900">White Label</p>
             <p className="text-sm text-gray-600">
               {organization.whiteLabel
@@ -119,7 +119,7 @@ export function OrganizationSettings({ organization, onUpdate, onChanged }: Orga
           <button type="button"
             onClick={() => setWhiteLabelIntent(!organization.whiteLabel)}
             disabled={updating}
-            className={`px-4 py-2 rounded-lg font-medium transition-colors ${
+            className={`min-h-11 self-start sm:min-h-0 sm:self-auto sm:shrink-0 px-4 py-2 rounded-lg font-medium transition-colors ${
               organization.whiteLabel
                 ? 'bg-purple-100 text-purple-800 hover:bg-purple-200'
                 : 'bg-gray-200 text-gray-800 hover:bg-gray-300'
@@ -133,7 +133,7 @@ export function OrganizationSettings({ organization, onUpdate, onChanged }: Orga
         {organization.customDomain && (
           <div className="p-4 bg-purple-50 rounded-lg border border-purple-200">
             <p className="font-medium text-purple-900 mb-1">Custom Domain</p>
-            <p className="text-sm text-purple-700 font-mono">{organization.customDomain}</p>
+            <p className="text-sm text-purple-700 font-mono break-all">{organization.customDomain}</p>
           </div>
         )}
       </div>

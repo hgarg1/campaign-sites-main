@@ -132,7 +132,7 @@ export function TemplateTestEmail({
       className="space-y-6"
     >
       {/* Email Input Section */}
-      <div className="bg-white rounded-xl border border-gray-200 p-6">
+      <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
         <h3 className="text-lg font-semibold text-gray-900 mb-4">Recipient Email</h3>
 
         <div>
@@ -156,7 +156,7 @@ export function TemplateTestEmail({
 
       {/* Template Variables Section */}
       {(requiredVars.length > 0 || optionalVars.length > 0) && (
-        <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
           <h3 className="text-lg font-semibold text-gray-900 mb-4">Template Variables</h3>
           <VariableForm
             templateKey={templateKey}
@@ -171,7 +171,7 @@ export function TemplateTestEmail({
 
       {/* Preview Section */}
       {showPreview && (
-        <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
           <h3 className="text-lg font-semibold text-gray-900 mb-4">Email Preview</h3>
           <TemplatePreview templateKey={templateKey} variables={formVariables} />
 
@@ -205,7 +205,7 @@ export function TemplateTestEmail({
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full max-sm:min-w-[32rem] text-sm">
               <thead className="bg-gray-50 border-b border-gray-200">
                 <tr>
                   <th className="px-6 py-3 text-left font-medium text-gray-700">Email</th>
@@ -216,7 +216,7 @@ export function TemplateTestEmail({
               <tbody>
                 {sentEmails.slice(0, 10).map((email) => (
                   <tr key={email.id} className="border-b border-gray-200 hover:bg-gray-50">
-                    <td className="px-6 py-3 text-gray-900">{email.recipientEmail}</td>
+                    <td className="px-6 py-3 text-gray-900 break-all">{email.recipientEmail}</td>
                     <td className="px-6 py-3">
                       <span
                         className={`inline-block px-2 py-1 rounded-full text-xs font-medium ${

@@ -56,7 +56,7 @@ export function OrganizationFilters({ onFilterChange }: OrganizationFiltersProps
   const hasActiveFilters = search || whiteLabel || status;
 
   return (
-    <div className="bg-white rounded-xl border border-gray-200 p-6 mb-6">
+    <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6 mb-6">
       <div className="flex flex-col lg:flex-row gap-4">
         {/* Search */}
         <div className="flex-1">
@@ -76,7 +76,7 @@ export function OrganizationFilters({ onFilterChange }: OrganizationFiltersProps
         <div className="flex items-end">
           <button type="button"
             onClick={() => setShowAdvanced(!showAdvanced)}
-            className="px-6 py-2 text-sm font-medium text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+            className="px-4 sm:px-6 py-2 text-sm font-medium text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
           >
             {showAdvanced ? 'Hide' : 'Show'} Advanced Filters
           </button>
@@ -87,7 +87,7 @@ export function OrganizationFilters({ onFilterChange }: OrganizationFiltersProps
           <div className="flex items-end">
             <button type="button"
               onClick={clearFilters}
-              className="px-6 py-2 text-sm font-medium text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+              className="px-4 sm:px-6 py-2 text-sm font-medium text-red-600 hover:bg-red-50 rounded-lg transition-colors"
             >
               Clear All
             </button>

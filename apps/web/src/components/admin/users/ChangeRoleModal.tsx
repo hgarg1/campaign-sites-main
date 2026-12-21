@@ -128,7 +128,7 @@ export function ChangeRoleModal({
             className="bg-white rounded-lg shadow-overlay max-w-2xl w-full max-h-[90vh] flex flex-col"
           >
             {/* Header */}
-            <div className="flex-shrink-0 border-b border-gray-200 p-6">
+            <div className="flex-shrink-0 border-b border-gray-200 p-4 sm:p-6">
               <div className="flex items-center justify-between">
                 <div>
                   <h2 className="text-2xl font-bold text-gray-900">Change User Role</h2>
@@ -147,7 +147,7 @@ export function ChangeRoleModal({
             </div>
 
             {/* Content */}
-            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
               {/* Current Role */}
               <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
                 <p className="text-sm text-blue-700">
@@ -237,7 +237,7 @@ export function ChangeRoleModal({
             </div>
 
             {/* Footer */}
-            <div className="flex-shrink-0 border-t border-gray-200 p-6 bg-gray-50 rounded-b-lg flex gap-3">
+            <div className="flex-shrink-0 border-t border-gray-200 p-4 sm:p-6 bg-gray-50 rounded-b-lg flex gap-3">
               <button type="button"
                 onClick={onClose}
                 disabled={isSubmitting}

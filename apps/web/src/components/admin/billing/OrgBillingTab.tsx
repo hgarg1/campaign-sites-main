@@ -106,7 +106,7 @@ const LIVE_STRIPE = ['ACTIVE', 'TRIALING', 'PAST_DUE', 'UNPAID', 'INCOMPLETE'];
 
 function Card({ title, emoji, children }: { title: string; emoji: string; children: ReactNode }) {
   return (
-    <section className="rounded-xl border border-gray-200 bg-white p-5" aria-label={title}>
+    <section className="rounded-xl border border-gray-200 bg-white p-4 sm:p-5" aria-label={title}>
       <h3 className="mb-3 flex items-center gap-2 text-base font-semibold text-gray-900">
         <span aria-hidden="true">{emoji}</span> {title}
       </h3>

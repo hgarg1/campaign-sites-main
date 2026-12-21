@@ -128,7 +128,7 @@ export default function OwnershipPage() {
             <h2 className="mb-3 text-sm font-semibold text-gray-900">Co-owners</h2>
 
             {active.length === 0 ? (
-              <p className="rounded-lg border border-dashed p-6 text-center text-sm text-gray-500">
+              <p className="rounded-lg border border-dashed p-4 sm:p-6 text-center text-sm text-gray-500">
                 This organization has no parent owners. It governs itself.
               </p>
             ) : (
@@ -140,7 +140,7 @@ export default function OwnershipPage() {
                       className="flex items-center justify-between gap-4 px-4 py-3"
                     >
                       <div className="min-w-0">
-                        <div className="truncate text-sm font-medium text-gray-900">
+                        <div className="break-words sm:truncate text-sm font-medium text-gray-900">
                           {o.parentOrg.name}
                           {o.isPrimary && (
                             <span className="ml-2 rounded bg-brand-50 px-1.5 py-0.5 text-xs font-normal text-brand-700">
@@ -159,7 +159,7 @@ export default function OwnershipPage() {
                             : `${(o.stakeBps / 100).toFixed(2)}% of the vote`}
                         </div>
                       </div>
-                      <div className="w-40 shrink-0">
+                      <div className="w-24 sm:w-40 shrink-0">
                         <div className="h-2 w-full overflow-hidden rounded-full bg-gray-100">
                           <div
                             className="h-full bg-brand"
@@ -189,7 +189,7 @@ export default function OwnershipPage() {
           </section>
 
           <section>
-            <div className="mb-3 flex items-baseline justify-between">
+            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <h2 className="text-sm font-semibold text-gray-900">Delegated votes</h2>
               <span className="text-xs text-gray-500">
                 A proxy lets one named person cast this organization&apos;s vote
@@ -197,7 +197,7 @@ export default function OwnershipPage() {
             </div>
 
             {proxies.length === 0 ? (
-              <p className="rounded-lg border border-dashed p-6 text-center text-sm text-gray-500">
+              <p className="rounded-lg border border-dashed p-4 sm:p-6 text-center text-sm text-gray-500">
                 No one holds a proxy for this organization.
               </p>
             ) : (
@@ -205,7 +205,7 @@ export default function OwnershipPage() {
                 {proxies.map((p) => (
                   <div key={p.id} className="flex items-center justify-between gap-4 px-4 py-3">
                     <div className="min-w-0">
-                      <div className="truncate text-sm text-gray-900">
+                      <div className="break-all sm:truncate text-sm text-gray-900">
                         {p.proxyUser.name ?? p.proxyUser.email}
                         {p.exclusive && (
                           <span className="ml-2 rounded bg-purple-50 px-1.5 py-0.5 text-xs text-purple-700">

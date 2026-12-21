@@ -12,7 +12,7 @@ interface WebsitePagesProps {
 export function WebsitePagesSection({ pages, loading }: WebsitePagesProps) {
   if (loading) {
     return (
-      <div className="bg-white rounded-xl border border-gray-200 p-6">
+      <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
         <PageLoading />
       </div>
     );
@@ -23,7 +23,7 @@ export function WebsitePagesSection({ pages, loading }: WebsitePagesProps) {
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2, delay: 0.2 }}
-      className="bg-white rounded-xl border border-gray-200 p-6"
+      className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6"
     >
       <h3 className="text-lg font-semibold text-gray-900 mb-4">Pages ({pages.length})</h3>
       
@@ -34,11 +34,11 @@ export function WebsitePagesSection({ pages, loading }: WebsitePagesProps) {
             initial={{ opacity: 0, x: -8 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.2, delay: Math.min(index, 6) * 0.04 }}
-            className="flex items-center justify-between p-4 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors"
+            className="flex items-center justify-between p-3 sm:p-4 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors"
           >
-            <div className="flex-1">
-              <p className="font-medium text-gray-900">{page.title}</p>
-              <p className="text-sm text-gray-600 font-mono">{page.path}</p>
+            <div className="min-w-0 flex-1">
+              <p className="font-medium text-gray-900 break-words">{page.title}</p>
+              <p className="text-sm text-gray-600 font-mono break-all">{page.path}</p>
               <p className="text-xs text-gray-500 mt-1">
                 Updated {new Date(page.updatedAt).toLocaleDateString('en-US', {
                   month: 'short',

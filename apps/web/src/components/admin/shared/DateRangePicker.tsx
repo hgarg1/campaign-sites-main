@@ -102,7 +102,7 @@ export function DateRangePicker({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.98 }}
             transition={{ duration: 0.2 }}
-            className="absolute top-full mt-2 right-0 z-50 bg-white border border-gray-200 rounded-xl shadow-overlay p-4 w-80"
+            className="absolute top-full mt-2 right-0 z-50 bg-white border border-gray-200 rounded-xl shadow-overlay p-4 w-80 max-w-[calc(100vw-2rem)]"
             onClick={e => e.stopPropagation()}
           >
             {/* Quick select */}

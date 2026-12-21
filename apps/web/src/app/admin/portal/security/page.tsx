@@ -155,7 +155,7 @@ export default function AdminPasskeyManagementPage() {
 
   return (
     <AdminLayout title="Admin Passkey Management" subtitle="Manage passkeys for admin accounts">
-      <div className="max-w-4xl mx-auto px-4 py-8">
+      <div className="max-w-4xl mx-auto py-2 sm:px-4 sm:py-8">
         <p className="text-sm text-gray-500 mb-6">
           Require passkeys for admin accounts and revoke their registered credentials.
           Changes need the security write permission and a reason, and are audited.
@@ -172,7 +172,7 @@ export default function AdminPasskeyManagementPage() {
         {error && (
           <div role="alert" className="mb-4 flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
             <span aria-hidden>⚠️</span>
-            <span className="flex-1">{error}</span>
+            <span className="min-w-0 flex-1 break-words">{error}</span>
             <button type="button" onClick={load} className="font-medium underline hover:text-red-900">
               Try again
             </button>
@@ -183,7 +183,7 @@ export default function AdminPasskeyManagementPage() {
         )}
 
         <div className="bg-white border border-gray-200 rounded-xl shadow-raised overflow-hidden">
-          <div className="grid grid-cols-[1fr_auto_auto_auto] items-center gap-4 px-5 py-3 bg-gray-50 border-b border-gray-100 text-xs font-semibold text-gray-500 uppercase tracking-wide">
+          <div className="hidden sm:grid grid-cols-[1fr_auto_auto_auto] items-center gap-4 px-5 py-3 bg-gray-50 border-b border-gray-100 text-xs font-semibold text-gray-500 uppercase tracking-wide">
             <span>User</span>
             <span>Passkeys</span>
             <span>Require Passkey</span>
@@ -191,7 +191,7 @@ export default function AdminPasskeyManagementPage() {
           </div>
 
           {loading ? (
-            <div className="p-6 space-y-3">
+            <div className="p-4 sm:p-6 space-y-3">
               {[1, 2, 3].map((i) => <div key={i} className="skeleton h-10 rounded" />)}
             </div>
           ) : users.length === 0 ? (
@@ -200,14 +200,16 @@ export default function AdminPasskeyManagementPage() {
             <ul className="divide-y divide-gray-100">
               {users.map((user) => (
                 <li key={user.id}>
-                  <div className="grid grid-cols-[1fr_auto_auto_auto] items-center gap-4 px-5 py-3">
-                    <div>
-                      <p className="text-sm font-medium text-gray-800">{user.name ?? user.email}</p>
-                      <p className="text-xs text-gray-400">{user.email} · {user.role}</p>
+                  {/* Phone: the identity takes the first line, the controls wrap below it. */}
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:grid sm:grid-cols-[1fr_auto_auto_auto] sm:gap-4 sm:px-5">
+                    <div className="w-full min-w-0 sm:w-auto">
+                      <p className="text-sm font-medium text-gray-800 break-words">{user.name ?? user.email}</p>
+                      <p className="text-xs text-gray-400 break-all">{user.email} · {user.role}</p>
                     </div>
                     <span className={`text-sm font-semibold ${user.passkeyCount > 0 ? 'text-blue-600' : 'text-gray-400'}`}>
                       {user.passkeyCount} {user.passkeyCount === 1 ? 'key' : 'keys'}
                     </span>
+                    <span className="text-xs text-gray-500 sm:hidden">Require passkey</span>
                     <button type="button"
                       onClick={() => openAction({ kind: 'require', user })}
                       disabled={toggling === user.id || !canManagePasskeys}
@@ -224,14 +226,14 @@ export default function AdminPasskeyManagementPage() {
                     </button>
                     <button type="button"
                       onClick={() => toggleExpand(user.id)}
-                      className="text-xs text-blue-600 hover:underline"
+                      className="min-h-11 sm:min-h-0 text-xs text-blue-600 hover:underline"
                     >
                       {expanded === user.id ? 'Hide' : 'View keys'}
                     </button>
                   </div>
 
                   {expanded === user.id && (
-                    <div className="px-5 pb-4 bg-gray-50 border-t border-gray-100">
+                    <div className="px-4 sm:px-5 pb-4 bg-gray-50 border-t border-gray-100">
                       {!credentials[user.id] ? (
                         <p className="text-xs text-gray-400 py-2">Loading…</p>
                       ) : credentials[user.id].length === 0 ? (
@@ -239,8 +241,8 @@ export default function AdminPasskeyManagementPage() {
                       ) : (
                         <ul className="space-y-2 mt-2">
                           {credentials[user.id].map((c) => (
-                            <li key={c.id} className={`flex items-center justify-between text-xs ${c.revokedAt ? 'opacity-40' : ''}`}>
-                              <span>
+                            <li key={c.id} className={`flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between text-xs ${c.revokedAt ? 'opacity-40' : ''}`}>
+                              <span className="min-w-0 break-words">
                                 <span className="font-medium text-gray-700">{c.deviceName ?? 'Unnamed'}</span>
                                 <span className="text-gray-400 ml-2">Registered {formatDate(c.createdAt)} · Last used {formatDate(c.lastUsedAt)}</span>
                                 {c.revokedAt && <span className="ml-2 text-red-400">(revoked {formatDate(c.revokedAt)})</span>}
@@ -249,7 +251,7 @@ export default function AdminPasskeyManagementPage() {
                                 <button type="button"
                                   onClick={() => openAction({ kind: 'revoke', user, credential: c })}
                                   disabled={revoking === c.id || !canManagePasskeys}
-                                  className="ml-4 px-2 py-1 text-red-600 border border-red-200 rounded hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed" title={!canManagePasskeys ? 'No permission to manage passkeys' : ''}
+                                  className="min-h-11 self-start sm:min-h-0 sm:self-auto sm:shrink-0 sm:ml-4 px-2 py-1 text-red-600 border border-red-200 rounded hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed" title={!canManagePasskeys ? 'No permission to manage passkeys' : ''}
                                 >
                                   {revoking === c.id ? 'Revoking…' : 'Revoke'}
                                 </button>

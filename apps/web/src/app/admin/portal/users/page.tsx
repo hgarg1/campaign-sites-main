@@ -216,7 +216,7 @@ export default function UsersPage() {
       title="Users Management"
       subtitle="Manage system users and permissions"
     >
-      <div className="mb-6 flex justify-between items-center">
+      <div className="mb-6 flex flex-wrap gap-3 justify-between items-center">
         <h2 className="text-lg font-semibold text-gray-900">Users</h2>
         <button type="button"
           onClick={handleOpenCreateModal}
@@ -275,10 +275,10 @@ export default function UsersPage() {
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
-              className="bg-white rounded-lg shadow-overlay max-w-2xl w-full p-8 flex flex-col max-h-[90vh]"
+              className="bg-white rounded-lg shadow-overlay max-w-2xl w-full p-5 sm:p-8 flex flex-col max-h-[90vh]"
             >
-              <div className="mb-8">
-                <h2 className="text-3xl font-bold text-gray-900">Create New User</h2>
+              <div className="mb-6 sm:mb-8">
+                <h2 className="text-2xl sm:text-3xl font-bold text-gray-900">Create New User</h2>
                 <p className="text-gray-600 mt-2">Step {wizardStep} of 4</p>
               </div>
 
@@ -484,7 +484,7 @@ export default function UsersPage() {
                   className="flex flex-col h-full"
                 >
                   <div className="max-h-[calc(100vh-300px)] overflow-y-auto pr-2 space-y-4">
-                    <div className="bg-green-50 border border-green-200 rounded-lg p-6 text-center">
+                    <div className="bg-green-50 border border-green-200 rounded-lg p-4 sm:p-6 text-center">
                       <div className="text-4xl mb-2">✅</div>
                       <h3 className="text-xl font-bold text-green-900">User Created Successfully!</h3>
                       <p className="text-green-700 mt-2">

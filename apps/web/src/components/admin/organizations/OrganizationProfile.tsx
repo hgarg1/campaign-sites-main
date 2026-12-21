@@ -13,7 +13,7 @@ export function OrganizationProfile({ organization }: OrganizationProfileProps) 
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
-      className="bg-white rounded-xl border border-gray-200 p-6"
+      className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6"
     >
       <h3 className="text-lg font-semibold text-gray-900 mb-4">Organization Profile</h3>
       
@@ -31,7 +31,7 @@ export function OrganizationProfile({ organization }: OrganizationProfileProps) 
         {organization.customDomain && (
           <div>
             <label className="text-sm font-medium text-gray-600">Custom Domain</label>
-            <p className="text-gray-900 mt-1">{organization.customDomain}</p>
+            <p className="text-gray-900 mt-1 break-all">{organization.customDomain}</p>
           </div>
         )}
 
@@ -76,8 +76,8 @@ export function OrganizationProfile({ organization }: OrganizationProfileProps) 
           <div>
             <label className="text-sm font-medium text-gray-600">Owner</label>
             <div className="mt-1">
-              <p className="text-gray-900 font-medium">{organization.owner.name || 'Unnamed'}</p>
-              <p className="text-gray-600 text-sm">{organization.owner.email}</p>
+              <p className="text-gray-900 font-medium break-words">{organization.owner.name || 'Unnamed'}</p>
+              <p className="text-gray-600 text-sm break-all">{organization.owner.email}</p>
             </div>
           </div>
         )}

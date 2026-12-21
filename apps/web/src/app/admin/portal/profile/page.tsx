@@ -118,13 +118,13 @@ function PasskeySection({ requirePasskey }: { requirePasskey: boolean }) {
 
   return (
     <div className="mt-8 space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
+      <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
           <h2 className="text-lg font-bold text-gray-900">Passkeys</h2>
           <p className="text-sm text-gray-500">Use your device biometrics or PIN to sign in without a password.</p>
         </div>
         {requirePasskey && (
-          <span className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-50 border border-amber-200 text-amber-800 rounded-full text-xs font-semibold">
+          <span className="flex shrink-0 items-center gap-1.5 px-3 py-1.5 bg-amber-50 border border-amber-200 text-amber-800 rounded-full text-xs font-semibold">
             🔒 Passkey Required
           </span>
         )}
@@ -147,13 +147,13 @@ function PasskeySection({ requirePasskey }: { requirePasskey: boolean }) {
       )}
       {error && (
         <div className="flex items-center justify-between px-4 py-3 bg-red-50 border border-red-200 text-red-700 rounded-xl text-sm">
-          <span>{error}</span>
-          <button type="button" onClick={() => setActionError(null)} className="ml-2 text-red-400 hover:text-red-600">×</button>
+          <span className="min-w-0 break-words">{error}</span>
+          <button type="button" onClick={() => setActionError(null)} className="ml-2 min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 shrink-0 text-red-400 hover:text-red-600">×</button>
         </div>
       )}
 
       {/* Register */}
-      <div className="bg-white border border-gray-200 rounded-xl p-5 shadow-raised">
+      <div className="bg-white border border-gray-200 rounded-xl p-4 sm:p-5 shadow-raised">
         <h3 className="text-sm font-semibold text-gray-800 mb-3">Register a New Passkey</h3>
         <div className="flex flex-col sm:flex-row gap-2">
           <input
@@ -161,13 +161,13 @@ function PasskeySection({ requirePasskey }: { requirePasskey: boolean }) {
             value={deviceName}
             onChange={(e) => setDeviceName(e.target.value)}
             placeholder="Device name (e.g. MacBook Touch ID)"
-            className="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="min-h-11 sm:min-h-0 min-w-0 flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             disabled={registering}
           />
           <button type="button"
             onClick={handleRegister}
             disabled={registering}
-            className="sm:whitespace-nowrap px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50 transition-colors"
+            className="min-h-11 sm:min-h-0 sm:whitespace-nowrap px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50 transition-colors"
           >
             {registering ? 'Registering…' : '+ Register Passkey'}
           </button>
@@ -176,7 +176,7 @@ function PasskeySection({ requirePasskey }: { requirePasskey: boolean }) {
 
       {/* Active credentials */}
       <div className="bg-white border border-gray-200 rounded-xl shadow-raised overflow-hidden">
-        <div className="px-5 py-3 bg-gray-50 border-b border-gray-100 flex items-center justify-between">
+        <div className="px-4 sm:px-5 py-3 bg-gray-50 border-b border-gray-100 flex items-center justify-between">
           <h3 className="text-sm font-semibold text-gray-700">Active Passkeys</h3>
           <span className="text-xs text-gray-400">{active.length} credential{active.length !== 1 ? 's' : ''}</span>
         </div>
@@ -185,16 +185,16 @@ function PasskeySection({ requirePasskey }: { requirePasskey: boolean }) {
             {[1, 2].map((i) => <div key={i} className="skeleton h-10 rounded" />)}
           </div>
         ) : active.length === 0 ? (
-          <div className="p-6 text-center">
+          <div className="p-4 sm:p-6 text-center">
             <p className="text-sm text-gray-400">No active passkeys registered.</p>
             <p className="text-xs text-gray-400 mt-1">Use the form above to add your first passkey.</p>
           </div>
         ) : (
           <ul className="divide-y divide-gray-100">
             {active.map((c) => (
-              <li key={c.id} className="flex items-center justify-between px-5 py-3 gap-4">
+              <li key={c.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5">
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-gray-800 truncate">{c.deviceName ?? 'Unnamed device'}</p>
+                  <p className="text-sm font-medium text-gray-800 break-words sm:truncate" title={c.deviceName ?? undefined}>{c.deviceName ?? 'Unnamed device'}</p>
                   <p className="text-xs text-gray-400">
                     Registered {formatDate(c.createdAt)}
                     {c.lastUsedAt ? ` · Last used ${formatDate(c.lastUsedAt)}` : ''}
@@ -206,7 +206,7 @@ function PasskeySection({ requirePasskey }: { requirePasskey: boolean }) {
                 <button type="button"
                   onClick={() => handleRevoke(c.id)}
                   disabled={revoking === c.id}
-                  className="flex-shrink-0 px-3 py-1.5 text-xs text-red-600 border border-red-200 rounded-lg hover:bg-red-50 disabled:opacity-50 transition-colors"
+                  className="min-h-11 self-start sm:min-h-0 sm:self-auto flex-shrink-0 px-3 py-1.5 text-xs text-red-600 border border-red-200 rounded-lg hover:bg-red-50 disabled:opacity-50 transition-colors"
                 >
                   {revoking === c.id ? 'Revoking…' : 'Revoke'}
                 </button>
@@ -219,13 +219,13 @@ function PasskeySection({ requirePasskey }: { requirePasskey: boolean }) {
       {/* Revoked */}
       {revoked.length > 0 && (
         <div className="bg-white border border-gray-200 rounded-xl shadow-raised overflow-hidden">
-          <div className="px-5 py-3 bg-gray-50 border-b border-gray-100">
+          <div className="px-4 sm:px-5 py-3 bg-gray-50 border-b border-gray-100">
             <h3 className="text-sm font-semibold text-gray-500">Revoked ({revoked.length})</h3>
           </div>
           <ul className="divide-y divide-gray-100">
             {revoked.map((c) => (
-              <li key={c.id} className="flex items-center px-5 py-3 opacity-50 gap-3">
-                <span className="text-sm text-gray-500 line-through">{c.deviceName ?? 'Unnamed'}</span>
+              <li key={c.id} className="flex flex-wrap items-center px-4 sm:px-5 py-3 opacity-50 gap-x-3 gap-y-1">
+                <span className="min-w-0 break-words text-sm text-gray-500 line-through">{c.deviceName ?? 'Unnamed'}</span>
                 <span className="text-xs text-gray-400">Revoked {formatDate(c.revokedAt)}</span>
               </li>
             ))}
@@ -324,13 +324,13 @@ export default function ProfilePage() {
         {/* Profile row */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Avatar card */}
-          <div className="bg-white rounded-xl border border-gray-200 shadow-raised p-6">
+          <div className="bg-white rounded-xl border border-gray-200 shadow-raised p-4 sm:p-6">
             <div className="flex items-center gap-4 mb-5">
               <div className="w-14 h-14 rounded-full bg-gradient-to-br from-blue-500 to-purple-500 flex items-center justify-center text-white font-bold text-xl flex-shrink-0">
                 {(user?.name?.charAt(0) || user?.email?.charAt(0) || 'A').toUpperCase()}
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-semibold text-gray-900 truncate">{user?.name || user?.email || 'Admin'}</p>
+                <p className="text-sm font-semibold text-gray-900 break-words sm:truncate" title={user?.name || user?.email || undefined}>{user?.name || user?.email || 'Admin'}</p>
                 <p className="text-xs text-gray-500">{user?.role?.replace(/_/g, ' ')}</p>
                 {user?.requirePasskey && (
                   <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 bg-amber-50 border border-amber-200 text-amber-700 rounded-full text-xs font-medium">
@@ -373,7 +373,7 @@ export default function ProfilePage() {
           </div>
 
           {/* Profile form */}
-          <div className="bg-white rounded-xl border border-gray-200 shadow-raised p-6 lg:col-span-2">
+          <div className="bg-white rounded-xl border border-gray-200 shadow-raised p-4 sm:p-6 lg:col-span-2">
             {loading ? (
               <div className="space-y-3">
                 {[1,2,3].map((i) => <div key={i} className="skeleton h-10 rounded-lg" />)}

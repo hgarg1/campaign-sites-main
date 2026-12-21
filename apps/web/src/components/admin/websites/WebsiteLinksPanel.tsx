@@ -98,7 +98,7 @@ export function WebsiteLinksPanel({ websiteId }: { websiteId: string }) {
 
   if (loadError) {
     return (
-      <section className="rounded-xl border border-gray-200 bg-white p-5">
+      <section className="rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
         <h3 className="text-base font-semibold text-gray-900">Site links</h3>
         <p className="mt-2 text-sm text-red-700" role="alert">
           {loadError}
@@ -114,7 +114,7 @@ export function WebsiteLinksPanel({ websiteId }: { websiteId: string }) {
   const current = issued && preview && issued.releaseId === preview.releaseId ? issued : null;
 
   return (
-    <section aria-labelledby="site-links-heading" className="rounded-xl border border-gray-200 bg-white p-5">
+    <section aria-labelledby="site-links-heading" className="rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
       <h3 id="site-links-heading" className="text-base font-semibold text-gray-900">
         Site links
       </h3>
@@ -159,7 +159,7 @@ export function WebsiteLinksPanel({ websiteId }: { websiteId: string }) {
 
             {current && (
               <div className="mt-3 rounded-lg bg-gray-50 p-3">
-                <a href={current.url} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-blue-600 hover:text-blue-700">
+                <a href={current.url} target="_blank" rel="noopener noreferrer" className="break-all text-sm font-medium text-blue-600 hover:text-blue-700">
                   Open preview ↗
                 </a>
                 <div className="mt-2 flex items-center gap-2">
@@ -170,7 +170,7 @@ export function WebsiteLinksPanel({ websiteId }: { websiteId: string }) {
                     onFocus={(e) => e.currentTarget.select()}
                     className="min-w-0 flex-1 rounded border border-gray-300 bg-white px-2 py-1 font-mono text-xs text-gray-800"
                   />
-                  <button type="button" onClick={copy} className="rounded border border-gray-300 bg-white px-2 py-1 text-xs font-medium text-gray-800 hover:bg-gray-50">
+                  <button type="button" onClick={copy} className="min-h-11 sm:min-h-0 shrink-0 rounded border border-gray-300 bg-white px-2 py-1 text-xs font-medium text-gray-800 hover:bg-gray-50">
                     {copied ? 'Copied' : 'Copy'}
                   </button>
                 </div>
@@ -196,7 +196,7 @@ export function WebsiteLinksPanel({ websiteId }: { websiteId: string }) {
                   className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
                   placeholder="Recorded in the audit log"
                 />
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={issue}

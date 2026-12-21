@@ -159,7 +159,7 @@ export function TemplatePreview({ templateKey, variables = {} }: TemplatePreview
       </div>
 
       {/* Controls */}
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:flex-nowrap sm:gap-4">
         {/* Tabs */}
         <div className="flex gap-2 bg-gray-100 rounded-lg p-1">
           <button type="button"
@@ -185,7 +185,7 @@ export function TemplatePreview({ templateKey, variables = {} }: TemplatePreview
         </div>
 
         {/* Action Buttons */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button type="button"
             onClick={() => setMobilePreview(!mobilePreview)}
             className="px-3 py-1 text-sm text-gray-600 hover:text-gray-900 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors flex items-center gap-1"

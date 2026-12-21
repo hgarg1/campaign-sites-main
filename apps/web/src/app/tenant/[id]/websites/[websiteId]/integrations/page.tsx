@@ -164,18 +164,18 @@ export default function WebsiteIntegrationsPage() {
             const existing = getExisting(provider.id);
 
             return (
-              <div key={provider.id} className="bg-white rounded-xl border border-gray-200 p-6">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-4">
+              <div key={provider.id} className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex min-w-0 items-center gap-3 sm:gap-4">
                     <span className="text-2xl">{provider.icon}</span>
-                    <div>
+                    <div className="min-w-0">
                       <p className="font-semibold text-gray-900">{provider.name}</p>
                       <p className="text-sm text-gray-500">{provider.description}</p>
                       <span className="text-xs text-gray-400">{provider.type}</span>
                       {existing?.isActive && <IntegrationHealth status={existing.healthStatus} message={existing.healthMessage} checkedAt={existing.lastHealthAt} />}
                     </div>
                   </div>
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-2 sm:gap-3 sm:shrink-0">
                     {existing ? (
                       <>
                         <span className={`px-2 py-1 rounded-full text-xs font-medium ${existing.isActive ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-700'}`}>
@@ -187,20 +187,20 @@ export default function WebsiteIntegrationsPage() {
                               setEditing({ provider, integration: existing });
                               setEditConfig({});
                             }}
-                            className="text-xs font-medium px-2 py-1 rounded border border-gray-200 text-gray-600 hover:bg-gray-50"
+                            className="min-h-11 sm:min-h-0 text-xs font-medium px-2 py-1 rounded border border-gray-200 text-gray-600 hover:bg-gray-50"
                           >
                             Edit
                           </button>
                         )}
                         <button type="button"
                           onClick={() => handleToggle(existing)}
-                          className="text-xs font-medium px-2 py-1 rounded border border-gray-200 text-gray-600 hover:bg-gray-50"
+                          className="min-h-11 sm:min-h-0 text-xs font-medium px-2 py-1 rounded border border-gray-200 text-gray-600 hover:bg-gray-50"
                         >
                           {existing.isActive ? 'Disable' : 'Enable'}
                         </button>
                         <button type="button"
                           onClick={() => handleDelete(existing, provider.name)}
-                          className="text-xs font-medium px-2 py-1 rounded border border-red-200 text-red-600 hover:bg-red-50"
+                          className="min-h-11 sm:min-h-0 text-xs font-medium px-2 py-1 rounded border border-red-200 text-red-600 hover:bg-red-50"
                         >
                           Remove
                         </button>
@@ -235,7 +235,7 @@ export default function WebsiteIntegrationsPage() {
 
       {editing && editing.provider.fields && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" role="dialog" aria-modal="true" aria-labelledby="edit-integration-title">
-          <div className="bg-white rounded-xl border border-gray-200 p-6 w-full max-w-md shadow-overlay">
+          <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6 w-full max-w-md shadow-overlay">
             <h3 id="edit-integration-title" className="text-lg font-bold text-gray-900 mb-1">{editing.provider.name} for this website</h3>
             <p className="text-sm text-gray-500 mb-5">Leave a field blank to keep what is saved.</p>
             <div className="space-y-4 mb-6">

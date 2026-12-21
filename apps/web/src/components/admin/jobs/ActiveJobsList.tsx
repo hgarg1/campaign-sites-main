@@ -32,7 +32,7 @@ const stageLabels = {
 export function ActiveJobsList({ jobs, total, loading }: ActiveJobsListProps) {
   if (loading) {
     return (
-      <div className="bg-white rounded-xl border border-gray-200 p-6">
+      <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
         <h3 className="text-lg font-semibold text-gray-900 mb-4">Active Jobs</h3>
         <PageLoading />
       </div>
@@ -46,7 +46,7 @@ export function ActiveJobsList({ jobs, total, loading }: ActiveJobsListProps) {
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2, delay: 0.3 }}
-      className="bg-white rounded-xl border border-gray-200 p-6"
+      className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6"
     >
       <h3 className="text-lg font-semibold text-gray-900 mb-4">
         Active Jobs ({Math.max(total ?? 0, activeJobs.length)})
@@ -59,13 +59,13 @@ export function ActiveJobsList({ jobs, total, loading }: ActiveJobsListProps) {
             initial={{ opacity: 0, x: -8 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.2, delay: Math.min(index, 6) * 0.04 }}
-            className="flex items-center justify-between p-4 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors"
+            className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between p-3 sm:p-4 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors"
           >
-            <div className="flex-1">
-              <div className="flex items-center gap-2 mb-1">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mb-1">
                 <Link
                   href={`/admin/portal/websites/${job.websiteId}`}
-                  className="font-medium text-gray-900 hover:text-blue-600"
+                  className="font-medium text-gray-900 hover:text-blue-600 break-words"
                 >
                   {job.website.name}
                 </Link>
@@ -80,7 +80,7 @@ export function ActiveJobsList({ jobs, total, loading }: ActiveJobsListProps) {
                   </span>
                 )}
               </div>
-              <p className="text-xs text-gray-500 font-mono">{job.id}</p>
+              <p className="text-xs text-gray-500 font-mono break-all">{job.id}</p>
               {job.startedAt && (
                 <p className="text-xs text-gray-500 mt-1">
                   Started {new Date(job.startedAt).toLocaleTimeString('en-US', {
@@ -91,7 +91,7 @@ export function ActiveJobsList({ jobs, total, loading }: ActiveJobsListProps) {
               )}
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 sm:shrink-0">
               <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
                 statusColors[job.status].bg
               } ${statusColors[job.status].text}`}>

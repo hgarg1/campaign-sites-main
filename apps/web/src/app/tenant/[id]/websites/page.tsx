@@ -85,13 +85,13 @@ export default function TenantWebsitesPage() {
   return (
     <TenantLayout title="Websites" subtitle="Manage your campaign websites" orgId={orgId}>
       <div className="space-y-6">
-        <div className="flex items-center gap-4 flex-wrap">
+        <div className="flex items-center gap-3 sm:gap-4 flex-wrap">
           <input
             type="text"
             placeholder="Search websites..."
             value={search}
             onChange={e => setSearch(e.target.value)}
-            className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand w-64"
+            className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand w-full sm:w-64"
           />
           <select
             value={statusFilter}

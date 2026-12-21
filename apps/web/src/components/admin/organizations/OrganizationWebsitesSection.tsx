@@ -22,7 +22,7 @@ const statusColors = {
 export function OrganizationWebsitesSection({ websites, loading }: OrganizationWebsitesProps) {
   if (loading) {
     return (
-      <div className="bg-white rounded-xl border border-gray-200 p-6">
+      <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
         <PageLoading />
       </div>
     );
@@ -33,7 +33,7 @@ export function OrganizationWebsitesSection({ websites, loading }: OrganizationW
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2, delay: 0.2 }}
-      className="bg-white rounded-xl border border-gray-200 p-6"
+      className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6"
     >
       <h3 className="text-lg font-semibold text-gray-900 mb-4">Websites ({websites.length})</h3>
       
@@ -44,11 +44,11 @@ export function OrganizationWebsitesSection({ websites, loading }: OrganizationW
             initial={{ opacity: 0, x: -8 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.2, delay: Math.min(index, 6) * 0.04 }}
-            className="flex items-center justify-between p-4 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors"
+            className="flex flex-col gap-3 p-3 sm:p-4 sm:flex-row sm:items-center sm:justify-between bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors"
           >
-            <div className="flex-1">
-              <p className="font-medium text-gray-900">{website.name}</p>
-              <p className="text-sm text-gray-600 font-mono">{website.slug}</p>
+            <div className="min-w-0 flex-1">
+              <p className="font-medium text-gray-900 break-words">{website.name}</p>
+              <p className="text-xs sm:text-sm text-gray-600 font-mono break-all">{website.slug}</p>
               <p className="text-xs text-gray-500 mt-1">
                 Created {new Date(website.createdAt).toLocaleDateString('en-US', {
                   month: 'short',
@@ -58,7 +58,7 @@ export function OrganizationWebsitesSection({ websites, loading }: OrganizationW
               </p>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3 sm:shrink-0">
               <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
                 statusColors[website.status].bg
               } ${statusColors[website.status].text}`}>
@@ -67,7 +67,7 @@ export function OrganizationWebsitesSection({ websites, loading }: OrganizationW
 
               <Link
                 href={`/admin/portal/websites/${website.id}`}
-                className="text-blue-600 hover:text-blue-700 text-sm font-medium"
+                className="inline-flex min-h-11 sm:min-h-0 items-center text-blue-600 hover:text-blue-700 text-sm font-medium"
               >
                 View →
               </Link>

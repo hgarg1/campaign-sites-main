@@ -8,7 +8,7 @@
  */
 export function NotConfigurableHere() {
   return (
-    <div className="bg-gray-50 rounded-xl border border-gray-200 p-6">
+    <div className="bg-gray-50 rounded-xl border border-gray-200 p-4 sm:p-6">
       <h3 className="text-sm font-semibold text-gray-900">Not available here</h3>
       <ul className="mt-2 text-sm text-gray-600 list-disc pl-5 space-y-1">
         <li>Platform API keys and outgoing webhooks: the platform issues none. (Each integration&apos;s contribution webhook is issued on its site.)</li>

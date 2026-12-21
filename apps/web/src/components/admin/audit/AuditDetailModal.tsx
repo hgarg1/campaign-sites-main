@@ -206,8 +206,8 @@ export function AuditDetailModal({ id, preview, position, onPrev, onNext, onOpen
         <div aria-hidden className={`h-1.5 bg-gradient-to-r ${failed ? 'from-rose-500 to-red-500' : entry && isView(entry.action) ? 'from-orange-300 to-amber-300' : 'from-sky-400 to-indigo-500'}`} />
 
         {/* Header */}
-        <div className="flex items-start gap-4 border-b border-gray-100 px-6 py-5">
-          <span aria-hidden className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl text-2xl ring-1 ${failed ? 'bg-rose-50 ring-rose-100' : 'bg-sky-50 ring-sky-100'}`}>
+        <div className="flex flex-wrap items-start gap-3 border-b border-gray-100 px-4 py-4 sm:flex-nowrap sm:gap-4 sm:px-6 sm:py-5">
+          <span aria-hidden className={`grid h-10 w-10 shrink-0 place-items-center rounded-2xl text-xl ring-1 sm:h-12 sm:w-12 sm:text-2xl ${failed ? 'bg-rose-50 ring-rose-100' : 'bg-sky-50 ring-sky-100'}`}>
             {entry ? actionEmoji(entry.action, entry.resourceType) : '🧾'}
           </span>
           <div className="min-w-0 flex-1">
@@ -221,7 +221,7 @@ export function AuditDetailModal({ id, preview, position, onPrev, onNext, onOpen
               {entry && isView(entry.action) && <span className="rounded-full bg-orange-50 px-2 py-0.5 text-[11px] font-semibold text-orange-700 ring-1 ring-orange-200">View only</span>}
             </div>
             {entry && (
-              <p className="mt-1 text-sm text-gray-600">
+              <p className="mt-1 break-words text-sm text-gray-600">
                 <span className="font-medium text-gray-900">{who}</span>
                 {' · '}
                 <time dateTime={entry.performedAt} title={fullTime(entry.performedAt)}>{relativeTime(entry.performedAt)}</time>
@@ -234,19 +234,20 @@ export function AuditDetailModal({ id, preview, position, onPrev, onNext, onOpen
               </p>
             )}
           </div>
-          <div className="flex shrink-0 items-center gap-1">
+          {/* Phone: the entry controls take their own top row, so the title keeps the width. */}
+          <div className="order-first flex w-full shrink-0 items-center justify-end gap-1 sm:order-none sm:w-auto">
             {position && (
               <span className="mr-1 hidden text-xs tabular-nums text-gray-400 sm:inline">
                 {position.index + 1} of {position.count}
               </span>
             )}
-            <button type="button" onClick={onPrev} disabled={!onPrev} aria-label="Newer entry (←)" title="Newer (← or k)" className="grid h-8 w-8 place-items-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-900 disabled:opacity-30">
+            <button type="button" onClick={onPrev} disabled={!onPrev} aria-label="Newer entry (←)" title="Newer (← or k)" className="grid h-11 w-11 place-items-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-900 disabled:opacity-30 sm:h-8 sm:w-8">
               ‹
             </button>
-            <button type="button" onClick={onNext} disabled={!onNext} aria-label="Older entry (→)" title="Older (→ or j)" className="grid h-8 w-8 place-items-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-900 disabled:opacity-30">
+            <button type="button" onClick={onNext} disabled={!onNext} aria-label="Older entry (→)" title="Older (→ or j)" className="grid h-11 w-11 place-items-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-900 disabled:opacity-30 sm:h-8 sm:w-8">
               ›
             </button>
-            <button type="button" onClick={onClose} aria-label="Close (Esc)" className="ml-1 grid h-8 w-8 place-items-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-900">
+            <button type="button" onClick={onClose} aria-label="Close (Esc)" className="ml-1 grid h-11 w-11 place-items-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-900 sm:h-8 sm:w-8">
               ✕
             </button>
           </div>
@@ -257,7 +258,7 @@ export function AuditDetailModal({ id, preview, position, onPrev, onNext, onOpen
           {entry && (
             <div className="grid grid-cols-1 gap-0 md:grid-cols-[minmax(0,1fr)_17rem]">
               {/* Main column */}
-              <div className="space-y-6 px-6 py-5">
+              <div className="space-y-6 px-4 py-5 sm:px-6">
                 {entry.justification && (
                   <figure className="rounded-xl border-l-4 border-indigo-300 bg-indigo-50/60 px-4 py-3">
                     <figcaption className="text-[11px] font-semibold uppercase tracking-wide text-indigo-500">Reason given</figcaption>
@@ -274,7 +275,7 @@ export function AuditDetailModal({ id, preview, position, onPrev, onNext, onOpen
                 <section>
                   <h3 className="text-sm font-semibold text-gray-900">What changed</h3>
                   {diffs.length > 0 ? (
-                    <div className="mt-2 overflow-hidden rounded-xl border border-gray-200">
+                    <div className="mt-2 overflow-x-auto rounded-xl border border-gray-200">
                       <table className="w-full text-sm">
                         <thead className="bg-gray-50 text-left text-[11px] uppercase tracking-wide text-gray-500">
                           <tr>
@@ -377,7 +378,7 @@ export function AuditDetailModal({ id, preview, position, onPrev, onNext, onOpen
               </div>
 
               {/* Side column */}
-              <aside className="space-y-5 border-t border-gray-100 bg-gray-50/70 px-6 py-5 md:border-l md:border-t-0">
+              <aside className="space-y-5 border-t border-gray-100 bg-gray-50/70 px-4 py-5 sm:px-6 md:border-l md:border-t-0">
                 <dl className="space-y-5">
                   <Fact label="Who">
                     <div className="flex items-center gap-2.5">
@@ -435,7 +436,7 @@ export function AuditDetailModal({ id, preview, position, onPrev, onNext, onOpen
             </div>
           )}
           {!entry && !error && (
-            <div className="space-y-3 p-6">
+            <div className="space-y-3 p-4 sm:p-6">
               {[1, 2, 3, 4].map((i) => (
                 <div key={i} className="skeleton h-12 rounded-xl" />
               ))}

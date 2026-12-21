@@ -188,8 +188,8 @@ export default function BrandingPage() {
           {restrictions.sources.length > 0 && <RestrictionBanner sources={restrictions.sources} />}
           <ChangedElsewhere show={changedElsewhere} onLoad={takeLatest} what="the branding" />
           {/* Palette */}
-          <div className="bg-white rounded-xl border border-gray-200 p-6 space-y-6">
-            <div className="flex items-center justify-between">
+          <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6 space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-lg font-bold text-gray-900">Palette</h2>
               {partyAffiliation && PARTY_THEMES[partyAffiliation] && (
                 <button type="button"
@@ -225,7 +225,7 @@ export default function BrandingPage() {
           </div>
 
           {/* Assets */}
-          <div className="bg-white rounded-xl border border-gray-200 p-6 space-y-6">
+          <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6 space-y-6">
             <h2 className="text-lg font-bold text-gray-900">Assets</h2>
 
             <div>

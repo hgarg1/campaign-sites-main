@@ -79,18 +79,18 @@ export function PermissionOverridePanel({
 
   return (
     <motion.div
-      className="bg-white rounded-xl border border-gray-200 p-6 mt-4"
+      className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6 mt-4"
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2, delay: 0.3 }}
     >
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
         <h3 className="text-lg font-semibold text-gray-900">
           Permission Overrides
         </h3>
         <button type="button"
           onClick={() => setShowAddModal(true)}
-          className="px-3 py-1.5 bg-orange-500 hover:bg-orange-600 text-white text-sm font-medium rounded-lg transition-colors"
+          className="min-h-11 sm:min-h-0 px-3 py-1.5 bg-orange-500 hover:bg-orange-600 text-white text-sm font-medium rounded-lg transition-colors"
         >
           + Override
         </button>
@@ -105,7 +105,7 @@ export function PermissionOverridePanel({
           {overrides.map((override) => (
             <motion.div
               key={override.id}
-              className={`flex items-center justify-between p-3 rounded-lg border ${
+              className={`flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-0 p-3 rounded-lg border ${
                 override.action === 'ALLOW'
                   ? 'bg-green-50 border-green-200'
                   : 'bg-red-50 border-red-200'
@@ -113,8 +113,8 @@ export function PermissionOverridePanel({
               initial={{ opacity: 0, x: -8 }}
               animate={{ opacity: 1, x: 0 }}
             >
-              <div className="flex-1">
-                <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
                   <span
                     className={`px-2 py-0.5 rounded text-xs font-bold ${
                       override.action === 'ALLOW'
@@ -124,7 +124,7 @@ export function PermissionOverridePanel({
                   >
                     {override.action}
                   </span>
-                  <code className="text-xs font-mono text-gray-700">
+                  <code className="min-w-0 text-xs font-mono text-gray-700 break-all">
                     {override.permission.claim}
                   </code>
                 </div>
@@ -139,7 +139,7 @@ export function PermissionOverridePanel({
               </div>
               <button type="button"
                 onClick={() => setDeleteTargetId(override.id)}
-                className="px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-600 text-xs font-medium rounded transition-colors ml-3"
+                className="min-h-11 self-start sm:min-h-0 sm:self-auto sm:shrink-0 px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-600 text-xs font-medium rounded transition-colors sm:ml-3"
               >
                 Remove
               </button>
@@ -169,7 +169,7 @@ export function PermissionOverridePanel({
 
       {showAddModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-floating max-w-md w-full p-6">
+          <div className="bg-white rounded-xl shadow-floating max-w-md w-full p-4 sm:p-6">
             <h2 className="text-lg font-semibold mb-2">Add Permission Override</h2>
             <p className="text-sm text-gray-600 mb-4">
               Advanced feature: Grant or revoke specific permissions. Use with caution.

@@ -125,7 +125,7 @@ function show(path: string, value: number | boolean) {
 function Section({ emoji, title, subtitle, children }: { emoji: string; title: string; subtitle: string; children: React.ReactNode }) {
   return (
     <section className="bg-white rounded-2xl border border-gray-200 shadow-sm">
-      <header className="flex items-start gap-3 border-b border-gray-100 px-6 py-4">
+      <header className="flex items-start gap-3 border-b border-gray-100 px-4 py-4 sm:px-6">
         <span aria-hidden className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gray-50 text-xl ring-1 ring-gray-100">
           {emoji}
         </span>
@@ -167,7 +167,7 @@ function NumberRow({
   };
   const changed = value !== base;
   return (
-    <div className="grid grid-cols-1 gap-3 px-6 py-4 sm:grid-cols-[1fr_auto] sm:items-center">
+    <div className="grid grid-cols-1 gap-3 px-4 py-4 sm:grid-cols-[1fr_auto] sm:items-center sm:px-6">
       <div className="min-w-0">
         <label htmlFor={id} className="flex items-center gap-2 text-sm font-medium text-gray-900">
           {field.label}
@@ -183,7 +183,7 @@ function NumberRow({
               aria-label={`Decrease ${field.label.toLowerCase()}`}
               disabled={value <= min}
               onClick={() => onChange(Math.max(min, value - step))}
-              className="px-2.5 text-gray-500 hover:bg-gray-50 hover:text-gray-900 disabled:opacity-30"
+              className="min-w-11 px-2.5 text-gray-500 hover:bg-gray-50 hover:text-gray-900 disabled:opacity-30 sm:min-w-0"
             >
               −
             </button>
@@ -200,7 +200,7 @@ function NumberRow({
             onChange={(e) => setDraft(e.target.value)}
             onBlur={(e) => commit(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && commit((e.target as HTMLInputElement).value)}
-            className="w-20 border-0 bg-transparent py-1.5 text-center text-sm font-semibold tabular-nums text-gray-900 focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            className="min-h-11 w-20 border-0 bg-transparent py-1.5 text-center sm:min-h-0 text-sm font-semibold tabular-nums text-gray-900 focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
           />
           {!disabled && (
             <button
@@ -208,13 +208,13 @@ function NumberRow({
               aria-label={`Increase ${field.label.toLowerCase()}`}
               disabled={value >= max}
               onClick={() => onChange(Math.min(max, value + step))}
-              className="px-2.5 text-gray-500 hover:bg-gray-50 hover:text-gray-900 disabled:opacity-30"
+              className="min-w-11 px-2.5 text-gray-500 hover:bg-gray-50 hover:text-gray-900 disabled:opacity-30 sm:min-w-0"
             >
               +
             </button>
           )}
         </div>
-        <span className="w-32 text-sm text-gray-600">{field.unit(value)}</span>
+        <span className="min-w-0 text-sm text-gray-600 sm:w-32">{field.unit(value)}</span>
       </div>
       <p className="text-[11px] text-gray-400 sm:col-span-2 -mt-2">
         Allowed: {min.toLocaleString()}–{max.toLocaleString()}
@@ -287,7 +287,7 @@ export function SecurityRulesPanel({ settings, loading, error, onSave, onDirtyCh
   }
   if (error || !settings || !draft) {
     return (
-      <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-700">
+      <div className="rounded-2xl border border-red-200 bg-red-50 p-4 sm:p-6 text-sm text-red-700">
         Could not load the security rules{error ? ` (${error.message})` : ''}.
       </div>
     );
@@ -370,7 +370,7 @@ export function SecurityRulesPanel({ settings, loading, error, onSave, onDirtyCh
 
   return (
     <div className="space-y-6 pb-24">
-      <div className="flex flex-col gap-3 rounded-2xl border border-gray-200 bg-gradient-to-br from-slate-50 to-white p-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-2xl border border-gray-200 bg-gradient-to-br from-slate-50 to-white p-4 sm:p-5 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-3">
           <span aria-hidden className="text-2xl">🛡️</span>
           <div>
@@ -389,7 +389,7 @@ export function SecurityRulesPanel({ settings, loading, error, onSave, onDirtyCh
             type="button"
             onClick={() => setDraft(clone(settings.defaults))}
             disabled={saving}
-            className="self-start rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 sm:self-auto"
+            className="min-h-11 self-start rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 sm:min-h-0 sm:self-auto"
           >
             ↺ Use the defaults
           </button>
@@ -400,7 +400,7 @@ export function SecurityRulesPanel({ settings, loading, error, onSave, onDirtyCh
         <div className="space-y-6">
           <Section emoji="🔑" title="Passwords" subtitle="What a new password must contain, how long it lasts, and whether old ones may return">
             {row('minLength')}
-            <div className="px-6 py-4">
+            <div className="px-4 py-4 sm:px-6">
               <p className="text-sm font-medium text-gray-900">Must include</p>
               <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {TOGGLES.map((t) => (
@@ -422,7 +422,7 @@ export function SecurityRulesPanel({ settings, loading, error, onSave, onDirtyCh
 
           <Section emoji="⏳" title="Sessions" subtitle="How long a sign-in lasts before the user signs in again">
             {row('maxAgeDays')}
-            <div className="px-6 py-4">
+            <div className="px-4 py-4 sm:px-6">
               <p className="text-sm font-medium text-gray-900">Always ends sooner when</p>
               <ul className="mt-2 flex flex-wrap gap-2">
                 {settings.always.sessionEndsWhen.map((e) => (

@@ -101,14 +101,14 @@ export default function WebsiteDetailPage() {
 
   return (
     <>
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
+        <div className="lg:col-span-2 space-y-4 sm:space-y-6">
           {/* The name, status and address are in the header above every tab. */}
           <ReleasesPanel key={releasesVersion} orgId={orgId} websiteId={websiteId} slug={website.slug} onChanged={reload} />
 
           <CompliancePanel orgId={orgId} websiteId={websiteId} />
 
-          <div className="bg-white rounded-xl border border-gray-200 p-6">
+          <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
             <h3 className="text-lg font-semibold text-gray-900 mb-4">Edit Website</h3>
             <ChangedElsewhere show={changedElsewhere} onLoad={takeLatest} what="this website" />
             <div className="space-y-4">
@@ -128,7 +128,7 @@ export default function WebsiteDetailPage() {
             </div>
           </div>
 
-          <div className="bg-white rounded-xl border border-red-200 p-6">
+          <div className="bg-white rounded-xl border border-red-200 p-4 sm:p-6">
             <h3 className="text-lg font-semibold text-red-700 mb-2">Danger Zone</h3>
             <p className="text-sm text-gray-600 mb-4">Permanently delete this website and all its content.</p>
             <button type="button" onClick={handleDelete} className="bg-red-600 text-white hover:bg-red-700 rounded-lg px-4 py-2 text-sm font-medium">
@@ -138,7 +138,7 @@ export default function WebsiteDetailPage() {
         </div>
 
         <div className="space-y-6">
-          <div className="bg-white rounded-xl border border-gray-200 p-6">
+          <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
             <h3 className="text-sm font-semibold text-gray-900 mb-3">Status</h3>
             <div className="space-y-2 text-sm">
               <div className="flex justify-between"><span className="text-gray-600">Where it is</span><StatusBadge status={website.status} /></div>

@@ -123,19 +123,19 @@ export function RoleAssignmentPanel({
 
   return (
     <motion.div
-      className="bg-white rounded-xl border border-blue-200 bg-blue-50 p-6"
+      className="bg-white rounded-xl border border-blue-200 bg-blue-50 p-4 sm:p-6"
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2, delay: 0.2 }}
     >
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
         <h3 className="text-lg font-semibold text-gray-900">System Admin Roles</h3>
         <button type="button"
           onClick={() => {
             setShowAssignModal(true);
             setJustification('');
           }}
-          className="px-3 py-1.5 bg-blue-500 hover:bg-blue-600 text-white text-sm font-medium rounded-lg transition-colors"
+          className="min-h-11 sm:min-h-0 px-3 py-1.5 bg-blue-500 hover:bg-blue-600 text-white text-sm font-medium rounded-lg transition-colors"
         >
           + Assign Role
         </button>
@@ -143,13 +143,13 @@ export function RoleAssignmentPanel({
 
       {assignedRole ? (
         <motion.div
-          className="flex items-center justify-between p-4 bg-white rounded-lg border border-blue-200"
+          className="flex flex-col gap-3 p-3 sm:p-4 sm:flex-row sm:items-center sm:justify-between bg-white rounded-lg border border-blue-200"
           initial={{ opacity: 0, x: -8 }}
           animate={{ opacity: 1, x: 0 }}
         >
-          <div>
-            <p className="font-medium text-gray-900">{assignedRole.name}</p>
-            <p className="text-sm text-gray-600">{assignedRole.description}</p>
+          <div className="min-w-0">
+            <p className="font-medium text-gray-900 break-words">{assignedRole.name}</p>
+            <p className="text-sm text-gray-600 break-words">{assignedRole.description}</p>
           </div>
           <button type="button"
             onClick={() => {
@@ -157,7 +157,7 @@ export function RoleAssignmentPanel({
               setShowRevokeModal(true);
               setJustification('');
             }}
-            className="px-4 py-2 bg-red-50 hover:bg-red-100 text-red-600 text-sm font-medium rounded transition-colors"
+            className="min-h-11 self-start sm:min-h-0 sm:self-auto sm:shrink-0 px-4 py-2 bg-red-50 hover:bg-red-100 text-red-600 text-sm font-medium rounded transition-colors"
           >
             Revoke
           </button>

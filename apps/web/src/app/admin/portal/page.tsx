@@ -156,7 +156,7 @@ export default function AdminPortalPage() {
   return (
     <AdminLayout title="Dashboard" subtitle="System Administration Portal">
       {/* Metrics Grid */}
-      <div className="grid md:grid-cols-4 gap-6 mb-12">
+      <div className="grid md:grid-cols-4 gap-4 sm:gap-6 mb-8 sm:mb-12">
         {metrics.map((metric, index) => (
           <div key={metric.label} style={{ animationDelay: `${index * 50}ms` }}>
             <MetricCard {...metric} />
@@ -165,13 +165,13 @@ export default function AdminPortalPage() {
       </div>
 
       {/* Activity Feed Section */}
-      <div className="grid lg:grid-cols-3 gap-6">
+      <div className="grid lg:grid-cols-3 gap-4 sm:gap-6">
         <div className="lg:col-span-2">
           <ActivityFeed activities={recentActivities} maxItems={10} />
         </div>
 
         {/* Quick Stats Card */}
-        <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
           <h3 className="text-lg font-bold text-gray-900 mb-4">Quick Stats</h3>
           <div className="space-y-4">
             <div className="flex justify-between items-center pb-3 border-b border-gray-100">

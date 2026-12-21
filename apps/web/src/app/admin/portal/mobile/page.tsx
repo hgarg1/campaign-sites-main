@@ -57,7 +57,7 @@ export default function MobileAppOperationsPage() {
   return (
     <AdminLayout title="Mobile App Operations" subtitle="Builds and releases of the CampaignSites app (campaign staff and platform admins), through Expo">
       <div className="max-w-4xl space-y-6">
-        <section className="bg-white rounded-xl border border-gray-200 p-6">
+        <section className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
           <h2 className="text-lg font-semibold text-gray-900">Builds run on Expo, not here</h2>
           <p className="mt-1 text-sm text-gray-600">
             The app&rsquo;s builds, store submissions and over-the-air updates run on Expo (EAS). Expo reports each build and
@@ -76,7 +76,7 @@ export default function MobileAppOperationsPage() {
 
         <MobileHistory />
 
-        <section className="bg-white rounded-xl border border-gray-200 p-6">
+        <section className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
           <h2 className="text-base font-semibold text-gray-900">Configuration on this deployment</h2>
           <p className="mt-1 text-sm text-gray-600">Server settings the pipeline needs. Values are never shown, only whether each is set.</p>
           {error ? (
@@ -86,9 +86,9 @@ export default function MobileAppOperationsPage() {
               {SETTINGS.map((s) => {
                 const set = status?.configured[s.key];
                 return (
-                  <li key={s.key} className="flex items-center justify-between gap-4 py-3">
-                    <div>
-                      <p className="font-mono text-sm text-gray-900">{s.env}</p>
+                  <li key={s.key} className="flex items-center justify-between gap-3 sm:gap-4 py-3">
+                    <div className="min-w-0">
+                      <p className="font-mono text-sm text-gray-900 break-all">{s.env}</p>
                       <p className="text-xs text-gray-500">{s.what}</p>
                     </div>
                     <span
@@ -105,7 +105,7 @@ export default function MobileAppOperationsPage() {
           )}
         </section>
 
-        <section className="bg-white rounded-xl border border-gray-200 p-6">
+        <section className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
           <h2 className="text-base font-semibold text-gray-900">How builds and releases are started</h2>
           <p className="mt-1 text-sm text-gray-600">
             With the EAS CLI, from <code className="font-mono text-xs">apps/mobile</code> in a checkout with nothing uncommitted
@@ -114,7 +114,7 @@ export default function MobileAppOperationsPage() {
             are refused unless the commit is on main. Store credentials are held by Expo, never in the repository.
           </p>
           <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[36rem] sm:min-w-0 text-sm">
               <thead>
                 <tr className="text-left text-xs uppercase tracking-wide text-gray-500">
                   <th className="py-2 pr-4 font-medium">Command</th>
@@ -138,7 +138,7 @@ export default function MobileAppOperationsPage() {
           </div>
         </section>
 
-        <section className="bg-white rounded-xl border border-gray-200 p-6">
+        <section className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
           <h2 className="text-base font-semibold text-gray-900">Phases</h2>
           <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-sm text-gray-700">
             {PHASES.map((p) => (

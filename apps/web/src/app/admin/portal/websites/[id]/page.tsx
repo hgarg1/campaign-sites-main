@@ -129,14 +129,14 @@ export default function WebsiteDetailPage() {
       {/* Back Button */}
       <button type="button"
         onClick={() => router.push('/admin/portal/websites')}
-        className="mb-6 text-blue-600 hover:text-blue-700 font-medium flex items-center gap-2"
+        className="mb-4 sm:mb-6 min-h-11 sm:min-h-0 text-blue-600 hover:text-blue-700 font-medium flex items-center gap-2"
       >
         ← Back to Websites
       </button>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
         {/* Main Content */}
-        <div className="lg:col-span-2 space-y-6">
+        <div className="lg:col-span-2 space-y-4 sm:space-y-6">
           {/* Overview */}
           <WebsiteOverview
             website={website}
@@ -167,7 +167,7 @@ export default function WebsiteDetailPage() {
         </div>
 
         {/* Sidebar */}
-        <div className="space-y-6">
+        <div className="space-y-4 sm:space-y-6">
           {/* Pages */}
           <WebsitePagesSection
             pages={pages}

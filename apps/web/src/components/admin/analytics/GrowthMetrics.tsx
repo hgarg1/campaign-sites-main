@@ -29,13 +29,13 @@ export function GrowthMetrics({ data, loading }: GrowthMetricsProps) {
       animate={{ opacity: 1, y: 0 }}
       className="space-y-6"
     >
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         <p className="text-sm text-gray-600">
           Created in the last 30 days, against the 30 days before. Deleted users and organizations are not counted.
         </p>
         <a
           href="/api/admin/analytics/export?kind=growth"
-          className="shrink-0 px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50"
+          className="inline-flex min-h-11 items-center sm:min-h-0 sm:inline shrink-0 px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50"
         >
           Download CSV
         </a>
@@ -49,7 +49,7 @@ export function GrowthMetrics({ data, loading }: GrowthMetricsProps) {
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: Math.min(index, 6) * 0.04 }}
-            className={`${metric.color} rounded-lg p-6 border border-current border-opacity-20`}
+            className={`${metric.color} rounded-lg p-4 sm:p-6 border border-current border-opacity-20`}
           >
             <div className="text-sm font-medium opacity-75">{metric.label}</div>
             <div className="text-3xl font-bold mt-2">
@@ -70,7 +70,7 @@ export function GrowthMetrics({ data, loading }: GrowthMetricsProps) {
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ delay: 0.3 }}
-        className="bg-white rounded-lg border border-gray-200 p-6"
+        className="bg-white rounded-lg border border-gray-200 p-4 sm:p-6"
       >
         <h3 className="text-lg font-semibold mb-4">Created per day (last 7 days)</h3>
         

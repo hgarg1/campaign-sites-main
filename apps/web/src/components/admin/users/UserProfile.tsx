@@ -129,16 +129,16 @@ export function UserProfile({ user, onEmailChange }: UserProfileProps) {
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
-      className="bg-white rounded-xl border border-gray-200 p-6 mb-6"
+      className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6 mb-6"
     >
       <div className="flex items-start justify-between mb-6">
-        <div className="flex gap-4">
-          <div className="w-16 h-16 rounded-full bg-gradient-to-br from-blue-500 to-purple-500 flex items-center justify-center text-white text-2xl font-bold">
+        <div className="flex min-w-0 flex-1 gap-3 sm:flex-initial sm:gap-4">
+          <div className="w-12 h-12 text-xl shrink-0 sm:w-16 sm:h-16 sm:text-2xl rounded-full bg-gradient-to-br from-blue-500 to-purple-500 flex items-center justify-center text-white font-bold">
             {(user.name || user.email).charAt(0).toUpperCase()}
           </div>
-          <div className="flex-1">
-            <div className="flex items-center gap-3">
-              <h1 className="text-2xl font-bold text-gray-900">{user.name || user.email}</h1>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap sm:gap-3">
+              <h1 className="text-xl sm:text-2xl font-bold text-gray-900 break-words max-sm:min-w-0">{user.name || user.email}</h1>
               <span className={`px-3 py-1 rounded-full text-xs font-medium ${colors.bg} ${colors.text} border ${colors.border}`}>
                 {user.status.toUpperCase()}
               </span>
@@ -245,9 +245,9 @@ export function UserProfile({ user, onEmailChange }: UserProfileProps) {
               ) : (
                 <button type="button"
                   onClick={handleEmailEdit}
-                  className="flex items-center gap-2 text-gray-600 hover:text-blue-600 text-sm group"
+                  className="flex items-center gap-2 text-left text-gray-600 hover:text-blue-600 text-sm group max-sm:min-h-11"
                 >
-                  <span className="text-gray-600 group-hover:text-blue-600">{user.email}</span>
+                  <span className="text-gray-600 group-hover:text-blue-600 break-all">{user.email}</span>
                   <svg className="w-4 h-4 text-gray-400 group-hover:text-blue-600 opacity-0 group-hover:opacity-100 transition" fill="currentColor" viewBox="0 0 20 20">
                     <path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z" />
                   </svg>
@@ -255,12 +255,12 @@ export function UserProfile({ user, onEmailChange }: UserProfileProps) {
               )}
             </div>
 
-            <p className="text-sm text-gray-500 mt-1">ID: {user.id}</p>
+            <p className="text-sm text-gray-500 mt-1 break-all">ID: {user.id}</p>
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 bg-gray-50 rounded-lg p-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 bg-gray-50 rounded-lg p-3 sm:p-4">
         <div>
           <p className="text-xs text-gray-600 uppercase font-semibold">Role</p>
           <p className="text-lg font-bold text-gray-900 mt-1">{user.role}</p>

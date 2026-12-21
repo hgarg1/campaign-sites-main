@@ -36,7 +36,7 @@ export function DomainConnectStats() {
   }, []);
 
   return (
-    <div className="bg-white rounded-xl border border-gray-200 p-6">
+    <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
       <h3 className="text-lg font-semibold text-gray-900 mb-1">
         Domain Connect by provider <span className="text-xs font-normal text-gray-500">last 90 days</span>
       </h3>

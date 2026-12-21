@@ -138,7 +138,7 @@ export default function AdditionPage() {
       {!addition && !error && <Skeleton rows={2} label="Loading the request" />}
 
       {gone && (
-        <div className="rounded-xl border border-gray-200 bg-white p-6 text-center" role="alert">
+        <div className="rounded-xl border border-gray-200 bg-white p-4 sm:p-6 text-center" role="alert">
           <p className="text-3xl" aria-hidden="true">
             🗑️
           </p>
@@ -184,7 +184,7 @@ export default function AdditionPage() {
       {addition && index && !editing && !gone && (
         <div className="grid gap-6 lg:grid-cols-3">
           <div className="space-y-6 lg:col-span-2">
-            <section className="rounded-xl border border-gray-200 bg-white p-6" aria-labelledby="status-title">
+            <section className="rounded-xl border border-gray-200 bg-white p-4 sm:p-6" aria-labelledby="status-title">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 id="status-title" className="text-sm font-semibold text-gray-900">
                   Where it is
@@ -227,7 +227,7 @@ export default function AdditionPage() {
               />
             )}
 
-            <section className="rounded-xl border border-gray-200 bg-white p-6" aria-labelledby="ask-title">
+            <section className="rounded-xl border border-gray-200 bg-white p-4 sm:p-6" aria-labelledby="ask-title">
               <h2 id="ask-title" className="text-sm font-semibold text-gray-900">
                 What was asked
               </h2>
@@ -292,7 +292,7 @@ export default function AdditionPage() {
           </div>
 
           <aside className="space-y-6">
-            <section className="rounded-xl border border-gray-200 bg-white p-6" aria-labelledby="actions-title">
+            <section className="rounded-xl border border-gray-200 bg-white p-4 sm:p-6" aria-labelledby="actions-title">
               <h2 id="actions-title" className="text-sm font-semibold text-gray-900">
                 Actions
               </h2>
@@ -343,7 +343,7 @@ export default function AdditionPage() {
               </div>
             </section>
 
-            <section className="rounded-xl border border-gray-200 bg-white p-6 text-sm" aria-labelledby="facts-title">
+            <section className="rounded-xl border border-gray-200 bg-white p-4 sm:p-6 text-sm" aria-labelledby="facts-title">
               <h2 id="facts-title" className="text-sm font-semibold text-gray-900">
                 Details
               </h2>

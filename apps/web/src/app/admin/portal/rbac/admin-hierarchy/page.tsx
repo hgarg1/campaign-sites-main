@@ -179,13 +179,13 @@ export default function AdminHierarchyPage() {
       <div className="space-y-6">
         {/* Header Card */}
         <motion.div
-          className="bg-white rounded-xl border border-gray-200 p-6"
+          className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6"
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.2 }}
         >
-          <div className="flex items-start justify-between">
-            <div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0">
               <h3 className="text-lg font-semibold text-gray-900 mb-2">
                 Admin Delegation Hierarchy
               </h3>
@@ -198,7 +198,7 @@ export default function AdminHierarchyPage() {
               onClick={() => fetchHierarchy(hierarchyData !== null ? 'quiet' : 'load')}
               disabled={refreshing}
               aria-busy={refreshing}
-              className="px-4 py-2 bg-gray-100 hover:bg-gray-200 disabled:opacity-60 text-gray-700 text-sm font-medium rounded-lg transition-colors"
+              className="min-h-11 self-start sm:min-h-0 sm:shrink-0 px-4 py-2 bg-gray-100 hover:bg-gray-200 disabled:opacity-60 text-gray-700 text-sm font-medium rounded-lg transition-colors"
             >
               {refreshing ? '🔄 Refreshing…' : '🔄 Refresh'}
             </button>
@@ -270,7 +270,7 @@ export default function AdminHierarchyPage() {
         {/* Admin List for Reference */}
         {!loading && hierarchyData && (
           <motion.div
-            className="bg-white rounded-xl border border-gray-200 p-6"
+            className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6"
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.2, delay: 0.2 }}
@@ -288,10 +288,10 @@ export default function AdminHierarchyPage() {
                   initial={{ opacity: 0, x: -8 }}
                   animate={{ opacity: 1, x: 0 }}
                 >
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <p className="font-medium text-gray-900">{admin.name}</p>
-                      <p className="text-sm text-gray-600">{admin.email}</p>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-medium text-gray-900 break-words">{admin.name}</p>
+                      <p className="text-sm text-gray-600 break-all">{admin.email}</p>
                       {admin.roles.length > 0 && (
                         <div className="flex gap-2 mt-2 flex-wrap">
                           {admin.roles.map((role) => (
@@ -306,7 +306,7 @@ export default function AdminHierarchyPage() {
                       )}
                     </div>
                     {!admin.isActive && (
-                      <span className="px-3 py-1 bg-gray-200 text-gray-700 text-xs font-medium rounded">
+                      <span className="shrink-0 px-3 py-1 bg-gray-200 text-gray-700 text-xs font-medium rounded">
                         Inactive
                       </span>
                     )}

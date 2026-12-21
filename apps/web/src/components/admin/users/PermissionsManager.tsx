@@ -79,14 +79,14 @@ export function PermissionsManager({
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.2, delay: 0.2 }}
-        className="bg-white rounded-xl border border-gray-200 p-6"
+        className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6"
       >
         <h3 className="text-lg font-bold text-gray-900 mb-6">Permissions & Roles</h3>
 
         {/* Account type and system-admin role */}
         <div className="mb-6 p-4 bg-blue-50 rounded-lg border border-blue-200">
-          <div className="flex items-start justify-between gap-4">
-            <div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+            <div className="min-w-0">
               <p className="text-sm font-medium text-gray-700">Account type</p>
               <p className="text-lg font-bold text-gray-900 mt-1">{systemRole}</p>
               <p className="text-sm font-medium text-gray-700 mt-4">Admin role</p>
@@ -100,7 +100,7 @@ export function PermissionsManager({
             {canHoldAdminRole && (
               <button type="button"
                 onClick={() => setShowChangeRoleModal(true)}
-                className="px-3 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                className="min-h-11 self-start sm:min-h-0 px-3 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
               >
                 Change Role
               </button>
@@ -132,15 +132,15 @@ export function PermissionsManager({
                   initial={{ opacity: 0, x: -8 }}
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ duration: 0.2, delay: 0.3 + index * 0.05 }}
-                  className="p-4 bg-gray-50 rounded-lg border border-gray-200 flex items-center justify-between"
+                  className="p-3 sm:p-4 bg-gray-50 rounded-lg border border-gray-200 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
                 >
-                  <div>
-                    <p className="font-medium text-gray-900">{org.name}</p>
+                  <div className="min-w-0">
+                    <p className="font-medium text-gray-900 break-words">{org.name}</p>
                     <p className="text-sm text-gray-600">Role: {org.memberRole}</p>
                   </div>
                   <Link
                     href={`/admin/portal/organizations/${org.id}`}
-                    className="px-3 py-2 text-sm text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 transition-colors"
+                    className="inline-flex min-h-11 items-center self-start sm:min-h-0 sm:self-auto sm:shrink-0 px-3 py-2 text-sm text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 transition-colors"
                   >
                     Open organization
                   </Link>
@@ -168,7 +168,7 @@ export function PermissionsManager({
             className="bg-white rounded-lg shadow-overlay max-w-3xl w-full max-h-[90vh] flex flex-col"
           >
             {/* Header */}
-            <div className="flex-shrink-0 border-b border-gray-200 p-6">
+            <div className="flex-shrink-0 border-b border-gray-200 p-4 sm:p-6">
               <div className="flex items-center justify-between gap-4">
                 <div>
                   <h2 className="text-2xl font-bold text-gray-900">User Permissions</h2>
@@ -189,7 +189,7 @@ export function PermissionsManager({
             </div>
 
             {/* Content */}
-            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
               {loadingPermissions ? (
                 <SectionLoading />
               ) : userPermissions ? (
@@ -271,7 +271,7 @@ export function PermissionsManager({
             </div>
 
             {/* Footer */}
-            <div className="flex-shrink-0 border-t border-gray-200 p-6 bg-gray-50 rounded-b-lg">
+            <div className="flex-shrink-0 border-t border-gray-200 p-4 sm:p-6 bg-gray-50 rounded-b-lg">
               <button type="button"
                 onClick={() => setShowPermissionsModal(false)}
                 className="w-full px-4 py-2 text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"

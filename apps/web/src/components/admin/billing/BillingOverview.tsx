@@ -45,7 +45,7 @@ function Stat({ emoji, label, value, hint }: { emoji: string; label: string; val
 
 function Panel({ emoji, title, children, id }: { emoji: string; title: string; children: ReactNode; id: string }) {
   return (
-    <section aria-labelledby={id} className="rounded-xl border border-gray-200 bg-white p-5">
+    <section aria-labelledby={id} className="rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
       <h3 id={id} className="mb-3 flex items-center gap-2 text-base font-semibold text-gray-900">
         <span aria-hidden="true">{emoji}</span> {title}
       </h3>

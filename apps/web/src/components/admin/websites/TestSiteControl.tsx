@@ -60,7 +60,7 @@ export function TestSiteControl({ websiteId }: { websiteId: string }) {
 
   if (!state) return null;
   return (
-    <section aria-labelledby="test-site-heading" className={`rounded-xl border p-5 ${state.testSite ? 'border-amber-300 bg-amber-50' : 'border-gray-200 bg-white'}`}>
+    <section aria-labelledby="test-site-heading" className={`rounded-xl border p-4 sm:p-5 ${state.testSite ? 'border-amber-300 bg-amber-50' : 'border-gray-200 bg-white'}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="max-w-xl">
           <h3 id="test-site-heading" className="text-base font-semibold text-gray-900">

@@ -148,8 +148,8 @@ function CoOwnersSection({
   };
 
   return (
-    <div className="bg-white rounded-xl border border-gray-200 p-6 mb-8">
-      <div className="flex items-center justify-between mb-1">
+    <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6 mb-8">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
         <h2 className="text-lg font-bold text-gray-900">🔗 Co-Parent Owners</h2>
         <button type="button"
           onClick={() => { setShowAddForm(!showAddForm); setAddError(null); }}
@@ -175,7 +175,7 @@ function CoOwnersSection({
               value={newParentOrgId}
               onChange={(e) => setNewParentOrgId(e.target.value)}
               placeholder="Enter parent org ID"
-              className="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
+              className="min-w-0 flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
             />
             <button type="button"
               onClick={handleAdd}
@@ -198,7 +198,8 @@ function CoOwnersSection({
               <div className="flex-1 min-w-0">
                 <Link
                   href={`/tenant/${owner.parentOrg.id}`}
-                  className="font-medium text-gray-900 hover:text-brand truncate block"
+                  title={owner.parentOrg.name}
+                  className="font-medium text-gray-900 hover:text-brand break-words sm:truncate block"
                 >
                   {owner.parentOrg.name}
                 </Link>
@@ -342,7 +343,7 @@ export default function HierarchyPage() {
   if (error) {
     return (
       <TenantLayout title="Organization Hierarchy" orgId={orgId}>
-        <div className="bg-red-50 border border-red-200 rounded-xl p-6 text-red-700">{error}</div>
+        <div className="bg-red-50 border border-red-200 rounded-xl p-4 sm:p-6 text-red-700">{error}</div>
       </TenantLayout>
     );
   }
@@ -391,7 +392,7 @@ export default function HierarchyPage() {
             { label: 'Total Websites', value: aggregate.totalWebsites, icon: '🌐' },
             { label: 'Recent Builds (30d)', value: aggregate.recentBuilds, icon: '🔨' },
           ].map(stat => (
-            <div key={stat.label} className="bg-white rounded-xl border border-gray-200 p-6">
+            <div key={stat.label} className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
               <div className="flex items-center gap-2 mb-1">
                 <span className="text-xl">{stat.icon}</span>
                 <span className="text-2xl font-bold text-gray-900">{stat.value}</span>
@@ -406,7 +407,7 @@ export default function HierarchyPage() {
       <CoOwnersSection orgId={orgId} ownerships={ownerships} onRefresh={() => { announceChange(`org:${orgId}:ownership`, `org:${orgId}:hierarchy`); void fetchAll(true).catch(() => undefined); }} />
 
       {/* Direct Children */}
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <h2 className="text-xl font-bold text-gray-900">Direct Children</h2>
         {canCreateChildren && (
           <Link
@@ -434,16 +435,16 @@ export default function HierarchyPage() {
       ) : (
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
           {directChildren.map(child => (
-            <div key={child.id} className="bg-white rounded-xl border border-gray-200 p-6 flex flex-col gap-3">
-              <div className="flex items-start justify-between">
-                <div>
+            <div key={child.id} className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6 flex flex-col gap-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
                   <Link
                     href={`/tenant/${orgId}/hierarchy/${child.id}`}
-                    className="font-bold text-gray-900 hover:text-brand transition-colors"
+                    className="font-bold text-gray-900 hover:text-brand transition-colors break-words"
                   >
                     {child.name}
                   </Link>
-                  <p className="text-xs text-gray-500 mt-0.5">/{child.slug}</p>
+                  <p className="text-xs text-gray-500 mt-0.5 break-all">/{child.slug}</p>
                 </div>
                 <OrgStatusBadge status={child.effectiveStatus} />
               </div>

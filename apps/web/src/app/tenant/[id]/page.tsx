@@ -95,7 +95,7 @@ export default function TenantDashboardPage() {
 
       {/* Your Network summary */}
       {aggregateData && aggregateData.totalDescendants > 0 && (
-        <div className="bg-white rounded-xl border border-gray-200 p-6 mb-6">
+        <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6 mb-6">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-lg font-bold text-gray-900">🌳 Your Network</h2>
             <Link href={`/tenant/${orgId}/hierarchy`} className="text-sm text-brand hover:text-brand-700 font-medium">View Hierarchy →</Link>
@@ -109,7 +109,7 @@ export default function TenantDashboardPage() {
         </div>
       )}
 
-      <div className="grid md:grid-cols-4 gap-6 mb-10">
+      <div className="grid md:grid-cols-4 gap-4 sm:gap-6 mb-10">
         <MetricCard
           label="Total Websites"
           value={org?.websiteCount ?? 0}
@@ -136,7 +136,7 @@ export default function TenantDashboardPage() {
 
       <div className="mb-10">
         <h2 className="text-xl font-bold text-gray-900 mb-4">Quick Actions</h2>
-        <div className="grid md:grid-cols-4 gap-6">
+        <div className="grid max-sm:grid-cols-2 md:grid-cols-4 gap-3 sm:gap-6">
           {quickActions.map((action, index) => (
             <motion.div
               key={action.title}
@@ -146,7 +146,7 @@ export default function TenantDashboardPage() {
             >
               <Link href={action.href} className="relative group block">
                 <div className={`absolute inset-0 bg-gradient-to-r ${action.color} rounded-xl opacity-0 group-hover:opacity-100 blur transition duration-300 -z-10`} />
-                <div className="relative bg-white rounded-xl border border-gray-200 group-hover:border-transparent p-6 text-center transition-colors duration-300 flex flex-col items-center gap-3 h-full">
+                <div className="relative bg-white rounded-xl border border-gray-200 group-hover:border-transparent p-4 sm:p-6 text-center transition-colors duration-300 flex flex-col items-center gap-3 h-full">
                   <span className="text-3xl">{action.icon}</span>
                   <p className="font-semibold text-gray-900">{action.title}</p>
                 </div>
@@ -156,7 +156,7 @@ export default function TenantDashboardPage() {
         </div>
       </div>
 
-      <div className="bg-white rounded-xl border border-gray-200 p-6">
+      <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
         <div className="flex items-center justify-between mb-6">
           <h2 className="text-lg font-bold text-gray-900">Recent Websites</h2>
           <Link href={`/tenant/${orgId}/websites`} className="text-sm text-brand hover:text-brand-700 font-medium">
@@ -168,14 +168,14 @@ export default function TenantDashboardPage() {
         ) : websites && websites.length > 0 ? (
           <div className="space-y-3">
             {websites.slice(0, 5).map(website => (
-              <div key={website.id} className="flex items-center justify-between py-3 border-b border-gray-100 last:border-0">
-                <div>
-                  <p className="font-medium text-gray-900">{website.name}</p>
-                  <p className="text-xs text-gray-500">{website.domain || website.slug}</p>
+              <div key={website.id} className="flex flex-col gap-2 py-3 border-b border-gray-100 last:border-0 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="font-medium text-gray-900 break-words">{website.name}</p>
+                  <p className="text-xs text-gray-500 break-all">{website.domain || website.slug}</p>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3 sm:shrink-0">
                   <StatusBadge status={website.status} />
-                  <Link href={`/tenant/${orgId}/websites/${website.id}`} className="text-brand hover:text-brand-700 font-medium text-sm">
+                  <Link href={`/tenant/${orgId}/websites/${website.id}`} className="inline-flex min-h-11 sm:min-h-0 items-center text-brand hover:text-brand-700 font-medium text-sm">
                     Edit →
                   </Link>
                 </div>
@@ -192,7 +192,7 @@ export default function TenantDashboardPage() {
         )}
       </div>
 
-      <div className="mt-6 bg-white rounded-xl border border-gray-200 p-6">
+      <div className="mt-6 bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
         <h2 className="text-lg font-bold text-gray-900 mb-4">Recent Activity</h2>
         <div className="space-y-3">
           {websites && websites.slice(0, 3).map(website => (
@@ -203,7 +203,7 @@ export default function TenantDashboardPage() {
                 {' — '}
                 {website.status === 'PUBLISHED' ? 'Published successfully' : website.status === 'FAILED' ? 'Build failed' : `Status: ${websiteStatusLabel(website.status)}`}
               </span>
-              <span className="text-gray-400 ml-auto text-xs">
+              <span className="text-gray-400 ml-auto shrink-0 text-xs">
                 {website.updatedAt ? new Date(website.updatedAt).toLocaleDateString() : ''}
               </span>
             </div>

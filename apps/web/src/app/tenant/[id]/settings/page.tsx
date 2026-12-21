@@ -89,7 +89,7 @@ export default function GeneralSettingsPage() {
         </div>
       )}
       <ChangedElsewhere show={changedElsewhere} onLoad={takeLatest} />
-      <div className="space-y-4 rounded-xl border border-gray-200 bg-white p-6">
+      <div className="space-y-4 rounded-xl border border-gray-200 bg-white p-4 sm:p-6">
         <h2 className="mb-2 text-lg font-bold text-gray-900">General</h2>
         <div>
           <label htmlFor="settings-name" className="mb-1 block text-sm font-medium text-gray-700">

@@ -94,7 +94,7 @@ export function TenantTopBar({ title, subtitle, orgId }: TenantTopBarProps) {
 
   return (
     <nav className="sticky top-0 border-b border-gray-200 shadow-raised z-40" style={{ backgroundColor: 'var(--t-topbar-bg)' }}>
-      <div className="px-4 sm:px-6 py-4 flex items-center justify-between gap-3">
+      <div className="px-3 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-2 sm:gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
             <span className="hidden shrink-0 text-sm text-gray-500 font-medium sm:inline">{orgName}</span>
@@ -105,12 +105,12 @@ export function TenantTopBar({ title, subtitle, orgId }: TenantTopBarProps) {
              * not on a page title that then has no computed colour at all in
              * forced-colors mode.
              */}
-            <h1 className="truncate text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">{title}</h1>
+            <h1 title={title} className="min-w-0 text-lg font-bold tracking-tight text-gray-900 max-sm:leading-snug max-sm:line-clamp-2 max-sm:break-words sm:truncate sm:text-2xl">{title}</h1>
           </div>
-          {subtitle && <p className="truncate text-sm text-gray-600">{subtitle}</p>}
+          {subtitle && <p title={subtitle} className="text-xs sm:text-sm text-gray-600 max-sm:line-clamp-2 max-sm:break-words sm:truncate">{subtitle}</p>}
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
         <LiveIndicator />
         <TenantBell orgId={orgId} />
 
@@ -118,7 +118,7 @@ export function TenantTopBar({ title, subtitle, orgId }: TenantTopBarProps) {
         <div className="relative">
           <button type="button"
             onClick={() => setShowUserMenu(!showUserMenu)}
-            className="flex items-center gap-3 px-2 sm:px-4 py-2 rounded-lg hover:bg-gray-100 transition-colors duration-200"
+            className="flex items-center gap-2 sm:gap-3 px-2 sm:px-4 py-2 rounded-lg hover:bg-gray-100 transition-colors duration-200"
           >
             <div className="w-8 h-8 rounded-full bg-gradient-to-br from-brand to-purple-500 flex items-center justify-center text-white font-bold">
               {avatarLetter}
@@ -127,7 +127,7 @@ export function TenantTopBar({ title, subtitle, orgId }: TenantTopBarProps) {
               <p className="text-sm font-medium text-gray-900">{displayName}</p>
               <p className="text-xs text-gray-600">{displayRole}</p>
             </div>
-            <span className={`text-gray-600 transition-transform ${showUserMenu ? 'rotate-180' : ''}`}>
+            <span className={`hidden sm:inline text-gray-600 transition-transform ${showUserMenu ? 'rotate-180' : ''}`}>
               ▼
             </span>
           </button>

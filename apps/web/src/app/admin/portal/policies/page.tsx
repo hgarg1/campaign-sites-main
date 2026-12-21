@@ -173,8 +173,8 @@ function PolicyModal({
     <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="bg-white rounded-xl shadow-modal w-full max-w-2xl max-h-[90vh] flex flex-col">
         {/* Header */}
-        <div className="px-7 py-5 border-b border-gray-100 flex items-center justify-between flex-shrink-0">
-          <div>
+        <div className="px-4 sm:px-7 py-4 sm:py-5 border-b border-gray-100 flex items-center justify-between gap-3 flex-shrink-0">
+          <div className="min-w-0">
             <h2 className="text-lg font-bold text-gray-900">{initial ? 'Edit Policy' : 'New Permission Policy'}</h2>
             <p className="text-xs text-gray-500 mt-0.5">
               {initial ? 'Update policy name, description, and rules.' : 'Define what tenant admins can and cannot do.'}
@@ -182,14 +182,14 @@ function PolicyModal({
           </div>
           <button type="button"
             onClick={onClose}
-            className="w-8 h-8 flex items-center justify-center rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors text-xl"
+            className="w-11 h-11 sm:w-8 sm:h-8 flex-shrink-0 flex items-center justify-center rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors text-xl"
           >
             ×
           </button>
         </div>
 
         {/* Scrollable body */}
-        <div className="flex-1 overflow-y-auto px-7 py-5 space-y-5">
+        <div className="flex-1 overflow-y-auto px-4 sm:px-7 py-4 sm:py-5 space-y-5">
           {error && (
             <div className="flex items-center gap-2 text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-4 py-3">
               <span className="text-base">⚠️</span> {error}
@@ -239,7 +239,7 @@ function PolicyModal({
 
           {/* Rules */}
           <div>
-            <div className="flex items-center justify-between mb-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
               <div>
                 <span className="text-sm font-semibold text-gray-700">Rules</span>
                 <span className="ml-2 px-2 py-0.5 text-xs bg-gray-100 text-gray-500 rounded-full">{rules.length}</span>
@@ -247,7 +247,7 @@ function PolicyModal({
               <button
                 type="button"
                 onClick={() => setRules((r) => [...r, emptyRule()])}
-                className="flex items-center gap-1.5 text-sm font-medium text-blue-600 hover:text-blue-700 px-3 py-1.5 rounded-lg border border-blue-200 hover:bg-blue-50 transition-colors"
+                className="min-h-11 sm:min-h-0 flex items-center gap-1.5 text-sm font-medium text-blue-600 hover:text-blue-700 px-3 py-1.5 rounded-lg border border-blue-200 hover:bg-blue-50 transition-colors"
               >
                 + Add Rule
               </button>
@@ -272,19 +272,19 @@ function PolicyModal({
         </div>
 
         {/* Footer */}
-        <div className="px-7 py-4 border-t border-gray-100 flex items-center justify-between flex-shrink-0 bg-gray-50 rounded-b-2xl">
+        <div className="px-4 sm:px-7 py-4 border-t border-gray-100 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between flex-shrink-0 bg-gray-50 rounded-b-2xl">
           <p className="text-xs text-gray-400">Rules are evaluated top-to-bottom. First match wins.</p>
-          <div className="flex gap-2.5">
+          <div className="flex justify-end gap-2.5">
             <button type="button"
               onClick={onClose}
-              className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-xl hover:bg-gray-50 transition-colors"
+              className="min-h-11 sm:min-h-0 px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-xl hover:bg-gray-50 transition-colors"
             >
               Cancel
             </button>
             <button type="button"
               onClick={handleSave}
               disabled={saving}
-              className="px-5 py-2 text-sm font-semibold bg-blue-600 text-white rounded-xl hover:bg-blue-700 disabled:opacity-50 transition-colors"
+              className="min-h-11 sm:min-h-0 px-5 py-2 text-sm font-semibold bg-blue-600 text-white rounded-xl hover:bg-blue-700 disabled:opacity-50 transition-colors"
             >
               {saving ? 'Saving…' : (initial ? 'Save Changes' : 'Create Policy')}
             </button>
@@ -349,17 +349,17 @@ export default function PoliciesPage() {
 
   return (
     <AdminLayout title="Permission Policies" subtitle="Define what tenant org admins can and cannot do">
-      <div className="max-w-4xl mx-auto px-4 py-8">
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">Permission Policies</h1>
+      <div className="max-w-4xl mx-auto py-2 sm:px-4 sm:py-8">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-bold text-gray-900">Permission Policies</h1>
             <p className="text-sm text-gray-500 mt-1">
               Define what tenant org admins can and cannot do. Assign policies to specific orgs.
             </p>
           </div>
           <button type="button"
             onClick={() => setModal('create')}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700"
+            className="min-h-11 self-start sm:min-h-0 sm:self-auto sm:shrink-0 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700"
           >
             + New Policy
           </button>
@@ -369,9 +369,9 @@ export default function PoliciesPage() {
           <div className="mb-4 px-4 py-3 bg-green-50 border border-green-200 text-green-700 rounded-lg text-sm">{success}</div>
         )}
         {error && (
-          <div className="mb-4 px-4 py-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm flex justify-between">
-            <span>{error}</span>
-            <button type="button" onClick={() => setActionError(null)}>×</button>
+          <div className="mb-4 px-4 py-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm flex justify-between gap-3">
+            <span className="min-w-0 break-words">{error}</span>
+            <button type="button" className="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 shrink-0" onClick={() => setActionError(null)}>×</button>
           </div>
         )}
 
@@ -392,11 +392,11 @@ export default function PoliciesPage() {
         ) : (
           <div className="space-y-3">
             {policies.map((policy) => (
-              <div key={policy.id} className="bg-white border border-gray-200 rounded-xl p-5 shadow-raised">
-                <div className="flex items-start justify-between">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-1">
-                      <h3 className="font-semibold text-gray-900">{policy.name}</h3>
+              <div key={policy.id} className="bg-white border border-gray-200 rounded-xl p-4 sm:p-5 shadow-raised">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2 mb-1">
+                      <h3 className="font-semibold text-gray-900 break-words">{policy.name}</h3>
                       {policy.isDefault && (
                         <span className="px-1.5 py-0.5 text-xs bg-blue-50 text-blue-600 border border-blue-200 rounded">Default</span>
                       )}
@@ -408,7 +408,7 @@ export default function PoliciesPage() {
                       {policy.rules.slice(0, 5).map((rule, i) => (
                         <span
                           key={i}
-                          className={`px-2 py-0.5 text-xs rounded border ${
+                          className={`px-2 py-0.5 text-xs rounded border break-all ${
                             rule.allow
                               ? 'bg-green-50 text-green-700 border-green-200'
                               : 'bg-red-50 text-red-700 border-red-200'
@@ -422,18 +422,18 @@ export default function PoliciesPage() {
                       )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 ml-4 flex-shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 sm:ml-4 sm:flex-shrink-0">
                     <span className="text-xs text-gray-400">{policy._count?.assignments ?? 0} orgs</span>
                     <button type="button"
                       onClick={() => setModal(policy)}
-                      className="px-3 py-1.5 text-xs border border-gray-200 rounded-lg hover:bg-gray-50"
+                      className="min-h-11 sm:min-h-0 px-3 py-1.5 text-xs border border-gray-200 rounded-lg hover:bg-gray-50"
                     >
                       Edit
                     </button>
                     <button type="button"
                       onClick={() => handleDelete(policy.id)}
                       disabled={deleting === policy.id || (policy._count?.assignments ?? 0) > 0}
-                      className="px-3 py-1.5 text-xs text-red-600 border border-red-200 rounded-lg hover:bg-red-50 disabled:opacity-40"
+                      className="min-h-11 sm:min-h-0 px-3 py-1.5 text-xs text-red-600 border border-red-200 rounded-lg hover:bg-red-50 disabled:opacity-40"
                       title={(policy._count?.assignments ?? 0) > 0 ? 'Unassign from all orgs first' : 'Delete policy'}
                     >
                       {deleting === policy.id ? '…' : 'Delete'}

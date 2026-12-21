@@ -269,14 +269,14 @@ export default function NewWebsitePage() {
               <motion.div key="step3" initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }}>
                 <h2 className="text-xl font-bold text-gray-900 mb-6">Review & Launch</h2>
                 <div className="bg-gray-50 rounded-lg p-4 space-y-3 text-sm">
-                  <div className="flex justify-between"><span className="text-gray-600">Campaign Name</span><span className="font-medium">{campaignName}</span></div>
-                  {organization && <div className="flex justify-between"><span className="text-gray-600">Organization</span><span className="font-medium">{organization}</span></div>}
-                  {stateDistrict && <div className="flex justify-between"><span className="text-gray-600">State/District</span><span className="font-medium">{stateDistrict}</span></div>}
-                  {campaignType && <div className="flex justify-between"><span className="text-gray-600">Campaign Type</span><span className="font-medium">{campaignType}</span></div>}
-                  <div className="flex justify-between"><span className="text-gray-600">Template</span><span className="font-medium">{template?.name}</span></div>
-                  <div className="flex justify-between"><span className="text-gray-600">Design</span><span className="font-medium">{DIRECTION_LABELS[effectiveDirection]?.label ?? effectiveDirection}</span></div>
-                  {candidateName && <div className="flex justify-between"><span className="text-gray-600">Candidate</span><span className="font-medium">{candidateName}</span></div>}
-                  {office && <div className="flex justify-between"><span className="text-gray-600">Office</span><span className="font-medium">{office}</span></div>}
+                  <div className="flex justify-between gap-4"><span className="shrink-0 text-gray-600">Campaign Name</span><span className="min-w-0 break-words text-right font-medium">{campaignName}</span></div>
+                  {organization && <div className="flex justify-between gap-4"><span className="shrink-0 text-gray-600">Organization</span><span className="min-w-0 break-words text-right font-medium">{organization}</span></div>}
+                  {stateDistrict && <div className="flex justify-between gap-4"><span className="shrink-0 text-gray-600">State/District</span><span className="min-w-0 break-words text-right font-medium">{stateDistrict}</span></div>}
+                  {campaignType && <div className="flex justify-between gap-4"><span className="shrink-0 text-gray-600">Campaign Type</span><span className="min-w-0 break-words text-right font-medium">{campaignType}</span></div>}
+                  <div className="flex justify-between gap-4"><span className="shrink-0 text-gray-600">Template</span><span className="min-w-0 break-words text-right font-medium">{template?.name}</span></div>
+                  <div className="flex justify-between gap-4"><span className="shrink-0 text-gray-600">Design</span><span className="min-w-0 break-words text-right font-medium">{DIRECTION_LABELS[effectiveDirection]?.label ?? effectiveDirection}</span></div>
+                  {candidateName && <div className="flex justify-between gap-4"><span className="shrink-0 text-gray-600">Candidate</span><span className="min-w-0 break-words text-right font-medium">{candidateName}</span></div>}
+                  {office && <div className="flex justify-between gap-4"><span className="shrink-0 text-gray-600">Office</span><span className="min-w-0 break-words text-right font-medium">{office}</span></div>}
                   {description && (
                     <div className="pt-2 border-t border-gray-200">
                       <p className="text-gray-600 mb-1">Description</p>

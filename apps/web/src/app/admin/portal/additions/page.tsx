@@ -1247,10 +1247,10 @@ function AdditionsQueue() {
                     className={`flex w-full flex-col gap-2 p-4 text-left transition hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 sm:flex-row sm:items-center sm:justify-between ${openId === r.id ? 'bg-blue-50/50' : ''}`}
                   >
                     <div className="min-w-0">
-                      <p className="truncate font-medium text-gray-900">{r.title}</p>
-                      <p className="mt-0.5 truncate text-xs text-gray-500">
+                      <p className="break-words font-medium text-gray-900 sm:truncate">{r.title}</p>
+                      <p className="mt-0.5 break-words text-xs text-gray-500 sm:truncate">
                         🏢 {r.organization.name} · 🌐 {r.website.name}
-                        {r.componentKey && <span className="font-mono"> · {r.componentKey}</span>}
+                        {r.componentKey && <span className="font-mono break-all sm:break-normal"> · {r.componentKey}</span>}
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 sm:shrink-0">

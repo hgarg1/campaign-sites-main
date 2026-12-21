@@ -241,7 +241,7 @@ export default function ActivityPage() {
         </nav>
 
         <section aria-live="polite">
-          {!feature && <p className="rounded-xl border border-dashed border-gray-300 p-6 text-sm text-gray-500">Pick a feature to see its entries.</p>}
+          {!feature && <p className="rounded-xl border border-dashed border-gray-300 p-4 sm:p-6 text-sm text-gray-500">Pick a feature to see its entries.</p>}
           {feature && kind && (
             <>
               <div className="mb-4 flex flex-wrap gap-1" role="tablist" aria-label="Entries">

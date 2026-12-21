@@ -171,7 +171,7 @@ function SetupPanel({ api, domain }: { api: string; domain: Domain }) {
             {setup.records.map((r) => (
               <tr key={r.type + r.fqdn} className="border-t border-gray-100 align-top">
                 <td className="py-2 pr-4 font-mono">{r.type}</td>
-                <td className="py-2 pr-4 font-mono">{r.name}<CopyButton text={r.name} /></td>
+                <td className="py-2 pr-4 font-mono max-sm:break-all">{r.name}<CopyButton text={r.name} /></td>
                 <td className="py-2 pr-4 font-mono break-all">{r.value}<CopyButton text={r.value} /></td>
                 <td className={`py-2 ${STATE[r.state][1]}`}>
                   {STATE[r.state][0]}
@@ -367,13 +367,13 @@ export default function DomainsPage() {
           if (hostname.trim()) add();
         }}
       >
-        <label className="flex flex-col text-sm text-gray-700">
+        <label className="flex w-full flex-col text-sm text-gray-700 sm:w-auto">
           Domain
           <input
             value={hostname}
             onChange={(e) => setHostname(e.target.value)}
             placeholder="janesmith.com or vote.janesmith.com"
-            className="mt-1 w-80 rounded-lg border border-gray-300 px-3 py-2 text-sm"
+            className="mt-1 w-full sm:w-80 rounded-lg border border-gray-300 px-3 py-2 text-sm"
             autoComplete="off"
             spellCheck={false}
           />
@@ -391,30 +391,30 @@ export default function DomainsPage() {
         {domains?.map((d) => (
           <li key={d.id} className="rounded-xl border border-gray-200 bg-white p-4">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-medium text-gray-900">{d.hostname}</span>
+              <span className="min-w-0 break-all font-medium text-gray-900">{d.hostname}</span>
               <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${BADGE[d.status][1]}`}>{BADGE[d.status][0]}</span>
               {d.isPrimary && <span className="text-xs text-gray-500">Main address</span>}
               {d.redirectTo && <span className="text-xs text-gray-500">Redirects to {d.redirectTo}</span>}
               {!d.redirectTo && primary && !d.isPrimary && SERVING.includes(d.status) && <span className="text-xs text-gray-500">Redirects to {primary.hostname}</span>}
-              <span className="ml-auto flex gap-2">
+              <span className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto sm:flex-nowrap">
                 {NEEDS_SETUP.includes(d.status) && <ConnectButton api={api} domain={d} onError={setError} />}
                 {NEEDS_SETUP.includes(d.status) && (
-                  <button type="button" disabled={busy === d.id} onClick={() => check(d)} className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+                  <button type="button" disabled={busy === d.id} onClick={() => check(d)} className="min-h-11 sm:min-h-0 rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50">
                     Check again
                   </button>
                 )}
                 {!d.isPrimary && d.status === 'ACTIVE' && (
-                  <button type="button" disabled={busy === d.id} onClick={() => makeMain(d)} className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+                  <button type="button" disabled={busy === d.id} onClick={() => makeMain(d)} className="min-h-11 sm:min-h-0 rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50">
                     Make main address
                   </button>
                 )}
                 {d.status !== 'REMOVING' && d.status !== 'RETIRED' && (
-                  <button type="button" disabled={busy === d.id} onClick={() => remove(d)} className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+                  <button type="button" disabled={busy === d.id} onClick={() => remove(d)} className="min-h-11 sm:min-h-0 rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50">
                     Remove
                   </button>
                 )}
                 {d.status === 'RETIRED' && (
-                  <button type="button" disabled={busy === d.id} onClick={() => remove(d, true)} className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+                  <button type="button" disabled={busy === d.id} onClick={() => remove(d, true)} className="min-h-11 sm:min-h-0 rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50">
                     Release now
                   </button>
                 )}

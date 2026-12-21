@@ -77,7 +77,7 @@ export function UserActionsPanel({ userId, userStatus, onRefresh }: UserActionsP
 
   if (userStatus === 'deleted') {
     return (
-      <div className="bg-white rounded-xl border border-gray-200 p-6">
+      <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
         <h3 className="text-lg font-bold text-gray-900 mb-2">Actions</h3>
         <p className="text-sm text-gray-600">This account is deleted. There are no actions available for it.</p>
       </div>
@@ -89,7 +89,7 @@ export function UserActionsPanel({ userId, userStatus, onRefresh }: UserActionsP
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2, delay: 0.3 }}
-      className="bg-white rounded-xl border border-gray-200 p-6"
+      className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6"
     >
       <h3 className="text-lg font-bold text-gray-900 mb-4">Actions</h3>
 
@@ -166,7 +166,7 @@ export function UserActionsPanel({ userId, userStatus, onRefresh }: UserActionsP
             initial={{ scale: 0.9 }}
             animate={{ scale: 1 }}
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-lg p-6 max-w-md w-full mx-4"
+            className="bg-white rounded-lg p-4 sm:p-6 max-w-md w-full mx-4"
           >
             <h4 className={`text-lg font-bold mb-4 ${pending === 'delete' ? 'text-red-600' : 'text-gray-900'}`}>
               {COPY[pending].title}

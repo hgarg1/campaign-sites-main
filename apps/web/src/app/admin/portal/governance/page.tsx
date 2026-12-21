@@ -283,7 +283,7 @@ function ConfigTab() {
   if (loading) return <Skeleton />;
 
   return (
-    <div className="bg-white rounded-xl border border-gray-200 shadow-raised p-6 max-w-lg">
+    <div className="bg-white rounded-xl border border-gray-200 shadow-raised p-4 sm:p-6 max-w-lg">
       <h3 className="text-lg font-semibold text-gray-900 mb-4">Governance System Config</h3>
 
       {error && (
@@ -470,17 +470,17 @@ function RulesTab() {
 
   return (
     <div className="bg-white rounded-xl border border-gray-200 shadow-raised overflow-hidden">
-      <div className="px-6 py-4 border-b border-gray-100">
+      <div className="px-4 sm:px-6 py-4 border-b border-gray-100">
         <h3 className="text-lg font-semibold text-gray-900">Voting Rules</h3>
       </div>
 
       {/* Bulk Apply */}
-      <div className="px-6 py-3 bg-gray-50 border-b border-gray-100 flex flex-wrap items-center gap-3">
+      <div className="px-4 sm:px-6 py-3 bg-gray-50 border-b border-gray-100 flex flex-wrap items-center gap-3">
         <span className="text-sm font-medium text-gray-600">Bulk Apply to Active Rules:</span>
         <select
           value={bulkVotingMode}
           onChange={(e) => setBulkVotingMode(e.target.value)}
-          className="border border-gray-300 rounded px-2 py-1 text-sm"
+          className="min-h-11 sm:min-h-0 border border-gray-300 rounded px-2 py-1 text-sm"
           disabled={bulkApplying}
         >
           {VOTING_MODES.map((m) => (
@@ -490,7 +490,7 @@ function RulesTab() {
         <select
           value={bulkRejectMode}
           onChange={(e) => setBulkRejectMode(e.target.value)}
-          className="border border-gray-300 rounded px-2 py-1 text-sm"
+          className="min-h-11 sm:min-h-0 border border-gray-300 rounded px-2 py-1 text-sm"
           disabled={bulkApplying}
         >
           {REJECT_MODES.map((m) => (
@@ -501,7 +501,7 @@ function RulesTab() {
           type="button"
           onClick={handleBulkApply}
           disabled={bulkApplying}
-          className="px-3 py-1 bg-blue-600 text-white rounded text-sm font-medium hover:bg-blue-700 disabled:opacity-50 flex items-center gap-1"
+          className="min-h-11 sm:min-h-0 px-3 py-1 bg-blue-600 text-white rounded text-sm font-medium hover:bg-blue-700 disabled:opacity-50 flex items-center gap-1"
         >
           {bulkApplying ? (
             <>
@@ -516,8 +516,8 @@ function RulesTab() {
       </div>
 
       {error && (
-        <div className="mx-6 my-3 p-3 bg-red-50 border border-red-200 rounded text-red-700 text-sm flex items-center justify-between gap-2">
-          <span>{error}</span>
+        <div className="mx-4 sm:mx-6 my-3 p-3 bg-red-50 border border-red-200 rounded text-red-700 text-sm flex items-center justify-between gap-2">
+          <span className="min-w-0 break-words">{error}</span>
           <button
             type="button"
             onClick={() => setError(null)}
@@ -734,19 +734,19 @@ function ProposalSlideOver({ proposalId, onClose }: ProposalSlideOverProps) {
       <div className="fixed inset-0 bg-black/30 z-40" onClick={onClose} />
       {/* Panel */}
       <div className="fixed right-0 top-0 h-full w-full max-w-lg bg-white shadow-modal z-50 overflow-y-auto flex flex-col">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 sticky top-0 bg-white">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-gray-200 sticky top-0 bg-white">
           <h2 className="text-lg font-semibold text-gray-900">Proposal Details</h2>
           <button
             type="button"
             onClick={onClose}
-            className="text-gray-400 hover:text-gray-600 text-xl font-bold"
+            className="min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 text-gray-400 hover:text-gray-600 text-xl font-bold"
             aria-label="Close"
           >
             ✕
           </button>
         </div>
 
-        <div className="p-6 flex-1">
+        <div className="p-4 sm:p-6 flex-1">
           {loading && <Skeleton />}
           {!loading && !detail && (
             <p className="text-gray-500 text-sm">Failed to load proposal details.</p>
@@ -755,7 +755,7 @@ function ProposalSlideOver({ proposalId, onClose }: ProposalSlideOverProps) {
             <div className="space-y-5">
               {/* Header info */}
               <div>
-                <div className="text-xs text-gray-400 font-mono mb-1">{detail.id}</div>
+                <div className="text-xs text-gray-400 font-mono mb-1 break-all">{detail.id}</div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <span
                     className={`px-2 py-0.5 rounded text-xs font-medium ${statusColors[detail.status] ?? 'bg-gray-100 text-gray-600'}`}
@@ -1005,7 +1005,7 @@ function ProposalsTab() {
       />
 
       <div className="bg-white rounded-xl border border-gray-200 shadow-raised overflow-hidden">
-        <div className="px-6 py-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-4">
+        <div className="px-4 sm:px-6 py-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-4">
           <h3 className="text-lg font-semibold text-gray-900">
             Proposals{' '}
             {!loading && <span className="text-sm text-gray-500 font-normal">({total} total)</span>}
@@ -1016,7 +1016,7 @@ function ProposalsTab() {
               placeholder="Search org name…"
               value={orgSearch}
               onChange={(e) => setOrgSearch(e.target.value)}
-              className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-44"
+              className="min-h-11 sm:min-h-0 border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-full sm:w-44"
               title="Searches within the current page only"
             />
             <select
@@ -1025,7 +1025,7 @@ function ProposalsTab() {
                 setStatusFilter(e.target.value);
                 setPage(1);
               }}
-              className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="min-h-11 sm:min-h-0 border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
               {PROPOSAL_STATUSES.map((s) => (
                 <option key={s} value={s}>
@@ -1036,7 +1036,7 @@ function ProposalsTab() {
             <button
               type="button"
               onClick={() => loadProposals(statusFilter, page)}
-              className="px-3 py-1.5 bg-gray-100 text-gray-700 rounded-lg text-sm hover:bg-gray-200 transition-colors"
+              className="min-h-11 sm:min-h-0 px-3 py-1.5 bg-gray-100 text-gray-700 rounded-lg text-sm hover:bg-gray-200 transition-colors"
             >
               🔄 Refresh
             </button>
@@ -1044,14 +1044,14 @@ function ProposalsTab() {
         </div>
 
         {forceSuccess && (
-          <div className="mx-6 my-3 p-3 bg-green-50 border border-green-200 rounded text-green-700 text-sm">
+          <div className="mx-4 sm:mx-6 my-3 p-3 bg-green-50 border border-green-200 rounded text-green-700 text-sm">
             ✓ {forceSuccess}
           </div>
         )}
 
         {error && (
-          <div className="mx-6 my-3 p-3 bg-red-50 border border-red-200 rounded text-red-700 text-sm flex items-center justify-between gap-2">
-            <span>{error}</span>
+          <div className="mx-4 sm:mx-6 my-3 p-3 bg-red-50 border border-red-200 rounded text-red-700 text-sm flex items-center justify-between gap-2">
+            <span className="min-w-0 break-words">{error}</span>
             <button
               type="button"
               onClick={() => setError(null)}
@@ -1063,7 +1063,7 @@ function ProposalsTab() {
         )}
 
         {loading ? (
-          <div className="p-6">
+          <div className="p-4 sm:p-6">
             <Skeleton />
           </div>
         ) : (
@@ -1167,12 +1167,12 @@ function ProposalsTab() {
 
         {/* Pagination */}
         {total > pageSize && (
-          <div className="px-6 py-3 border-t border-gray-100 flex items-center justify-between text-sm text-gray-600">
+          <div className="px-4 sm:px-6 py-3 border-t border-gray-100 flex items-center justify-between gap-2 text-sm text-gray-600">
             <button
               type="button"
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               disabled={page <= 1}
-              className="px-3 py-1 border border-gray-300 rounded hover:bg-gray-50 disabled:opacity-40"
+              className="min-h-11 sm:min-h-0 px-3 py-1 border border-gray-300 rounded hover:bg-gray-50 disabled:opacity-40"
             >
               ← Prev
             </button>
@@ -1183,7 +1183,7 @@ function ProposalsTab() {
               type="button"
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
               disabled={page >= totalPages}
-              className="px-3 py-1 border border-gray-300 rounded hover:bg-gray-50 disabled:opacity-40"
+              className="min-h-11 sm:min-h-0 px-3 py-1 border border-gray-300 rounded hover:bg-gray-50 disabled:opacity-40"
             >
               Next →
             </button>

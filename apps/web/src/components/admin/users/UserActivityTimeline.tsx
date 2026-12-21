@@ -46,7 +46,7 @@ export function UserActivityTimeline({ activities, loading = false }: UserActivi
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2, delay: 0.1 }}
-      className="bg-white rounded-xl border border-gray-200 p-6"
+      className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6"
     >
       <h3 className="text-lg font-bold text-gray-900 mb-1">Activity Timeline</h3>
       <p className="text-xs text-gray-500 mb-6">
@@ -69,7 +69,7 @@ export function UserActivityTimeline({ activities, loading = false }: UserActivi
               initial={{ opacity: 0, x: -8 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.2, delay: Math.min(index, 6) * 0.04 }}
-              className="relative pl-16"
+              className="relative pl-14 sm:pl-16"
             >
               {/* Timeline dot */}
               <div className={`absolute left-0 w-10 h-10 rounded-full flex items-center justify-center text-lg ${activityColors[activity.type]} border-4 border-white shadow-raised`}>
@@ -77,10 +77,10 @@ export function UserActivityTimeline({ activities, loading = false }: UserActivi
               </div>
 
               {/* Activity content */}
-              <div>
-                <p className="font-medium text-gray-900">{activity.title}</p>
+              <div className="min-w-0">
+                <p className="font-medium text-gray-900 break-words">{activity.title}</p>
                 {activity.description && (
-                  <p className="text-sm text-gray-600 mt-1">{activity.description}</p>
+                  <p className="text-sm text-gray-600 mt-1 break-words">{activity.description}</p>
                 )}
                 <p className="text-xs text-gray-500 mt-2">
                   {new Date(activity.timestamp).toLocaleString()}

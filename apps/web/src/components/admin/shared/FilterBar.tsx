@@ -48,9 +48,9 @@ export function FilterBar({
 
   return (
     <div className="bg-white rounded-xl border border-gray-200 p-4 mb-6">
-      <div className="flex gap-4 items-center justify-between mb-4">
+      <div className="flex flex-wrap gap-2 sm:flex-nowrap sm:gap-4 items-center justify-between mb-4">
         {/* Search Bar */}
-        <div className="flex-1 relative">
+        <div className="flex-1 relative max-sm:basis-full">
           <input
             type="text"
             placeholder={placeholder}

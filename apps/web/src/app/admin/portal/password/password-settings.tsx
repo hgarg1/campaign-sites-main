@@ -143,7 +143,7 @@ export function PasswordSettings({ policy }: { policy: PasswordPolicy }) {
   return (
     <AdminLayout title="Password" subtitle="Change the password you use to log in">
       <div className="grid max-w-5xl grid-cols-1 gap-6 lg:grid-cols-3">
-        <section className="rounded-xl border border-gray-200 bg-white p-6 shadow-raised sm:p-8 lg:col-span-2">
+        <section className="rounded-xl border border-gray-200 bg-white p-4 shadow-raised sm:p-8 lg:col-span-2">
           {done ? (
             <div>
               <span className="mb-5 inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">

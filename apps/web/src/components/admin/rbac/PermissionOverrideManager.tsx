@@ -176,13 +176,13 @@ export function PermissionOverrideManager({
     <div className="space-y-6">
       {/* Header */}
       <motion.div
-        className="bg-white rounded-xl border border-gray-200 p-6"
+        className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6"
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
       >
-        <div className="flex items-start justify-between">
-          <div>
-            <h2 className="text-2xl font-bold text-gray-900 mb-2">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
+            <h2 className="text-xl sm:text-2xl font-bold text-gray-900 mb-2">
               Permission Overrides
             </h2>
             <p className="text-gray-600">
@@ -192,7 +192,7 @@ export function PermissionOverrideManager({
           </div>
           <button type="button"
             onClick={() => setShowCreateModal(true)}
-            className="px-4 py-2 bg-orange-500 hover:bg-orange-600 text-white font-medium rounded-lg transition-colors whitespace-nowrap"
+            className="min-h-11 self-start sm:min-h-0 sm:shrink-0 px-4 py-2 bg-orange-500 hover:bg-orange-600 text-white font-medium rounded-lg transition-colors whitespace-nowrap"
           >
             + Add Override
           </button>
@@ -208,12 +208,12 @@ export function PermissionOverrideManager({
 
       {/* Active Overrides */}
       <motion.div
-        className="bg-white rounded-xl border border-gray-200 p-6"
+        className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6"
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.1 }}
       >
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <h3 className="text-lg font-semibold text-gray-900">
             Active Overrides ({filteredOverrides.length})
           </h3>
@@ -225,7 +225,7 @@ export function PermissionOverrideManager({
                 onChange={(e) =>
                   setActionFilter(e.target.value as 'all' | 'ALLOW' | 'DENY')
                 }
-                className="px-3 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
+                className="min-h-11 sm:min-h-0 px-3 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
               >
                 <option value="all">All Actions</option>
                 <option value="ALLOW">Allow Only</option>
@@ -250,7 +250,7 @@ export function PermissionOverrideManager({
               {filteredOverrides.map((override) => (
                 <motion.div
                   key={override.id}
-                  className={`p-4 rounded-lg border flex items-start justify-between ${
+                  className={`p-3 sm:p-4 rounded-lg border flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-0 ${
                     override.action === 'ALLOW'
                       ? 'bg-green-50 border-green-200'
                       : 'bg-red-50 border-red-200'
@@ -260,7 +260,7 @@ export function PermissionOverrideManager({
                   exit={{ opacity: 0, x: 8 }}
                 >
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1">
+                    <div className="flex flex-wrap items-center gap-2 mb-1 sm:flex-nowrap">
                       <span
                         className={`px-2 py-0.5 rounded text-xs font-bold ${
                           override.action === 'ALLOW'
@@ -270,14 +270,14 @@ export function PermissionOverrideManager({
                       >
                         {override.action}
                       </span>
-                      <code className="text-sm font-mono text-gray-900 truncate">
+                      <code className="min-w-0 text-sm font-mono text-gray-900 break-all sm:truncate" title={override.permission.claim}>
                         {override.permission.claim}
                       </code>
                     </div>
                     <p className="text-sm text-gray-600 mb-1">
                       {override.permission.description}
                     </p>
-                    <div className="flex items-center gap-4 text-xs text-gray-500">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500">
                       <span className="bg-gray-100 px-2 py-0.5 rounded">
                         {override.permission.category}
                       </span>
@@ -299,7 +299,7 @@ export function PermissionOverrideManager({
                       setDeleteTargetId(override.permission.id);
                       setShowDeleteModal(true);
                     }}
-                    className="px-3 py-1.5 bg-red-100 hover:bg-red-200 text-red-600 text-xs font-medium rounded transition-colors ml-3 flex-shrink-0"
+                    className="min-h-11 self-start sm:min-h-0 px-3 py-1.5 bg-red-100 hover:bg-red-200 text-red-600 text-xs font-medium rounded transition-colors sm:ml-3 flex-shrink-0"
                   >
                     Remove
                   </button>
@@ -312,7 +312,7 @@ export function PermissionOverrideManager({
 
       {/* Permission Finder */}
       <motion.div
-        className="bg-white rounded-xl border border-gray-200 p-6"
+        className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6"
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.2 }}
@@ -375,16 +375,16 @@ export function PermissionOverrideManager({
                   initial={{ opacity: 0, x: -5 }}
                   animate={{ opacity: 1, x: 0 }}
                 >
-                  <div className="flex items-start justify-between">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                     <div className="flex-1 min-w-0">
-                      <code className="text-xs font-mono text-gray-900">
+                      <code className="text-xs font-mono text-gray-900 break-all">
                         {perm.claim}
                       </code>
                       <p className="text-xs text-gray-600 mt-0.5">
                         {perm.description}
                       </p>
                     </div>
-                    <div className="flex gap-2 ml-2 flex-shrink-0">
+                    <div className="flex flex-wrap gap-2 sm:ml-2 sm:flex-shrink-0">
                       <span className="px-2 py-0.5 bg-blue-100 text-blue-700 text-xs rounded">
                         {perm.operationType}
                       </span>
@@ -442,7 +442,7 @@ export function PermissionOverrideManager({
       {/* Create Form Overlay (separate from modal) */}
       {showCreateModal && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 pointer-events-none">
-          <div className="bg-white rounded-lg shadow-floating p-6 max-w-sm w-full pointer-events-auto space-y-4">
+          <div className="bg-white rounded-lg shadow-floating p-4 sm:p-6 max-w-sm w-full pointer-events-auto space-y-4">
             <h3 className="font-semibold text-gray-900">Override Settings</h3>
 
             <div>

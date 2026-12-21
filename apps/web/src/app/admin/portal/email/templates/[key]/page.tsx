@@ -140,7 +140,7 @@ export default async function TemplateDetailPage({
         </div>
 
         {/* Status Badges */}
-        <div className="mb-6 flex gap-2">
+        <div className="mb-6 flex flex-wrap gap-2">
           <span className="inline-flex items-center rounded-full bg-gray-100 px-3 py-1 text-sm font-medium text-gray-800">
             {template.category}
           </span>
@@ -161,13 +161,13 @@ export default async function TemplateDetailPage({
         {/* Content */}
         <div className="space-y-6">
           {/* Preview Tab */}
-          <div className="rounded-lg border border-gray-200 bg-white p-6">
+          <div className="rounded-lg border border-gray-200 bg-white p-4 sm:p-6">
             <h2 className="text-lg font-semibold text-gray-900 mb-4">Template Preview</h2>
             <TemplatePreview templateKey={params.key} variables={{}} />
           </div>
 
           {/* Test Email Tab */}
-          <div className="rounded-lg border border-gray-200 bg-white p-6">
+          <div className="rounded-lg border border-gray-200 bg-white p-4 sm:p-6">
             <h2 className="text-lg font-semibold text-gray-900 mb-4">Send Test Email</h2>
             <TemplateTestEmail
               templateKey={params.key}
@@ -184,25 +184,25 @@ export default async function TemplateDetailPage({
             <h2 className="text-lg font-semibold text-gray-900 mb-4">Statistics</h2>
             {template.stats ? (
               <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
-                <div className="rounded-lg border border-gray-200 bg-white p-6">
+                <div className="rounded-lg border border-gray-200 bg-white p-4 sm:p-6">
                   <p className="text-sm font-medium text-gray-600">Sent</p>
                   <p className="mt-2 text-3xl font-bold text-gray-900">
                     {template.stats.sent}
                   </p>
                 </div>
-                <div className="rounded-lg border border-gray-200 bg-white p-6">
+                <div className="rounded-lg border border-gray-200 bg-white p-4 sm:p-6">
                   <p className="text-sm font-medium text-gray-600">Opens</p>
                   <p className="mt-2 text-3xl font-bold text-gray-900">
                     {template.stats.opens}
                   </p>
                 </div>
-                <div className="rounded-lg border border-gray-200 bg-white p-6">
+                <div className="rounded-lg border border-gray-200 bg-white p-4 sm:p-6">
                   <p className="text-sm font-medium text-gray-600">Clicks</p>
                   <p className="mt-2 text-3xl font-bold text-gray-900">
                     {template.stats.clicks}
                   </p>
                 </div>
-                <div className="rounded-lg border border-gray-200 bg-white p-6">
+                <div className="rounded-lg border border-gray-200 bg-white p-4 sm:p-6">
                   <p className="text-sm font-medium text-gray-600">Bounces</p>
                   <p className="mt-2 text-3xl font-bold text-gray-900">
                     {template.stats.bounces}
@@ -210,7 +210,7 @@ export default async function TemplateDetailPage({
                 </div>
               </div>
             ) : (
-              <div className="rounded-lg border border-gray-200 bg-white p-6 text-center">
+              <div className="rounded-lg border border-gray-200 bg-white p-4 sm:p-6 text-center">
                 <p className="text-gray-600">No statistics available yet</p>
               </div>
             )}
@@ -219,13 +219,13 @@ export default async function TemplateDetailPage({
           {/* Settings Tab */}
           <div className="space-y-6">
             {/* Metadata */}
-            <div className="rounded-lg border border-gray-200 bg-white p-6">
+            <div className="rounded-lg border border-gray-200 bg-white p-4 sm:p-6">
               <h3 className="font-semibold text-gray-900 mb-4">Template Metadata</h3>
               <dl className="space-y-4">
                 <div>
                   <dt className="text-sm font-medium text-gray-600">Template Key</dt>
                   <dd className="mt-1 text-sm text-gray-900">
-                    <code className="bg-gray-100 px-2 py-1 rounded font-mono">
+                    <code className="bg-gray-100 px-2 py-1 rounded font-mono break-all">
                       {template.key}
                     </code>
                   </dd>
@@ -250,7 +250,7 @@ export default async function TemplateDetailPage({
             </div>
 
             {/* Variables */}
-            <div className="rounded-lg border border-gray-200 bg-white p-6">
+            <div className="rounded-lg border border-gray-200 bg-white p-4 sm:p-6">
               <h3 className="font-semibold text-gray-900 mb-4">Variables</h3>
               <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                 <div>

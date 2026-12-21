@@ -114,7 +114,7 @@ function Analytics({ orgId }: { orgId: string }) {
   if (loading) return <PageLoading />;
   if (error || !data) {
     return (
-      <div role="alert" className="rounded-xl border border-gray-200 bg-white p-6">
+      <div role="alert" className="rounded-xl border border-gray-200 bg-white p-4 sm:p-6">
         <p className="text-sm text-gray-700">Could not load analytics.</p>
         <button type="button" onClick={refetch} className="mt-3 text-sm font-semibold text-brand underline">
           Try again

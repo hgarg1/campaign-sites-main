@@ -215,7 +215,7 @@ function ProposalDetailSlideOver({
     <div className="fixed inset-0 z-50 flex justify-end">
       <div className="absolute inset-0 bg-black/30" onClick={onClose} />
       <div className="relative w-full max-w-xl bg-white shadow-overlay flex flex-col overflow-y-auto">
-        <div className="flex items-center justify-between px-6 py-4 border-b">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b">
           <h2 className="text-lg font-semibold">Proposal Details</h2>
           <button
             type="button"
@@ -227,15 +227,15 @@ function ProposalDetailSlideOver({
         </div>
 
         {loading ? (
-          <div className="p-6 space-y-3">
+          <div className="p-4 sm:p-6 space-y-3">
             {[1, 2, 3].map((i) => (
               <div key={i} className="skeleton rounded h-4 w-full" />
             ))}
           </div>
         ) : !proposal ? (
-          <div className="p-6 text-red-600">Failed to load proposal.</div>
+          <div className="p-4 sm:p-6 text-red-600">Failed to load proposal.</div>
         ) : (
-          <div className="p-6 space-y-6">
+          <div className="p-4 sm:p-6 space-y-6">
             <div className="grid grid-cols-2 gap-4 text-sm">
               <div>
                 <span className="text-gray-500">Action</span>
@@ -761,7 +761,7 @@ function NewProposalSlideOver({
     <div className="fixed inset-0 z-50 flex justify-end">
       <div className="absolute inset-0 bg-black/30" onClick={onClose} />
       <div className="relative w-full max-w-xl bg-white shadow-overlay flex flex-col overflow-y-auto">
-        <div className="flex items-center justify-between px-6 py-4 border-b">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b">
           <h2 className="text-lg font-semibold">New Proposal</h2>
           <button
             type="button"
@@ -771,7 +771,7 @@ function NewProposalSlideOver({
             &times;
           </button>
         </div>
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 flex-1">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4 flex-1">
           <div>
             <label htmlFor="f4df7726" className="block text-sm font-medium text-gray-700 mb-1">
               Child Org *
@@ -1002,9 +1002,9 @@ function PendingVoteTab({
         const expiringSoon = isExpiringSoon(p.expiresAt);
 
         return (
-          <div key={p.id} className="border rounded-xl p-5 bg-white shadow-raised">
-            <div className="flex items-start justify-between gap-4">
-              <div>
+          <div key={p.id} className="border rounded-xl p-4 sm:p-5 bg-white shadow-raised">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+              <div className="min-w-0">
                 <div className="font-semibold text-gray-900">
                   {p.childOrg?.name ?? p.childOrgId}
                 </div>
@@ -1021,11 +1021,11 @@ function PendingVoteTab({
                   {formatDate(p.createdAt)}
                 </div>
               </div>
-              <div className="flex items-center gap-2 flex-shrink-0">
+              <div className="flex flex-wrap items-center gap-2 sm:flex-shrink-0">
                 <button
                   type="button"
                   onClick={() => onViewDetail(p.id)}
-                  className="text-brand hover:text-brand-800 text-xs font-medium border border-brand-200 rounded px-2 py-1"
+                  className="min-h-11 sm:min-h-0 text-brand hover:text-brand-800 text-xs font-medium border border-brand-200 rounded px-2 py-1"
                 >
                   👁️ Details
                 </button>
@@ -1238,7 +1238,7 @@ function MyProposalsTab({
           {cancelError}
         </div>
       )}
-      <table className="min-w-full divide-y divide-gray-200 text-sm">
+      <table className="min-w-full max-sm:min-w-[44rem] divide-y divide-gray-200 text-sm">
         <thead className="bg-gray-50">
           <tr>
             <th colSpan={8} className="px-4 py-2 text-right">
@@ -1398,7 +1398,7 @@ function IncomingTab({
           🔄 Refresh
         </button>
       </div>
-      <table className="min-w-full divide-y divide-gray-200 text-sm">
+      <table className="min-w-full max-sm:min-w-[44rem] divide-y divide-gray-200 text-sm">
         <thead className="bg-gray-50">
           <tr>
             {['Proposed By', 'Action', 'Status', 'Created', 'Expires', 'Votes'].map((h) => (
@@ -1522,7 +1522,7 @@ function HistoryTab({
 
   return (
     <div className="overflow-x-auto">
-      <div className="mb-3 flex items-center justify-between gap-2">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <label className="text-xs text-gray-500 font-medium">Filter by action:</label>
           <select
@@ -1546,7 +1546,7 @@ function HistoryTab({
           🔄 Refresh
         </button>
       </div>
-      <table className="min-w-full divide-y divide-gray-200 text-sm">
+      <table className="min-w-full max-sm:min-w-[44rem] divide-y divide-gray-200 text-sm">
         <thead className="bg-gray-50">
           <tr>
             {[
@@ -1666,14 +1666,14 @@ export default function GovernancePage() {
           </div>
         )}
 
-        <div className="flex items-center justify-between">
-          <div className="flex gap-1 bg-gray-100 rounded-xl p-1">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex max-w-full gap-1 overflow-x-auto bg-gray-100 rounded-xl p-1">
             {tabs.map((t) => (
               <button
                 type="button"
                 key={t.key}
                 onClick={() => switchTab(t.key)}
-                className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium transition ${
+                className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium transition max-sm:shrink-0 max-sm:whitespace-nowrap max-sm:px-3 ${
                   activeTab === t.key
                     ? 'bg-white shadow text-gray-900'
                     : 'text-gray-500 hover:text-gray-700'
@@ -1693,7 +1693,7 @@ export default function GovernancePage() {
           <button
             type="button"
             onClick={() => setShowNewProposal(true)}
-            className="bg-brand hover:bg-brand-700 text-white font-medium px-4 py-2 rounded-lg text-sm flex items-center gap-2"
+            className="self-start sm:self-auto bg-brand hover:bg-brand-700 text-white font-medium px-4 py-2 rounded-lg text-sm flex items-center gap-2"
           >
             + New Proposal
           </button>

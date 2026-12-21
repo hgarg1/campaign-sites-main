@@ -311,8 +311,8 @@ export default function RolesPage() {
           animate={{ opacity: 1, y: 0 }}
           className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg"
         >
-          <div className="flex items-start justify-between">
-            <p className="text-red-700">{error}</p>
+          <div className="flex items-start justify-between gap-3">
+            <p className="min-w-0 break-words text-red-700">{error}</p>
             <button type="button"
               onClick={() => setActionError(null)}
               className="text-red-600 hover:text-red-800 font-medium text-sm"
@@ -323,13 +323,13 @@ export default function RolesPage() {
         </motion.div>
       )}
 
-      <div className="mb-6 flex justify-between items-center">
+      <div className="mb-6 flex flex-wrap justify-between items-center gap-3">
         <div>
           <p className="text-gray-600">Total roles: {roles.length}</p>
         </div>
         <button type="button"
           onClick={openCreateModal}
-          className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+          className="min-h-11 sm:min-h-0 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
         >
           ➕ Create New Role
         </button>
@@ -344,25 +344,25 @@ export default function RolesPage() {
             animate={{ opacity: 1, y: 0 }}
             className="bg-white border border-gray-200 rounded-lg p-4 hover:shadow-floating transition-shadow"
           >
-            <div className="flex items-start justify-between">
-              <div className="flex-1">
-                <div className="flex items-center gap-2">
-                  <h3 className="text-lg font-semibold text-gray-900">{role.name}</h3>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-lg font-semibold text-gray-900 break-words">{role.name}</h3>
                   {role.isBuiltIn && (
                     <span className="px-2 py-1 text-xs bg-gray-200 text-gray-700 rounded">Built-in</span>
                   )}
                 </div>
-                <p className="text-gray-600 mt-1">{role.description || 'No description'}</p>
-                <div className="mt-2 flex gap-4 text-sm text-gray-500">
+                <p className="text-gray-600 mt-1 break-words">{role.description || 'No description'}</p>
+                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-500">
                   <span>Permissions: {role._count?.permissions || 0}</span>
                   <span>Assigned to: {role._count?.adminAssignments || 0} admins</span>
                 </div>
               </div>
 
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2 sm:shrink-0">
                 <button type="button"
                   onClick={() => openPermissionsModal(role)}
-                  className="px-3 py-1 text-sm bg-purple-100 text-purple-700 rounded hover:bg-purple-200 transition-colors"
+                  className="min-h-11 sm:min-h-0 px-3 py-1 text-sm bg-purple-100 text-purple-700 rounded hover:bg-purple-200 transition-colors"
                 >
                   Permissions
                 </button>
@@ -370,13 +370,13 @@ export default function RolesPage() {
                   <>
                     <button type="button"
                       onClick={() => openEditModal(role)}
-                      className="px-3 py-1 text-sm bg-blue-100 text-blue-700 rounded hover:bg-blue-200 transition-colors"
+                      className="min-h-11 sm:min-h-0 px-3 py-1 text-sm bg-blue-100 text-blue-700 rounded hover:bg-blue-200 transition-colors"
                     >
                       Edit
                     </button>
                     <button type="button"
                       onClick={() => handleDeleteRole(role)}
-                      className="px-3 py-1 text-sm bg-red-100 text-red-700 rounded hover:bg-red-200 transition-colors"
+                      className="min-h-11 sm:min-h-0 px-3 py-1 text-sm bg-red-100 text-red-700 rounded hover:bg-red-200 transition-colors"
                     >
                       Delete
                     </button>
@@ -403,7 +403,7 @@ export default function RolesPage() {
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
-              className="bg-white rounded-lg shadow-overlay max-w-md w-full p-6"
+              className="bg-white rounded-lg shadow-overlay max-w-md w-full p-4 sm:p-6"
             >
               <h2 className="text-2xl font-bold text-gray-900 mb-4">Create New Role</h2>
               
@@ -467,7 +467,7 @@ export default function RolesPage() {
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
-              className="bg-white rounded-lg shadow-overlay max-w-md w-full p-6"
+              className="bg-white rounded-lg shadow-overlay max-w-md w-full p-4 sm:p-6"
             >
               <h2 className="text-2xl font-bold text-gray-900 mb-4">Edit Role</h2>
               
@@ -534,10 +534,10 @@ export default function RolesPage() {
               className="bg-white rounded-lg shadow-overlay max-w-3xl w-full max-h-[90vh] flex flex-col"
             >
               {/* Fixed Header */}
-              <div className="flex-shrink-0 border-b border-gray-200 p-6">
+              <div className="flex-shrink-0 border-b border-gray-200 p-4 sm:p-6">
                 <div className="flex items-center justify-between gap-4">
                   <div>
-                    <h2 className="text-2xl font-bold text-gray-900">
+                    <h2 className="text-xl sm:text-2xl font-bold text-gray-900">
                       Manage Permissions: {selectedRole.name}
                     </h2>
                     <p className="text-sm text-gray-600 mt-1">{selectedPermissions.length} selected</p>
@@ -576,7 +576,7 @@ export default function RolesPage() {
               </div>
 
               {/* Scrollable Permissions List - Grouped by Category */}
-              <div className="flex-1 overflow-y-auto p-6 space-y-4">
+              <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
                 {Object.entries(
                   filteredPermissions.reduce((acc, perm) => {
                     if (!acc[perm.category]) acc[perm.category] = [];
@@ -611,7 +611,7 @@ export default function RolesPage() {
               </div>
 
               {/* Fixed Footer */}
-              <div className="flex-shrink-0 border-t border-gray-200 p-6 bg-gray-50 rounded-b-lg flex gap-3">
+              <div className="flex-shrink-0 border-t border-gray-200 p-4 sm:p-6 bg-gray-50 rounded-b-lg flex gap-3">
                 <button type="button"
                   onClick={() => setShowPermissionsModal(false)}
                   disabled={isSubmitting}

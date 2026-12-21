@@ -399,7 +399,7 @@ export function BillingView({ orgId }: { orgId: string }) {
 
   if (failed && !summary) {
     return (
-      <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-6 text-red-900">
+      <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 sm:p-6 text-red-900">
         <p className="flex items-center gap-2 font-semibold">
           <span aria-hidden="true">⚠️</span> Billing couldn’t be loaded.
         </p>
@@ -417,7 +417,7 @@ export function BillingView({ orgId }: { orgId: string }) {
     <div className="space-y-8">
       {returnNote && <NoteBox note={returnNote} />}
 
-      <section aria-labelledby="billing-plan" aria-busy={!s} className="rounded-xl border border-gray-200 bg-white p-6">
+      <section aria-labelledby="billing-plan" aria-busy={!s} className="rounded-xl border border-gray-200 bg-white p-4 sm:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 id="billing-plan" className="flex items-center gap-2 text-lg font-bold text-gray-900">
             <span aria-hidden="true">💳</span> Your billing
@@ -451,14 +451,14 @@ export function BillingView({ orgId }: { orgId: string }) {
         )}
       </section>
 
-      <section aria-labelledby="billing-plans" className="rounded-xl border border-gray-200 bg-white p-6">
+      <section aria-labelledby="billing-plans" className="rounded-xl border border-gray-200 bg-white p-4 sm:p-6">
         <h2 id="billing-plans" className="mb-4 flex items-center gap-2 text-lg font-bold text-gray-900">
           <span aria-hidden="true">🧭</span> Plans
         </h2>
         {s ? <PlanCards s={s} busy={busy} onChoose={choose} /> : <p className="text-sm text-gray-600">Loading plans…</p>}
       </section>
 
-      <section aria-labelledby="billing-invoices" className="rounded-xl border border-gray-200 bg-white p-6">
+      <section aria-labelledby="billing-invoices" className="rounded-xl border border-gray-200 bg-white p-4 sm:p-6">
         <h2 id="billing-invoices" className="mb-2 flex items-center gap-2 text-lg font-bold text-gray-900">
           <span aria-hidden="true">🧾</span> Invoices
         </h2>

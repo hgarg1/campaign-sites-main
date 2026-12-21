@@ -157,7 +157,7 @@ export function BuildPanel({ orgId, websiteId, onFinished }: { orgId: string; we
   const state = run ? summary(run) : null;
 
   return (
-    <div className="bg-white rounded-xl border border-gray-200 p-6">
+    <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
       <div className="flex items-center justify-between mb-3">
         <h3 className="text-sm font-semibold text-gray-900">Build</h3>
         {state && <span className={`text-xs font-medium ${state.className}`}>{state.text}</span>}

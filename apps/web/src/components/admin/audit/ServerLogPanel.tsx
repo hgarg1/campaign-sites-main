@@ -87,9 +87,9 @@ export function ServerLogPanel() {
 
       <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
         {error ? (
-          <div className="flex items-center justify-between bg-red-50 px-5 py-4 text-sm text-red-700">
-            <span>Couldn’t load logs: {error}</span>
-            <button type="button" onClick={reload} className="font-medium underline">
+          <div className="flex items-center justify-between gap-3 bg-red-50 px-4 sm:px-5 py-4 text-sm text-red-700">
+            <span className="min-w-0 break-words">Couldn’t load logs: {error}</span>
+            <button type="button" onClick={reload} className="min-h-11 sm:min-h-0 shrink-0 font-medium underline">
               Retry
             </button>
           </div>
@@ -104,21 +104,21 @@ export function ServerLogPanel() {
           <ul className="divide-y divide-gray-100">
             {(rows as ServerLogRow[]).map((r) => (
               <li key={r.id} className="text-sm">
-                <button type="button" onClick={() => setOpen(open === r.id ? null : r.id)} aria-expanded={open === r.id} className="flex w-full items-start gap-3 px-5 py-3 text-left hover:bg-gray-50">
+                <button type="button" onClick={() => setOpen(open === r.id ? null : r.id)} aria-expanded={open === r.id} className="flex w-full items-start gap-3 px-4 sm:px-5 py-3 text-left hover:bg-gray-50">
                   <span className={`mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${LEVEL_STYLE[r.level]}`}>
                     <span aria-hidden>{LEVEL_ICON[r.level]}</span>
                     {r.level}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="break-words text-gray-900">{r.message}</span>
-                    <span className="block text-xs text-gray-400">
+                    <span className="block break-words text-xs text-gray-400">
                       {new Date(r.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' })} · <span className="font-mono">{r.source}</span>
                     </span>
                   </span>
                   <span aria-hidden className={`text-gray-300 transition-transform ${open === r.id ? 'rotate-90' : ''}`}>›</span>
                 </button>
                 {open === r.id && (
-                  <div className="px-5 pb-4 pl-20 text-xs">
+                  <div className="px-4 pb-4 text-xs sm:px-5 sm:pl-20">
                     <Json value={r.metadata} />
                     {r.stack && <Json value={r.stack} />}
                     {!r.metadata && !r.stack && <p className="text-gray-400">No metadata or stack trace.</p>}
@@ -130,14 +130,14 @@ export function ServerLogPanel() {
         )}
 
         {pagination && pagination.total > 0 && (
-          <div className="flex items-center justify-between border-t border-gray-100 px-5 py-3 text-sm">
-            <button type="button" onClick={() => setPage((p) => p - 1)} disabled={page <= 1 || loading} className="font-medium text-blue-700 disabled:text-gray-300">
+          <div className="flex items-center justify-between gap-2 border-t border-gray-100 px-4 sm:px-5 py-3 text-sm">
+            <button type="button" onClick={() => setPage((p) => p - 1)} disabled={page <= 1 || loading} className="min-h-11 sm:min-h-0 shrink-0 font-medium text-blue-700 disabled:text-gray-300">
               ← Newer
             </button>
-            <span className="tabular-nums text-gray-500">
+            <span className="text-center tabular-nums text-gray-500">
               Page {pagination.page} of {pagination.totalPages} · {pagination.total.toLocaleString()} entries
             </span>
-            <button type="button" onClick={() => setPage((p) => p + 1)} disabled={page >= pagination.totalPages || loading} className="font-medium text-blue-700 disabled:text-gray-300">
+            <button type="button" onClick={() => setPage((p) => p + 1)} disabled={page >= pagination.totalPages || loading} className="min-h-11 sm:min-h-0 shrink-0 font-medium text-blue-700 disabled:text-gray-300">
               Older →
             </button>
           </div>

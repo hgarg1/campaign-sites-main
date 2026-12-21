@@ -39,7 +39,7 @@ export function MetricCard({ label, value, icon, trend, variant = 'default' }: M
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
-      className={`rounded-xl border p-6 ${variantClasses[variant]} shadow-raised transition duration-base hover:shadow-floating`}
+      className={`rounded-xl border p-4 sm:p-6 ${variantClasses[variant]} shadow-raised transition duration-base hover:shadow-floating`}
     >
       <div className="mb-3 flex items-center justify-between">
         {/*

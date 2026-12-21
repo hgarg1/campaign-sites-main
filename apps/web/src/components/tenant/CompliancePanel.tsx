@@ -111,7 +111,7 @@ export function CompliancePanel({ orgId, websiteId }: { orgId: string; websiteId
   const general = issues.filter((i) => i.path === 'compliance' || i.path === 'compliance.jurisdiction' || i.path === 'chrome.footer.paidForBy');
 
   return (
-    <div className="bg-white rounded-xl border border-gray-200 p-6 space-y-4">
+    <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6 space-y-4">
       <div>
         <h3 className="text-lg font-semibold text-gray-900">Compliance</h3>
         <p className="text-sm text-gray-500">Who pays for the site. The site cannot be published until the required details are here.</p>

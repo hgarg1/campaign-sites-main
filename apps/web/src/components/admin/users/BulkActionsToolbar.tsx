@@ -96,7 +96,7 @@ export function BulkActionsToolbar({
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: -8 }}
         transition={{ duration: 0.2 }}
-        className="sticky top-0 z-40 mb-4 bg-blue-50 border border-blue-200 rounded-lg p-4 flex items-center justify-between"
+        className="sticky top-0 z-40 mb-4 bg-blue-50 border border-blue-200 rounded-lg p-3 sm:p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
       >
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2">
@@ -105,14 +105,14 @@ export function BulkActionsToolbar({
             </span>
             <button type="button"
               onClick={onClearSelection}
-              className="text-xs text-blue-600 hover:text-blue-700 underline"
+              className="min-h-11 sm:min-h-0 px-1 sm:px-0 text-xs text-blue-600 hover:text-blue-700 underline"
             >
               Clear
             </button>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Suspend */}
           <button type="button"
             disabled={loadingAction !== null || !canSuspend}
@@ -171,7 +171,7 @@ export function BulkActionsToolbar({
             initial={{ scale: 0.9 }}
             animate={{ scale: 1 }}
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-lg p-6 max-w-md w-full mx-4"
+            className="bg-white rounded-lg p-4 sm:p-6 max-w-md w-full mx-4"
           >
             <h4 className={`text-lg font-bold mb-4 ${pending === 'delete' ? 'text-red-600' : 'text-gray-900'}`}>
               {COPY[pending].title} {selectedCount} user(s)?

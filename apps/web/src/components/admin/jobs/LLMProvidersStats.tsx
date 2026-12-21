@@ -12,7 +12,7 @@ interface LLMProvidersStatsProps {
 export function LLMProvidersStats({ providers, loading }: LLMProvidersStatsProps) {
   if (loading) {
     return (
-      <div className="bg-white rounded-xl border border-gray-200 p-6">
+      <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
         <h3 className="text-lg font-semibold text-gray-900 mb-4">LLM Providers</h3>
         <PageLoading />
       </div>
@@ -27,7 +27,7 @@ export function LLMProvidersStats({ providers, loading }: LLMProvidersStatsProps
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2, delay: 0.1 }}
-      className="bg-white rounded-xl border border-gray-200 p-6"
+      className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6"
     >
       <h3 className="text-lg font-semibold text-gray-900 mb-4">LLM Providers <span className="text-xs font-normal text-gray-500">last 30 days</span></h3>
       <div className="space-y-4">
@@ -37,12 +37,12 @@ export function LLMProvidersStats({ providers, loading }: LLMProvidersStatsProps
             initial={{ opacity: 0, x: -8 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.2, delay: Math.min(index, 6) * 0.04 }}
-            className="bg-gray-50 rounded-lg p-4"
+            className="bg-gray-50 rounded-lg p-3 sm:p-4"
           >
-            <div className="flex items-start justify-between mb-3">
-              <div>
+            <div className="flex items-start justify-between gap-3 mb-3">
+              <div className="min-w-0">
                 <h4 className="font-semibold text-gray-900 capitalize">{provider.provider}</h4>
-                <p className="text-sm text-gray-600">{provider.model}</p>
+                <p className="text-sm text-gray-600 break-all">{provider.model}</p>
               </div>
               <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
                 provider.status === 'active' 
@@ -83,7 +83,7 @@ export function LLMProvidersStats({ providers, loading }: LLMProvidersStatsProps
             {provider.lastError && (
               <div className="mt-3 p-2 bg-red-50 border border-red-200 rounded">
                 <p className="text-xs font-medium text-red-800">Last Error:</p>
-                <p className="text-xs text-red-700 mt-1">{provider.lastError}</p>
+                <p className="text-xs text-red-700 mt-1 break-words">{provider.lastError}</p>
               </div>
             )}
           </motion.div>

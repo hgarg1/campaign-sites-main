@@ -286,7 +286,7 @@ export default function HierarchyOrgDetailPage() {
   return (
     <AdminLayout title={org.name} subtitle={`Hierarchy Management · ${org.slug}`}>
       {/* Back button */}
-      <button type="button" onClick={() => router.push('/admin/portal/hierarchy')} className="mb-6 text-blue-600 hover:text-blue-700 font-medium flex items-center gap-2">
+      <button type="button" onClick={() => router.push('/admin/portal/hierarchy')} className="mb-4 sm:mb-6 min-h-11 sm:min-h-0 text-blue-600 hover:text-blue-700 font-medium flex items-center gap-2">
         ← Back to Hierarchy
       </button>
 
@@ -308,7 +308,7 @@ export default function HierarchyOrgDetailPage() {
 
       <div className="space-y-6">
         {/* Card 1: Org Details */}
-        <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
           <h2 className="text-lg font-semibold text-gray-900 mb-4">Organization Details</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
             <div>
@@ -317,7 +317,7 @@ export default function HierarchyOrgDetailPage() {
             </div>
             <div>
               <span className="text-gray-500 block mb-1">Slug</span>
-              <span className="font-mono text-gray-900">{org.slug}</span>
+              <span className="font-mono text-gray-900 break-all">{org.slug}</span>
             </div>
             <div>
               <span className="text-gray-500 block mb-1">Party Affiliation</span>
@@ -362,7 +362,7 @@ export default function HierarchyOrgDetailPage() {
         </div>
 
         {/* Card 2: Hierarchy Settings */}
-        <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
           <h2 className="text-lg font-semibold text-gray-900 mb-4">Hierarchy Settings</h2>
           <div className="space-y-4">
             <div className="flex items-center gap-3">
@@ -406,10 +406,10 @@ export default function HierarchyOrgDetailPage() {
         </div>
 
         {/* Card 3: Parent Assignment */}
-        <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
           <h2 className="text-lg font-semibold text-gray-900 mb-4">Parent Organization</h2>
-          <div className="flex items-center justify-between">
-            <div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
               {parent ? (
                 <div className="text-sm">
                   <span className="text-gray-500">Current parent: </span>
@@ -419,21 +419,21 @@ export default function HierarchyOrgDetailPage() {
                   >
                     {parent.name}
                   </button>
-                  <span className="text-gray-400 ml-2 font-mono text-xs">({parent.slug})</span>
+                  <span className="text-gray-400 ml-2 font-mono text-xs break-all">({parent.slug})</span>
                 </div>
               ) : (
                 <span className="text-sm text-gray-500">Root organization (no parent)</span>
               )}
             </div>
-            <div className="flex gap-2">
-              <button type="button" onClick={openParentModal} className="bg-blue-600 text-white rounded-lg px-4 py-2 text-sm font-medium hover:bg-blue-700">
+            <div className="flex flex-wrap gap-2 sm:shrink-0">
+              <button type="button" onClick={openParentModal} className="min-h-11 sm:min-h-0 bg-blue-600 text-white rounded-lg px-4 py-2 text-sm font-medium hover:bg-blue-700">
                 Change Parent
               </button>
               {parent && (
                 <button type="button"
                   onClick={removeParent}
                   disabled={removingParent}
-                  className="bg-white border border-gray-300 text-gray-700 rounded-lg px-4 py-2 text-sm font-medium hover:bg-gray-50 disabled:opacity-60"
+                  className="min-h-11 sm:min-h-0 bg-white border border-gray-300 text-gray-700 rounded-lg px-4 py-2 text-sm font-medium hover:bg-gray-50 disabled:opacity-60"
                 >
                   {removingParent ? 'Removing...' : 'Remove Parent'}
                 </button>
@@ -443,7 +443,7 @@ export default function HierarchyOrgDetailPage() {
         </div>
 
         {/* Card 4: Status Control */}
-        <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
           <h2 className="text-lg font-semibold text-gray-900 mb-1">Status Control</h2>
           {descendantCount > 0 && (
             <p className="text-xs text-gray-500 mb-4">Status changes cascade to {descendantCount} descendant organization{descendantCount !== 1 ? 's' : ''}.</p>
@@ -477,7 +477,7 @@ export default function HierarchyOrgDetailPage() {
         </div>
 
         {/* Hierarchy visualization */}
-        <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <div className="bg-white rounded-xl border border-gray-200 p-4 sm:p-6">
           <h2 className="text-lg font-semibold text-gray-900 mb-4">Organization Hierarchy</h2>
           <div style={{ height: '500px', width: '100%' }}>
             <HierarchyGraph
@@ -495,7 +495,7 @@ export default function HierarchyOrgDetailPage() {
       {/* Parent Assignment Modal */}
       {showParentModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-overlay w-full max-w-lg p-6">
+          <div className="bg-white rounded-xl shadow-overlay w-full max-w-lg p-4 sm:p-6">
             <h3 className="text-lg font-semibold text-gray-900 mb-4">Assign Parent Organization</h3>
             <input
               type="text"
@@ -516,10 +516,10 @@ export default function HierarchyOrgDetailPage() {
                   <button type="button"
                     key={o.id}
                     onClick={() => setSelectedParentId(o.id)}
-                    className={`w-full text-left px-4 py-2 text-sm hover:bg-gray-50 flex items-center justify-between ${selectedParentId === o.id ? 'bg-blue-50' : ''}`}
+                    className={`w-full text-left px-4 py-2 text-sm hover:bg-gray-50 flex flex-col items-start gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-0 ${selectedParentId === o.id ? 'bg-blue-50' : ''}`}
                   >
-                    <span className="font-medium text-gray-900">{o.name}</span>
-                    <span className="text-gray-400 font-mono text-xs">{o.slug}</span>
+                    <span className="font-medium text-gray-900 break-words">{o.name}</span>
+                    <span className="text-gray-400 font-mono text-xs break-all">{o.slug}</span>
                   </button>
                 ))
               )}
