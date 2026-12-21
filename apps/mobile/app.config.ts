@@ -54,6 +54,11 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   const projectId = process.env.EAS_PROJECT_ID || PROJECT_ID;
   const apiUrl = process.env.EXPO_PUBLIC_API_URL;
   const profile = process.env.EAS_BUILD_PROFILE;
+  // The dev edition (the development profile, or APP_VARIANT=development for a
+  // local build) is its own app, so it installs next to the Play/TestFlight one.
+  // Anything else, an unset APP_VARIANT included, is the store app.
+  const dev = (process.env.APP_VARIANT ?? (profile === 'development' ? 'development' : '')) === 'development';
+  const appId = dev ? 'com.campaignsites.app.dev' : 'com.campaignsites.app';
   const sentryUpload = process.env.SENTRY_ORG && process.env.SENTRY_PROJECT && process.env.SENTRY_AUTH_TOKEN;
   // Only a development build may talk to a plain-http server; any other build
   // with one fails here, instead of quietly falling back to production.
@@ -63,11 +68,11 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   // MOB-23: a window change (rotation, split screen, folding) keeps the screen's state.
   return withResizableWindows({
     ...config,
-    name: 'CampaignSites',
+    name: dev ? 'CampaignSites Dev' : 'CampaignSites',
     owner: OWNER,
     // Must match the Expo project's slug, or EAS refuses to build.
     slug: 'campaign-sites-app',
-    scheme: 'campaignsites',
+    scheme: dev ? 'campaignsites-dev' : 'campaignsites',
     version: '0.1.0',
     // Portrait from the first frame (the splash too). Android 16 ignores this on
     // screens 600 dp and wider, and src/lib/orientation.ts unlocks those on
@@ -79,7 +84,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     runtimeVersion: { policy: 'fingerprint' },
     ...(projectId ? { updates: { url: `https://u.expo.dev/${projectId}` } } : {}),
     ios: {
-      bundleIdentifier: 'com.campaignsites.app',
+      bundleIdentifier: appId,
       // MOB-25: an iPad app, laid out for its window (MOB-19 to MOB-24).
       supportsTablet: true,
       // Native passkeys use the web domain's passkeys (MOB-5's apple-app-site-association).
@@ -101,7 +106,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     android: {
       // MOB-5's assetlinks.json vouches for the app's signing certificate, which
       // native passkeys need. App links come with the screens they open.
-      package: 'com.campaignsites.app',
+      package: appId,
       adaptiveIcon: {
         foregroundImage: './assets/adaptive-icon.png',
         // Android 13's themed icons: the system tints this shape.
