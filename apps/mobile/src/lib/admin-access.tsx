@@ -153,6 +153,7 @@ const AREAS: {
     acts: [
       ['rebuildWebsites', 'rebuild'],
       ['archiveWebsites', 'archive'],
+      ['previewWebsites', 'issue preview links'],
     ],
   },
   { emoji: ADMIN.mobile, area: 'App releases', see: 'releases', acts: [], tab: 'releases' },

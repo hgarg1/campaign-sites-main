@@ -5,17 +5,21 @@
  * archive asks for a reason, then the passkey for this website; the actions
  * shown follow the role and the website's state.
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { AppState, Linking, Share } from 'react-native';
 import type { MobileAdminMe, MobileAdminWebsiteDetail, MobileAdminWebsiteList } from '@campaignsites/api-types';
 import { ApiError } from '@/lib/api';
 import { AdminAccessProvider } from '@/lib/admin-access';
 import { ThemeProvider } from '@/theme/ThemeProvider';
 import AdminWebsites, { websiteRowLabel } from '@/app/(app)/admin/more/websites/index';
-import AdminWebsite, { lastBuildSentence } from '@/app/(app)/admin/more/websites/[id]';
+import AdminWebsite, { lastBuildSentence, liveSentence, previewSentence } from '@/app/(app)/admin/more/websites/[id]';
 import AdminMore from '@/app/(app)/admin/more/index';
+
+jest.spyOn(AppState, 'addEventListener');
 
 const mockScreens: Record<string, Record<string, unknown>> = {};
 const mockParams = { id: 'w1' };
+const mockPathname = { value: '/admin/more/websites/w1' };
 const mockPush = jest.fn();
 jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual('react');
@@ -30,6 +34,7 @@ jest.mock('expo-router', () => {
     Stack: { Screen: () => null },
     useFocusEffect: (cb: () => void) => useEffect(cb, [cb]),
     useLocalSearchParams: () => mockParams,
+    usePathname: () => mockPathname.value,
     router: { push: (...a: unknown[]) => mockPush(...a), navigate: jest.fn(), dismiss: jest.fn(), canDismiss: () => true, replace: jest.fn() },
   };
 });
@@ -50,19 +55,20 @@ jest.mock('expo-local-authentication', () => ({
   authenticateAsync: jest.fn(async () => ({ success: true })),
 }));
 
-const ALL = { access: 'granted', can: ['websites', 'organizations', 'rebuildWebsites', 'archiveWebsites'] } as MobileAdminMe;
+const ALL = { access: 'granted', can: ['websites', 'organizations', 'rebuildWebsites', 'archiveWebsites', 'previewWebsites'] } as MobileAdminMe;
 const ROW = {
   id: 'w1',
   name: 'Jordan for Senate',
   slug: 'jordan',
   address: 'jordanforsenate.com',
+  platformHost: 'jordan.campaign-sites.com',
   organization: { id: 'o1', name: 'Jordan Campaign' },
   mode: 'normal' as const,
   live: true,
   building: false,
 };
 const LIST: MobileAdminWebsiteList = {
-  websites: [ROW, { ...ROW, id: 'w2', name: 'Draft site', slug: 'draft', address: null, live: false, building: true }],
+  websites: [ROW, { ...ROW, id: 'w2', name: 'Draft site', slug: 'draft', address: null, platformHost: 'draft.campaign-sites.com', live: false, building: true }],
   total: 2,
   page: 1,
   pageSize: 25,
@@ -78,6 +84,11 @@ const SITE: MobileAdminWebsiteDetail = {
   testSite: false,
   identityConfirmed: true,
   lastBuild: { outcome: 'built', startedAt: new Date(Date.now() - 3 * 3_600_000).toISOString(), finishedAt: new Date(Date.now() - 2 * 3_600_000).toISOString(), failedStage: null, runId: 'run_1' },
+  links: {
+    live: { state: 'live', url: 'https://jordanforsenate.com', platformUrl: 'https://jordan.campaign-sites.com', publishedAt: '2026-03-01T00:00:00.000Z' },
+    preview: { releaseId: 'rel2', createdAt: new Date(Date.now() - 3_600_000).toISOString(), verified: true, approval: 'PENDING' },
+    previewPolicy: { allowed: true },
+  },
 };
 
 function answer(me: MobileAdminMe, site: MobileAdminWebsiteDetail = SITE) {
@@ -125,7 +136,8 @@ describe('the list', () => {
     answer(ALL);
     await wrap(<AdminWebsites />);
     await fireEvent.press(await screen.findByLabelText('Jordan for Senate, jordanforsenate.com. Live. Organization: Jordan Campaign.'));
-    expect(screen.getByLabelText('Draft site, draft. Not live yet, building. Organization: Jordan Campaign.')).toBeTruthy();
+    // No domain of its own: its platform address, not its bare slug.
+    expect(screen.getByLabelText('Draft site, draft.campaign-sites.com. Not live yet, building. Organization: Jordan Campaign.')).toBeTruthy();
     expect(mockPush).toHaveBeenCalledWith('/admin/more/websites/w1');
   });
 
@@ -248,8 +260,128 @@ describe('one website', () => {
     await wrap(<AdminWebsite />);
     await fireEvent.press(await screen.findByLabelText('Organization: Jordan Campaign'));
     // Inside More's stack, so Back comes back to the website.
-    expect(mockPush).toHaveBeenCalledWith('/admin/more/websites/organization/o1');
+    expect(mockPush).toHaveBeenCalledWith('/admin/more/websites/organization/o1?fromSite=w1&from=Website');
     expect(screen.queryByLabelText('Rebuild')).toBeNull();
     expect(screen.queryByLabelText('Archive')).toBeNull();
+  });
+});
+
+describe('its links (MOB-37)', () => {
+  it('opens and shares the live site and its platform address; the website opens in the admin portal on the web', async () => {
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction', activityType: undefined });
+    answer(ALL);
+    await wrap(<AdminWebsite />);
+    expect(await screen.findByText('Live at jordanforsenate.com.')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Open live site'));
+    expect(open).toHaveBeenLastCalledWith('https://jordanforsenate.com');
+    await fireEvent.press(screen.getByLabelText('Share live link'));
+    expect(share).toHaveBeenCalledWith({ message: 'https://jordanforsenate.com', url: 'https://jordanforsenate.com' });
+    await fireEvent.press(screen.getByLabelText('Also at jordan.campaign-sites.com'));
+    expect(open).toHaveBeenLastCalledWith('https://jordan.campaign-sites.com');
+    await fireEvent.press(screen.getByLabelText('Open in the admin portal on the web'));
+    expect(open).toHaveBeenLastCalledWith(expect.stringMatching(/\/admin\/portal\/websites\/w1$/));
+  });
+
+  it('a preview link: asks for a reason, then opens and shares it; a newer version waiting hides it', async () => {
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    const expiresAt = new Date(Date.now() + 2 * 3_600_000).toISOString();
+    mockPost.mockResolvedValue({ url: 'https://preview.campaign-sites.com/r/rel2?t=signed', expiresAt, releaseId: 'rel2' });
+    answer(ALL);
+    await wrap(<AdminWebsite />);
+    expect(await screen.findByText(/^A newer version is ready to preview: built .*, checked, waiting for the campaign’s approval\.$/)).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Get a preview link'));
+    expect(screen.getByText('Preview link for Jordan for Senate?')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText(REASON_FIELD), REASON);
+    await fireEvent.press(screen.getByLabelText('Get link'));
+    expect(mockStepUp).not.toHaveBeenCalled();
+    expect(mockPost).toHaveBeenCalledWith('/api/mobile/admin/websites/w1/preview', { justification: REASON });
+    expect(await screen.findByText(/^Preview link ready\. It works until /)).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Open preview'));
+    expect(open).toHaveBeenLastCalledWith('https://preview.campaign-sites.com/r/rel2?t=signed');
+    expect(screen.getByLabelText('Share preview link')).toBeTruthy();
+    expect(screen.queryByLabelText('Get a preview link')).toBeNull();
+
+    // A newer version is built: the link held opens the old one, so it isn't offered.
+    answer(ALL, { ...SITE, links: { ...SITE.links, preview: { ...SITE.links.preview!, releaseId: 'rel3' } } });
+    // Opening a sheet loads it afresh.
+    await fireEvent.press(screen.getByLabelText('Rebuild'));
+    await waitFor(() => expect(screen.queryByLabelText('Open preview')).toBeNull());
+    expect(screen.getByLabelText('Get a preview link')).toBeTruthy();
+  });
+
+  it('a preview link that expires while the app was away is gone on coming back, and says so', async () => {
+    jest.spyOn(Date, 'now').mockReturnValue(new Date('2026-12-20T10:00:00Z').getTime());
+    mockPost.mockResolvedValue({ url: 'https://preview.campaign-sites.com/r/rel2?t=signed', expiresAt: '2026-12-20T12:00:00.000Z', releaseId: 'rel2' });
+    answer(ALL);
+    await wrap(<AdminWebsite />);
+    await fireEvent.press(await screen.findByLabelText('Get a preview link'));
+    await fireEvent.changeText(screen.getByLabelText(REASON_FIELD), REASON);
+    await fireEvent.press(screen.getByLabelText('Get link'));
+    expect(await screen.findByLabelText('Open preview')).toBeTruthy();
+    (Date.now as jest.Mock).mockReturnValue(new Date('2026-12-20T13:00:00Z').getTime());
+    const listener = (AppState.addEventListener as jest.Mock).mock.calls.at(-1)[1];
+    await act(async () => listener('active'));
+    expect(screen.queryByLabelText('Open preview')).toBeNull();
+    expect(screen.getByText('The preview link has expired. Get a new one if you still need it.')).toBeTruthy();
+    (Date.now as jest.Mock).mockRestore();
+  });
+
+  it('no preview link without the permission, or when the policies turn them off or can’t be read', async () => {
+    answer({ access: 'granted', can: ['websites'] } as MobileAdminMe);
+    const r1 = await wrap(<AdminWebsite />);
+    expect(await screen.findByText('Your role can’t get preview links.')).toBeTruthy();
+    expect(screen.queryByLabelText('Get a preview link')).toBeNull();
+    await r1.unmount();
+
+    answer(ALL, { ...SITE, links: { ...SITE.links, previewPolicy: { allowed: false, why: 'denied' } } });
+    const r2 = await wrap(<AdminWebsite />);
+    expect(await screen.findByText('Preview links are turned off for this organization by its policies.')).toBeTruthy();
+    expect(screen.queryByLabelText('Get a preview link')).toBeNull();
+    await r2.unmount();
+
+    answer(ALL, { ...SITE, links: { ...SITE.links, previewPolicy: { allowed: false, why: 'unreadable' } } });
+    await wrap(<AdminWebsite />);
+    expect(await screen.findByText('Couldn’t check whether preview links are allowed. Pull down to try again.')).toBeTruthy();
+  });
+
+  it('a change since: says so and shows how things are now', async () => {
+    mockPost.mockRejectedValue(new ApiError('There’s nothing newer than the live site to preview.', 409));
+    answer(ALL);
+    await wrap(<AdminWebsite />);
+    await fireEvent.press(await screen.findByLabelText('Get a preview link'));
+    await fireEvent.changeText(screen.getByLabelText(REASON_FIELD), REASON);
+    await fireEvent.press(screen.getByLabelText('Get link'));
+    expect(await screen.findByText('There’s nothing newer than the live site to preview. Here’s how it stands now.')).toBeTruthy();
+  });
+
+  it('an older server without links: the screen still shows, without the card', async () => {
+    const { links: _links, platformHost: _host, ...old } = SITE;
+    answer(ALL, old as MobileAdminWebsiteDetail);
+    await wrap(<AdminWebsite />);
+    expect(await screen.findByText('Jordan for Senate')).toBeTruthy();
+    expect(screen.getByText('jordanforsenate.com')).toBeTruthy();
+    expect(screen.queryByText(/^Live at/)).toBeNull();
+    expect(screen.getByLabelText('Rebuild')).toBeTruthy();
+  });
+
+  it('opened in the Organizations or Users tab, its last build is pointed to under More rather than opened across tabs', async () => {
+    mockPathname.value = '/admin/organizations/website/w1';
+    answer({ ...ALL, can: [...ALL.can, 'builds'] } as MobileAdminMe);
+    await wrap(<AdminWebsite />);
+    expect(await screen.findByText('See this build under More › Website builds.')).toBeTruthy();
+    expect(screen.queryByLabelText('See this build')).toBeNull();
+    mockPathname.value = '/admin/more/websites/w1';
+  });
+
+  it('says what its address shows in each state, and what there is to preview', () => {
+    const links = SITE.links;
+    expect(liveSentence({ ...links, live: { ...links.live, state: 'maintenance' } })).toBe('jordanforsenate.com shows its maintenance page.');
+    expect(liveSentence({ ...links, live: { state: 'suspended', url: null, platformUrl: null, publishedAt: null } })).toBe('Its address shows nothing while it’s suspended.');
+    expect(liveSentence({ ...links, live: { state: 'archived', url: null, platformUrl: null, publishedAt: null } })).toBe('Its address says the campaign has ended.');
+    expect(liveSentence({ ...links, live: { state: 'not_published', url: null, platformUrl: null, publishedAt: null } })).toBe('It hasn’t been published, so it has no live address yet.');
+    expect(previewSentence({ ...links, preview: null })).toBe('Nothing newer to preview.');
+    expect(previewSentence({ ...links, preview: null, live: { state: 'not_published', url: null, platformUrl: null, publishedAt: null } })).toBe('Nothing has been built to preview yet.');
+    expect(previewSentence({ ...links, preview: { ...links.preview!, verified: false, approval: null } })).toMatch(/, not checked yet\.$/);
   });
 });

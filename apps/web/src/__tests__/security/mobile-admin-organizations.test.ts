@@ -114,6 +114,7 @@ describe('the list and one organization', () => {
     suspendedByOrgId: null, parent: { id: 'o1', name: 'County Party' },
     members: [{ user: { id: 'u1', name: 'Pat', email: 'pat@example.org' } }],
     _count: { members: 3, websites: 1, children: 12 },
+    websites: [{ id: 'site1', name: 'Ward 1 Home', mode: 'MAINTENANCE', liveReleaseId: 'rel_1' }],
   };
 
   it('shows one: its own and effective status, what holds it down, and what its action reaches below, and only that', async () => {
@@ -137,6 +138,8 @@ describe('the list and one organization', () => {
       heldBy: { id: 's1', name: 'State Party', status: 'deactivated' }, decidedBy: null,
       createdAt: '2026-01-02T00:00:00.000Z', suspendedAt: null, parent: { id: 'o1', name: 'County Party' },
       owners: [{ id: 'u1', name: 'Pat', email: 'pat@example.org' }], ownerCount: 5, memberCount: 3, websiteCount: 1, childCount: 12,
+      // MOB-37: its newest websites, with how each stands.
+      websites: [{ id: 'site1', name: 'Ward 1 Home', mode: 'maintenance', live: true }],
       reach: {
         action: 'suspend', descendantCount: 12, affectedCount: 11,
         affected: Array.from({ length: 10 }, (_, i) => ({ id: `c${i}`, name: `Precinct ${i}` })), untouchedCount: 1,
@@ -144,6 +147,7 @@ describe('the list and one organization', () => {
     });
     // Owners and members leave deleted accounts out.
     expect(db.organization.findFirst.mock.calls[0][0].select.members.where).toEqual({ role: 'OWNER', user: { deletedAt: null } });
+    expect(db.organization.findFirst.mock.calls[0][0].select.websites).toEqual({ orderBy: { createdAt: 'desc' }, take: 10, select: { id: true, name: true, mode: true, liveReleaseId: true } });
   });
 
   it('suspended by a decision of an organization above: says which; deactivated: no action, no preview', async () => {

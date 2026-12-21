@@ -75,6 +75,20 @@ const at = (iso: string) =>
  * or rejecting it asks for the phone's lock first (MOB-17). Its requester can
  * ask for approval of a ready preview here; writing the request stays on the web.
  */
+const MODE_SIGN = { maintenance: '🚧', suspended: SIGN.suspend, archived: SIGN.archive } as const;
+const MODE_TITLE = { maintenance: 'Maintenance', suspended: 'Suspended', archived: 'Archived' } as const;
+
+/** MOB-37: what its address shows when it isn't live, in a sentence. */
+export function siteModeSentence(site: { mode: 'normal' | 'maintenance' | 'suspended' | 'archived'; published: boolean }): string {
+  if (site.mode === 'maintenance') return 'Visitors see its maintenance page for now. Turn it off on the web, at campaign-sites.com.';
+  if (site.mode === 'suspended') return 'It’s suspended, so its address shows nothing until CampaignSites lifts the suspension.';
+  if (site.mode === 'archived')
+    return site.published
+      ? 'This website is archived: its pages stay up under a “This campaign has ended” line, without donations or forms.'
+      : 'This website is archived: its address says the campaign has ended.';
+  return '';
+}
+
 export function SiteDetail({ id }: { id: string }) {
   const t = useTheme();
   const page = usePageStyle();
@@ -305,6 +319,12 @@ export function SiteDetail({ id }: { id: string }) {
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.space(2) }}>
               {site.live ? (
                 <StatusChip tone="success" label="Live" />
+              ) : site.mode === 'maintenance' ? (
+                <StatusChip tone="warning" label="Maintenance" />
+              ) : site.mode === 'suspended' ? (
+                <StatusChip tone="danger" label="Suspended" />
+              ) : site.mode === 'archived' ? (
+                <StatusChip tone="neutral" label="Archived" />
               ) : (
                 <StatusChip tone="neutral" label="Not live" />
               )}
@@ -329,6 +349,42 @@ export function SiteDetail({ id }: { id: string }) {
           >
             {message.text}
           </Heading>
+        ) : null}
+
+        {/* MOB-37: its address, whether or not its versions have loaded. */}
+        {site?.live ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.space(2) }}>
+            <Button
+              label="Open site"
+              track="site.open"
+              emoji={AREA.websites}
+              kind="secondary"
+              onPress={() => void Linking.openURL(site.url)}
+              hint={`Opens ${host}`}
+            />
+            <Button
+              label="Share link"
+              track="site.share"
+              emoji={SIGN.link}
+              kind="secondary"
+              onPress={() => void Share.share({ message: site.url, url: site.url })}
+            />
+          </View>
+        ) : site && site.mode && site.mode !== 'normal' ? (
+          <Card>
+            <Heading emoji={MODE_SIGN[site.mode]}>{MODE_TITLE[site.mode]}</Heading>
+            <T tone="secondary">{siteModeSentence(site)}</T>
+            {site.mode === 'maintenance' || (site.mode === 'archived' && site.published) ? (
+              <Button
+                label="Open site"
+                track="site.open"
+                emoji={AREA.websites}
+                kind="secondary"
+                onPress={() => void Linking.openURL(site.url)}
+                hint={site.mode === 'maintenance' ? `Opens ${host}, showing its maintenance page` : `Opens ${host}, showing the campaign has ended`}
+              />
+            ) : null}
+          </Card>
         ) : null}
 
         {site?.lastFailure ? (
@@ -583,26 +639,6 @@ export function SiteDetail({ id }: { id: string }) {
                 busy={busy === `preview:${latest.id}`}
                 onPress={() => void sharePreview(latest)}
               />
-            ) : null}
-
-            {site?.live ? (
-              <>
-                <Button
-                  label="Open site"
-                  track="site.open"
-                  emoji={AREA.websites}
-                  kind="secondary"
-                  onPress={() => void Linking.openURL(site.url)}
-                  hint={`Opens ${host}`}
-                />
-                <Button
-                  label="Share link"
-                  track="site.share"
-                  emoji={SIGN.link}
-                  kind="secondary"
-                  onPress={() => void Share.share({ message: site.url, url: site.url })}
-                />
-              </>
             ) : null}
 
             <View style={{ gap: t.space(2) }}>

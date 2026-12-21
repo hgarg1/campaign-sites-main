@@ -13,6 +13,7 @@
  * ADD-16: a site addition counts too, by its own rules (lib/addition-mobile).
  * Works with an app session (allowMobile, through the tenant auth helper).
  */
+import type { SiteMode } from '@prisma/client';
 import { NextRequest, NextResponse } from 'next/server';
 import type { MobileOverview, MobileSite } from '@campaignsites/api-types';
 import { prisma } from '@/lib/database';
@@ -25,6 +26,9 @@ import { verificationBlocks } from '@campaignsites/provisioning-core';
 import { platformSiteHost } from '@/lib/site-address';
 import { getAuthUserId, verifyOrgAccess, verifyOrgAdmin } from '@/app/api/tenant/auth-utils';
 import { logger } from '@/lib/logger';
+
+/** MOB-37: what its address shows, in the app's words. */
+const SITE_MODE: Record<SiteMode, MobileSite['mode']> = { NORMAL: 'normal', MAINTENANCE: 'maintenance', SUSPENDED: 'suspended', ARCHIVED: 'archived' };
 
 export const dynamic = 'force-dynamic';
 
@@ -102,6 +106,8 @@ async function sitesFor(orgId: string, userId: string, can: Waits): Promise<Mobi
       name: s.name,
       status: s.status,
       live: s.liveReleaseId !== null && s.mode === 'NORMAL',
+      mode: SITE_MODE[s.mode],
+      published: s.liveReleaseId !== null,
       url: `https://${s.domains[0]?.hostname ?? platformSiteHost(s.slug)}`,
       updatedAt: s.updatedAt.toISOString(),
       lastFailure:

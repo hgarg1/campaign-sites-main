@@ -1,17 +1,19 @@
 import { useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, RefreshControl, ScrollView, View, type ScrollViewInstance } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { MobileAdminUserDetail } from '@campaignsites/api-types';
 import { ADMIN, AREA, SIGN } from '@campaignsites/design-tokens';
 import { AsOf } from '@/components/AsOf';
 import { UserStatus } from '@/components/AdminStatus';
 import { ReasonSheet, type ReasonSheetProps } from '@/components/ReasonSheet';
-import { Button, Card, Heading, KeyboardSafe, T, usePageStyle, useScreenEdges } from '@/components/ui';
+import { Button, Card, Chevron, Heading, KeyboardSafe, T, Tap, usePageStyle, useScreenEdges } from '@/components/ui';
 import { TryAgain } from '@/components/TryAgain';
+import { OpenInPortal } from '@/components/OpenInPortal';
 import { ApiError } from '@/lib/api';
 import { useAdminAccess } from '@/lib/admin-access';
 import { adminLoadError, useAdminLoad } from '@/lib/admin-load';
+import { orgPath } from '@/lib/admin-stack';
 import { ago, agoSpoken } from '@/lib/open-target';
 import { useSession } from '@/lib/session';
 import { withStepUp } from '@/lib/step-up';
@@ -201,7 +203,28 @@ export default function AdminUser() {
                 {load.data.organizations.length === 0 ? (
                   <T tone="secondary">None.</T>
                 ) : (
-                  load.data.organizations.map((o) => <Fact key={o.id} label={o.name} value={MEMBER[o.role]} />)
+                  load.data.organizations.map((o) =>
+                    can.has('organizations') ? (
+                      <Tap
+                        key={o.id}
+                        track="admin_user.organization"
+                        accessibilityRole="button"
+                        accessibilityLabel={`${o.name}: ${MEMBER[o.role]}`}
+                        accessibilityHint={`Opens ${o.name}`}
+                        // Back says "User": a person's name stays out of the route.
+                        onPress={() => router.push(`${orgPath('users', o.id)}?from=User`)}
+                        style={{ flexDirection: 'row', alignItems: 'center', gap: t.space(2), minHeight: 44 }}
+                      >
+                        <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: t.space(2) }}>
+                          <T tone="accent">{o.name}</T>
+                          <T tone="secondary">{MEMBER[o.role]}</T>
+                        </View>
+                        <Chevron />
+                      </Tap>
+                    ) : (
+                      <Fact key={o.id} label={o.name} value={MEMBER[o.role]} />
+                    ),
+                  )
                 )}
               </Card>
 
@@ -269,6 +292,7 @@ export default function AdminUser() {
                   onPress={() => openSheet({ kind: 'unsuspend' })}
                 />
               ) : null}
+              <OpenInPortal track="admin_user.open_web" what="person" path={`/admin/portal/users/${encodeURIComponent(load.data.id)}`} />
             </>
           )}
         </ScrollView>

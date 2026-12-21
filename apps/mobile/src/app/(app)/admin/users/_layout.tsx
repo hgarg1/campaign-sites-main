@@ -24,6 +24,8 @@ export default function UsersStack() {
     >
       <Stack.Screen name="index" />
       <Stack.Screen name="[id]" options={{ headerShown: true, title: 'User', headerTitle: () => <Titled emoji={ADMIN.users} title="User" />, headerBackTitle: 'Users' }} />
+      <Stack.Screen name="organization/[id]" options={{ headerShown: true, title: 'Organization', headerTitle: () => <Titled emoji={ADMIN.organizations} title="Organization" />, headerBackTitle: 'User' }} />
+      <Stack.Screen name="website/[id]" options={{ headerShown: true, title: 'Website', headerTitle: () => <Titled emoji={ADMIN.websites} title="Website" />, headerBackTitle: 'Organization' }} />
     </Stack>
   );
 }

@@ -7,6 +7,7 @@
  * the web's (lib/admin-org-status), audited with the channel and device. A
  * deactivated organization is reactivated on the web only.
  */
+import { MODE } from './mobile-site-mode';
 import type { MobileAdminOrgDetail, MobileAdminOrgList, MobileAdminOrgStatus } from '@campaignsites/api-types';
 import { prisma } from './database';
 import { logSystemAdminAction } from './audit-log';
@@ -59,6 +60,9 @@ export async function searchOrganizations(query: string, page: number): Promise<
   };
 }
 
+/** MOB-37: how many of its websites its screen lists (the count says the rest are on the web). */
+export const ORG_WEBSITES_SHOWN = 10;
+
 export async function organizationDetail(id: string): Promise<MobileAdminOrgDetail | null> {
   const org = await prisma.organization.findFirst({
     where: { id, deletedAt: null },
@@ -71,6 +75,7 @@ export async function organizationDetail(id: string): Promise<MobileAdminOrgDeta
       suspendedAt: true,
       suspendedByOrgId: true,
       parent: { select: { id: true, name: true } },
+      websites: { orderBy: { createdAt: 'desc' }, take: ORG_WEBSITES_SHOWN, select: { id: true, name: true, mode: true, liveReleaseId: true } },
       members: {
         where: { role: 'OWNER', user: { deletedAt: null } },
         orderBy: { id: 'asc' },
@@ -122,6 +127,7 @@ export async function organizationDetail(id: string): Promise<MobileAdminOrgDeta
     ownerCount,
     memberCount: org._count.members,
     websiteCount: org._count.websites,
+    websites: org.websites.map((w) => ({ id: w.id, name: w.name, mode: MODE[w.mode], live: w.liveReleaseId !== null })),
     childCount: org._count.children,
     reach:
       change && preview

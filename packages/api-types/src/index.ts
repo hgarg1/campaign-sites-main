@@ -181,6 +181,14 @@ export type MobileSite = {
   status: WebsiteStatus;
   /** Whether visitors see the site now. */
   live: boolean;
+  /**
+   * MOB-37: what its address shows when it isn't live: its maintenance page,
+   * nothing while suspended, or that the campaign has ended (archived). A site
+   * never published is `normal` and not live.
+   */
+  mode: 'normal' | 'maintenance' | 'suspended' | 'archived';
+  /** Whether it has been published (a live version), whatever its mode shows now. */
+  published: boolean;
   /** The address visitors use: the primary custom domain, else the platform subdomain. */
   url: string;
   updatedAt: string;
@@ -358,6 +366,7 @@ export type MobileAdminCapability =
   | 'websites'
   | 'rebuildWebsites'
   | 'archiveWebsites'
+  | 'previewWebsites'
   | 'releases';
 
 /** GET /api/mobile/admin/me. `can` is empty unless access is granted. */
@@ -482,6 +491,8 @@ export type MobileAdminOrgDetail = {
   ownerCount: number;
   memberCount: number;
   websiteCount: number;
+  /** MOB-37: its websites, newest first, the first ORG_WEBSITES_SHOWN of websiteCount. */
+  websites: { id: string; name: string; mode: MobileAdminSiteMode; live: boolean }[];
   childCount: number;
   /** What its action in the app (suspend when active, reactivate when suspended) would reach below it; null when deactivated. */
   reach: {
@@ -504,6 +515,8 @@ export type MobileAdminWebsiteRow = {
   slug: string;
   /** The primary domain serving it, else the first active one; null when it has none of its own. */
   address: string | null;
+  /** Its platform address (<slug>.<platform host>), which serves it whether or not it has a domain. */
+  platformHost: string;
   organization: { id: string; name: string };
   mode: MobileAdminSiteMode;
   /** It has a live release (whether shown depends on the mode). */
@@ -536,7 +549,38 @@ export type MobileAdminWebsiteDetail = MobileAdminWebsiteRow & {
     /** The run, opened in Builds (MOB-36). */
     runId: string;
   } | null;
+  /** MOB-37: where it can be seen, as the web's links panel shows it. */
+  links: MobileAdminWebsiteLinks;
 };
+
+/** Whether its address shows the site: live, its maintenance page, nothing (suspended), the ended page (archived), or nothing yet. */
+export type MobileAdminLiveState = 'live' | 'maintenance' | 'suspended' | 'archived' | 'not_published';
+
+export type MobileAdminWebsiteLinks = {
+  live: {
+    state: MobileAdminLiveState;
+    /** The address people use (its primary domain, else its platform address); null when it serves nothing. */
+    url: string | null;
+    /** The platform address, which also serves a site with a domain; null when it serves nothing. */
+    platformUrl: string | null;
+    publishedAt: string | null;
+  };
+  /** The newest built release that isn't live, which a preview link shows; null when there's none. */
+  preview: {
+    /** The release, so a link issued for an older one is known to be stale. */
+    releaseId: string;
+    createdAt: string;
+    /** The preview check passed. */
+    verified: boolean;
+    /** Its go-live approval, when its campaign asks for one: PENDING, APPROVED, REJECTED. */
+    approval: string | null;
+  } | null;
+  /** Whether the organization's policies let an admin issue a preview link: denied by them, or they couldn't be read. */
+  previewPolicy: { allowed: true } | { allowed: false; why: 'denied' | 'unreadable' };
+};
+
+/** POST /api/mobile/admin/websites/[id]/preview { justification }: a link that works for two hours. */
+export type MobileAdminPreviewLink = { url: string; expiresAt: string; releaseId: string };
 
 /** MOB-34: how a build or a store submission ended, as Expo's webhook said (anything else: other). */
 export type MobileAdminReleaseStatus = 'finished' | 'errored' | 'canceled' | 'other';

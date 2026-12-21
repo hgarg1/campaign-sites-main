@@ -40,6 +40,7 @@ export const CAPABILITY_CLAIMS: Record<MobileAdminCapability, string> = {
   websites: 'system_admin_portal:websites:read',
   rebuildWebsites: 'system_admin_portal:websites:write',
   archiveWebsites: 'system_admin_portal:websites:delete',
+  previewWebsites: 'system_admin_portal:websites:preview',
   releases: 'system_admin_portal:mobile:read',
 };
 

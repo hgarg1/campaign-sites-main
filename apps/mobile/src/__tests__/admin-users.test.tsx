@@ -6,6 +6,7 @@
  * role. The tab is there only for a role that may see users.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { Linking } from 'react-native';
 import type { MobileAdminMe, MobileAdminUserDetail, MobileAdminUserList } from '@campaignsites/api-types';
 import { ApiError } from '@/lib/api';
 import { AdminAccessProvider } from '@/lib/admin-access';
@@ -200,6 +201,24 @@ describe('one user', () => {
     expect(screen.queryByLabelText('Suspend')).toBeNull();
     expect(screen.queryByLabelText(/^Sign out My iPhone/)).toBeNull();
     expect(screen.getByText('You can’t suspend your own account.')).toBeTruthy();
+  });
+
+  it('its organizations open in the Users tab for a role that may see them; it opens on the web (MOB-37)', async () => {
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    answer({ ...ALL, can: [...ALL.can, 'organizations'] } as MobileAdminMe);
+    await wrap(<AdminUser />);
+    await fireEvent.press(await screen.findByLabelText('County Party: Owner'));
+    // Back says "User": a person's name stays out of the route.
+    expect(mockPush).toHaveBeenLastCalledWith('/admin/users/organization/o1?from=User');
+    await fireEvent.press(screen.getByLabelText('Open in the admin portal on the web'));
+    expect(open).toHaveBeenLastCalledWith(expect.stringMatching(/\/admin\/portal\/users\/u2$/));
+  });
+
+  it('without the organizations area, its organizations are listed, not opened', async () => {
+    answer(ALL);
+    await wrap(<AdminUser />);
+    await fireEvent.press(await screen.findByLabelText('County Party: Owner'));
+    expect(mockPush).not.toHaveBeenCalled();
   });
 
   it('shows only the actions the role allows', async () => {

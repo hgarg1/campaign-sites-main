@@ -7,6 +7,7 @@
  * shown follow the role.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { Linking } from 'react-native';
 import type { MobileAdminMe, MobileAdminOrgDetail, MobileAdminOrgList } from '@campaignsites/api-types';
 import { ApiError } from '@/lib/api';
 import { AdminAccessProvider } from '@/lib/admin-access';
@@ -16,8 +17,9 @@ import AdminOrganization, { reachSentence } from '@/app/(app)/admin/organization
 import AdminLayout from '@/app/(app)/admin/_layout';
 
 const mockScreens: Record<string, Record<string, unknown>> = {};
-const mockParams: { id: string; from?: string } = { id: 'o1' };
+const mockParams: { id: string; from?: string; fromSite?: string } = { id: 'o1' };
 const mockPush = jest.fn();
+const mockBack = jest.fn();
 const mockPathname = { value: '/admin/organizations/o1' };
 jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual('react');
@@ -33,7 +35,7 @@ jest.mock('expo-router', () => {
     usePathname: () => mockPathname.value,
     useFocusEffect: (cb: () => void) => useEffect(cb, [cb]),
     useLocalSearchParams: () => mockParams,
-    router: { push: (...a: unknown[]) => mockPush(...a), navigate: jest.fn(), dismiss: jest.fn(), canDismiss: () => true, replace: jest.fn() },
+    router: { push: (...a: unknown[]) => mockPush(...a), back: () => mockBack(), navigate: jest.fn(), dismiss: jest.fn(), canDismiss: () => true, replace: jest.fn() },
   };
 });
 jest.mock('@/lib/workspace', () => ({ useWorkspace: () => ({ organizations: [], current: null, choose: jest.fn() }) }));
@@ -77,7 +79,11 @@ const COUNTY: MobileAdminOrgDetail = {
   owners: [{ id: 'u2', name: 'Pat Lee', email: 'pat@example.org' }],
   ownerCount: 3,
   memberCount: 4,
-  websiteCount: 1,
+  websiteCount: 12,
+  websites: [
+    { id: 'site1', name: 'County Party Home', mode: 'normal', live: true },
+    { id: 'site2', name: 'County Fair 2027', mode: 'maintenance', live: true },
+  ],
   childCount: 2,
   reach: { action: 'suspend', descendantCount: 3, affectedCount: 2, affected: [{ id: 'w1', name: 'Ward 1' }, { id: 'w2', name: 'Ward 2' }], untouchedCount: 1 },
 };
@@ -221,6 +227,41 @@ describe('one organization', () => {
     await fireEvent.changeText(screen.getByLabelText(REASON_FIELD), REASON);
     await fireEvent.press(screen.getAllByLabelText('Suspend').at(-1)!);
     expect(await screen.findByText('Someone changed the organization first. Here’s how it stands now.')).toBeTruthy();
+  });
+
+  it('lists its websites, each opening in this tab; the rest are on the web (MOB-37)', async () => {
+    answer({ ...ALL, can: [...ALL.can, 'websites'] } as MobileAdminMe);
+    await wrap(<AdminOrganization />);
+    await fireEvent.press(await screen.findByLabelText('County Party Home. Live.'));
+    expect(mockPush).toHaveBeenLastCalledWith('/admin/organizations/website/site1?fromOrg=o1');
+    expect(screen.getByLabelText('County Fair 2027. Maintenance.')).toBeTruthy();
+    expect(screen.getByText(/^The \d+ newest of \d+\.$/)).toBeTruthy();
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    await fireEvent.press(screen.getByLabelText(/^See all \d+ websites on the web$/));
+    expect(open).toHaveBeenLastCalledWith(expect.stringMatching(/\/admin\/portal\/organizations\/o1$/));
+  });
+
+  it('opened from one of its websites, that website’s row goes back to it; under More, websites open under More', async () => {
+    mockPathname.value = '/admin/more/websites/organization/o1';
+    mockParams.fromSite = 'site1';
+    answer({ ...ALL, can: [...ALL.can, 'websites'] } as MobileAdminMe);
+    await wrap(<AdminOrganization />);
+    await fireEvent.press(await screen.findByLabelText('County Party Home. Live.'));
+    expect(mockBack).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByLabelText('County Fair 2027. Maintenance.'));
+    expect(mockPush).toHaveBeenLastCalledWith('/admin/more/websites/site2?fromOrg=o1');
+    mockPathname.value = '/admin/organizations/o1';
+    delete mockParams.fromSite;
+  });
+
+  it('without the websites area its websites are listed, not opened; it opens on the web', async () => {
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    answer(ALL);
+    await wrap(<AdminOrganization />);
+    await fireEvent.press(await screen.findByLabelText('County Party Home. Live.'));
+    expect(mockPush).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByLabelText('Open in the admin portal on the web'));
+    expect(open).toHaveBeenLastCalledWith(expect.stringMatching(/\/admin\/portal\/organizations\/o1$/));
   });
 
   it('shows only the actions the role allows', async () => {

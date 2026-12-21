@@ -24,6 +24,7 @@ export default function OrganizationsStack() {
     >
       <Stack.Screen name="index" />
       <Stack.Screen name="[id]" options={{ headerShown: true, title: 'Organization', headerTitle: () => <Titled emoji={ADMIN.organizations} title="Organization" />, headerBackTitle: 'Organizations' }} />
+      <Stack.Screen name="website/[id]" options={{ headerShown: true, title: 'Website', headerTitle: () => <Titled emoji={ADMIN.websites} title="Website" />, headerBackTitle: 'Organization' }} />
     </Stack>
   );
 }

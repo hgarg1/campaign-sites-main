@@ -1,24 +1,26 @@
-import { useRef, useState } from 'react';
-import { AccessibilityInfo, Platform, RefreshControl, ScrollView, View, type ScrollViewInstance } from 'react-native';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, AppState, Linking, Platform, RefreshControl, ScrollView, Share, View, type ScrollViewInstance } from 'react-native';
+import { router, Stack, useLocalSearchParams, usePathname } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import type { MobileAdminWebsiteDetail } from '@campaignsites/api-types';
+import type { MobileAdminPreviewLink, MobileAdminWebsiteDetail } from '@campaignsites/api-types';
 import { ADMIN, SIGN, STAGE } from '@campaignsites/design-tokens';
 import { AsOf } from '@/components/AsOf';
 import { WebsiteStanding } from '@/components/AdminStatus';
 import { ReasonSheet } from '@/components/ReasonSheet';
 import { StatusChip } from '@/components/status';
 import { Button, Card, Chevron, Heading, KeyboardSafe, T, Tap, usePageStyle, useScreenEdges } from '@/components/ui';
+import { OpenInPortal } from '@/components/OpenInPortal';
 import { TryAgain } from '@/components/TryAgain';
 import { ApiError } from '@/lib/api';
 import { useAdminAccess } from '@/lib/admin-access';
 import { adminLoadError, useAdminLoad } from '@/lib/admin-load';
+import { adminStack, orgPath } from '@/lib/admin-stack';
 import { ago } from '@/lib/open-target';
 import { useSession } from '@/lib/session';
 import { withStepUp } from '@/lib/step-up';
 import { useTheme } from '@/theme/ThemeProvider';
 
-type Change = 'rebuild' | 'archive';
+type Change = 'rebuild' | 'archive' | 'preview';
 type Note = { tone: 'success' | 'warning'; text: string };
 
 const sentence = (s: string) => (/[.!?…]$/.test(s) ? s : `${s}.`);
@@ -45,6 +47,48 @@ export function buildLinkWords(outcome: 'running' | 'failed' | 'built' | 'cancel
   if (outcome === 'running') return 'See how it’s going';
   if (outcome === 'cancelled') return 'See why it stopped';
   return 'See this build';
+}
+
+const host = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/$/, '');
+const until = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+
+type Links = MobileAdminWebsiteDetail['links'];
+
+/** What its address shows, by its live state. */
+export function liveSentence(links: Links): string {
+  const l = links.live;
+  if (l.state === 'live' && l.url) return `Live at ${host(l.url)}.`;
+  if (l.state === 'maintenance' && l.url) return `${host(l.url)} shows its maintenance page.`;
+  if (l.state === 'suspended') return 'Its address shows nothing while it’s suspended.';
+  if (l.state === 'archived') return 'Its address says the campaign has ended.';
+  return 'It hasn’t been published, so it has no live address yet.';
+}
+
+/** The version a preview link would show, in a sentence. */
+export function previewSentence(links: Links): string {
+  const p = links.preview;
+  if (!p) return links.live.state === 'not_published' ? 'Nothing has been built to preview yet.' : 'Nothing newer to preview.';
+  const checked = p.verified ? 'checked' : 'not checked yet';
+  const approval = p.approval === 'PENDING' ? ', waiting for the campaign’s approval' : p.approval === 'APPROVED' ? ', approved' : p.approval === 'REJECTED' ? ', turned down' : '';
+  return `A newer version is ready to preview: built ${lower(ago(p.createdAt))}, ${checked}${approval}.`;
+}
+
+/** Why there's no "Get a preview link", when there's something to preview. */
+export function noPreviewLinkSentence(links: Links, mayPreview: boolean): string | null {
+  if (!links.preview) return null;
+  if (!mayPreview) return 'Your role can’t get preview links.';
+  if (links.previewPolicy.allowed) return null;
+  return links.previewPolicy.why === 'unreadable'
+    ? 'Couldn’t check whether preview links are allowed. Pull down to try again.'
+    : 'Preview links are turned off for this organization by its policies.';
+}
+
+/** Under its name: its address, or that it has none yet. */
+function headerAddress(site: MobileAdminWebsiteDetail): string {
+  const live = site.links?.live;
+  if (live?.url) return host(live.url);
+  if (live?.state === 'not_published') return 'Not published yet';
+  return site.address ?? site.platformHost ?? site.slug;
 }
 
 const HELD = 'Builds it from its current content. It has never been live, so the result is held for the campaign to publish: an admin doesn’t take a campaign live.';
@@ -82,7 +126,9 @@ export default function AdminWebsite() {
   const page = usePageStyle();
   const edges = useScreenEdges();
   // `from`: the build it was opened from, if any (MOB-36), so Back says so and its link goes back.
-  const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
+  // `fromOrg` (MOB-37): the organization it was opened from, so its organization's row goes back to it.
+  const { id, from, fromOrg } = useLocalSearchParams<{ id: string; from?: string; fromOrg?: string }>();
+  const stack = adminStack(usePathname());
   const { api } = useSession();
   const { me, reload: recheck } = useAdminAccess();
   const can = new Set(me?.can ?? []);
@@ -95,6 +141,29 @@ export default function AdminWebsite() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<Note | null>(null);
+  // MOB-37: the preview link issued here, until it expires or the screen is left.
+  const [preview, setPreview] = useState<MobileAdminPreviewLink | null>(null);
+  // Gone when it stops working, a link that no longer opens isn't offered: by a timer, and on coming back to the app (a timer doesn't count a phone asleep).
+  useEffect(() => {
+    if (!preview) return;
+    const expire = () => {
+      if (new Date(preview.expiresAt).getTime() > Date.now()) return false;
+      setPreview(null);
+      setNote({ tone: 'warning', text: 'The preview link has expired. Get a new one if you still need it.' });
+      return true;
+    };
+    const timer = setTimeout(expire, Math.max(0, new Date(preview.expiresAt).getTime() - Date.now()));
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'active') expire();
+    });
+    return () => {
+      clearTimeout(timer);
+      sub.remove();
+    };
+  }, [preview]);
+  // A link for an older version than the one now waiting isn't offered: it would open something else.
+  const links = load.status === 'ready' ? load.data.links : undefined;
+  const previewLive = preview && links?.preview?.releaseId === preview.releaseId ? preview : null;
 
   function openSheet(change: Change) {
     setNote(null);
@@ -119,6 +188,13 @@ export default function AdminWebsite() {
     setError(null);
     try {
       const body = { justification: reason };
+      if (change === 'preview') {
+        const link = await api.post<MobileAdminPreviewLink>(`${path}/preview`, body);
+        setSheetOpen(false);
+        setPreview(link);
+        tell({ tone: 'success', text: `Preview link ready. It works until ${until(link.expiresAt)}.` });
+        return;
+      }
       if (change === 'archive') {
         const done = await withStepUp(api, 'archive_website', id, () => api.post<{ rendererPurged?: boolean }>(`${path}/archive`, body));
         // Backed out of the passkey: nothing was done, the sheet stays.
@@ -155,7 +231,7 @@ export default function AdminWebsite() {
 
   return (
     <SafeAreaView edges={edges.filter((e) => e !== 'top')} style={{ flex: 1, backgroundColor: t.colors.background }}>
-      {from ? <Stack.Screen options={{ headerBackTitle: 'Website build' }} /> : null}
+      {from ? <Stack.Screen options={{ headerBackTitle: 'Website build' }} /> : fromOrg ? <Stack.Screen options={{ headerBackTitle: 'Organization' }} /> : null}
       <KeyboardSafe>
         <ScrollView
           ref={scroll}
@@ -186,7 +262,7 @@ export default function AdminWebsite() {
                 <Heading emoji={ADMIN.websites} kind="title">
                   {load.data.name}
                 </Heading>
-                <T tone="secondary">{load.data.address ?? load.data.slug}</T>
+                <T tone="secondary">{headerAddress(load.data)}</T>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: t.space(2) }}>
                   <WebsiteStanding site={load.data} />
                   {load.data.building ? <StatusChip tone="warning" label="Building" mark={STAGE.running} /> : null}
@@ -212,6 +288,79 @@ export default function AdminWebsite() {
                 </Heading>
               ) : null}
 
+              {load.data.links ? (
+                <Card>
+                  <Heading emoji={SIGN.link}>Links</Heading>
+                  <T tone="secondary">{liveSentence(load.data.links)}</T>
+                  {load.data.links.live.url ? (
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.space(2) }}>
+                      <Button
+                        label={load.data.links.live.state === 'live' ? 'Open live site' : 'See maintenance page'}
+                        track="admin_website.open_live"
+                        emoji={ADMIN.websites}
+                        kind="secondary"
+                        hint={`Opens ${host(load.data.links.live.url)} in your browser`}
+                        onPress={() => void Linking.openURL(load.data.links.live.url!)}
+                      />
+                      {load.data.links.live.state === 'live' ? (
+                        <Button
+                          label="Share live link"
+                          track="admin_website.share_live"
+                          emoji={SIGN.link}
+                          kind="secondary"
+                          hint={`Shares ${host(load.data.links.live.url)}`}
+                          onPress={() => void Share.share({ message: load.data.links.live.url!, url: load.data.links.live.url! })}
+                        />
+                      ) : null}
+                    </View>
+                  ) : null}
+                  {load.data.links.live.platformUrl && load.data.links.live.platformUrl !== load.data.links.live.url ? (
+                    <Tap
+                      track="admin_website.open_platform"
+                      accessibilityRole="link"
+                      accessibilityLabel={`Also at ${host(load.data.links.live.platformUrl)}`}
+                      accessibilityHint="Opens its platform address in your browser"
+                      onPress={() => void Linking.openURL(load.data.links.live.platformUrl!)}
+                      style={{ minHeight: 44, justifyContent: 'center' }}
+                    >
+                      <T tone="accent">{`Also at ${host(load.data.links.live.platformUrl)}`}</T>
+                    </Tap>
+                  ) : null}
+
+                  <T tone="secondary">{previewSentence(load.data.links)}</T>
+                  {previewLive ? (
+                    <>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.space(2) }}>
+                        <Button
+                          label="Open preview"
+                          track="admin_website.open_preview"
+                          emoji={SIGN.view}
+                          kind="secondary"
+                          hint="Opens the preview in your browser"
+                          onPress={() => void Linking.openURL(previewLive.url)}
+                        />
+                        <Button
+                          label="Share preview link"
+                          track="admin_website.share_preview"
+                          emoji={SIGN.link}
+                          kind="secondary"
+                          onPress={() =>
+                            void Share.share({ message: `Preview of ${load.data.name}: ${previewLive.url}\nThe link works until ${until(previewLive.expiresAt)}.`, url: previewLive.url })
+                          }
+                        />
+                      </View>
+                      <T kind="footnote" tone="caption">{`The preview link works until ${until(previewLive.expiresAt)}. Anyone with it can see this version. The app doesn’t keep it, so share it before you leave this screen.`}</T>
+                    </>
+                  ) : noPreviewLinkSentence(load.data.links, can.has('previewWebsites')) ? (
+                    <T kind="footnote" tone="caption">
+                      {noPreviewLinkSentence(load.data.links, can.has('previewWebsites'))}
+                    </T>
+                  ) : load.data.links.preview ? (
+                    <Button label="Get a preview link" track="admin_website.preview" emoji={SIGN.view} kind="secondary" hint="Asks for a reason" onPress={() => openSheet('preview')} />
+                  ) : null}
+                </Card>
+              ) : null}
+
               <Card>
                 <Heading emoji={SIGN.history}>About</Heading>
                 {can.has('organizations') ? (
@@ -220,7 +369,11 @@ export default function AdminWebsite() {
                     accessibilityRole="button"
                     accessibilityLabel={`Organization: ${load.data.organization.name}`}
                     accessibilityHint={`Opens ${load.data.organization.name}`}
-                    onPress={() => router.push(`/admin/more/websites/organization/${encodeURIComponent(load.data.organization.id)}`)}
+                    onPress={() =>
+                      load.data.organization.id === fromOrg
+                        ? router.back()
+                        : router.push(`${orgPath(stack, load.data.organization.id)}?fromSite=${encodeURIComponent(load.data.id)}&from=Website`)
+                    }
                     style={{ flexDirection: 'row', alignItems: 'center', gap: t.space(2), minHeight: 44 }}
                   >
                     <View style={{ flex: 1 }}>
@@ -241,7 +394,12 @@ export default function AdminWebsite() {
               <Card>
                 <Heading emoji={SIGN.build}>Builds</Heading>
                 <T tone="secondary">{lastBuildSentence(load.data, can.has('builds'))}</T>
-                {load.data.lastBuild && can.has('builds') ? (
+                {load.data.lastBuild && can.has('builds') && stack !== 'more' ? (
+                  <T kind="footnote" tone="caption">
+                    See this build under More › Website builds.
+                  </T>
+                ) : null}
+                {load.data.lastBuild && can.has('builds') && stack === 'more' ? (
                   <Tap
                     track="admin_website.build"
                     accessibilityRole="button"
@@ -297,6 +455,7 @@ export default function AdminWebsite() {
                   <Button label="Archive" track="admin_website.archive" emoji={SIGN.archive} kind="danger" hint="Asks for a reason, then your passkey" onPress={() => openSheet('archive')} />
                 )
               ) : null}
+              <OpenInPortal track="admin_website.open_web" what="website" path={`/admin/portal/websites/${encodeURIComponent(load.data.id)}`} />
             </>
           )}
         </ScrollView>
@@ -305,7 +464,17 @@ export default function AdminWebsite() {
         <ReasonSheet
           key={shown.n}
           open={sheetOpen}
-          {...(shown.change === 'archive'
+          {...(shown.change === 'preview'
+            ? {
+                emoji: SIGN.view,
+                title: `Preview link for ${name}?`,
+                explain: 'A link to its newest release that isn’t live, working for two hours. Anyone with the link can see that release, so share it only with the people who should. Your reason is recorded.',
+                confirmLabel: 'Get link',
+                confirmEmoji: SIGN.view,
+                danger: false,
+                confirmsWithPasskey: false,
+              }
+            : shown.change === 'archive'
             ? {
                 emoji: SIGN.archive,
                 title: `Archive ${name}?`,

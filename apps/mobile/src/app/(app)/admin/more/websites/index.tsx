@@ -14,7 +14,7 @@ import { useTheme } from '@/theme/ThemeProvider';
 
 /** What a screen reader says for a row. */
 export function websiteRowLabel(w: MobileAdminWebsiteRow): string {
-  return `${w.name}, ${w.address ?? w.slug}. ${standingWord(w)}${w.building ? ', building' : ''}. Organization: ${w.organization.name}.`;
+  return `${w.name}, ${w.address ?? w.platformHost}. ${standingWord(w)}${w.building ? ', building' : ''}. Organization: ${w.organization.name}.`;
 }
 
 /**
@@ -113,7 +113,7 @@ export default function AdminWebsites() {
                       <View style={{ flex: 1, gap: 2 }}>
                         <T kind="headline">{w.name}</T>
                         <T kind="footnote" tone="secondary">
-                          {w.address ?? w.slug}
+                          {w.address ?? w.platformHost}
                         </T>
                         {/* Under the name, wrapping, so large text keeps the name its width. */}
                         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: t.space(2), paddingTop: 2 }}>

@@ -5,7 +5,10 @@
  * requireMobileAdmin with the web's claim (refusals audited with the web's
  * _DENIED names on the website); rebuild needs a reason and goes through the
  * web's admission; archive needs a reason, then the passkey step-up for this
- * website; both audited as on the web with the channel and device.
+ * website; both audited as on the web with the channel and device. MOB-37:
+ * its links as the web's panel reads them, and a preview link issued as the
+ * web issues one (the preview claim, the organization's policies, a reason,
+ * audited with the channel and device; the link itself never logged).
  */
 jest.mock('next/server', () => ({
   NextResponse: { json: (body: unknown, init?: { status?: number }) => ({ status: init?.status ?? 200, body, json: async () => body }) },
@@ -16,6 +19,7 @@ jest.mock('@/lib/mobile-admin', () => ({
     websites: 'system_admin_portal:websites:read',
     rebuildWebsites: 'system_admin_portal:websites:write',
     archiveWebsites: 'system_admin_portal:websites:delete',
+    previewWebsites: 'system_admin_portal:websites:preview',
   },
   requireMobileAdmin: (...a: unknown[]) => mockGuard(...a),
   mobileChanges: (deviceId: string, extra: Record<string, unknown> = {}) => ({ ...extra, channel: 'mobile', deviceId }),
@@ -33,14 +37,19 @@ jest.mock('@/lib/build-admission', () => ({
   refusalBody: (r: { error: string; reason: string; runId?: string | null }) => ({ error: r.error, reason: r.reason, ...(r.runId !== undefined ? { runId: r.runId } : {}) }),
 }));
 const mockRevalidate = jest.fn();
-jest.mock('@campaignsites/provisioning-core', () => ({ revalidateSite: (...a: unknown[]) => mockRevalidate(...a) }));
 const mockEffective = jest.fn();
 const mockApply = jest.fn();
 jest.mock('@/lib/org-cascade', () => ({ effectiveStatuses: (...a: unknown[]) => mockEffective(...a), applyOrgStatus: (...a: unknown[]) => mockApply(...a) }));
 jest.mock('@/lib/admin-passkeys', () => ({ MAX_JUSTIFICATION: 500 }));
+const mockSystemPolicy = jest.fn();
+const mockOrgPolicy = jest.fn();
+jest.mock('@/lib/system-policy', () => ({ checkSystemPolicy: (...a: unknown[]) => mockSystemPolicy(...a) }));
+jest.mock('@/lib/org-policy', () => ({ checkOrgPolicy: (...a: unknown[]) => mockOrgPolicy(...a) }));
+jest.mock('@campaignsites/provisioning-core', () => ({ revalidateSite: (...a: unknown[]) => mockRevalidate(...a), rendererSecret: () => 's'.repeat(40) }));
 const db = {
   website: { count: jest.fn(), findMany: jest.fn(), findUnique: jest.fn(), updateMany: jest.fn() },
   buildJob: { findFirst: jest.fn(), findMany: jest.fn() },
+  siteRelease: { findFirst: jest.fn() },
   systemAdminAuditLog: { count: jest.fn() },
 };
 jest.mock('@/lib/database', () => ({ prisma: db }));
@@ -52,6 +61,7 @@ import { GET as LIST } from '@/app/api/mobile/admin/websites/route';
 import { GET as DETAIL } from '@/app/api/mobile/admin/websites/[id]/route';
 import { POST as REBUILD } from '@/app/api/mobile/admin/websites/[id]/rebuild/route';
 import { POST as ARCHIVE } from '@/app/api/mobile/admin/websites/[id]/archive/route';
+import { POST as PREVIEW } from '@/app/api/mobile/admin/websites/[id]/preview/route';
 import { runOutcome } from '@/lib/mobile-admin-websites';
 
 type Res = { status: number; body: Record<string, unknown> };
@@ -77,8 +87,10 @@ const SITE = {
   identityConfirmedAt: new Date('2026-03-01T00:00:00Z'),
   organization: { id: 'o1', name: 'Jordan Campaign' },
   organizationId: 'o1',
-  domains: [{ hostname: 'jordanforsenate.com' }],
+  liveRelease: { createdAt: new Date('2026-03-01T00:00:00Z'), publishedAt: new Date('2026-03-01T00:00:00Z') },
+  domains: [{ hostname: 'jordanforsenate.com', isPrimary: true }],
 };
+const NEWER = { id: 'cmrel2preview0000000000a', createdAt: new Date('2026-12-10T11:00:00Z'), verifiedAt: new Date('2026-12-10T11:10:00Z'), approval: { status: 'PENDING' } };
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -88,7 +100,10 @@ beforeEach(() => {
   mockRevalidate.mockResolvedValue(true);
   mockEffective.mockResolvedValue(new Map([['o1', 'ACTIVE']]));
   mockAdmit.mockResolvedValue({ ok: true, runId: 'run_9' });
-  db.website.findUnique.mockResolvedValue({ ...SITE, domains: [{ hostname: 'jordanforsenate.com' }] });
+  db.website.findUnique.mockResolvedValue(SITE);
+  db.siteRelease.findFirst.mockResolvedValue(NEWER);
+  mockSystemPolicy.mockResolvedValue({ allowed: true });
+  mockOrgPolicy.mockResolvedValue({ allowed: true });
   db.website.updateMany.mockResolvedValue({ count: 1 });
   db.buildJob.findFirst.mockResolvedValue(null);
   db.buildJob.findMany.mockResolvedValue([]);
@@ -104,12 +119,16 @@ describe('the guard', () => {
     expect(await DETAIL(get('/x'), P)).toBe(refusal);
     expect(await REBUILD(post({ justification: REASON }), P)).toBe(refusal);
     expect(await ARCHIVE(post({ justification: REASON }), P)).toBe(refusal);
+    expect(await PREVIEW(post({ justification: REASON }), P)).toBe(refusal);
     expect(mockGuard.mock.calls.map((c) => c[1])).toEqual([
       'system_admin_portal:websites:read',
       'system_admin_portal:websites:read',
       'system_admin_portal:websites:write',
       'system_admin_portal:websites:delete',
+      'system_admin_portal:websites:preview',
     ]);
+    // As the web's preview route: a missing claim is ACCESS_DENIED on the claim, not a website denial.
+    expect(mockGuard.mock.calls[4][2]).toBeUndefined();
     expect(mockGuard.mock.calls[2][2]).toEqual({ action: 'WEBSITE_REBUILD_DENIED', resourceType: 'Website', resourceId: 'w1', resourceName: 'Website w1' });
     expect(mockGuard.mock.calls[3][2]).toEqual({ action: 'WEBSITE_ARCHIVE_DENIED', resourceType: 'Website', resourceId: 'w1', resourceName: 'Website w1' });
     expect(mockAdmit).not.toHaveBeenCalled();
@@ -131,7 +150,7 @@ describe('the list and one website', () => {
       }),
     );
     expect(res.body).toEqual({
-      websites: [{ id: 'w1', name: 'Jordan for Senate', slug: 'jordan', address: 'jordanforsenate.com', organization: { id: 'o1', name: 'Jordan Campaign' }, mode: 'normal', live: true, building: true }],
+      websites: [{ id: 'w1', name: 'Jordan for Senate', slug: 'jordan', address: 'jordanforsenate.com', platformHost: expect.stringMatching(/^jordan\./), organization: { id: 'o1', name: 'Jordan Campaign' }, mode: 'normal', live: true, building: true }],
       total: 1,
       page: 2,
       pageSize: 25,
@@ -153,6 +172,7 @@ describe('the list and one website', () => {
       name: 'Jordan for Senate',
       slug: 'jordan',
       address: 'jordanforsenate.com',
+      platformHost: expect.stringMatching(/^jordan\./),
       organization: { id: 'o1', name: 'Jordan Campaign', active: false },
       mode: 'normal',
       modeSince: null,
@@ -166,6 +186,12 @@ describe('the list and one website', () => {
       identityConfirmed: true,
       // The stage is enough here; the error is the run's, in Builds (MOB-36).
       lastBuild: { outcome: 'failed', startedAt: '2026-12-10T10:00:00.000Z', finishedAt: '2026-12-10T10:09:00.000Z', failedStage: 'building the release', runId: 'run_1' },
+      // MOB-37: as the web's links panel reads them; the release id stays on the server.
+      links: {
+        live: { state: 'live', url: 'https://jordanforsenate.com', platformUrl: expect.stringMatching(/^https:\/\/jordan\./), publishedAt: '2026-03-01T00:00:00.000Z' },
+        preview: { releaseId: 'cmrel2preview0000000000a', createdAt: '2026-12-10T11:00:00.000Z', verified: true, approval: 'PENDING' },
+        previewPolicy: { allowed: true },
+      },
     });
   });
 
@@ -320,5 +346,89 @@ describe('archive', () => {
     db.website.findUnique.mockRejectedValue(new Error('db down: secret'));
     expect(await ARCHIVE(post({ justification: REASON }), P)).toEqual(expect.objectContaining({ status: 500, body: { error: 'Couldn’t archive this website. Try again.' } }));
     expect(mockAudit).toHaveBeenCalledWith(expect.objectContaining({ action: 'WEBSITE_ARCHIVE_ERROR', resourceId: 'w1' }));
+  });
+});
+
+describe('links and preview links (MOB-37)', () => {
+  it('its address by its mode: maintenance shows its page, suspended and archived serve nothing, never published has none', async () => {
+    db.website.findUnique.mockResolvedValue({ ...SITE, mode: 'MAINTENANCE' });
+    expect(((await DETAIL(get('/x'), P)) as unknown as Res).body.links).toMatchObject({ live: { state: 'maintenance', url: 'https://jordanforsenate.com' } });
+    db.website.findUnique.mockResolvedValue({ ...SITE, mode: 'SUSPENDED' });
+    expect(((await DETAIL(get('/x'), P)) as unknown as Res).body.links).toMatchObject({ live: { state: 'suspended', url: null, platformUrl: null } });
+    // Never published, in maintenance: its address shows the maintenance page all the same.
+    db.website.findUnique.mockResolvedValue({ ...SITE, mode: 'MAINTENANCE', liveReleaseId: null, liveRelease: null });
+    expect(((await DETAIL(get('/x'), P)) as unknown as Res).body.links).toMatchObject({ live: { state: 'maintenance', url: 'https://jordanforsenate.com', publishedAt: null } });
+    db.website.findUnique.mockResolvedValue({ ...SITE, mode: 'ARCHIVED', liveReleaseId: null, liveRelease: null });
+    expect(((await DETAIL(get('/x'), P)) as unknown as Res).body.links).toMatchObject({ live: { state: 'archived', url: null } });
+    db.website.findUnique.mockResolvedValue({ ...SITE, liveReleaseId: null, liveRelease: null });
+    db.siteRelease.findFirst.mockResolvedValue(null);
+    mockSystemPolicy.mockClear();
+    expect(((await DETAIL(get('/x'), P)) as unknown as Res).body.links).toEqual({
+      live: { state: 'not_published', url: null, platformUrl: null, publishedAt: null },
+      preview: null,
+      previewPolicy: { allowed: true },
+    });
+    // Nothing to preview: the policies aren't asked.
+    expect(mockSystemPolicy).not.toHaveBeenCalled();
+  });
+
+  it('a policy that turns preview links off says so on the website, failing closed when it can’t be read', async () => {
+    mockOrgPolicy.mockResolvedValue({ allowed: false, reason: 'A parent organization turned previews off' });
+    expect(((await DETAIL(get('/x'), P)) as unknown as Res).body.links).toMatchObject({ previewPolicy: { allowed: false, why: 'denied' } });
+    // The policy engine's own words stay on the web.
+    expect(JSON.stringify(((await DETAIL(get('/x'), P)) as unknown as Res).body)).not.toContain('parent organization turned');
+    mockSystemPolicy.mockRejectedValue(new Error('policy engine down'));
+    expect(((await DETAIL(get('/x'), P)) as unknown as Res).body.links).toMatchObject({ previewPolicy: { allowed: false, why: 'unreadable' } });
+  });
+
+  it('issues a two-hour link to the newest unpublished release, with a reason, audited with the channel and device, never logging the link', async () => {
+    const res = (await PREVIEW(post({ justification: REASON }), P)) as unknown as Res;
+    expect(res.status).toBe(200);
+    const url = res.body.url as string;
+    expect(url).toMatch(/cmrel2preview0000000000a/);
+    expect(new Date(res.body.expiresAt as string).getTime()).toBeGreaterThan(Date.now() + 110 * 60_000);
+    expect(res.body.releaseId).toBe('cmrel2preview0000000000a');
+    expect(mockAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'WEBSITE_PREVIEW_LINK_ISSUED',
+        resourceId: 'w1',
+        performedBy: 'admin1',
+        justification: REASON,
+        status: 'success',
+        changes: { ...MOBILE, releaseId: 'cmrel2preview0000000000a', expiresAt: res.body.expiresAt },
+      }),
+    );
+    // The token is in the link, never in the record.
+    expect(JSON.stringify(mockAudit.mock.calls)).not.toContain(new URL(url).search.slice(1) || url);
+  });
+
+  it('needs a reason; a policy refusal is a 409 (a 403 is about the admin’s own access), audited; nothing to preview is a 409', async () => {
+    expect(((await PREVIEW(post({}), P)) as unknown as Res).status).toBe(400);
+    expect(((await PREVIEW(post({ justification: 'short' }), P)) as unknown as Res).status).toBe(400);
+    mockSystemPolicy.mockResolvedValue({ allowed: false, reason: 'websites.preview is denied by system policy' });
+    let res = (await PREVIEW(post({ justification: REASON }), P)) as unknown as Res;
+    expect(res).toMatchObject({ status: 409, body: { error: 'Preview links are turned off for this organization by its policies.' } });
+    expect(mockAudit).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'WEBSITE_PREVIEW_LINK_DENIED', status: 'failure', changes: MOBILE }));
+    mockSystemPolicy.mockResolvedValue({ allowed: true });
+    db.siteRelease.findFirst.mockResolvedValue(null);
+    res = (await PREVIEW(post({ justification: REASON }), P)) as unknown as Res;
+    expect(res).toMatchObject({ status: 409, body: { error: 'There’s nothing newer than the live site to preview.' } });
+    // Policies that can't be read: a 503 to try again, still audited, never a link.
+    db.siteRelease.findFirst.mockResolvedValue(NEWER);
+    mockOrgPolicy.mockRejectedValue(new Error('policy engine down'));
+    res = (await PREVIEW(post({ justification: REASON }), P)) as unknown as Res;
+    expect(res).toMatchObject({ status: 503, body: { error: 'Couldn’t check whether preview links are allowed. Try again.' } });
+    expect(mockAudit).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'WEBSITE_PREVIEW_LINK_DENIED', status: 'failure' }));
+  });
+
+  it('what isn’t an id is a 404 with no guard asked; an unknown website a 404; an error a plain 500, audited', async () => {
+    expect(((await PREVIEW(post({ justification: REASON }), { params: { id: '../x' } })) as unknown as Res).status).toBe(404);
+    expect(mockGuard).not.toHaveBeenCalled();
+    db.website.findUnique.mockResolvedValue(null);
+    expect(((await PREVIEW(post({ justification: REASON }), P)) as unknown as Res).status).toBe(404);
+    db.website.findUnique.mockRejectedValue(new Error('db down: postgres://secret@host'));
+    const res = (await PREVIEW(post({ justification: REASON }), P)) as unknown as Res;
+    expect(res).toMatchObject({ status: 500, body: { error: 'Couldn’t make a preview link. Try again.' } });
+    expect(mockAudit).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'WEBSITE_PREVIEW_LINK_ERROR', status: 'failure', changes: MOBILE }));
   });
 });

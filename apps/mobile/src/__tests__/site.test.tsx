@@ -2,7 +2,7 @@
  * MOB-14: a site's page. Which version waits on whom, a preview to share, and
  * publishing or deciding only after a confirming tap, for those allowed to.
  */
-import { Share } from 'react-native';
+import { Linking, Share } from 'react-native';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -60,17 +60,17 @@ const overview: MobileOverview = {
   organization: { id: 'o1', name: 'Jane for Senate', role: 'ADMIN' },
   theme: { primaryColor: '#1d4ed8', logoUrl: null },
   sites: [
-    { id: 'w1', name: 'Main site', status: 'PUBLISHED', live: true, url: 'https://janeforsenate.org', updatedAt: day(5), lastFailure: null, waiting: 'publish' },
+    { id: 'w1', name: 'Main site', status: 'PUBLISHED', live: true, mode: 'normal', published: true, url: 'https://janeforsenate.org', updatedAt: day(5), lastFailure: null, waiting: 'publish' },
   ],
   votes: { pending: 0, canVote: true },
 };
 
-function fakeApi(history: SiteReleases) {
+function fakeApi(history: SiteReleases, ov: MobileOverview = overview, releases?: Promise<SiteReleases>) {
   let current = history;
   const get = jest.fn(async (path: string) => {
     if (path === '/api/auth/me') return { id: 'u1', name: 'Ana', email: 'ana@example.com', organizations: [{ id: 'o1', name: 'Jane for Senate', slug: 'jane' }] };
-    if (path === '/api/tenant/o1/mobile/overview') return overview;
-    if (path === '/api/tenant/o1/websites/w1/releases') return current;
+    if (path === '/api/tenant/o1/mobile/overview') return ov;
+    if (path === '/api/tenant/o1/websites/w1/releases') return releases ?? current;
     throw new Error(`unexpected ${path}`);
   });
   const post = jest.fn(async (path: string, body?: unknown) => {
@@ -141,6 +141,48 @@ describe('which version waits', () => {
 });
 
 describe('a site', () => {
+  it('opens and shares its address while its versions are still loading (MOB-37)', async () => {
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    const { api } = fakeApi({ liveReleaseId: 'live', canApprove: false, canPublish: true, releases: [LIVE] }, overview, new Promise<SiteReleases>(() => undefined));
+    await renderSite(api);
+    await fireEvent.press(await screen.findByLabelText('Open site'));
+    expect(open).toHaveBeenCalledWith('https://janeforsenate.org');
+    expect(screen.getByLabelText('Share link')).toBeTruthy();
+    expect(screen.getByText('Loading…')).toBeTruthy();
+  });
+
+  it('says what its address shows in maintenance, suspended or archived, and opens the maintenance page (MOB-37)', async () => {
+    const site = overview.sites![0];
+    const { api } = fakeApi({ liveReleaseId: 'live', canApprove: false, canPublish: true, releases: [LIVE] }, { ...overview, sites: [{ ...site, live: false, mode: 'maintenance' }] });
+    const r1 = await renderSite(api);
+    expect(await screen.findByText('Visitors see its maintenance page for now. Turn it off on the web, at campaign-sites.com.')).toBeTruthy();
+    // Its chip, and the card's heading.
+    expect(screen.getAllByText(/Maintenance/).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByLabelText('Open site')).toBeTruthy();
+    expect(screen.queryByLabelText('Share link')).toBeNull();
+    await r1.unmount();
+
+    const suspended = fakeApi({ liveReleaseId: 'live', canApprove: false, canPublish: true, releases: [LIVE] }, { ...overview, sites: [{ ...site, live: false, mode: 'suspended' }] });
+    await renderSite(suspended.api);
+    expect(await screen.findByText('It’s suspended, so its address shows nothing until CampaignSites lifts the suspension.')).toBeTruthy();
+    expect(screen.queryByLabelText('Open site')).toBeNull();
+  });
+
+  it('an archived site that was published still opens, showing the campaign has ended; an older server without its mode shows no empty card', async () => {
+    const site = overview.sites![0];
+    const archived = fakeApi({ liveReleaseId: 'live', canApprove: false, canPublish: true, releases: [LIVE] }, { ...overview, sites: [{ ...site, live: false, mode: 'archived', published: true }] });
+    const r1 = await renderSite(archived.api);
+    expect(await screen.findByText(/^This website is archived: its pages stay up/)).toBeTruthy();
+    expect(screen.getByLabelText('Open site')).toBeTruthy();
+    await r1.unmount();
+
+    const { mode: _mode, published: _published, ...old } = site;
+    const older = fakeApi({ liveReleaseId: 'live', canApprove: false, canPublish: true, releases: [LIVE] }, { ...overview, sites: [{ ...old, live: false } as typeof site] });
+    await renderSite(older.api);
+    expect((await screen.findAllByText(site.name)).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/archived|suspended|maintenance page/)).toBeNull();
+  });
+
   it('publishes the ready version only after a confirming tap', async () => {
     const { api, post } = fakeApi({ liveReleaseId: 'live', canApprove: false, canPublish: true, releases: [release({ id: 'r2' }), LIVE] });
     await renderSite(api);

@@ -1,17 +1,20 @@
 import { useRef, useState } from 'react';
-import { AccessibilityInfo, Platform, RefreshControl, ScrollView, View, type ScrollViewInstance } from 'react-native';
+import { AccessibilityInfo, Linking, Platform, RefreshControl, ScrollView, View, type ScrollViewInstance } from 'react-native';
 import { router, Stack, useLocalSearchParams, usePathname } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { MobileAdminOrgDetail, MobileAdminOrgStatus } from '@campaignsites/api-types';
 import { ADMIN, AREA, SIGN } from '@campaignsites/design-tokens';
 import { AsOf } from '@/components/AsOf';
-import { OrgStatus } from '@/components/AdminStatus';
+import { OrgStatus, standingWord, WebsiteStanding } from '@/components/AdminStatus';
 import { ReasonSheet } from '@/components/ReasonSheet';
 import { Button, Card, Chevron, Heading, KeyboardSafe, T, Tap, usePageStyle, useScreenEdges } from '@/components/ui';
 import { TryAgain } from '@/components/TryAgain';
+import { OpenInPortal } from '@/components/OpenInPortal';
 import { ApiError } from '@/lib/api';
 import { useAdminAccess } from '@/lib/admin-access';
 import { adminLoadError, useAdminLoad } from '@/lib/admin-load';
+import { adminStack, orgPath, sitePath } from '@/lib/admin-stack';
+import { apiUrl } from '@/lib/config';
 import { useSession } from '@/lib/session';
 import { withStepUp } from '@/lib/step-up';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -62,9 +65,10 @@ export default function AdminOrganization() {
   const t = useTheme();
   const page = usePageStyle();
   const edges = useScreenEdges();
-  const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
-  // Opened from a website (under More), another organization opens in that stack, not the Organizations tab.
-  const underMore = usePathname().startsWith('/admin/more/');
+  // `fromSite`: the website it was opened from, if any (MOB-37), so that website's row goes back to it.
+  const { id, from, fromSite } = useLocalSearchParams<{ id: string; from?: string; fromSite?: string }>();
+  // Another organization, or one of its websites, opens in the stack it was opened in (More, Organizations or Users).
+  const stack = adminStack(usePathname());
   const { api } = useSession();
   const { me, reload: recheck } = useAdminAccess();
   const can = new Set(me?.can ?? []);
@@ -72,10 +76,9 @@ export default function AdminOrganization() {
   const { load, refreshing, refresh } = useAdminLoad<MobileAdminOrgDetail>(path);
   // Back names the screen it goes back to: the organization this was opened from.
   const here = load.status === 'ready' ? load.data.name : null;
-  const open = (to: string) =>
-    router.push(
-      `${underMore ? '/admin/more/websites/organization/' : '/admin/organizations/'}${encodeURIComponent(to)}${here ? `?from=${encodeURIComponent(here)}` : ''}`,
-    );
+  const open = (to: string) => router.push(`${orgPath(stack, to)}${here ? `?from=${encodeURIComponent(here)}` : ''}`);
+  // Its own website it was opened from: back to it, rather than stacking the two again and again.
+  const openSite = (to: string) => (to === fromSite ? router.back() : router.push(`${sitePath(stack, to)}?fromOrg=${encodeURIComponent(id ?? '')}`));
   const scroll = useRef<ScrollViewInstance>(null);
   // The sheet keeps its last action while it closes; each opening is a fresh sheet.
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -230,6 +233,58 @@ export default function AdminOrganization() {
               </Card>
 
               <Card>
+                <Heading emoji={ADMIN.websites}>Websites</Heading>
+                {load.data.websiteCount > (load.data.websites ?? []).length ? (
+                  <T kind="footnote" tone="caption">{`The ${(load.data.websites ?? []).length} newest of ${load.data.websiteCount.toLocaleString()}.`}</T>
+                ) : null}
+                {(load.data.websites ?? []).length === 0 ? (
+                  <T tone="secondary">{load.data.websiteCount > 0 ? `${count(load.data.websiteCount, 'website')}, listed on the web.` : 'None yet.'}</T>
+                ) : (
+                  (load.data.websites ?? []).map((w) =>
+                    can.has('websites') ? (
+                      <Tap
+                        key={w.id}
+                        track="admin_organization.website"
+                        accessibilityRole="button"
+                        accessibilityLabel={`${w.name}. ${standingWord(w)}.`}
+                        accessibilityHint={`Opens ${w.name}`}
+                        onPress={() => openSite(w.id)}
+                        style={{ flexDirection: 'row', alignItems: 'center', gap: t.space(2), minHeight: 44 }}
+                      >
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <T tone="accent">{w.name}</T>
+                          <View style={{ flexDirection: 'row' }}>
+                            <WebsiteStanding site={w} inRow />
+                          </View>
+                        </View>
+                        <Chevron />
+                      </Tap>
+                    ) : (
+                      <View key={w.id} accessible accessibilityLabel={`${w.name}. ${standingWord(w)}.`} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: t.space(2), minHeight: 44 }}>
+                        <T>{w.name}</T>
+                        <WebsiteStanding site={w} inRow />
+                      </View>
+                    ),
+                  )
+                )}
+                {load.data.websiteCount > (load.data.websites ?? []).length ? (
+                  <Tap
+                    track="admin_organization.all_websites"
+                    accessibilityRole="link"
+                    accessibilityLabel={`See all ${load.data.websiteCount.toLocaleString()} websites on the web`}
+                    accessibilityHint="Opens this organization at campaign-sites.com in your browser"
+                    onPress={() => void Linking.openURL(`${apiUrl()}/admin/portal/organizations/${encodeURIComponent(load.data.id)}`)}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: t.space(2), minHeight: 44 }}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <T tone="accent">{`See all ${load.data.websiteCount.toLocaleString()} websites on the web`}</T>
+                    </View>
+                    <Chevron />
+                  </Tap>
+                ) : null}
+              </Card>
+
+              <Card>
                 <Heading emoji={AREA.hierarchy}>Below it</Heading>
                 {load.data.reach ? (
                   <>
@@ -257,6 +312,7 @@ export default function AdminOrganization() {
                   A deactivated organization is reactivated on the web, at campaign-sites.com.
                 </T>
               ) : null}
+              <OpenInPortal track="admin_organization.open_web" what="organization" path={`/admin/portal/organizations/${encodeURIComponent(load.data.id)}`} />
             </>
           )}
         </ScrollView>
