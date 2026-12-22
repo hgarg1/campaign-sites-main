@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { MobileAdminUserDetail } from '@campaignsites/api-types';
 import { ADMIN, AREA, SIGN } from '@campaignsites/design-tokens';
+import { topics } from '@campaignsites/api-types/live-topics';
 import { AsOf } from '@/components/AsOf';
 import { UserStatus } from '@/components/AdminStatus';
 import { ReasonSheet, type ReasonSheetProps } from '@/components/ReasonSheet';
@@ -56,12 +57,14 @@ export default function AdminUser() {
   const { me, reload: recheck } = useAdminAccess();
   const can = new Set(me?.can ?? []);
   const path = `/api/mobile/admin/users/${encodeURIComponent(id ?? '')}`;
-  const { load, refreshing, refresh } = useAdminLoad<MobileAdminUserDetail>(path);
   const scroll = useRef<ScrollViewInstance>(null);
   // The sheet keeps its last action while it closes (no other action's words flash by); each opening is a fresh sheet.
   const [open, setOpen] = useState(false);
   const [shown, setShown] = useState<{ sheet: Sheet; n: number } | null>(null);
   const [busy, setBusy] = useState(false);
+  // PUSH-9: kept current as their account and phones change, but never under an open reason sheet:
+  // the device it would sign out, or the words of the action, stay as they were when it opened.
+  const { load, refreshing, refresh, live } = useAdminLoad<MobileAdminUserDetail>(path, { topics: id ? [topics.admin.user(id), topics.admin.users] : [], paused: open || busy });
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<Note | null>(null);
 
@@ -174,7 +177,7 @@ export default function AdminUser() {
                     {ROLE[load.data.role]}
                   </T>
                 </View>
-                <AsOf loadedAt={load.loadedAt} offline={load.offline} />
+                <AsOf loadedAt={load.loadedAt} offline={load.offline} live={live} />
               </View>
               {note ? (
                 <Heading emoji={note.tone === 'success' ? SIGN.recovered : SIGN.warning} kind="footnote" tone={note.tone} role="alert">

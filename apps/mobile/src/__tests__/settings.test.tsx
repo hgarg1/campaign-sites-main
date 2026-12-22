@@ -154,7 +154,7 @@ describe('adding a passkey', () => {
     expect(post).not.toHaveBeenCalledWith('/api/mobile/passkey/register', expect.objectContaining({ step: 'verify' }));
     await fireEvent.press(screen.getByLabelText('Not now'));
     expect(screen.queryByLabelText('Add a passkey')).toBeNull();
-    view.unmount();
+    await view.unmount();
     await wrap(api, <PasskeyOffer where="home" />);
     await waitFor(() => expect(mockStore.get('passkey-offer-u1')).toBe('dismissed'));
     expect(screen.queryByLabelText('Add a passkey')).toBeNull();

@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { ProposalSummary } from '@campaignsites/api-types';
 import { AREA, SIGN } from '@campaignsites/design-tokens';
@@ -17,7 +16,8 @@ import {
 import { AsOf } from '@/components/AsOf';
 import { ProposalDetail } from '@/components/ProposalDetail';
 import { SplitView } from '@/components/SplitView';
-import { ApiError } from '@/lib/api';
+import { topics } from '@campaignsites/api-types/live-topics';
+import { failedWith, isOffline, isRefusal, useLiveRefresh, type Loader } from '@/lib/live-load';
 import { actionLabel, closesIn } from '@/lib/proposals';
 import { useSession } from '@/lib/session';
 import { isId, useSelection } from '@/lib/split';
@@ -26,7 +26,14 @@ import { useTheme } from '@/theme/ThemeProvider';
 
 type List =
   | { status: 'loading' }
-  | { status: 'ready'; items: ProposalSummary[]; loadedAt: number; offline?: boolean }
+  | {
+      status: 'ready';
+      items: ProposalSummary[];
+      loadedAt: number;
+      offline?: boolean;
+      /** A quiet refresh failed: what was loaded stays, no longer known to be current. */
+      stale?: boolean;
+    }
   | { status: 'error'; message: string };
 
 const proposalScreen = (id: string) => `/proposal/${encodeURIComponent(id)}`;
@@ -49,36 +56,51 @@ export default function Votes() {
   const [refreshing, setRefreshing] = useState(false);
   const orgId = current?.id;
 
-  const load = useCallback(async () => {
-    if (!orgId) return;
-    try {
-      const items = await api.get<ProposalSummary[]>(
-        `/api/tenant/${encodeURIComponent(orgId)}/governance?tab=pending`
-      );
-      setList({ status: 'ready', items, loadedAt: Date.now() });
-    } catch (e) {
-      setList((prev) =>
-        prev.status === 'ready' && e instanceof ApiError && e.status === 0
-          ? { ...prev, offline: true }
-          : { status: 'error', message: e instanceof Error ? e.message : 'Could not load votes.' }
-      );
-    }
-  }, [api, orgId]);
+  // The campaign asked for last: an answer for an earlier one is dropped.
+  const asked = useRef(orgId);
+  useEffect(() => {
+    asked.current = orgId;
+  }, [orgId]);
+
+  const load = useCallback<Loader>(
+    async (quiet, held) => {
+      if (!orgId) return 'ok';
+      try {
+        const items = await api.get<ProposalSummary[]>(
+          `/api/tenant/${encodeURIComponent(orgId)}/governance?tab=pending`
+        );
+        if (asked.current !== orgId) return 'ok';
+        if (quiet && held()) return 'held';
+        setList({ status: 'ready', items, loadedAt: Date.now() });
+        return 'ok';
+      } catch (e) {
+        if (asked.current !== orgId) return 'ok';
+        if (quiet && held()) return 'held';
+        // Offline keeps what was loaded, marked; a quiet refresh keeps it on any failure but a refusal.
+        setList((prev) =>
+          prev.status === 'ready' && isOffline(e)
+            ? { ...prev, offline: true }
+            : prev.status === 'ready' && quiet && !isRefusal(e)
+              ? { ...prev, stale: true }
+              : { status: 'error', message: e instanceof Error ? e.message : 'Could not load votes.' }
+        );
+        return failedWith(e);
+      }
+    },
+    [api, orgId]
+  );
 
   useEffect(() => {
     setList({ status: 'loading' });
   }, [orgId]);
 
-  // Coming back from a proposal after voting: the list and the badge move on.
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load])
-  );
+  // Loaded on coming to it (back from a proposal after voting: the list and the badge move on), then
+  // PUSH-10: it follows the campaign's votes while in front.
+  const follow = useLiveRefresh(orgId ? [topics.org(orgId).governance] : [], load, { key: `votes:${orgId ?? ''}` });
 
   const refresh = async () => {
     setRefreshing(true);
-    await Promise.all([load(), reload()]);
+    await Promise.all([follow.refresh(), reload()]);
     setRefreshing(false);
   };
 
@@ -104,7 +126,7 @@ export default function Votes() {
         </Heading>
       ) : (
         <>
-          <AsOf loadedAt={list.loadedAt} offline={list.offline} />
+          <AsOf loadedAt={list.loadedAt} offline={list.offline} live={follow.live && !list.offline && !list.stale} />
           {!canVote && list.items.length > 0 ? (
             <Card>
               <Heading emoji={SIGN.locked} kind="body" tone="secondary" role="none">
@@ -157,7 +179,7 @@ export default function Votes() {
         <SplitView
           list={listView}
           detail={
-            open ? <ProposalDetail key={`${current?.id}:${open}`} id={open} onChanged={() => void load()} /> : null
+            open ? <ProposalDetail key={`${current?.id}:${open}`} id={open} onChanged={() => void follow.refresh()} /> : null
           }
           placeholder={{
             emoji: SIGN.vote,

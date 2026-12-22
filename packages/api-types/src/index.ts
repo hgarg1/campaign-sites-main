@@ -4,6 +4,10 @@
  * build their responses with these types (`satisfies` or a declared return
  * type), and the app reads them, so a change on either side fails the other's
  * typecheck instead of drifting silently.
+ *
+ * The package's only runtime code is live updates' (PUSH-9), each its own
+ * entry so this one stays types only: `@campaignsites/api-types/live-topics`
+ * (the topic names) and `@campaignsites/api-types/live-timing` (cadences).
  */
 
 export type MobilePlatform = 'ios' | 'android';

@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { MobileAdminOrgList, MobileAdminOrgRow } from '@campaignsites/api-types';
 import { ADMIN, SIGN } from '@campaignsites/design-tokens';
+import { topics } from '@campaignsites/api-types/live-topics';
 import { AsOf } from '@/components/AsOf';
 import { OrgStatus } from '@/components/AdminStatus';
 import { Card, Chevron, Field, Heading, KeyboardSafe, T, Tap, usePageStyle, useScreenEdges } from '@/components/ui';
@@ -38,7 +39,7 @@ export default function AdminOrganizations() {
     return () => clearTimeout(timer);
   }, [query]);
   const path = `/api/mobile/admin/organizations?q=${encodeURIComponent(search)}`;
-  const { load, refreshing, refresh } = useAdminLoad<MobileAdminOrgList>(path);
+  const { load, refreshing, refresh, live } = useAdminLoad<MobileAdminOrgList>(path, { topics: [topics.admin.organizations], cadence: 'slow' });
   // What is shown answers an earlier search until this one's answer comes.
   const searching = load.status === 'ready' && load.path !== path;
   const found = load.status === 'ready' && !searching ? load.data.total : null;
@@ -62,7 +63,7 @@ export default function AdminOrganizations() {
             <Heading emoji={ADMIN.organizations} kind="largeTitle">
               Organizations
             </Heading>
-            {load.status === 'ready' ? <AsOf loadedAt={load.loadedAt} offline={load.offline} /> : null}
+            {load.status === 'ready' ? <AsOf loadedAt={load.loadedAt} offline={load.offline} live={live} /> : null}
           </View>
           <Field
             label="Search by name or slug"

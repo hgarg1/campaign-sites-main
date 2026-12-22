@@ -26,7 +26,8 @@ export async function GET(request: Request) {
   }
   if (!liveEnabled()) return new Response('Live updates are off', { status: 503, headers: { 'Cache-Control': 'no-store' } });
   // Defence in depth (the ticket is what admits): a browser page elsewhere may not open one.
-  // The app sends no Origin.
+  // A browser sends its page's Origin. The app's (React Native's) WebSocket on Android sends one
+  // made from the socket's own URL, which is this host; a client that sends none is let through.
   const origin = request.headers.get('origin');
   const host = request.headers.get('x-forwarded-host') ?? request.headers.get('host');
   if (origin && (!host || hostOf(origin) !== host)) return new Response('Forbidden', { status: 403, headers: { 'Cache-Control': 'no-store' } });

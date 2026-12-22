@@ -19,7 +19,7 @@ import { SiteDetail } from '@/components/SiteDetail';
 import { SplitView } from '@/components/SplitView';
 import { apiUrl } from '@/lib/config';
 import { isId, useSelection } from '@/lib/split';
-import { useWorkspace } from '@/lib/workspace';
+import { useFollowOverview, useWorkspace } from '@/lib/workspace';
 import { useTheme } from '@/theme/ThemeProvider';
 
 const siteScreen = (id: string) => `/site/${encodeURIComponent(id)}`;
@@ -35,13 +35,15 @@ export default function Sites() {
   const page = usePageStyle();
   const edges = useScreenEdges();
   const { focus } = useLocalSearchParams<{ focus?: string }>();
-  const { current, overview, reload } = useWorkspace();
+  const { current, overview } = useWorkspace();
   const { split, open, select } = useSelection(isId, siteScreen, current?.id);
   const [refreshing, setRefreshing] = useState(false);
+  // PUSH-10: while Sites is in front it follows the campaign's changes.
+  const follow = useFollowOverview();
 
   const refresh = async () => {
     setRefreshing(true);
-    await reload();
+    await follow.refresh();
     setRefreshing(false);
   };
 
@@ -82,7 +84,7 @@ export default function Sites() {
       ) : (
         <>
           {overview.status === 'ready' ? (
-            <AsOf loadedAt={overview.loadedAt} offline={overview.offline} />
+            <AsOf loadedAt={overview.loadedAt} offline={overview.offline} live={follow.live} />
           ) : null}
           {ordered.map((s) => (
             <SiteCard

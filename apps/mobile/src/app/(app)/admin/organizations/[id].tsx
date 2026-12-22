@@ -4,6 +4,7 @@ import { router, Stack, useLocalSearchParams, usePathname } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { MobileAdminOrgDetail, MobileAdminOrgStatus } from '@campaignsites/api-types';
 import { ADMIN, AREA, SIGN } from '@campaignsites/design-tokens';
+import { topics } from '@campaignsites/api-types/live-topics';
 import { AsOf } from '@/components/AsOf';
 import { OrgStatus, standingWord, WebsiteStanding } from '@/components/AdminStatus';
 import { ReasonSheet } from '@/components/ReasonSheet';
@@ -73,17 +74,23 @@ export default function AdminOrganization() {
   const { me, reload: recheck } = useAdminAccess();
   const can = new Set(me?.can ?? []);
   const path = `/api/mobile/admin/organizations/${encodeURIComponent(id ?? '')}`;
-  const { load, refreshing, refresh } = useAdminLoad<MobileAdminOrgDetail>(path);
+  // The sheet keeps its last action while it closes; each opening is a fresh sheet.
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [shown, setShown] = useState<{ change: Change; n: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+  // PUSH-9: kept current as the organization and those above and below it change (as the web's
+  // organization page listens), but never under an open reason sheet: what it says it reaches stays put.
+  const { load, refreshing, refresh, live } = useAdminLoad<MobileAdminOrgDetail>(path, {
+    topics: id ? [topics.org(id).all, topics.admin.hierarchy] : [],
+    paused: sheetOpen || busy,
+    cadence: 'slow',
+  });
   // Back names the screen it goes back to: the organization this was opened from.
   const here = load.status === 'ready' ? load.data.name : null;
   const open = (to: string) => router.push(`${orgPath(stack, to)}${here ? `?from=${encodeURIComponent(here)}` : ''}`);
   // Its own website it was opened from: back to it, rather than stacking the two again and again.
   const openSite = (to: string) => (to === fromSite ? router.back() : router.push(`${sitePath(stack, to)}?fromOrg=${encodeURIComponent(id ?? '')}`));
   const scroll = useRef<ScrollViewInstance>(null);
-  // The sheet keeps its last action while it closes; each opening is a fresh sheet.
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [shown, setShown] = useState<{ change: Change; n: number } | null>(null);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<Note | null>(null);
 
@@ -201,7 +208,7 @@ export default function AdminOrganization() {
                     onPress={() => open(load.data.decidedBy!.id)}
                   />
                 ) : null}
-                <AsOf loadedAt={load.loadedAt} offline={load.offline} />
+                <AsOf loadedAt={load.loadedAt} offline={load.offline} live={live} />
               </View>
               {note ? (
                 <Heading emoji={note.tone === 'success' ? SIGN.recovered : SIGN.warning} kind="footnote" tone={note.tone} role="alert">

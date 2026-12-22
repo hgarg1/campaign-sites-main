@@ -90,6 +90,8 @@ export const SIGN = {
   tip: '💡',
   attention: '✋',
   offline: '📴',
+  /** What is shown updates on its own, as the web's live indicator says (PUSH-9). */
+  live: '🟢',
   celebrate: '🎉',
   wave: '👋',
   sparkle: '✨',

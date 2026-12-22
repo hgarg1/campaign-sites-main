@@ -20,7 +20,8 @@ import { AsOf } from '@/components/AsOf';
 import { ProposalDetail } from '@/components/ProposalDetail';
 import { SiteDetail } from '@/components/SiteDetail';
 import { SplitView } from '@/components/SplitView';
-import { ApiError } from '@/lib/api';
+import { topics } from '@campaignsites/api-types/live-topics';
+import { failedWith, isOffline, isRefusal, useLiveRefresh, type Loader } from '@/lib/live-load';
 import { notificationEmoji } from '@/lib/emoji';
 import { targetFor } from '@/lib/notification-link';
 import { ago, useOpenTarget } from '@/lib/open-target';
@@ -44,8 +45,12 @@ type List =
       page: number;
       loadedAt: number;
       offline?: boolean;
+      /** A quiet refresh failed: what was loaded stays, no longer known to be current. */
+      stale?: boolean;
     }
   | { status: 'error'; message: string };
+
+const LISTEN = [topics.me.notifications];
 
 /**
  * Activity: the person's notifications, newest first, each opening its item.
@@ -75,38 +80,65 @@ export default function Activity() {
   // Bumped by every mark-as-read: a list fetched before it is older than what the screen shows.
   const marks = useRef(0);
 
-  const load = useCallback(async () => {
-    const started = marks.current;
-    try {
-      const res = await api.get<ActivityPage>(`/api/notifications?limit=${PAGE}&page=1`);
-      if (marks.current !== started) return;
-      setList({
-        status: 'ready',
-        items: res.data,
-        total: res.total,
-        unread: res.unreadCount,
-        page: 1,
-        loadedAt: Date.now(),
-      });
-    } catch (e) {
-      setList((prev) =>
-        prev.status === 'ready' && e instanceof ApiError && e.status === 0
-          ? { ...prev, offline: true }
-          : {
-              status: 'error',
-              message: e instanceof Error ? e.message : 'Could not load your activity.',
-            }
-      );
-    }
-  }, [api]);
+  const load = useCallback<Loader>(
+    async (quiet, held) => {
+      const started = marks.current;
+      try {
+        const res = await api.get<ActivityPage>(`/api/notifications?limit=${PAGE}&page=1`);
+        if (marks.current !== started) return 'ok';
+        if (quiet && held()) return 'held';
+        setList((prev) =>
+          // A quiet refresh after "Show more" keeps the older pages below the newest one.
+          quiet && prev.status === 'ready' && prev.page > 1
+            ? {
+                status: 'ready',
+                items: [...res.data, ...prev.items.filter((m) => !res.data.some((n) => n.id === m.id))],
+                total: res.total,
+                unread: res.unreadCount,
+                page: prev.page,
+                loadedAt: Date.now(),
+              }
+            : {
+                status: 'ready',
+                items: res.data,
+                total: res.total,
+                unread: res.unreadCount,
+                page: 1,
+                loadedAt: Date.now(),
+              }
+        );
+        return 'ok';
+      } catch (e) {
+        if (marks.current !== started) return 'ok';
+        if (quiet && held()) return 'held';
+        // Offline keeps what was loaded, marked; a quiet refresh keeps it on any failure but a refusal.
+        setList((prev) =>
+          prev.status === 'ready' && isOffline(e)
+            ? { ...prev, offline: true }
+            : prev.status === 'ready' && quiet && !isRefusal(e)
+              ? { ...prev, stale: true }
+              : {
+                  status: 'error',
+                  message: e instanceof Error ? e.message : 'Could not load your activity.',
+                }
+        );
+        return failedWith(e);
+      }
+    },
+    [api]
+  );
 
+  // PUSH-10: loaded on coming to it, then it follows the person's notifications while in front;
+  // not while older ones are on their way ("Show more").
+  const follow = useLiveRefresh(LISTEN, load, { key: 'activity', paused: more });
+
+  // On focus: coming back from the phone's settings may have changed its permission.
   useFocusEffect(
     useCallback(() => {
-      void load();
       void currentPushState(api)
         .then(setPush)
         .catch(() => setPush(null));
-    }, [load, api])
+    }, [api])
   );
 
   const loadMore = async () => {
@@ -149,10 +181,10 @@ export default function Activity() {
                   ),
           }
     );
-    // Then the server's own view, once it has the change.
+    // Then the server's own view, once it has the change: quietly, keeping the pages shown.
     void api
       .patch(`/api/notifications`, ids === 'all' ? { all: true } : { ids })
-      .then(() => load())
+      .then(() => follow.nudge())
       .catch(() => undefined);
   };
 
@@ -176,7 +208,7 @@ export default function Activity() {
           refreshing={refreshing}
           onRefresh={async () => {
             setRefreshing(true);
-            await load();
+            await follow.refresh();
             setRefreshing(false);
           }}
           tintColor={t.colors.accent}
@@ -245,7 +277,12 @@ export default function Activity() {
               gap: t.space(2),
             }}
           >
-            <AsOf loadedAt={list.loadedAt} offline={list.offline} />
+            {/* The rest of the row, after the button: "As of", "Offline …" or "🟢 Live" wraps in it (the
+                Heading inside fills what it is given, so it is given a width), and the button is never
+                pushed off a narrow phone. */}
+            <View testID="activity-as-of" style={{ flex: 1 }}>
+              <AsOf loadedAt={list.loadedAt} offline={list.offline} live={follow.live && !list.offline && !list.stale} />
+            </View>
             {list.unread > 0 && !list.offline ? (
               <Tap
                 track="activity.mark_all_read"
@@ -253,6 +290,7 @@ export default function Activity() {
                 onPress={() => markRead('all')}
                 style={{
                   minHeight: 44,
+                  flexShrink: 0,
                   flexDirection: 'row',
                   alignItems: 'center',
                   gap: t.space(1),

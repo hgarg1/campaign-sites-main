@@ -11,27 +11,14 @@
  * thrown error keeps what is shown; the top bar's indicator says it is retrying.
  */
 import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { CADENCE_MS, CONNECTED_MS, MIN_GAP_MS, type Cadence } from '@campaignsites/api-types/live-timing';
 import { isPublished, topicMatches } from '@/lib/live-topics';
 import { listenLive, liveSocketState, onLiveSocketState } from './socket';
 
-export type Cadence = 'fast' | 'working' | 'normal' | 'slow';
 export type LiveState = 'live' | 'paused' | 'retrying' | 'signed-out' | 'forbidden';
 
-/**
- * Milliseconds. `fast`: a run that reports step-by-step progress (a build).
- * `working` starts here and eases up to `normal`.
- */
-/** No two refreshes of one loader start closer than this, whatever asks for them. */
-export const MIN_GAP_MS = 2_000;
-
-export const CADENCE_MS = { fast: 3_000, working: 4_000, normal: 15_000, slow: 30_000, maxBackoff: 60_000, jitter: 2_000 } as const;
-
-/**
- * PUSH-4 (P6): the safety poll while the tab's live socket is up, for a loader with topics; a change
- * arrives by the socket. `fast` stays until the build workflow publishes each stage (PUSH-7).
- */
-// `fast` (a build reporting stage by stage) relaxes too, now the build workflow publishes each stage (P6, PUSH-7).
-export const CONNECTED_MS = { fast: 30_000, working: 30_000, normal: 60_000, slow: 120_000 } as const;
+/** The cadences, the minimum gap and the relaxed poll while connected (P6) are shared with the phone app (PUSH-9). */
+export { CADENCE_MS, CONNECTED_MS, MIN_GAP_MS, type Cadence };
 
 /**
  * Thrown by a loader (or `liveJson`) when the session ended (401: refreshing stops) or access

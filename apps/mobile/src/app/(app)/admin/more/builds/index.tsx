@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { MobileAdminBuildQueue, MobileAdminBuildRunList, MobileAdminBuildShow } from '@campaignsites/api-types';
 import { ADMIN, SIGN } from '@campaignsites/design-tokens';
+import { topics } from '@campaignsites/api-types/live-topics';
 import { AsOf } from '@/components/AsOf';
 import { RunOutcome } from '@/components/AdminStatus';
 import { Choice, Choices } from '@/components/Choices';
@@ -31,7 +32,7 @@ export default function AdminBuilds() {
   const edges = useScreenEdges();
   const [show, setShow] = useState<MobileAdminBuildShow>('all');
   const path = `/api/mobile/admin/builds?show=${show}`;
-  const { load, refreshing, refresh } = useAdminLoad<MobileAdminBuildRunList>(path);
+  const { load, refreshing, refresh, live } = useAdminLoad<MobileAdminBuildRunList>(path, { topics: [topics.admin.jobs] });
   // What is shown answers an earlier choice until this one's answer comes; if it can't come, that's said.
   const switching = load.status === 'ready' && load.path !== path;
   const stuck = switching && (load.offline || Boolean(load.problem));
@@ -55,7 +56,7 @@ export default function AdminBuilds() {
           <Heading emoji={ADMIN.builds} kind="largeTitle">
             Website builds
           </Heading>
-          {load.status === 'ready' ? <AsOf loadedAt={load.loadedAt} offline={load.offline} /> : null}
+          {load.status === 'ready' ? <AsOf loadedAt={load.loadedAt} offline={load.offline} live={live} /> : null}
         </View>
         {load.status === 'ready' ? <Queue list={load.data} /> : null}
         <Choices label="Show">

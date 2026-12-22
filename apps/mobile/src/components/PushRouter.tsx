@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import * as Notifications from 'expo-notifications';
-import { configureForeground, currentPushState } from '@/lib/push';
+import { configureForeground, currentPushState, refreshOnArrival } from '@/lib/push';
 import { targetFor } from '@/lib/notification-link';
 import { useOpenTarget } from '@/lib/open-target';
 import { useSession } from '@/lib/session';
@@ -10,7 +10,8 @@ configureForeground();
 /**
  * Native only (not the web preview). A tapped push opens its item, also when
  * it launched the app. If notifications are allowed, the token is registered
- * again on each sign-in, since a phone's token can change.
+ * again on each sign-in, since a phone's token can change. PUSH-10: one that
+ * arrives while the app is open refreshes the screen showing its item.
  */
 export function PushRouter() {
   const { api } = useSession();
@@ -21,6 +22,8 @@ export function PushRouter() {
   useEffect(() => {
     void currentPushState(api).catch(() => undefined);
   }, [api]);
+
+  useEffect(() => refreshOnArrival(), []);
 
   const id = response?.notification.request.identifier ?? null;
   useEffect(() => {

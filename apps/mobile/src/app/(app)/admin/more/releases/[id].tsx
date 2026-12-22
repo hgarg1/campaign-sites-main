@@ -3,6 +3,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { MobileAdminBuild, MobileAdminRelease, MobileAdminSubmission } from '@campaignsites/api-types';
 import { ADMIN, SIGN } from '@campaignsites/design-tokens';
+import { topics } from '@campaignsites/api-types/live-topics';
 import { AsOf } from '@/components/AsOf';
 import { ReleaseStatus } from '@/components/AdminStatus';
 import { Titled } from '@/components/HeaderTitle';
@@ -43,7 +44,10 @@ export default function AdminRelease() {
   const edges = useScreenEdges();
   const { id, kind, from } = useLocalSearchParams<{ id: string; kind?: string; from?: string }>();
   const k: Kind = kind === 'submissions' ? 'submissions' : 'builds';
-  const { load, refreshing, refresh } = useAdminLoad<MobileAdminRelease>(`/api/mobile/admin/releases/${encodeURIComponent(id ?? '')}?kind=${k}`);
+  const { load, refreshing, refresh, live } = useAdminLoad<MobileAdminRelease>(`/api/mobile/admin/releases/${encodeURIComponent(id ?? '')}?kind=${k}`, {
+    topics: [topics.admin.mobile],
+    cadence: 'slow',
+  });
   // Back to the one this was opened from, rather than stacking the same two screens again and again.
   const go = (to: string, of: Kind) =>
     to === from ? router.back() : router.push(`/admin/more/releases/${encodeURIComponent(to)}?kind=${of}&from=${encodeURIComponent(id ?? '')}`);
@@ -76,9 +80,9 @@ export default function AdminRelease() {
               </Heading>
             ) : null}
             {load.data.kind === 'builds' ? (
-              <BuildView build={load.data.build} submissions={load.data.submissions} loadedAt={load.loadedAt} offline={load.offline} go={go} />
+              <BuildView build={load.data.build} submissions={load.data.submissions} loadedAt={load.loadedAt} offline={load.offline} live={live} go={go} />
             ) : (
-              <SubmissionView submission={load.data.submission} build={load.data.build} loadedAt={load.loadedAt} offline={load.offline} go={go} />
+              <SubmissionView submission={load.data.submission} build={load.data.build} loadedAt={load.loadedAt} offline={load.offline} live={live} go={go} />
             )}
           </>
         )}
@@ -87,7 +91,7 @@ export default function AdminRelease() {
   );
 }
 
-type Shown = { loadedAt: number; offline?: boolean; go: (id: string, of: Kind) => void };
+type Shown = { loadedAt: number; offline?: boolean; live: boolean; go: (id: string, of: Kind) => void };
 
 /** Why it failed, in Expo's words: text under a heading, not a heading itself. */
 function Failure({ error }: { error: string }) {
@@ -101,7 +105,7 @@ function Failure({ error }: { error: string }) {
   );
 }
 
-function BuildView({ build: b, submissions, loadedAt, offline, go }: { build: MobileAdminBuild; submissions: MobileAdminSubmission[] } & Shown) {
+function BuildView({ build: b, submissions, loadedAt, offline, live, go }: { build: MobileAdminBuild; submissions: MobileAdminSubmission[] } & Shown) {
   const t = useTheme();
   const distribution = distributionWord(b);
   return (
@@ -111,7 +115,7 @@ function BuildView({ build: b, submissions, loadedAt, offline, go }: { build: Mo
           {buildTitle(b)}
         </Heading>
         <ReleaseStatus status={b.status} />
-        <AsOf loadedAt={loadedAt} offline={offline} />
+        <AsOf loadedAt={loadedAt} offline={offline} live={live} />
       </View>
       {b.error ? <Failure error={b.error} /> : null}
       <Card>
@@ -164,7 +168,7 @@ function BuildView({ build: b, submissions, loadedAt, offline, go }: { build: Mo
   );
 }
 
-function SubmissionView({ submission: s, build, loadedAt, offline, go }: { submission: MobileAdminSubmission; build: MobileAdminBuild | null } & Shown) {
+function SubmissionView({ submission: s, build, loadedAt, offline, live, go }: { submission: MobileAdminSubmission; build: MobileAdminBuild | null } & Shown) {
   const t = useTheme();
   return (
     <>
@@ -173,7 +177,7 @@ function SubmissionView({ submission: s, build, loadedAt, offline, go }: { submi
           {submissionTitle(s)}
         </Heading>
         <ReleaseStatus status={s.status} />
-        <AsOf loadedAt={loadedAt} offline={offline} />
+        <AsOf loadedAt={loadedAt} offline={offline} live={live} />
       </View>
       {s.error ? <Failure error={s.error} /> : null}
       <Card>

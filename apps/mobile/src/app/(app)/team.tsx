@@ -1,10 +1,11 @@
 import { useCallback, useState } from 'react';
 import { RefreshControl, ScrollView, Share, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
 import type { InviteResult, MemberRole, TeamInvite, TeamMember } from '@campaignsites/api-types';
+import { topics } from '@campaignsites/api-types/live-topics';
 import { AREA, SIGN } from '@campaignsites/design-tokens';
 import { Button, Card, Field, Heading, KeyboardSafe, T, Tap, usePageStyle } from '@/components/ui';
 import { StatusChip } from '@/components/status';
+import { failedWith, isRefusal, useLiveRefresh, type Loader } from '@/lib/live-load';
 import { useSession } from '@/lib/session';
 import { useWorkspace } from '@/lib/workspace';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -49,24 +50,36 @@ export default function TeamScreen() {
   const [email, setEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<MemberRole>('MEMBER');
 
-  const fetchTeam = useCallback(async () => {
-    if (!base) return;
-    try {
-      const [members, invites] = await Promise.all([
-        api.get<{ data: TeamMember[] }>(`${base}/members`),
-        manages ? api.get<{ data: TeamInvite[] }>(`${base}/invites`) : Promise.resolve({ data: [] as TeamInvite[] }),
-      ]);
-      setLoad({ status: 'ready', data: { members: members.data, invites: invites.data, at: Date.now() } });
-    } catch (e) {
-      setLoad({ status: 'error', message: e instanceof Error ? e.message : 'Could not load the team.' });
-    }
-  }, [api, base, manages]);
-
-  useFocusEffect(
-    useCallback(() => {
-      void fetchTeam();
-    }, [fetchTeam]),
+  const fetchIt = useCallback<Loader>(
+    async (quiet, held) => {
+      if (!base) return 'ok';
+      try {
+        const [members, invites] = await Promise.all([
+          api.get<{ data: TeamMember[] }>(`${base}/members`),
+          manages ? api.get<{ data: TeamInvite[] }>(`${base}/invites`) : Promise.resolve({ data: [] as TeamInvite[] }),
+        ]);
+        if (quiet && held()) return 'held';
+        setLoad({ status: 'ready', data: { members: members.data, invites: invites.data, at: Date.now() } });
+        return 'ok';
+      } catch (e) {
+        if (quiet && held()) return 'held';
+        // A quiet refresh keeps what is shown, unless the server refused it (removed, say).
+        setLoad((prev) => (prev.status === 'ready' && quiet && !isRefusal(e) ? prev : { status: 'error', message: e instanceof Error ? e.message : 'Could not load the team.' }));
+        return failedWith(e);
+      }
+    },
+    [api, base, manages],
   );
+
+  // PUSH-10: loaded on coming to it, then it follows the team (and its roles, as the web's team page)
+  // while in front. Held while the person is in the middle of something: an invite being written or
+  // sent, a member's choices open, a confirmation up, or a change on its way.
+  const editing = email.trim() !== '' || inviting || open !== null || confirm !== null || busy;
+  const follow = useLiveRefresh(current ? [topics.org(current.id).team, topics.org(current.id).roles] : [], fetchIt, {
+    key: `team:${base ?? ''}:${manages}`,
+    paused: editing,
+  });
+  const fetchTeam = follow.refresh;
 
   const refresh = async () => {
     setRefreshing(true);

@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { MobileAdminBuildRunDetail, MobileAdminBuildStage } from '@campaignsites/api-types';
 import { ADMIN, SIGN } from '@campaignsites/design-tokens';
+import { topics } from '@campaignsites/api-types/live-topics';
 import { AsOf } from '@/components/AsOf';
 import { RunOutcome, StageStatus, stageWord } from '@/components/AdminStatus';
 import { Titled } from '@/components/HeaderTitle';
@@ -52,7 +54,16 @@ export default function AdminBuild() {
   const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   const { me } = useAdminAccess();
   const canSeeWebsites = (me?.can ?? []).includes('websites');
-  const { load, refreshing, refresh } = useAdminLoad<MobileAdminBuildRunDetail>(`/api/mobile/admin/builds/${encodeURIComponent(id ?? '')}`);
+  const [running, setRunning] = useState(false);
+  const { load, refreshing, refresh, live } = useAdminLoad<MobileAdminBuildRunDetail>(`/api/mobile/admin/builds/${encodeURIComponent(id ?? '')}`, {
+    // Every stage's start and end publishes the platform's jobs (PUSH-7).
+    topics: [topics.admin.jobs],
+    // Step by step while it runs, as the web's build job page.
+    cadence: running ? 'fast' : 'normal',
+  });
+  // The cadence follows what it loaded (set while drawing, as React suggests for state that follows other state).
+  const nowRunning = load.status === 'ready' && load.data.outcome === 'running';
+  if (nowRunning !== running) setRunning(nowRunning);
   const openWebsite = (websiteId: string) =>
     websiteId === from ? router.back() : router.push(`/admin/more/websites/${encodeURIComponent(websiteId)}?from=${encodeURIComponent(id ?? '')}`);
   const ended = load.status === 'ready' ? whyItEnded(load.data) : null;
@@ -88,10 +99,10 @@ export default function AdminBuild() {
                 {load.data.website.name}
               </Heading>
               <RunOutcome outcome={load.data.outcome} />
-              <AsOf loadedAt={load.loadedAt} offline={load.offline} />
+              <AsOf loadedAt={load.loadedAt} offline={load.offline} live={live} />
               {load.data.outcome === 'running' ? (
                 <T kind="footnote" tone="caption">
-                  Pull down to see its progress.
+                  Its progress shows here as it runs.
                 </T>
               ) : null}
             </View>

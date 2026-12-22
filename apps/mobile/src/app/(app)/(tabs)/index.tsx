@@ -10,7 +10,7 @@ import { openAdmin } from '@/lib/admin-access';
 import { AsOf } from '@/components/AsOf';
 import { PasskeyOffer } from '@/components/PasskeyOffer';
 import { useSession } from '@/lib/session';
-import { useWorkspace } from '@/lib/workspace';
+import { useFollowOverview, useWorkspace } from '@/lib/workspace';
 import { useTheme } from '@/theme/ThemeProvider';
 import { useOpenItem } from '@/lib/split';
 
@@ -26,14 +26,16 @@ export default function Home() {
   const edges = useScreenEdges();
   const router = useRouter();
   const { state, refreshMe } = useSession();
-  const { current, overview, reload } = useWorkspace();
+  const { current, overview } = useWorkspace();
   const [refreshing, setRefreshing] = useState(false);
+  // PUSH-10: while Home is in front it follows the campaign's changes.
+  const follow = useFollowOverview();
   if (state.status !== 'signedIn') return null;
   const firstName = (state.me?.name ?? state.session.user.name ?? '').split(' ')[0];
 
   const refresh = async () => {
     setRefreshing(true);
-    await Promise.all([refreshMe().catch(() => undefined), reload()]);
+    await Promise.all([refreshMe().catch(() => undefined), follow.refresh()]);
     setRefreshing(false);
   };
 
@@ -83,7 +85,7 @@ export default function Home() {
             <T tone="secondary">Loading {current.name}…</T>
           ) : (
             <>
-              {overview.status === 'ready' ? <AsOf loadedAt={overview.loadedAt} offline={overview.offline} /> : null}
+              {overview.status === 'ready' ? <AsOf loadedAt={overview.loadedAt} offline={overview.offline} live={follow.live} /> : null}
               <PasskeyOffer where="home" />
               <Heading emoji={SIGN.attention}>Needs you now</Heading>
               {nothing ? (

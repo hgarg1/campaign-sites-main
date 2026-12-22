@@ -2,6 +2,7 @@ import { RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { MobileAdminAlert, MobileAdminAlerts, MobileAdminService } from '@campaignsites/api-types';
 import { ADMIN, SIGN } from '@campaignsites/design-tokens';
+import { topics } from '@campaignsites/api-types/live-topics';
 import { AsOf } from '@/components/AsOf';
 import { CAUTION, StatusChip } from '@/components/status';
 import { Card, Emoji, Heading, KeyboardSafe, T, usePageStyle, useScreenEdges } from '@/components/ui';
@@ -40,7 +41,12 @@ export default function AdminAlerts() {
   const t = useTheme();
   const page = usePageStyle();
   const edges = useScreenEdges();
-  const { load, refreshing, refresh } = useAdminLoad<MobileAdminAlerts>('/api/mobile/admin/alerts');
+  const { load, refreshing, refresh, live } = useAdminLoad<MobileAdminAlerts>('/api/mobile/admin/alerts', {
+    // The services' health and open alerts, and failed builds (as the web's Monitoring and Build Jobs).
+    topics: [topics.admin.monitoring, topics.admin.jobs],
+    // Its health checks are heavy, and `admin:monitoring` isn't published by every writer yet.
+    cadence: 'slow',
+  });
 
   return (
     <SafeAreaView edges={edges} style={{ flex: 1, backgroundColor: t.colors.background }}>
@@ -55,7 +61,7 @@ export default function AdminAlerts() {
               Alerts
             </Heading>
             {/* First, so stale alerts never pass for live (§5.5). */}
-            {load.status === 'ready' ? <AsOf loadedAt={load.loadedAt} offline={load.offline} /> : null}
+            {load.status === 'ready' ? <AsOf loadedAt={load.loadedAt} offline={load.offline} live={live} /> : null}
           </View>
 
           {load.status === 'loading' ? (

@@ -1,10 +1,11 @@
 import { useCallback, useState } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
 import type { CastVote, ProposalDetail as ProposalData } from '@campaignsites/api-types';
 import { SIGN, STAGE } from '@campaignsites/design-tokens';
 import { Button, Card, Field, Heading, KeyboardSafe, T, usePageStyle } from '@/components/ui';
 import { StatusChip } from '@/components/status';
+import { topics } from '@campaignsites/api-types/live-topics';
+import { failedWith, isRefusal, useLiveRefresh, type Loader } from '@/lib/live-load';
 import { actionLabel, closesIn } from '@/lib/proposals';
 import { useSession } from '@/lib/session';
 import { useWorkspace } from '@/lib/workspace';
@@ -58,26 +59,37 @@ export function ProposalDetail({
   const [justVoted, setJustVoted] = useState<Decision | null>(null);
   const orgId = current?.id;
 
-  const fetchProposal = useCallback(async () => {
-    if (!orgId || !id) return;
-    try {
-      const proposal = await api.get<ProposalData>(
-        `/api/tenant/${encodeURIComponent(orgId)}/governance/${encodeURIComponent(id)}`
-      );
-      setLoad({ status: 'ready', proposal });
-    } catch (e) {
-      setLoad({
-        status: 'error',
-        message: e instanceof Error ? e.message : 'Could not load this proposal.',
-      });
-    }
-  }, [api, orgId, id]);
-
-  useFocusEffect(
-    useCallback(() => {
-      void fetchProposal();
-    }, [fetchProposal])
+  const fetchIt = useCallback<Loader>(
+    async (quiet, held) => {
+      if (!orgId || !id) return 'ok';
+      try {
+        const proposal = await api.get<ProposalData>(
+          `/api/tenant/${encodeURIComponent(orgId)}/governance/${encodeURIComponent(id)}`
+        );
+        if (quiet && held()) return 'held';
+        setLoad({ status: 'ready', proposal });
+        return 'ok';
+      } catch (e) {
+        if (quiet && held()) return 'held';
+        // A quiet refresh keeps what is shown, unless the server refused it.
+        setLoad((prev) =>
+          prev.status === 'ready' && quiet && !isRefusal(e)
+            ? prev
+            : { status: 'error', message: e instanceof Error ? e.message : 'Could not load this proposal.' }
+        );
+        return failedWith(e);
+      }
+    },
+    [api, orgId, id]
   );
+
+  // PUSH-10: it follows the campaign's votes while in front, but not while a vote is being cast:
+  // the confirmation and its comment stay as they are, and a change heard meanwhile loads after.
+  const follow = useLiveRefresh(orgId ? [topics.org(orgId).governance] : [], fetchIt, {
+    key: `proposal:${orgId ?? ''}:${id}`,
+    paused: pending !== null || busy,
+  });
+  const fetchProposal = follow.refresh;
 
   const cast = async (decision: Decision) => {
     if (!orgId || !id) return;

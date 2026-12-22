@@ -1,10 +1,11 @@
 import { useCallback, useState } from 'react';
 import { Linking, RefreshControl, ScrollView, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
 import type { MobileContribution, MobileContributions } from '@campaignsites/api-types';
+import { topics } from '@campaignsites/api-types/live-topics';
 import { SIGN } from '@campaignsites/design-tokens';
 import { Button, Card, Emoji, Heading, T, Tap, usePageStyle } from '@/components/ui';
 import { apiUrl } from '@/lib/config';
+import { failedWith, isRefusal, useLiveRefresh, type Loader } from '@/lib/live-load';
 import { ago } from '@/lib/open-target';
 import { usePrivateScreen } from '@/lib/private-screen';
 import { useSensitiveLock } from '@/lib/sensitive-lock';
@@ -45,22 +46,34 @@ export default function Contributions() {
   const [refreshing, setRefreshing] = useState(false);
   const [range, setRange] = useState<Window>('week');
 
-  const fetchData = useCallback(async () => {
-    if (!current) return;
-    try {
-      const data = await api.get<MobileContributions>(`/api/tenant/${encodeURIComponent(current.id)}/mobile/contributions`);
-      setLoad({ status: 'ready', data, at: Date.now() });
-    } catch (e) {
-      setLoad({ status: 'error', message: e instanceof Error ? e.message : 'Could not load contributions.' });
-    }
-  }, [api, current]);
+  const orgId = current?.id;
+  const fetchIt = useCallback<Loader>(
+    async (quiet, held) => {
+      if (!orgId) return 'ok';
+      try {
+        const data = await api.get<MobileContributions>(`/api/tenant/${encodeURIComponent(orgId)}/mobile/contributions`);
+        if (quiet && held()) return 'held';
+        setLoad({ status: 'ready', data, at: Date.now() });
+        return 'ok';
+      } catch (e) {
+        if (quiet && held()) return 'held';
+        // A quiet refresh keeps what is shown, unless the server refused it.
+        setLoad((prev) => (prev.status === 'ready' && quiet && !isRefusal(e) ? prev : { status: 'error', message: e instanceof Error ? e.message : 'Could not load contributions.' }));
+        return failedWith(e);
+      }
+    },
+    [api, orgId],
+  );
 
   const open = lock.state === 'open' || lock.state === 'unprotected';
-  useFocusEffect(
-    useCallback(() => {
-      if (open) void fetchData();
-    }, [open, fetchData]),
-  );
+  // PUSH-10: loaded once unlocked, then it follows what comes in while in front. Locked, it neither
+  // loads, polls nor listens; hidden (the app leaving the front), it holds.
+  const follow = useLiveRefresh(orgId ? [topics.org(orgId).contributions] : [], fetchIt, {
+    key: `contributions:${orgId ?? ''}`,
+    enabled: open,
+    paused: lock.hidden,
+  });
+  const fetchData = follow.refresh;
 
   if (!open || lock.hidden) {
     return (

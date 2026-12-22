@@ -5,6 +5,7 @@ import type { NotificationSettings } from '@campaignsites/api-types';
 import { AREA, SIGN } from '@campaignsites/design-tokens';
 import { Button, Card, Heading, T, usePageStyle } from '@/components/ui';
 import { GROUP_EMOJI } from '@/lib/emoji';
+import { failedWith, isRefusal, useLiveRefresh, type Loader } from '@/lib/live-load';
 import { NOTIFICATION_GROUPS as GROUPS } from '@/lib/notification-kinds';
 import { currentPushState, type PushState } from '@/lib/push';
 import { useSession } from '@/lib/session';
@@ -27,23 +28,40 @@ export default function NotificationPreferences() {
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const [error, setError] = useState<string | null>(null);
   const [phone, setPhone] = useState<PushState | null>(null);
+  /** Changes on their way to the server: a toggle shown before it is saved. */
+  const [saving, setSaving] = useState(0);
 
-  const fetchSettings = useCallback(async () => {
-    try {
-      setLoad({ status: 'ready', settings: await api.get<NotificationSettings>('/api/notifications/settings') });
-    } catch (e) {
-      setLoad({ status: 'error', message: e instanceof Error ? e.message : 'Could not load your notification settings.' });
-    }
-  }, [api]);
+  const fetchIt = useCallback<Loader>(
+    async (quiet, held) => {
+      try {
+        const settings = await api.get<NotificationSettings>('/api/notifications/settings');
+        if (quiet && held()) return 'held';
+        setLoad({ status: 'ready', settings });
+        return 'ok';
+      } catch (e) {
+        if (quiet && held()) return 'held';
+        // A quiet refresh keeps what is shown, unless the server refused it.
+        setLoad((prev) => (prev.status === 'ready' && quiet && !isRefusal(e) ? prev : { status: 'error', message: e instanceof Error ? e.message : 'Could not load your notification settings.' }));
+        return failedWith(e);
+      }
+    },
+    [api],
+  );
+
+  // PUSH-10: loaded on coming to it, then looked at again slowly while in front (a change on the
+  // web, or on another phone); never over a toggle that is still being saved. It listens for no
+  // topic: the settings route publishes the person's notifications topic, which every new
+  // notification also does, and the web's settings page doesn't listen either.
+  const follow = useLiveRefresh([], fetchIt, { key: 'notification-settings', paused: saving > 0, cadence: 'slow' });
+  const fetchSettings = follow.refresh;
 
   // On focus: coming back from the phone's settings may have changed its permission.
   useFocusEffect(
     useCallback(() => {
-      void fetchSettings();
       void currentPushState(api)
         .then(setPhone)
         .catch(() => setPhone(null));
-    }, [api, fetchSettings]),
+    }, [api]),
   );
 
   const change = async (next: Partial<NotificationSettings>) => {
@@ -51,12 +69,15 @@ export default function NotificationPreferences() {
     const before = load.settings;
     setLoad({ status: 'ready', settings: { ...before, ...next } });
     setError(null);
+    setSaving((n) => n + 1);
     try {
       const saved = await api.patch<NotificationSettings>('/api/notifications/settings', next);
       setLoad({ status: 'ready', settings: saved });
     } catch (e) {
       setLoad({ status: 'ready', settings: before });
       setError(e instanceof Error ? e.message : 'That change wasn’t saved. Try again.');
+    } finally {
+      setSaving((n) => n - 1);
     }
   };
 

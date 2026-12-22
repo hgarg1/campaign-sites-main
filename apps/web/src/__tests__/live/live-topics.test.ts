@@ -1,12 +1,19 @@
 /**
  * PUSH-2: one vocabulary of change topics. The builders give the names the web has always used;
  * and no topic is written by hand anywhere else, so a published name can't drift from a listened one.
+ * PUSH-9: the names live in packages/api-types (`@campaignsites/api-types/live-topics`), shared
+ * with the phone app, whose source is held to the same rule.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { asOwnTopic, isTopic, topicMatches, topics } from '@/lib/live-topics';
 
 const SRC = join(__dirname, '..', '..');
+/** The phone app's source, and the shared package that holds the names. */
+const APP_SRC = join(SRC, '..', '..', 'mobile', 'src');
+const PACKAGE_SRC = join(SRC, '..', '..', '..', 'packages', 'api-types', 'src');
+/** The one file where topic strings are written. */
+const VOCABULARY = 'packages/api-types/src/live-topics.ts';
 
 function sourceFiles(dir: string): string[] {
   const out: string[] = [];
@@ -84,19 +91,29 @@ describe('topic names (PUSH-2)', () => {
     expect(topicMatches('org:1', 'org:10')).toBe(false);
   });
 
-  it('no topic is written by hand outside lib/live-topics', () => {
+  it('no topic is written by hand outside the shared vocabulary, in the web or the app', () => {
     const offenders: string[] = [];
-    for (const file of sourceFiles(SRC)) {
-      const rel = relative(SRC, file).split(sep).join('/');
-      if (rel === 'lib/live-topics.ts' || rel === 'lib/live/index.ts') continue;
-      const src = readFileSync(file, 'utf8');
+    const files = [
+      ...sourceFiles(SRC).map((file) => `apps/web/src/${relative(SRC, file).split(sep).join('/')}`),
+      ...sourceFiles(APP_SRC).map((file) => `apps/mobile/src/${relative(APP_SRC, file).split(sep).join('/')}`),
+      ...sourceFiles(PACKAGE_SRC).map((file) => `packages/api-types/src/${relative(PACKAGE_SRC, file).split(sep).join('/')}`),
+    ];
+    // The app is read too: a hand-written topic on one of its screens fails here.
+    expect(files.filter((f) => f.startsWith('apps/mobile/src/app/')).length).toBeGreaterThan(10);
+    for (const rel of files) {
+      if (rel === VOCABULARY || rel === 'apps/web/src/lib/live/index.ts') continue;
+      const src = readFileSync(join(SRC, '..', '..', '..', rel), 'utf8');
       for (const expr of topicExpressions(src)) if (TOPIC_LITERAL.test(expr.replace(/\/\/.*$/gm, ''))) offenders.push(`${rel}: ${expr.trim().slice(0, 80)}`);
-      if (/from '@\/lib\/live([/-][a-z]+)?'/.test(src)) {
+      if (/from '(@\/lib\/live([/-][a-z]+)?|@campaignsites\/api-types\/live-topics|\.\/live(-[a-z]+)?)'/.test(src)) {
         const hit = src.match(HAND_WRITTEN);
         if (hit) offenders.push(`${rel}: ${hit[0]}`);
       }
     }
     expect(offenders).toEqual([]);
+  });
+
+  it('the web reads the names from the shared package', () => {
+    expect(readFileSync(join(SRC, 'lib', 'live-topics.ts'), 'utf8')).toContain("export * from '@campaignsites/api-types/live-topics';");
   });
 
   it('the guard reads server publishes and JSX props too', () => {
@@ -106,6 +123,9 @@ describe('topic names (PUSH-2)', () => {
     expect(seen('publishSoon(topics.admin.users);')).toBe(false);
     expect(seen("publishSoon(...(d.status === 'APPROVED' ? [topics.admin.websites] : []));")).toBe(false);
     expect(seen("announceChange('notifications');")).toBe(true);
+    // The app's screens name theirs in useAdminLoad's options.
+    expect(seen("useAdminLoad(path, { topics: ['admin:users'] })")).toBe(true);
+    expect(seen('useAdminLoad(path, { topics: [topics.admin.user(id)], paused: open })')).toBe(false);
   });
 });
 

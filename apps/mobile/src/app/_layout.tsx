@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SIGN } from '@campaignsites/design-tokens';
 import { Button, Heading, Screen, T } from '@/components/ui';
+import { LiveSession } from '@/lib/live-session';
 import { SessionProvider } from '@/lib/session';
 import { describeUse, initCrashReports, reportError, screenName, screenView, startTelemetry, textSize } from '@/lib/telemetry';
 import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
@@ -41,6 +42,8 @@ function Root() {
     <>
       <StatusBar style={t.mode === 'dark' ? 'light' : 'dark'} />
       <UsageTracker />
+      {/* PUSH-9: the app's one live socket follows the session. */}
+      <LiveSession />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.colors.background } }} />
     </>
   );

@@ -27,26 +27,13 @@
  * shown again or a new page too, so focus and navigation can't hammer the ticket.
  */
 
+import { SOCKET_MS } from '@campaignsites/api-types/live-timing';
 import { topicMatches } from '@/lib/live-topics';
 
 export type LiveSocketState = 'off' | 'connecting' | 'live';
 
-export const SOCKET_MS = {
-  jitter: 3_000,
-  backoffMin: 1_000,
-  backoffMax: 30_000,
-  busDown: 30_000,
-  /** Live updates are off here (503): ask again in a while. */
-  off: 5 * 60_000,
-  /** A tab hidden this long closes its socket; it reopens when shown. */
-  hidden: 5 * 60_000,
-  /** With nothing listening (between pages) it waits this long before closing. */
-  idle: 10_000,
-  /** Nothing heard this long (the server says it's alive every 25 s): the socket is dead. */
-  silence: 60_000,
-  /** A ticket that hasn't come back by now isn't coming. */
-  ticket: 10_000,
-} as const;
+/** The waits, shared with the phone app's socket (PUSH-9). */
+export { SOCKET_MS };
 
 type Listener = { topics: readonly string[]; onChange: () => void };
 

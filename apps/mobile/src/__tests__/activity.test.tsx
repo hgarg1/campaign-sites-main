@@ -166,7 +166,7 @@ describe('Activity', () => {
     const { api } = fakeApi([]);
     const view = await renderActivity(api);
     expect(await screen.findByRole('button', { name: 'Open settings' })).toBeTruthy();
-    view.unmount();
+    await view.unmount();
     mockPushState.current = 'unconfigured';
     await renderActivity(fakeApi([]).api);
     expect(await screen.findByText('This build of the app can’t receive notifications.')).toBeTruthy();

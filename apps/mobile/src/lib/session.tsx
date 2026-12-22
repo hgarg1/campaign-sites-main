@@ -59,8 +59,10 @@ export function SessionProvider({ children, apiOverride }: { children: ReactNode
     resetTelemetry();
     // Nor do they inherit this person's unlocked donor details.
     resetSensitiveLock();
-    await deleteSecure(SESSION_KEY).catch(() => undefined);
+    // Signed out at once: the screens go now, not after the store answers (each would otherwise
+    // draw its own 401 as an error meanwhile).
     setState({ status: 'signedOut', notice });
+    await deleteSecure(SESSION_KEY).catch(() => undefined);
   }, [holder]);
 
   const api = useMemo(

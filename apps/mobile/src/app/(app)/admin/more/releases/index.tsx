@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { MobileAdminReleaseList } from '@campaignsites/api-types';
 import { ADMIN, SIGN } from '@campaignsites/design-tokens';
+import { topics } from '@campaignsites/api-types/live-topics';
 import { AsOf } from '@/components/AsOf';
 import { PLATFORM, ReleaseStatus } from '@/components/AdminStatus';
 import { buildRowLabel, buildTitle, started, submissionRowLabel, submissionTitle } from '@/lib/admin-releases';
@@ -33,7 +34,7 @@ export default function AdminReleases() {
   const [kind, setKind] = useState<Kind>('builds');
   const [platform, setPlatform] = useState<Platform>('all');
   const path = `/api/mobile/admin/releases?kind=${kind}${platform === 'all' ? '' : `&platform=${platform}`}`;
-  const { load, refreshing, refresh } = useAdminLoad<MobileAdminReleaseList>(path);
+  const { load, refreshing, refresh, live } = useAdminLoad<MobileAdminReleaseList>(path, { topics: [topics.admin.mobile], cadence: 'slow' });
   // What is shown answers an earlier choice until this one's answer comes; if it can't come, that's said.
   const switching = load.status === 'ready' && load.path !== path;
   const stuck = switching && (load.offline || Boolean(load.problem));
@@ -55,7 +56,7 @@ export default function AdminReleases() {
           <Heading emoji={ADMIN.mobile} kind="largeTitle">
             App releases
           </Heading>
-          {load.status === 'ready' ? <AsOf loadedAt={load.loadedAt} offline={load.offline} /> : null}
+          {load.status === 'ready' ? <AsOf loadedAt={load.loadedAt} offline={load.offline} live={live} /> : null}
         </View>
         <Choices label="Show">
           <Choice label="Builds" selected={kind === 'builds'} track="admin_releases.builds" onPress={() => ((chosen.current = true), setKind('builds'))} />

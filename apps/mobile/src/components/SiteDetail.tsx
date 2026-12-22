@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Linking, Platform, RefreshControl, ScrollView, Share, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
 import type { PreviewLink, SiteRelease, SiteReleases } from '@campaignsites/api-types';
+import { topics } from '@campaignsites/api-types/live-topics';
 import { AREA, SIGN, STAGE } from '@campaignsites/design-tokens';
 import { Button, Card, Field, Heading, KeyboardSafe, T, usePageStyle } from '@/components/ui';
 import { SiteStatus, StatusChip } from '@/components/status';
 import { apiUrl } from '@/lib/config';
+import { failedWith, isRefusal, useLiveRefresh, type Loader } from '@/lib/live-load';
 import { ago } from '@/lib/open-target';
 import {
   additionsWaiting,
@@ -93,7 +94,7 @@ export function SiteDetail({ id }: { id: string }) {
   const t = useTheme();
   const page = usePageStyle();
   const { api } = useSession();
-  const { current, overview, reload } = useWorkspace();
+  const { current, overview, reload, refreshOverview } = useWorkspace();
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const [refreshing, setRefreshing] = useState(false);
   const [confirm, setConfirm] = useState<Confirm>(null);
@@ -116,23 +117,44 @@ export function SiteDetail({ id }: { id: string }) {
       ? `/api/tenant/${encodeURIComponent(orgId)}/websites/${encodeURIComponent(id)}`
       : null;
 
-  const fetchReleases = useCallback(async () => {
-    if (!base) return;
-    try {
-      setLoad({ status: 'ready', data: await api.get<SiteReleases>(`${base}/releases`) });
-    } catch (e) {
-      setLoad({
-        status: 'error',
-        message: e instanceof Error ? e.message : 'Could not load this site.',
-      });
-    }
-  }, [api, base]);
-
-  useFocusEffect(
-    useCallback(() => {
-      void fetchReleases();
-    }, [fetchReleases])
+  const fetchIt = useCallback<Loader>(
+    async (quiet, held) => {
+      if (!base) return 'ok';
+      try {
+        const data = await api.get<SiteReleases>(`${base}/releases`);
+        if (quiet && held()) return 'held';
+        setLoad({ status: 'ready', data });
+        return 'ok';
+      } catch (e) {
+        if (quiet && held()) return 'held';
+        // A quiet refresh keeps what is shown, unless the server refused it.
+        setLoad((prev) =>
+          prev.status === 'ready' && quiet && !isRefusal(e)
+            ? prev
+            : { status: 'error', message: e instanceof Error ? e.message : 'Could not load this site.' }
+        );
+        return failedWith(e);
+      }
+    },
+    [api, base]
   );
+
+  // PUSH-10: loaded on coming to it, then it follows the site's builds, versions and additions while
+  // in front (as the web's releases panel); held while a decision is being confirmed or made.
+  const follow = useLiveRefresh(
+    id ? [topics.site(id).releases, topics.site(id).build, topics.site(id).additions] : [],
+    fetchIt,
+    { key: `releases:${base ?? ''}`, paused: confirm !== null || busy !== null }
+  );
+  const fetchReleases = follow.refresh;
+  // The site's status, address and last failure come from the campaign's overview: refreshed when
+  // its build, domains or the campaign's sites change, and otherwise looked at slowly.
+  useLiveRefresh(orgId && id ? [topics.site(id).build, topics.site(id).domains, topics.org(orgId).websites] : [], refreshOverview, {
+    key: `overview:${orgId ?? ''}`,
+    cadence: 'slow',
+    enabled: overview.status === 'ready' || overview.status === 'error',
+    loadedAt: overview.status === 'ready' ? overview.loadedAt : undefined,
+  });
 
   const refresh = async () => {
     setRefreshing(true);

@@ -4,6 +4,7 @@ import { router, Stack, useLocalSearchParams, usePathname } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { MobileAdminPreviewLink, MobileAdminWebsiteDetail } from '@campaignsites/api-types';
 import { ADMIN, SIGN, STAGE } from '@campaignsites/design-tokens';
+import { topics } from '@campaignsites/api-types/live-topics';
 import { AsOf } from '@/components/AsOf';
 import { WebsiteStanding } from '@/components/AdminStatus';
 import { ReasonSheet } from '@/components/ReasonSheet';
@@ -133,12 +134,16 @@ export default function AdminWebsite() {
   const { me, reload: recheck } = useAdminAccess();
   const can = new Set(me?.can ?? []);
   const path = `/api/mobile/admin/websites/${encodeURIComponent(id ?? '')}`;
-  const { load, refreshing, refresh } = useAdminLoad<MobileAdminWebsiteDetail>(path);
   const scroll = useRef<ScrollViewInstance>(null);
   // The sheet keeps its last action while it closes; each opening is a fresh sheet.
   const [sheetOpen, setSheetOpen] = useState(false);
   const [shown, setShown] = useState<{ change: Change; n: number } | null>(null);
   const [busy, setBusy] = useState(false);
+  // PUSH-9: kept current as the website changes (its builds, releases, domains, standing), but never
+  // under an open reason sheet: what it says a rebuild or an archive will do stays put.
+  // Its build is named on its own: that one is published, so the page listens on the socket and
+  // a rebuild moves as it runs.
+  const { load, refreshing, refresh, live } = useAdminLoad<MobileAdminWebsiteDetail>(path, { topics: id ? [topics.site(id).all, topics.site(id).build, topics.admin.websites] : [], paused: sheetOpen || busy, cadence: 'slow' });
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<Note | null>(null);
   // MOB-37: the preview link issued here, until it expires or the screen is left.
@@ -275,7 +280,7 @@ export default function AdminWebsite() {
                 {load.data.suspendedWithOrganization ? (
                   <T kind="footnote" tone="secondary">{`Suspended with ${load.data.organization.name}: it comes back when the organization is reactivated.`}</T>
                 ) : null}
-                <AsOf loadedAt={load.loadedAt} offline={load.offline} />
+                <AsOf loadedAt={load.loadedAt} offline={load.offline} live={live} />
               </View>
               {note ? (
                 <Heading emoji={note.tone === 'success' ? SIGN.recovered : SIGN.warning} kind="footnote" tone={note.tone} role="alert">

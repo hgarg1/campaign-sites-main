@@ -294,7 +294,8 @@ Three auditors (security, what-if, UI/UX) looked at PUSH-2 to PUSH-5 together. F
   - the publisher and the ticket store share one connection, so an instance holds at most two;
   - outside production, keys and the channel carry `VERCEL_ENV`, so a preview can't reach
     production sockets or mint their tickets by accident;
-  - the upgrade refuses another site's `Origin` (the app sends none).
+  - the upgrade refuses another site's `Origin`. (React Native on Android sends `Origin` taken from
+    the socket's own URL, so it matches. Corrected in PUSH-9.)
 - **The UI:**
   - The tenant request page also listens for its website's additions, so a publish there
     shows its preview stale at once.
@@ -482,11 +483,91 @@ Three auditors: UI/UX, security and what-if. Security found nothing critical, hi
     pausing while a sheet or form is open.
   - All nine admin screens declare their topics.
   - `AsOf` says "🟢 Live".
+  - **Built 2026-12-21.** As built:
+    - **One vocabulary for both clients.** Topic names now live in
+      `packages/api-types/src/live-topics.ts`, and the timings in `live-timing.ts` (`MIN_GAP_MS`,
+      `CADENCE_MS`, `CONNECTED_MS`, `SOCKET_MS`). Both are subpath exports.
+      - The web's `lib/live-topics` re-exports them, and the web lists the package in
+        `transpilePackages`.
+      - The hand-written-topic guard now scans the web, the app and the package.
+    - **The socket, `apps/mobile/src/lib/live.ts`** (`createLive`, with injectable WebSocket and
+      AppState):
+      - It gets a ticket under the bearer token, then opens `wss://<api host>/api/live/socket`,
+        using the web's protocol and the web's close rules (4000, 4403, 1013, 1008, silence).
+      - It closes at once in the background, then reconnects and refreshes once in the
+        foreground.
+      - **On 4401** it refreshes every listener, then checks the session. Only a 401 from
+        `/api/auth/me` signs the person out. After 3 refused tickets in a row it rests until the
+        next foreground or session.
+      - **On 4403** it re-tickets, and the admin screens recheck admin access.
+    - **`useAdminLoad(path, { topics, cadence, paused })`**, on `lib/live-load.ts`:
+      - a quiet refresh that keeps what's shown on a failure;
+      - it relaxes only when connected and every topic is published;
+      - it polls only while the screen is focused;
+      - it pauses while a reason sheet is open: user, organization and website detail.
+    - **AsOf** shows "🟢 Live", read aloud as "Live. This screen updates on its own."
+    - **Cadences match the web's:** organizations, websites and alerts use `slow`; a running
+      build uses `fast`.
 - **PUSH-10** The campaign side of the app follows.
   - Home and Sites (the workspace reload), activity, votes, contributions, team, and
     notification settings.
   - A notification that arrives while the app is open also refreshes its screen. It is a no-op
     when its topic already came.
+  - **Built 2026-12-21.** As built:
+    - **The hooks:** `useLiveLoad` and `useLiveRefresh` (`lib/live-load.ts`) give the campaign
+      screens the admin rules.
+    - **What each screen hears:**
+      - **Home and Sites** (the workspace overview): org websites, governance, team and
+        settings, plus each site's releases, additions and domains. Above 60 sites, only the
+        four org topics (the socket asks for at most 200); the sites then come with the poll.
+      - **Site detail:** its versions hear releases, build and additions; the overview it also
+        shows hears build, domains and org websites, on its own slow poll.
+      - **Votes and proposals:** governance. **Contributions:** contributions.
+      - **Team:** team and roles. **Activity:** the person's notifications.
+      - **Notification settings hears no topic.** The web's settings page doesn't listen either.
+        It polls slowly, and holds while a toggle is saving.
+    - **What pauses a screen** (nothing reloads under what the person is doing):
+      - a vote being confirmed;
+      - an invite being typed or sent, or a member's choices open;
+      - a toggle still saving;
+      - a decision in progress;
+      - "Show more" loading;
+      - Contributions locked or hidden.
+    - **Notifications that arrive while the app is open:** `topicsFor` maps each one to its
+      topics, and `live.deliverLocal` refreshes those screens. One whose topic the socket
+      delivered in the last 15 s is skipped. Only that way round: the socket's message always
+      refreshes, so a notification that came first, or a forged one, hides no change.
+    - **Campaign screens listen for every topic they show.** Phase 2 made every route publish,
+      so this is safe. Relaxed polling and "Live" still follow `isPublished`.
+    - **Phase 3 audit fixes (2026-12-21):**
+      1. A reconnect's catch-up, or the socket coming up for the first time, ends a failed
+         screen's back-off and refreshes it at once. "Offline" no longer sticks for up to a minute.
+      2. "Live" is kept through a 4000 renew, or any socket ready again within 10 s. It falls
+         back to "As of" only after that.
+      3. Signing out marks the session signed out before the secure store answers, so a 4401
+         draws no error cards.
+      4. A 4403 calls `refreshMe` once, from `LiveSession`, so a campaign the person lost goes
+         from every screen. Home and Sites no longer ask on their own.
+      5. Activity: "As of" or "Live" takes the rest of the row, and "Mark all read" never shrinks.
+      6. Dedupe is one-way only (see above).
+      7. A 4403 before `ready` backs off, as a failure does.
+      8. An admin refresh refused (access gone) is applied, with a recheck, even behind an open
+         sheet. Only failures that may pass are held.
+      9. Gaps, waits and dedupe ages use `performance.now()`, falling back to `Date.now()`, with
+         a negative elapsed time read as 0. `loadedAt` ("As of") keeps the phone's clock.
+      10. The background closes the socket after 10 s, not at once. An Android system dialog
+          also reports "background", so returning sooner keeps the socket.
+      11. Subscribe and unsubscribe changes within 250 ms go out as one message. The socket asks
+          for at most 200 topics, and the overview drops per-site topics above 60 sites.
+      12. A change heard just before the poll is due clears the poll's timer, so it makes one
+          refresh, not two.
+      13. Admin website detail also hears `site:<id>:build`, so it is on the socket and a rebuild
+          moves as it runs.
+      - Not in this batch:
+        - the remaining topics in `isPublished`, and with them the relaxed cadences of Home,
+          Sites, Team, Alerts and notification settings (PUSH-12);
+        - Admin screens can say "Live" while the server refuses some of their topics (security
+          LOW-2). Left as is for now; each screen's safety poll still runs.
 - **PUSH-11** The app's tests, with a fake socket:
   - a change refreshes the right screen and not the others;
   - an open reason sheet is not reset;

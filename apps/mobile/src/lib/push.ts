@@ -10,6 +10,8 @@ import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 import type { PushTokenRequest } from '@campaignsites/api-types';
 import { ApiError, type Api } from './api';
+import { live } from './live';
+import { topicsFor } from './notification-link';
 
 /**
  * - unsupported: the web preview; there is no push there.
@@ -30,6 +32,17 @@ export function configureForeground(): void {
   Notifications.setNotificationHandler({
     handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
   });
+}
+
+/**
+ * PUSH-10: a push that arrives while the app is open also refreshes the screen showing what it is
+ * about, through the live socket's listeners (`live.deliverLocal`, which leaves out what the socket
+ * brought already). What the push shows is unchanged. Returns the way to stop.
+ */
+export function refreshOnArrival(deliver: (changed: string[]) => void = (changed) => live.deliverLocal(changed)): () => void {
+  if (Platform.OS === 'web') return () => undefined;
+  const sub = Notifications.addNotificationReceivedListener((n) => deliver(topicsFor(undefined, n.request.content.data)));
+  return () => sub.remove();
 }
 
 async function register(api: Api): Promise<void> {

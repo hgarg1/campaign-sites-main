@@ -5,7 +5,7 @@ const { withWorkflow } = require('workflow/next');
 const nextConfig = {
   reactStrictMode: true,
   // Workspace packages ship TypeScript source.
-  transpilePackages: ["@campaignsites/design-tokens", "@campaignsites/site-spec", "@campaignsites/site-components", "@campaignsites/database", "@campaignsites/provisioning-core", "@campaignsites/ai-pipeline"],
+  transpilePackages: ["@campaignsites/api-types", "@campaignsites/design-tokens", "@campaignsites/site-spec", "@campaignsites/site-components", "@campaignsites/database", "@campaignsites/provisioning-core", "@campaignsites/ai-pipeline"],
   images: {
     domains: ['localhost'],
     // SEO-30: blog cover hosts; keep in step with src/lib/cover-images.ts.
