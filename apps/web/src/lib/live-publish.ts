@@ -2,7 +2,7 @@ import 'server-only';
 import { waitUntil } from '@vercel/functions';
 import { prisma } from './database';
 import { accessChanged, liveBusOn, publishChange, sessionEnded } from './live-bus';
-import { additionTopics } from './live-topics';
+import { additionTopics, topics } from './live-topics';
 
 /**
  * PUSH-5 (P5): publishing from where a write commits. Each call never throws or
@@ -27,6 +27,14 @@ function keepAlive(p: Promise<unknown>): Promise<void> {
 /** After a write commits: the topics it touched, from `topics` in lib/live-topics. */
 export function publishSoon(...list: string[]): Promise<void> {
   return keepAlive(publishChange(...list));
+}
+
+/**
+ * PUSH-12: `admin:security` when one of these roles is a platform admin's (ADMIN, GLOBAL_ADMIN):
+ * the security and passkey lists show only them. Pass the role before and after a change.
+ */
+export function securityFor(...roles: (string | null | undefined)[]): string[] {
+  return roles.some((r) => r === 'ADMIN' || r === 'GLOBAL_ADMIN') ? [topics.admin.security] : [];
 }
 
 /** An addition changed (any status, its preview, its approval): its page, its website's list, the platform queue. */

@@ -16,6 +16,8 @@ jest.mock('@/lib/billing/entitlements', () => ({
   entitlements: jest.fn(async () => require('../billing/helpers').fakeEntitlements()),
 }));
 jest.mock('@campaignsites/provisioning-core', () => ({ revalidateSite: jest.fn(async () => true) }));
+const mockTracked = jest.fn();
+jest.mock('@/lib/live-tracked', () => ({ ...jest.requireActual('@/lib/live-tracked'), publishTracked: (...t: string[]) => mockTracked(...t) }));
 
 import { revalidateSite } from '@campaignsites/provisioning-core';
 import { parseHostname } from '@/lib/domains/hostnames';
@@ -192,6 +194,24 @@ describe('the state machine', () => {
     await moveDomain(id, 'ACTIVE', 'verified');
     expect(row('vote.janesmith.com').activatedAt).toBeInstanceOf(Date);
     expect(revalidateSite).toHaveBeenLastCalledWith({ slug: 'jordan', hostnames: ['vote.janesmith.com'] }, { immediate: true });
+  });
+});
+
+describe('live updates (PUSH-12)', () => {
+  it('a domain going live, its main address moving and its removal reach the platform’s websites list', async () => {
+    const { makePrimary } = require('@/lib/domains/serving') as typeof import('@/lib/domains/serving');
+    const said = () => mockTracked.mock.calls.filter((c) => c.includes('admin:websites') && c.includes('site:w1:domains')).length;
+    await attach('vote.janesmith.com');
+    mockTracked.mockClear();
+    await goLive('vote.janesmith.com');
+    expect(said()).toBe(2);
+    mockTracked.mockClear();
+    // The fake store can't tell the renderer afterwards (no website relation): the publish comes first.
+    await makePrimary('w1', row('vote.janesmith.com').id).catch(() => undefined);
+    expect(said()).toBe(1);
+    mockTracked.mockClear();
+    await remove(row('vote.janesmith.com').id);
+    expect(said()).toBeGreaterThanOrEqual(2);
   });
 });
 

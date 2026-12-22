@@ -99,7 +99,20 @@ export async function refreshInheritedSites(websiteIds: string[], actorUserId: s
   const totals = await (await fanOut()).refreshInheritedBatch(websiteIds, actorUserId);
   // PUSH-7: a re-release (live, or held for someone to publish) is in the batch's release histories.
   // A failed refresh may have made its release before verifying or going live failed.
-  if (totals.published + totals.held + totals.failed > 0) await publishSoon(...websiteIds.map((id) => topics.site(id).releases));
+  if (totals.published + totals.held + totals.failed > 0) {
+    // PUSH-12: a re-release that went live also wrote the site's status and publishedAt, which the
+    // org's websites list and the admin's websites list show. The batch's orgs in one bounded query.
+    const orgIds = totals.published > 0
+      ? await prisma.website
+          .findMany({ where: { id: { in: websiteIds } }, select: { organizationId: true }, distinct: ['organizationId'], take: websiteIds.length })
+          .then((rows) => rows.map((r) => r.organizationId))
+          .catch(() => [] as string[])
+      : [];
+    await publishSoon(
+      ...websiteIds.map((id) => topics.site(id).releases),
+      ...(totals.published > 0 ? [...orgIds.map((id) => topics.org(id).websites), topics.admin.websites] : []),
+    );
+  }
   await publishesSettled();
   return totals;
 }

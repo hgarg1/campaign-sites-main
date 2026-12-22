@@ -37,6 +37,7 @@ import { checkPasswordSignIn } from '@/lib/password-sign-in';
 import { logger } from '@/lib/logger';
 import { holdsMobileAdmin } from '@/lib/mobile-admin';
 import { publishSoon } from '@/lib/live-publish';
+import { publishAfter, securityTopicsOf } from '@/lib/live-later';
 import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
@@ -163,8 +164,9 @@ async function verify(request: NextRequest, session: AppSession, token: unknown,
       select: { id: true, deviceName: true, createdAt: true },
     });
     logger.info('Passkey added from the app', 'auth', { userId: session.userId, deviceId: session.deviceId });
-    // The passkey lists, and the admin's user page (its passkey count).
-    publishSoon(topics.admin.security, topics.admin.user(session.userId));
+    // The admin's user page (its passkey count), and the passkey lists for a platform admin (they list only admins).
+    publishSoon(topics.admin.user(session.userId));
+    publishAfter(() => securityTopicsOf(session.userId));
     return NextResponse.json({ ok: true, credential: saved });
   } catch (error) {
     // A passkey that is already saved (the same credential id) lands here too.

@@ -1,6 +1,6 @@
 import { waitUntil } from '@vercel/functions';
 import { prisma } from '@/lib/database';
-import { publishSoon } from '@/lib/live-publish';
+import { publishSoon, securityFor } from '@/lib/live-publish';
 import { liveBusOn } from '@/lib/live-bus';
 
 /**
@@ -52,6 +52,13 @@ export async function orgIdsAbove(orgId: string): Promise<string[]> {
     activeOwnerIds(orgId),
   ]);
   return [...new Set([org?.parentId, ...owners].filter((id): id is string => !!id))];
+}
+
+/** PUSH-12: `admin:security` when any of these people is (or, deleted, was) a platform admin. For `publishAfter`. */
+export async function securityTopicsOf(...userIds: string[]): Promise<string[]> {
+  if (userIds.length === 0) return [];
+  const admin = await prisma.user.findFirst({ where: { id: { in: userIds }, role: { in: ['ADMIN', 'GLOBAL_ADMIN'] } }, select: { role: true } });
+  return securityFor(admin?.role);
 }
 
 /** The organization a website belongs to, or null. */

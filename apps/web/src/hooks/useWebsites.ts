@@ -3,7 +3,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { announceChange } from '@/lib/live';
 import { useLiveResource, type ResourceLive } from '@/lib/live/resource';
-import { topics } from '@/lib/live-topics';
+import { topics, wholeSite } from '@/lib/live-topics';
 
 export interface Website {
   id: string;
@@ -95,7 +95,7 @@ export function useWebsites(options: UseWebsitesOptions = {}, live: ResourceLive
 
 export function useWebsite(websiteId: string, live: ResourceLive = {}) {
   // Fast while a build runs is the page's choice (live.cadence); the default follows it calmly.
-  const r = useLiveResource<Website | null>(`/api/admin/websites/${websiteId}`, null, undefined, { cadence: 'slow', topics: [topics.site(websiteId).all, topics.admin.websites], ...live });
+  const r = useLiveResource<Website | null>(`/api/admin/websites/${websiteId}`, null, undefined, { cadence: 'slow', topics: [...wholeSite(websiteId), topics.admin.websites], ...live });
   const { refetch } = r;
   // The owning organization's tenant pages list the site (its websites list, usage).
   const orgTopics = r.data?.organization?.id ? [topics.org(r.data.organization.id).websites, topics.org(r.data.organization.id).usage] : [];

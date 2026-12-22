@@ -1,5 +1,5 @@
 import 'server-only';
-import { liveCommands, liveKey, liveRedis } from './live-redis';
+import { liveCommands, liveKey, liveRedis, within } from './live-redis';
 import { logger } from './logger';
 import { isTopic, topics } from './live-topics';
 
@@ -23,6 +23,13 @@ export const liveChannel = () => liveKey(LIVE_CHANNEL);
 export const COALESCE_MS = 250;
 export const PUBLISH_TIMEOUT_MS = 2_000;
 export const MAX_TOPICS_PER_MESSAGE = 100;
+/**
+ * PUSH-12: the subscriber pings this often, and counts as lost when a PING isn't answered within
+ * SUBSCRIBER_PING_TIMEOUT_MS. It hears nothing while nothing is published, so a dead connection (a
+ * store restarted, a half-open socket) would otherwise leave its sockets deaf, unnoticed.
+ */
+export const SUBSCRIBER_PING_MS = 30_000;
+export const SUBSCRIBER_PING_TIMEOUT_MS = 5_000;
 
 export type LiveMessage = { topics: string[]; at: number };
 
@@ -43,11 +50,26 @@ function redisTransport(url: string): LiveTransport {
       // It's dropped instead, its sockets told (1013), and the next socket opens a fresh one.
       const client = liveRedis(url, 'subscriber', { reconnect: false });
       let down = false;
+      let pinger: ReturnType<typeof setTimeout> | undefined;
       const lost = () => {
         if (down) return;
         down = true;
+        clearTimeout(pinger);
         void client.disconnect().catch(() => undefined);
         onDown();
+      };
+      // Redis answers a PING in subscribe mode (@redis/client 1.6 reads its "pong"). One at a
+      // time; a failure or no answer in 5 s closes this subscriber's sockets with 1013.
+      const ping = () => {
+        pinger = setTimeout(() => {
+          if (down) return;
+          within(client.ping(), SUBSCRIBER_PING_TIMEOUT_MS).then(() => ping(), (e: unknown) => {
+            logger.warn('Live subscriber ping failed', 'live-bus', { error: e instanceof Error ? e.message : String(e) });
+            lost();
+          });
+        }, SUBSCRIBER_PING_MS);
+        // Never what keeps a process alive.
+        (pinger as { unref?: () => void }).unref?.();
       };
       try {
         await client.connect();
@@ -59,6 +81,7 @@ function redisTransport(url: string): LiveTransport {
       }
       client.on('error', lost);
       client.on('end', lost);
+      ping();
     },
   };
 }

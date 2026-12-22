@@ -4,7 +4,7 @@ import { router, Stack, useLocalSearchParams, usePathname } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { MobileAdminOrgDetail, MobileAdminOrgStatus } from '@campaignsites/api-types';
 import { ADMIN, AREA, SIGN } from '@campaignsites/design-tokens';
-import { topics } from '@campaignsites/api-types/live-topics';
+import { topics, wholeOrg } from '@campaignsites/api-types/live-topics';
 import { AsOf } from '@/components/AsOf';
 import { OrgStatus, standingWord, WebsiteStanding } from '@/components/AdminStatus';
 import { ReasonSheet } from '@/components/ReasonSheet';
@@ -81,7 +81,7 @@ export default function AdminOrganization() {
   // PUSH-9: kept current as the organization and those above and below it change (as the web's
   // organization page listens), but never under an open reason sheet: what it says it reaches stays put.
   const { load, refreshing, refresh, live } = useAdminLoad<MobileAdminOrgDetail>(path, {
-    topics: id ? [topics.org(id).all, topics.admin.hierarchy] : [],
+    topics: id ? [...wholeOrg(id), topics.admin.hierarchy] : [],
     paused: sheetOpen || busy,
     cadence: 'slow',
   });

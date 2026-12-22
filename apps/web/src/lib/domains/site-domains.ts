@@ -205,7 +205,9 @@ export async function moveDomain(
   });
   if (!count) return false;
   // PUSH-7: the site's domains page. Not awaited (routes call this); a workflow step awaits publishesSettled().
-  publishTracked(topics.site(row.websiteId).domains);
+  // PUSH-12: and the platform's websites list, which shows each site's working address and finds
+  // a site by any of its hostnames.
+  publishTracked(topics.site(row.websiteId).domains, topics.admin.websites);
   await recordTransition(domainId, row.status, to, note);
   if (row.status === 'ACTIVE' || to === 'ACTIVE' || to === 'RETIRED') await purgeHost(row.websiteId, row.hostname);
   // SEO-45: the first domain to go ACTIVE becomes primary; a removed primary hands over.
@@ -457,7 +459,8 @@ export async function finishRemoval(domainId: string, opts: { cfg?: VercelDomain
     }),
     prisma.siteDomain.deleteMany({ where: { id: domainId, status: 'REMOVING' } }),
   ]);
-  publishTracked(topics.site(row.websiteId).domains);
+  // PUSH-12: the platform's websites list finds a site by its hostnames.
+  publishTracked(topics.site(row.websiteId).domains, topics.admin.websites);
   await recordTransition(domainId, 'REMOVING', 'REMOVING', 'Detached and deleted');
   return true;
 }

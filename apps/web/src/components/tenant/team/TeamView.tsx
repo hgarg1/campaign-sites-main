@@ -200,7 +200,8 @@ export function TeamView({ tab }: { tab: TeamTab }) {
       if (activeTab === 'invites') setInvites((tab.data ?? []) as OrgInvite[]);
       else setAuditLogs((tab.data ?? []) as AuditEntry[]);
     },
-    { paused: holding || invitesLoading || auditLoading, topics: [topics.org(orgId).team, topics.org(orgId).roles] },
+    // PUSH-12: not relaxed on the activity tab. Its audit rows are written by writeAuditLog, which publishes only admin:logs.
+    { paused: holding || invitesLoading || auditLoading, topics: [topics.org(orgId).team, topics.org(orgId).roles], relax: activeTab !== 'activity' },
   );
 
   // A member removed elsewhere leaves the selection, so the bulk bar and its dialog agree.

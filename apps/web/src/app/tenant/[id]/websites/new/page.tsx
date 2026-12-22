@@ -85,7 +85,8 @@ export default function NewWebsitePage() {
     checkRoom(ctl.signal).catch(() => {});
     return () => ctl.abort();
   }, [checkRoom]);
-  useLiveRefresh((signal) => checkRoom(signal), { cadence: 'slow', paused: submitting, topics: [topics.org(orgId).websites, topics.org(orgId).usage] });
+  // PUSH-12: not relaxed. Pooled usage is written by any pooled org's builds, editor and section AI and fits, and the domains meter by domain moves; not all publish this org's usage.
+  useLiveRefresh((signal) => checkRoom(signal), { cadence: 'slow', paused: submitting, topics: [topics.org(orgId).websites, topics.org(orgId).usage], relax: false });
 
   useEffect(() => {
     fetch(`/api/tenant/${orgId}/templates`)

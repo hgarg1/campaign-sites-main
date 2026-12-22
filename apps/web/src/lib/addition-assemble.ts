@@ -230,7 +230,13 @@ export async function assembleAddition(
     logger.warn('Site addition could not be assembled', 'provisioning', { requestId, reason });
     const failed = await prisma.additionRequest.updateMany({
       where: { id: requestId, status: from, buildJobId: jobId },
-      data: { status: 'FIT_FAILED', fit: { ...(storedFit(fit) as object), kind: 'failed', error: reason, summary } as Prisma.InputJsonValue },
+      data: {
+        status: 'FIT_FAILED',
+        // A fit's assembly failing counts as a failed attempt (a refresh's doesn't). In the same write,
+        // so the publish below follows every change it makes (PUSH-12).
+        ...(from === 'FITTING' ? { fitAttempts: { increment: 1 } } : {}),
+        fit: { ...(storedFit(fit) as object), kind: 'failed', error: reason, summary } as Prisma.InputJsonValue,
+      },
     });
     if (failed.count === 1) await additionChanged(requestId, request.websiteId);
     return { status: 'FIT_FAILED', reason };

@@ -67,6 +67,8 @@ export function MobileDevicesCard(props: Props) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
+  // PUSH-12: whose phones these are. In admin mode that user's page topic, not the viewing admin's own devices.
+  const devicesTopic = props.mode === 'self' ? topics.me.devices : topics.admin.user(props.userId);
   const listUrl = props.mode === 'self' ? '/api/auth/devices' : `/api/admin/users/${encodeURIComponent(props.userId)}/devices`;
 
   const load = useCallback(async () => {
@@ -91,7 +93,7 @@ export function MobileDevicesCard(props: Props) {
       setDevices(body.devices ?? []);
       setLoadError(null);
     },
-    { enabled: devices !== null || loadError !== null, paused: busy !== null, cadence: 'slow', topics: [topics.me.devices] },
+    { enabled: devices !== null || loadError !== null, paused: busy !== null, cadence: 'slow', topics: [devicesTopic] },
   );
 
   const signOut = async (device: Device) => {
@@ -140,7 +142,7 @@ export function MobileDevicesCard(props: Props) {
       if (!res.ok) throw new Error(body.error || 'The device could not be signed out.');
       toast.success('Phone signed out', `${deviceName(device)} is no longer signed in to the app.`);
       setDevices((list) => (list ?? []).filter((d) => d.id !== device.id));
-      announceChange(topics.me.devices);
+      announceChange(devicesTopic);
     } catch (err) {
       toast.error('Could not sign the phone out', err instanceof Error ? err.message : 'Try again.');
     } finally {

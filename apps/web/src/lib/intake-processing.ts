@@ -215,9 +215,11 @@ export async function processIntake(intakeId: string, opts: { now?: Date } = {})
       return { status: 'refused', reason: found.refused.reason, error: found.refused.error };
     }
     const site = found;
-    // PUSH-7: a new draft site: the org's website list and usage, and the platform's websites page.
+    // PUSH-7: a new draft site: the org's website list and usage. Not the platform's websites page
+    // (PUSH-12): an intake follows an unauthenticated sign-up, so `admin:websites` here would let a
+    // stranger reload every open admin websites list; it finds the draft on its own poll.
     // Not awaited: the workflow step awaits publishesSettled().
-    if (site.created) publishTracked(topics.org(intake.organizationId).websites, topics.org(intake.organizationId).usage, topics.admin.websites);
+    if (site.created) publishTracked(topics.org(intake.organizationId).websites, topics.org(intake.organizationId).usage);
 
     const { valid, invalid } = sortInvites(intake.teamInvites, intake.user.email);
     const added: string[] = [];

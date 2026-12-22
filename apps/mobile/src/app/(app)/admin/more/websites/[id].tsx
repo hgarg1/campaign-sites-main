@@ -4,7 +4,7 @@ import { router, Stack, useLocalSearchParams, usePathname } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { MobileAdminPreviewLink, MobileAdminWebsiteDetail } from '@campaignsites/api-types';
 import { ADMIN, SIGN, STAGE } from '@campaignsites/design-tokens';
-import { topics } from '@campaignsites/api-types/live-topics';
+import { topics, wholeSite } from '@campaignsites/api-types/live-topics';
 import { AsOf } from '@/components/AsOf';
 import { WebsiteStanding } from '@/components/AdminStatus';
 import { ReasonSheet } from '@/components/ReasonSheet';
@@ -141,9 +141,9 @@ export default function AdminWebsite() {
   const [busy, setBusy] = useState(false);
   // PUSH-9: kept current as the website changes (its builds, releases, domains, standing), but never
   // under an open reason sheet: what it says a rebuild or an archive will do stays put.
-  // Its build is named on its own: that one is published, so the page listens on the socket and
-  // a rebuild moves as it runs.
-  const { load, refreshing, refresh, live } = useAdminLoad<MobileAdminWebsiteDetail>(path, { topics: id ? [topics.site(id).all, topics.site(id).build, topics.admin.websites] : [], paused: sheetOpen || busy, cadence: 'slow' });
+  // Every part of the site but its visitors' (wholeSite, PUSH-12): a rebuild moves as it runs, and
+  // a busy site's forms don't reload it.
+  const { load, refreshing, refresh, live } = useAdminLoad<MobileAdminWebsiteDetail>(path, { topics: id ? [...wholeSite(id), topics.admin.websites] : [], paused: sheetOpen || busy, cadence: 'slow' });
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<Note | null>(null);
   // MOB-37: the preview link issued here, until it expires or the screen is left.

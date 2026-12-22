@@ -13,7 +13,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { AdminLayout } from '@/components/admin/shared';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { topics } from '@/lib/live-topics';
+import { topics, wholeOrg } from '@/lib/live-topics';
 
 interface Entry {
   userId: string;
@@ -74,7 +74,7 @@ export default function AuthorityPage() {
       setError('');
     },
     // Gone only once it was shown: a link that never worked stays an error, not "deleted".
-    { enabled: !loading, topics: [topics.org(orgId).all], onGone: () => data && setGone(true) },
+    { enabled: !loading, topics: wholeOrg(orgId), onGone: () => data && setGone(true) },
   );
 
   return (

@@ -16,7 +16,7 @@ import { Text, View } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ActivityItem, MemberRole, MobileOverview, NotificationSettings, ProposalSummary, TeamInvite, TeamMember } from '@campaignsites/api-types';
 import { topics } from '@campaignsites/api-types/live-topics';
-import { MIN_GAP_MS, SOCKET_MS } from '@campaignsites/api-types/live-timing';
+import { CADENCE_MS, MIN_GAP_MS, SOCKET_MS } from '@campaignsites/api-types/live-timing';
 import { AsOf } from '@/components/AsOf';
 import { ApiError, type Api } from '@/lib/api';
 import { useAdminLoad } from '@/lib/admin-load';
@@ -24,7 +24,7 @@ import { BACKGROUND_GRACE_MS, createLive, HEARD_MS, live, MAX_REFUSALS, type Liv
 import { LiveSession as LiveSessionLink } from '@/lib/live-session';
 import { topicsFor } from '@/lib/notification-link';
 import { refreshOnArrival } from '@/lib/push';
-import { drivenAppState, FakeSocket, goLive, inApp, latest, says, storeSession, tick, useFakeSockets } from '@/testing/live-harness';
+import { drivenAppState, ends, FakeSocket, goLive, inApp, latest, says, storeSession, tick, useFakeSockets } from '@/testing/live-harness';
 import Activity from '@/app/(app)/(tabs)/activity';
 import Votes from '@/app/(app)/(tabs)/votes';
 import NotificationPreferences from '@/app/(app)/settings/notifications';
@@ -275,8 +275,8 @@ describe('the campaign screens follow live changes', () => {
 });
 
 type Runs = { n: number };
-function RunsScreen() {
-  const r = useAdminLoad<Runs>('/api/mobile/admin/builds?show=all', { topics: [topics.admin.jobs] });
+function RunsScreen({ relax }: { relax?: boolean } = {}) {
+  const r = useAdminLoad<Runs>('/api/mobile/admin/builds?show=all', { topics: [topics.admin.jobs], relax });
   return r.load.status === 'ready' ? (
     <>
       <Text>{`runs ${r.load.data.n}`}</Text>
@@ -317,6 +317,51 @@ async function refusedThrice(l: ReturnType<typeof createLive>) {
 }
 
 describe('PUSH-9 and PUSH-10 QA fixes', () => {
+  it('PUSH-12: relax: false keeps the full cadence while live, says no "Live", and still refreshes for a change heard', async () => {
+    const get = jest.fn(async (path: string) => (path === '/api/auth/me' ? { id: 'u1', organizations: [] } : { n: 1 }));
+    const api = { get, post: jest.fn(), put: jest.fn(), del: jest.fn(), patch: jest.fn() } as unknown as Api;
+    const loads = () => get.mock.calls.filter(([p]) => p.startsWith('/api/mobile/admin')).length;
+    goLive();
+    await render(inApp(api, <RunsScreen relax={false} />));
+    await tick();
+    expect(await screen.findByText('runs 1')).toBeTruthy();
+    await says({ ready: true });
+    expect(screen.queryByLabelText('Live. This screen updates on its own.')).toBeNull();
+    const before = loads();
+    // The normal cadence (15 s), not the relaxed minute.
+    await tick(CADENCE_MS.normal + CADENCE_MS.jitter + 100);
+    expect(loads()).toBe(before + 1);
+    await tick(MIN_GAP_MS);
+    await says({ changed: [topics.admin.jobs] });
+    await tick(0);
+    expect(loads()).toBe(before + 2);
+  });
+
+  it('PUSH-12: a topic the server refused keeps the full cadence and no "Live", until it is taken', async () => {
+    const get = jest.fn(async (path: string) => (path === '/api/auth/me' ? { id: 'u1', organizations: [] } : { n: 1 }));
+    const api = { get, post: jest.fn(), put: jest.fn(), del: jest.fn(), patch: jest.fn() } as unknown as Api;
+    const loads = () => get.mock.calls.filter(([p]) => p.startsWith('/api/mobile/admin')).length;
+    goLive();
+    await render(inApp(api, <RunsScreen />));
+    await tick();
+    expect(await screen.findByText('runs 1')).toBeTruthy();
+    await says({ ready: true });
+    await tick(0);
+    expect(screen.getByLabelText('Live. This screen updates on its own.')).toBeTruthy();
+    await says({ refused: [topics.admin.jobs] });
+    await tick(0);
+    expect(screen.queryByLabelText('Live. This screen updates on its own.')).toBeNull();
+    const before = loads();
+    await tick(CADENCE_MS.normal + CADENCE_MS.jitter + 100);
+    expect(loads()).toBe(before + 1);
+    // A new socket (a renew): asked again, nothing refused, relaxed and "Live" again.
+    await ends(4000);
+    await tick(SOCKET_MS.jitter + 100);
+    await says({ ready: true });
+    await tick(0);
+    expect(screen.getByLabelText('Live. This screen updates on its own.')).toBeTruthy();
+  });
+
   it('coming back to the foreground refreshes a screen whose last refresh failed, at once', async () => {
     let n = 0;
     const get = jest.fn(async (path: string) => {

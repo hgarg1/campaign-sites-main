@@ -37,7 +37,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Please enter a valid email address.' }, { status: 400 });
   }
 
-  // live: exempt — a reset link is issued and emailed; no screen lists reset links
+  // live: published by send — EmailService.send publishes `admin:email` (the Email page's counts)
+  // for each email sent or failed. No screen lists reset links. Unauthenticated, but bounded by
+  // sending: only for an account that exists, at most RESET_MAX_PER_WINDOW (3) per 15 minutes.
   waitUntil(
     issuePasswordReset({ email }).catch((error) => {
       logger.error('Password reset request failed', 'auth', error);

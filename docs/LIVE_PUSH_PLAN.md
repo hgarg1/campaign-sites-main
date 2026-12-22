@@ -1,21 +1,22 @@
 # Live push — plan, epic and stories
 
-**Status:** planned 2026-12-20; building phase by phase after MOB-37. Each phase ships only
-after UI/UX, security and live-push what-if audits report clean.
+**Status:** done. Planned 2026-12-20 and built phase by phase after MOB-37; Phases 1 to 4 were
+built 2026-12-21. Each phase shipped only after its UI/UX, security and live-push what-if audits
+reported clean. The week of cost (P10) is an owner follow-up.
 
 A change reaches every open screen as it happens: the web portals and the phone app. A staff
 member approves a site addition; the campaign's request page, on a laptop or in the app, says so
 within a second, not within a polling cadence. A build moves to its next stage; the admin's
 Website builds screen on the phone shows it without a pull.
 
-Today the web portals poll (`docs/LIVE_STATE_PLAN.md`, decision L2): every 15 s, 4 s while the
-platform works. `announceChange` reaches only the same person's other tabs in the same browser,
-over a `BroadcastChannel`. The phone app does not refresh at all until a screen is opened again
-or pulled down; coming back from the background does not reload either.
+Before this epic the web portals polled (`docs/LIVE_STATE_PLAN.md`, decision L2): every 15 s,
+4 s while the platform worked. `announceChange` reached only the same person's other tabs in the
+same browser, over a `BroadcastChannel`. The phone app did not refresh at all until a screen was
+opened again or pulled down; coming back from the background did not reload either.
 
-This epic adds a server-to-client change signal on Vercel: WebSockets on Vercel Functions,
+This epic added a server-to-client change signal on Vercel: WebSockets on Vercel Functions,
 fanned out across function instances by Redis pub/sub. Polling stays as the safety net, much
-slower.
+slower while the socket is up.
 
 ## The rules that shape everything
 
@@ -52,7 +53,7 @@ slower.
 | P7 | Topic names | One vocabulary, from builders in `lib/live-topics` shared by server and clients, so a published name cannot drift from a listened one. The existing topics stay as they are (`org:<id>:team`, `site:<id>:build`, `admin:additions` and the rest). Per-person topics carry the person's id on the server and the bus: `user:<id>:notifications`, `user:<id>:profile`, `user:<id>:devices`. A screen keeps listening for its own short names (`notifications`, `profile`, `devices`, as `topics.me`), so no page needs its person's id. The socket delivers `user:<their id>:x` to that person, and only to them, as `x` (`asOwnTopic`). Control topics (`control:session-ended:<session>`, `control:access-changed:<user>`) travel on the same bus, and no client may listen for them. | Decided (PUSH-2) |
 | P8 | Burst control | The server coalesces a topic's publishes for 250 ms (a build step that writes many rows sends one message). A client refreshes no sooner than LIVE's 2 s minimum gap. | Decided |
 | P9 | Socket lifetime | Closed by the platform at the function's maximum duration: 300 s by default, 800 s with `maxDuration` on Pro. The client reconnects with a fresh ticket after a random 0–3 s (so a deploy, which drops every socket at once, doesn't arrive as one burst), with backoff (1 s up to 30 s) if that fails. The server pings every 25 s so idle connections stay up. PUSH-1 found that the platform ends a socket at its maximum duration without a close frame (code 1006, about 1 s after the limit), the same as a network failure. So the server closes its own sockets cleanly a few seconds before `getDeadline()`, with 4000 ("renew"), and the client reconnects at once on 4000 and with backoff on anything else. A browser tab hidden for 5 minutes closes its socket and reconnects when shown. | Decided |
-| P10 | Cost | Active CPU only while handling a message. Provisioned memory while a socket is open, shared by every socket on the instance: in practice about one standard instance kept warm while anyone has a portal or the app open. Redis: one publish per change and one subscriber per instance. PUSH-1 measured the shape: sockets that arrive over time pack onto one instance (100 arriving ten a second: 87 on one instance, 6 in all; its memory went from about 124 to 136 MB, about 0.15 MB a socket), but 100 opened at the same instant spread over 40 instances, each keeping one Redis subscriber. A day's cost can only be measured from real use, so it is read from the usage dashboard a day after PUSH-5 ships and recorded here before Phase 2. | Product |
+| P10 | Cost | Active CPU only while handling a message. Provisioned memory while a socket is open, shared by every socket on the instance: in practice about one standard instance kept warm while anyone has a portal or the app open. Redis: one publish per change and one subscriber per instance. PUSH-1 measured the shape: sockets that arrive over time pack onto one instance (100 arriving ten a second: 87 on one instance, 6 in all; its memory went from about 124 to 136 MB, about 0.15 MB a socket), but 100 opened at the same instant spread over 40 instances, each keeping one Redis subscriber. A day's cost can only be measured from real use, so it is read from the usage dashboard a day after PUSH-5 ships and recorded here before Phase 2. **2026-12-21 (PUSH-12):** a week's cost can only be read from the usage dashboard a week after Phase 2 and Phase 4 ship, so it stays a follow-up for the owner. What to read: Functions active CPU and provisioned memory for `/api/live/socket`, and the Upstash store's (`live-push-bus`) command count. Then record them here. No figures are recorded yet. | Product |
 | P11 | Local development | `next dev` cannot upgrade a socket. Without `LIVE_REDIS_URL`, or when the socket cannot connect, clients keep polling at today's cadences, silently. Tests use an in-memory bus. | Decided |
 | P12 | The app's live state | This replaces the planned MOB-38 (polling in the app). LIVE's L3 ("the phone app is out of scope") is closed by Phase 3. | Decided |
 
@@ -72,10 +73,12 @@ slower.
 - `POST /api/live/ticket`: mints the ticket (P4). Rate-limited per session.
 - `GET /api/live/socket?ticket=…`: `upgradeWebSocket`. It spends the ticket (Redis `GETDEL`;
   a missing, spent or expired ticket closes with 4401).
-  - **Client messages:** only `{ subscribe: [...] }` and `{ unsubscribe: [...] }`. A topic
-    outside the allowed patterns is dropped silently. At most 200 topics per socket.
+  - **Client messages:** only `{ subscribe: [...] }` and `{ unsubscribe: [...] }`, each frame
+    under 16 KB (the clients split theirs at 12 KB). At most 200 topics per socket.
   - **Server messages:** `{ changed: [...] }` for matching topics, a `ping` every 25 s, and a
-    close with 4401 (session ended) or 4403 (access changed).
+    close with 4401 (session ended) or 4403 (access changed). After a subscribe,
+    `{ refused: [...] }` names the topics it didn't take: outside the allowed patterns, past 200,
+    or not allowed yet (PUSH-12; before that they were dropped silently).
 
 **Web client (`lib/live`)**
 
@@ -97,7 +100,9 @@ slower.
 - `useAdminLoad` gains `topics` and quiet refreshes: no spinner, it keeps what is shown on a
   failure, and it pauses while a sheet or form on the screen is open. The tenant loaders get
   the same.
-- `AsOf` says "🟢 Live" while connected, instead of "Updated 2 min ago".
+- `AsOf` says "🟢 Live", instead of "Updated 2 min ago", while connected, only when every topic
+  the screen hears is published (`isPublished`), none was refused, and the screen leaves `relax`
+  on (PUSH-12).
 
 ## The epic: PUSH — every open screen hears a change as it happens
 
@@ -207,7 +212,7 @@ slower.
     - **Relaxing waits for publishing.** A hook relaxes its safety poll (`CONNECTED_MS`:
       fast 3 s, working 30 s, normal 60 s, slow 120 s) only when every topic it listens for is
       one the server publishes already (`isPublished` in `lib/live-topics`). Each story that adds
-      publishers adds their topics there; PUSH-12 makes it all of them. Until then a page
+      publishers adds their topics there; PUSH-12 makes it all but three (`NOT_PUBLISHED`). Until then a page
       hearing pushes keeps its full cadence for anything not yet published.
     - Leaving `live` puts every hook back on its full cadence at once, unless a refresh is
       already owed sooner.
@@ -459,14 +464,15 @@ Three auditors: UI/UX, security and what-if. Security found nothing critical, hi
   authorization question, outside this epic.
 - **Before PUSH-12 relaxes `admin:users` / `admin:organizations`:** `PATCH /api/auth/me` and the
   get-started sign-up publish `admin:users` (and the org lists) with no throttle. Narrow them to
-  `admin:user(id)`, or throttle them, first.
+  `admin:user(id)`, or throttle them, first. **Done in PUSH-12** (narrowed).
 - **Build-step latency:**
   - each publishing step pays the 250 ms coalesce window, about 5 s on a multi-minute build;
   - a slow Redis costs at most one 2 s timeout per flush.
 - **Within a long step:** the model logs and cost show when the step ends, not per call. The
   gateway lives in `packages/ai-pipeline`, which has no bus.
 - **BuildPanel's plan and budget line** waits for its relaxed poll, or for the tab coming back
-  into view.
+  into view. **Closed (PUSH-12):** BuildPanel also listens for `org:<id>:billing`. Only a plan
+  catalogue edit still waits for the poll (PUSH-12, "Left, on purpose").
 - **Crash windows:** a crash between a stage's commit and its publish means that retry finds
   nothing to change, so it doesn't publish. The panel's poll catches up.
 - **Revocation without a re-ticket:** co-owner removal and the admin hierarchy edits, like a
@@ -518,8 +524,9 @@ Three auditors: UI/UX, security and what-if. Security found nothing critical, hi
       screens the admin rules.
     - **What each screen hears:**
       - **Home and Sites** (the workspace overview): org websites, governance, team and
-        settings, plus each site's releases, additions and domains. Above 60 sites, only the
-        four org topics (the socket asks for at most 200); the sites then come with the poll.
+        settings, plus each site's releases, additions and domains. Above 50 sites
+        (`MAX_SITES_HEARD`, PUSH-12; it was 60), only the four org topics; the sites then come
+        with the poll. The overview route lists at most 50, so at most 154 topics.
       - **Site detail:** its versions hear releases, build and additions; the overview it also
         shows hears build, domains and org websites, on its own slow poll.
       - **Votes and proposals:** governance. **Contributions:** contributions.
@@ -539,48 +546,293 @@ Three auditors: UI/UX, security and what-if. Security found nothing critical, hi
       refreshes, so a notification that came first, or a forged one, hides no change.
     - **Campaign screens listen for every topic they show.** Phase 2 made every route publish,
       so this is safe. Relaxed polling and "Live" still follow `isPublished`.
-    - **Phase 3 audit fixes (2026-12-21):**
-      1. A reconnect's catch-up, or the socket coming up for the first time, ends a failed
-         screen's back-off and refreshes it at once. "Offline" no longer sticks for up to a minute.
-      2. "Live" is kept through a 4000 renew, or any socket ready again within 10 s. It falls
-         back to "As of" only after that.
-      3. Signing out marks the session signed out before the secure store answers, so a 4401
-         draws no error cards.
-      4. A 4403 calls `refreshMe` once, from `LiveSession`, so a campaign the person lost goes
-         from every screen. Home and Sites no longer ask on their own.
-      5. Activity: "As of" or "Live" takes the rest of the row, and "Mark all read" never shrinks.
-      6. Dedupe is one-way only (see above).
-      7. A 4403 before `ready` backs off, as a failure does.
-      8. An admin refresh refused (access gone) is applied, with a recheck, even behind an open
-         sheet. Only failures that may pass are held.
-      9. Gaps, waits and dedupe ages use `performance.now()`, falling back to `Date.now()`, with
-         a negative elapsed time read as 0. `loadedAt` ("As of") keeps the phone's clock.
-      10. The background closes the socket after 10 s, not at once. An Android system dialog
-          also reports "background", so returning sooner keeps the socket.
-      11. Subscribe and unsubscribe changes within 250 ms go out as one message. The socket asks
-          for at most 200 topics, and the overview drops per-site topics above 60 sites.
-      12. A change heard just before the poll is due clears the poll's timer, so it makes one
-          refresh, not two.
-      13. Admin website detail also hears `site:<id>:build`, so it is on the socket and a rebuild
-          moves as it runs.
-      - Not in this batch:
-        - the remaining topics in `isPublished`, and with them the relaxed cadences of Home,
-          Sites, Team, Alerts and notification settings (PUSH-12);
-        - Admin screens can say "Live" while the server refuses some of their topics (security
-          LOW-2). Left as is for now; each screen's safety poll still runs.
 - **PUSH-11** The app's tests, with a fake socket:
   - a change refreshes the right screen and not the others;
   - an open reason sheet is not reset;
   - a reconnect catches up;
   - the background closes the socket;
   - a 4401 signs out and a 4403 rechecks admin access.
+  - **Built 2026-12-21.** As built, on a shared harness (`src/testing/live-harness.tsx`: a fake
+    WebSocket the test speaks for, a driven `AppState`, the app's socket signed in, and a screen
+    inside the app's providers):
+    - `live-screens.test.tsx`: the campaign screens as a person meets them. A change refreshes
+      the screen showing it and not the others; a reconnect catches up once and listens again;
+      the background closes the socket and the foreground refreshes once; a 4401 signs out; each
+      screen holds while someone is in the middle of something (Activity's "Show more", a setting
+      saving, a vote's comment, Contributions behind the lock).
+    - `live-admin.test.tsx`: a 4403 rechecks admin access (with less, the admin area closes); an
+      open reason sheet is not reset; a refusal behind a sheet is still acted on; each screen
+      keeps the web's cadence.
+    - `live.test.tsx` and `live-campaign.test.tsx` cover the socket itself and the hooks.
+
+#### Phase 3 audit (2026-12-21)
+
+The UI/UX, security and live-push what-if audits of PUSH-9 and PUSH-10 (moved here from PUSH-10).
+Fixes:
+
+1. A reconnect's catch-up, or the socket coming up for the first time, ends a failed
+   screen's back-off and refreshes it at once. "Offline" no longer sticks for up to a minute.
+2. "Live" is kept through a 4000 renew, or any socket ready again within 10 s. It falls
+   back to "As of" only after that.
+3. Signing out marks the session signed out before the secure store answers, so a 4401
+   draws no error cards.
+4. A 4403 calls `refreshMe` once, from `LiveSession`, so a campaign the person lost goes
+   from every screen. Home and Sites no longer ask on their own.
+5. Activity: "As of" or "Live" takes the rest of the row, and "Mark all read" never shrinks.
+6. Dedupe is one-way only (see above).
+7. A 4403 before `ready` backs off, as a failure does.
+8. An admin refresh refused (access gone) is applied, with a recheck, even behind an open
+   sheet. Only failures that may pass are held.
+9. Gaps, waits and dedupe ages use `performance.now()`, falling back to `Date.now()`, with
+   a negative elapsed time read as 0. `loadedAt` ("As of") keeps the phone's clock.
+10. The background closes the socket after 10 s, not at once. An Android system dialog
+    also reports "background", so returning sooner keeps the socket.
+11. Subscribe and unsubscribe changes within 250 ms go out as one message. The socket asks
+    for at most 200 topics, and the overview drops per-site topics above 60 sites (50 since
+    PUSH-12).
+12. A change heard just before the poll is due clears the poll's timer, so it makes one
+    refresh, not two.
+13. Admin website detail also hears `site:<id>:build`, so it is on the socket and a rebuild
+    moves as it runs.
+
+Not in that batch, and since done:
+- **The remaining topics in `isPublished`** came with PUSH-12, and with them the relaxed cadences
+  of Home, Sites and Team. Alerts and notification settings still don't relax and never say
+  "Live", on purpose: Alerts hears `admin:monitoring`, which is `NOT_PUBLISHED` (health is
+  measured as it is read, so no write announces it), and notification settings hears no topic
+  (the web's settings page doesn't listen either; it polls slowly).
+- **Admin screens could say "Live" while the server refused some of their topics (security
+  LOW-2). Closed in the Phase 4 audit:** the server now says which topics it refused, and a screen
+  with one refused neither relaxes nor says "Live".
 
 ### Phase 4 — settle
 
 - **PUSH-12** Relax every cadence to P6. Measure a week of cost and load, and record it in P10.
+  - **Built 2026-12-21.** As built:
+    - **`isPublished` is inverted** (`packages/api-types/src/live-topics.ts`). Every topic is
+      published except the control topics and an explicit `NOT_PUBLISHED` list. Each entry names
+      the writer that doesn't publish:
+      - `admin:logs`: server log rows (`lib/logger`) are written from everywhere, on almost every
+        request. Publishing each would make the topic as busy as the logs.
+      - `admin:analytics`: it counts sign-ups, sign-ins (`lastLoginAt`), builds and every model
+        call. The model gateway is in `packages/ai-pipeline`, which has no bus, and none of those
+        writers publishes the analytics topic.
+      - `admin:monitoring`: its health card measures the database when the page reads it, and its
+        performance card averages every build's duration and every model call's latency. No write
+        publishes either. Site checks, donate links and dead contribution syncs do publish.
+    - So every web page and app screen hearing anything else opens the socket, relaxes its poll
+      (P6) and, in the app, says "Live". That includes Home, Sites and Team, and the admin detail
+      screens with sheets (users, organizations), which now listen on the socket.
+    - **Narrowed first** (the Phase 2 audit's condition):
+      - `PATCH /api/auth/me` (a person renaming themselves) publishes their profile and
+        `admin:user:<id>`, not `admin:users`. A name on the list is cosmetic, and the list's poll
+        brings it. This is what the web sign-in already did for `lastLoginAt`.
+      - **The get-started sign-up publishes nothing admin-wide.** It is narrowed rather than
+        throttled. Anyone can sign up, unauthenticated and as often as they like. The
+        narrowing is one deletion with no new state. A throttle would add a shared counter
+        (Redis or a table) to the publish path, and would still let a stranger reload the admin
+        lists, only less often. The cost is that a new person or organization reaches the admin's
+        users, organizations and hierarchy lists by their polls, within a minute or two while
+        live. The intake run still publishes the new organization's own topics, and since the
+        Phase 4 audit no longer `admin:websites` either: a new draft site reaches the admin's
+        websites list by its poll.
+      - **Passkey sign-ins** (web and app) publish `admin:security` only for a platform admin.
+        The passkey lists show only admins, and any account may sign in with a passkey.
+      - **Left as they are:** the invite signup and accept routes (a single-use token), and the
+        tenant routes that publish `admin:users`/`admin:organizations` (a signed-in org admin,
+        audit-logged). Each admin tab refreshes at most every 2 s (P8) whatever they send.
+    - **Gaps closed** (one writer each, so each was made to publish):
+      - Not a gap after all: a supporter-wall message (`site:<id>:wall`) and a public sign-up
+        entry (`site:<id>:activity`) were already published by the forms route
+        (`render/forms`, on a 201) since Phase 2. PUSH-12 had added a second publish in their
+        handlers; the Phase 4 audit removed it.
+      - Every email sent or failed (`lib/email-service`): `admin:email` (the Email page counts
+        sends).
+      - A site addition's fit (its model calls): `org:<id>:usage`.
+      - The build writing the generated draft's pages: `site:<id>:pages`. An addition going live
+        into the draft does the same.
+      - BuildPanel also listens for `org:<id>:billing`, so its plan and per-build budget line
+        follows a plan change.
+    - **Late by one poll, on purpose** (cosmetic, and not listed):
+      - names, member and website counts, and last sign-in on the admin lists;
+      - a passkey's or a phone's last use;
+      - a built-in email template installed on its first send;
+      - the model logs and cost within a long build step (they come at the step's end, PUSH-7).
+    - **Whole-site and whole-org listeners narrowed.**
+      - Pages showing a site or an organization itself used to listen for `site:<id>` or
+        `org:<id>`, which hears every part:
+        - the tenant's website header, and the admin's website page with its identity and test-site
+          controls;
+        - the admin's organization, authority and hierarchy pages;
+        - the tenant's child organization page;
+        - the app's admin website and organization detail.
+      - They now listen for `wholeSite(id)` or `wholeOrg(id)`: every part except those written
+        by the campaign's public (a site's `submissions`, `activity` and `wall`; an org's
+        `contributions`). On a busy day a site's forms then don't reload every page about it. A
+        publish of the whole site or org still reaches them.
+    - **Server limits.**
+      - The web socket sent one message per hook as hooks mounted and left. A page change on a
+        live tab could send a dozen, and the server closes a socket with 9 waiting (1008). Changes
+        within 250 ms (`SOCKET_MS.sync`, now shared with the app's `SYNC_MS`) go out as one
+        message (`syncSoon`) carrying the unsubscribe and the subscribe, as the app's already did.
+        That also covers hooks that subscribe a commit later, once their first load is in, and keeps
+        a fast-clicking admin under 60 messages a minute.
+      - Busiest pages:
+        - a tenant website overview hears 12 topics from 9 hooks;
+        - the admin organization page hears about 17;
+        - the app's Home and Sites hear at most 154 (the overview route lists at most 50 sites:
+          4 org topics and 3 per site), plus the other tabs' few, under the 200 a socket takes.
+          `MAX_SITES_HEARD` is now 50, matching the route's cap, and is kept as a guard.
+      - `mayHear` grants members every part of their orgs and sites, and admins everything, so
+        no listener's topic is refused.
+    - **After its QA (about 40 screens traced):**
+      - **`relax: false`** is a new option on the web's `useLiveRefresh` and `useLiveResource`, and
+        on the app's `useLiveLoad`, `useLiveRefresh` and `useAdminLoad`. With it a hook keeps its
+        full cadence while connected, and the app shows no "Live". It still listens, and refreshes
+        at once for a change heard. It is for screens derived from many writers that don't publish
+        their topics:
+        - the network totals (`descendants/aggregate`) on the tenant dashboard and the hierarchy
+          page: a child's member, website and build writers don't publish its ancestors'
+          `hierarchy`;
+        - the usage meters (`plan-usage`): the tenant Usage page, Billing, the admin org's usage
+          and billing tab, and the new-website page's room check. Pooled usage is written by any
+          pooled org's builds, editor and section AI and fits, and the domains meter by domain
+          attach, move and removal;
+        - the tenant Restrictions page (platform and parent policies are inherited);
+        - the tenant branding page's inherited theme (a parent's branding save or setup);
+        - the Team page while on its activity tab (audit rows; `writeAuditLog` publishes only
+          `admin:logs`).
+        - The admin user page's activity timeline has no hook of its own: it comes with the user's
+          detail, which stays relaxed (see below).
+      - **Fixed:**
+        - The tenant dashboard's org answer carries member and website counts, so it also hears
+          `team` and `websites`.
+        - The admin user page's phones card heard the viewing admin's own `devices`. It now hears
+          `admin:user:<id>`, and a person's own device sign-out and app logout publish that too.
+        - `admin:security` (lists only admins, `securityFor`) is now also published by:
+          - admin create;
+          - a role, name or email change of an admin (the role before or after);
+          - deleting an admin, singly or in a batch (a role lookup after the response);
+          - passkey registration (web and app), only for an admin, as sign-in already did.
+        - `admin:master-tenants` (own status, `canCreateChildren`) is now also published by:
+          - `changeOrganizationStatus` (every admin and app suspend, deactivate and reactivate);
+          - a parent's child suspend and reactivate;
+          - the hierarchy settings;
+          - governance's executed actions.
+        - `admin:billing` is now also published by the payer-link end (`endInvalidLink`) and
+          `syncSubscription`.
+        - Inherited re-releases that went live publish `admin:websites` and each site's org
+          `websites` (one bounded lookup of the batch's orgs).
+        - Adding or removing a co-owner publishes `admin:governance`.
+        - An addition whose assembly fails counts its failed attempt in the same write, so its
+          publish follows every change (before, `fitAttempts` was raised after the publish).
+    - **Left, on purpose:**
+      - `lib/admin-live.ts` caches the admin snapshot in Redis for 15 s, with no invalidation.
+        It is off in production (it needs `REDIS_URL`, P3). If it is ever turned on, a refresh a
+        publish asked for can read the old snapshot, so publishes must invalidate it first.
+      - A plan catalogue edit reaches no org's billing page until that page's poll.
+      - A rename reaches the tenant and app Team screens by their poll (PUSH-12 narrowed the
+        rename's publish to the person's own topics).
+      - The app's Home and Sites, and the admin website preview, take inherited policy and theme
+        changes by their poll. These are rare, so those screens stay relaxed.
+      - The admin user page's activity timeline (audit rows) comes with the user's detail, which
+        is relaxed: a new entry waits up to a minute unless the user's page topic is published.
+      - **A week of cost and load (P10)** can only be read from the usage dashboard a week after
+        Phases 2 and 4 ship. It stays a follow-up for the owner.
+    - **Tests:**
+      - web:
+        - `isPublished` cases and the whole-site and whole-org topics;
+        - the coalesced subscribe: a page change, hooks arriving a step later, a topic shared by
+          both pages, and a topic dropped and taken up again within the window;
+        - `relax: false`;
+        - the phones card's topic.
+      - app: Home says "Live" and relaxes its poll, and `relax: false` keeps the full cadence and
+        no "Live".
 - **PUSH-13** Update the decisions that point here:
   - `LIVE_STATE_PLAN.md` L2 (polling) and L3 (the app);
   - `MOBILE_APP_PLAN.md`, where MOB-38 is replaced.
+  - **Built 2026-12-21.**
+    - L2 now says it was superseded by push, with polling kept as the relaxed safety net.
+    - L3 now says it was done in PUSH-9 to PUSH-11.
+    - MOBILE_APP_PLAN gains a MOB-38 row, "Live updates", that points here.
+
+
+#### Phase 4 audit (2026-12-21)
+
+The UI/UX, security and live-push what-if audits of PUSH-12 and PUSH-13.
+
+**Fixes:**
+- **Refused topics are said.** After a subscribe the server sends `{ refused: [...] }` for each
+  topic it didn't take: not allowed, past 200, or not allowed yet (a grant is read again at most
+  every 30 s). Before, they were dropped without a word, and a screen could relax and say "Live"
+  for a topic no socket would deliver (security LOW-2).
+  - Both clients keep a refused set per socket (web `liveTopicRefused`, app `live.refused`). A
+    hook with any topic refused keeps its full cadence, and the app's screen says no "Live".
+  - A refused `org:`, `site:` or `addition:` topic (a site made or an org joined since the
+    ticket) is asked for once more after 30 s (`SOCKET_MS.refusedRetry`). It counts as taken if
+    the server stays quiet about it for 5 s (`refusedSettle`). Each is retried once per socket,
+    so a lasting refusal can't run up the server's refusal limit.
+  - A new socket starts with nothing refused. The app counts a topic past its 200 as refused.
+  - An older client ignores the new message.
+- **The subscriber is pinged.** The instance's one Redis subscriber doesn't reconnect, and hears
+  nothing while nothing is published, so a dead connection (a restarted store, a half-open
+  socket) left its sockets deaf without a word. It now sends a PING every 30 s (Redis answers
+  one in subscribe mode; `@redis/client` 1.6.1, from `redis` 4.7.1, reads the "pong"). A failure,
+  or no answer within 5 s, counts as the subscriber lost: its sockets close with 1013.
+- **After 1013, a spread wait.** Every socket on an instance hears 1013 together. Web and app now
+  wait 30 s plus a random 0 to 30 s (`SOCKET_MS.busDownSpread`), not 30 s plus 0 to 3 s.
+- **Large frames are split.** A subscribe or unsubscribe over 12 KB (`SOCKET_FRAME_BYTES`; the
+  server's limit is 16 KB) goes as several frames, every unsubscribe first
+  (`subscriptionFrames`, shared by both clients).
+- **The first subscribe goes at once.** On a socket listening for nothing (just ready, or between
+  pages), the first change goes on the next tick. Only later changes wait the 250 ms.
+- **The get-started narrowing, finished:**
+  - the intake run no longer publishes `admin:websites` (see PUSH-12);
+  - the `admin:email` publishes in `lib/email-service` are bounded by sending: a stranger can
+    cause them only through forgot-password, which sends only to an account that exists, at
+    most 3 per account in 15 minutes;
+  - the forgot-password route says so with `// live: published by send`, and the route guard
+    now counts `publishTracked` as a publish.
+- **The duplicate wall and activity publishes are gone** (see PUSH-12's "Gaps closed").
+- **Domains reach the admin's websites list.** A domain's status changes (`moveDomain`), its
+  deletion, and a new main address (`makePrimary`) also publish `admin:websites`. The list shows
+  each site's working address and finds sites by hostname. The verification sweep's checks that
+  change no status (`lastCheckedAt` and what was found) publish only the site's `domains`; the
+  admin's website page hears those through `wholeSite`.
+- **The app's Website builds list** is `relax: false`. Its stages publish `admin:jobs`, but its
+  AI spend line adds up every model call (none publishes), and "today" starts again at midnight
+  UTC.
+
+**Left, on purpose:**
+- **The renew's catch-up.** Each socket renews every 4 to 5 minutes (P9), and a renew is a
+  reconnect, so every hook refreshes once. That is about +22% requests on a relaxed `normal` page
+  (60 s) and +45% on a `slow` one (120 s). Kept: it is what makes a missed publish (a crash
+  window, a Redis blip) good within minutes.
+- **What-if load, worked out:**
+  - **Sockets:** one per visible browser tab with a live hook (kept up to 5 minutes hidden), and
+    one per app in the foreground. A staff member with three portal tabs and the app open holds
+    four.
+  - **Redis commands per open tab:** each connect costs about 6 (the ticket's rate limit:
+    `MULTI`, `SET NX`, `INCR`, `EXEC`; the ticket's `SET`; the socket's `GETDEL`). At a renew
+    every 4 to 5 minutes, about 13 connects an hour: some 80 commands an hour, about 600 in an
+    8-hour day. Publishes are per change, not per tab.
+  - **Per instance holding sockets:** one `SUBSCRIBE`, and the new PING every 30 s, 2,880 a day.
+  - **Memory:** about 0.15 MB a socket (PUSH-1), so 200 open tabs on one instance add about
+    30 MB to its roughly 124 MB.
+- **The admin dashboard's totals after a sign-up** wait for its poll: the sign-up publishes
+  nothing admin-wide (PUSH-12).
+- **An admin's rename of a person** doesn't reach that person's organization's Team screens
+  until their poll: the rename publishes the person's own topics and `admin:user:<id>`.
+- **BuildPanel's budget line after a plan catalogue edit** waits for its poll: a catalogue edit
+  publishes no org's `billing`.
+- **Tests:**
+  - web: the server's `refused` (not allowed, past 200, the 30 s refresh); the subscriber's ping
+    and its loss; the client's refused set, retry and settle, the first subscribe at once, split
+    frames, the 1013 wait; the sign-up and intake publish nothing admin-wide; the forms route
+    publishes the wall and activity once; domains publish `admin:websites`.
+  - app: the refused set, retry and settle, a topic past 200, the first subscribe, split frames,
+    the 1013 wait; a refused topic keeps the cadence and no "Live"; the builds list keeps its
+    cadence.
 
 ## Not in scope
 

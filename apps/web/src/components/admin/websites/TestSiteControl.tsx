@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useSystemAdminPermissions } from '@/hooks/use-system-admin-permissions';
 import { announceChange } from '@/lib/live';
 import { useLiveResource } from '@/lib/live/resource';
-import { topics } from '@/lib/live-topics';
+import { topics, wholeSite } from '@/lib/live-topics';
 
 interface State {
   testSite: boolean;
@@ -23,7 +23,7 @@ export function TestSiteControl({ websiteId }: { websiteId: string }) {
   const [message, setMessage] = useState<string | null>(null);
   const { data: state, setData: setState } = useLiveResource<State | null>(`/api/admin/websites/${websiteId}/test-site`, null, undefined, {
     cadence: 'slow',
-    topics: [topics.site(websiteId).all],
+    topics: wholeSite(websiteId),
     paused: saving,
   });
   // "Saved." belongs to what this person saved: once a change made elsewhere is shown, it goes.

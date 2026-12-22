@@ -203,7 +203,8 @@ export async function POST(request: NextRequest) {
       status: 'success',
     });
 
-    publishSoon(topics.admin.users, topics.admin.rbac);
+    // A new platform admin: the security and passkey lists too.
+    publishSoon(topics.admin.users, topics.admin.rbac, topics.admin.security);
     return NextResponse.json(
       {
         message: 'User created successfully',

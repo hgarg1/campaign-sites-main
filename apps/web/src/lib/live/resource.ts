@@ -19,7 +19,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { liveJson, useLiveRefresh, type LiveOptions } from './index';
 
-export type ResourceLive = Pick<LiveOptions, 'cadence' | 'topics' | 'paused' | 'editing' | 'enabled' | 'indicator' | 'onGone'> & {
+export type ResourceLive = Pick<LiveOptions, 'cadence' | 'topics' | 'paused' | 'editing' | 'enabled' | 'indicator' | 'onGone' | 'relax'> & {
   /** Unsaved edits on a form built on this data: hold a changed answer aside. */
   hold?: boolean;
   /** The part of the answer the form edits (its seed). Only a change there is held. */
@@ -163,6 +163,7 @@ export function useLiveResource<T>(url: string | null, initial: T, pick: (json: 
   useLiveRefresh((signal) => quiet(signal, true), {
     cadence: live.cadence,
     topics: live.topics,
+    relax: live.relax,
     indicator: live.indicator,
     // Gone only once it was there: a link that never worked stays "not found", not "deleted".
     onGone: () => {

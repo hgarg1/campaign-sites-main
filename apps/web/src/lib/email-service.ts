@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { Resend } from 'resend';
 import { prisma } from './database';
+import { publishTracked } from './live-tracked';
+import { topics } from './live-topics';
 import Handlebars from 'handlebars';
 
 /**
@@ -447,6 +449,8 @@ export class EmailService {
           sentAt: new Date(),
         },
       });
+      // PUSH-12: the admin's Email page counts sends. Not awaited; a workflow step awaits publishesSettled().
+      void publishTracked(topics.admin.email);
 
       this.log('info', 'Email sent successfully', {
         templateKey: options.templateKey,
@@ -497,6 +501,7 @@ export class EmailService {
             abTestVariant: options.abTestVariant,
           },
         });
+        void publishTracked(topics.admin.email);
       }
 
       throw error;

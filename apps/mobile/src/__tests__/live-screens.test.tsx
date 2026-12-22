@@ -511,6 +511,20 @@ describe('the campaign’s overview and a site', () => {
     expect(calls(OVERVIEW_PATH)).toBe(before + 1);
   });
 
+  it('PUSH-12: Home hears only published topics, so it says Live and relaxes its safety poll while the socket is up', async () => {
+    const { api, calls } = fakeApi();
+    goLive();
+    await render(inApp(api, <Home />));
+    await tick();
+    await says({ ready: true });
+    expect(screen.getByLabelText('Live. This screen updates on its own.')).toBeTruthy();
+    // A poll set before the socket came up may still run; after it, the relaxed cadence (a minute).
+    await tick(CADENCE_MS.normal + CADENCE_MS.jitter + 100);
+    const before = calls(OVERVIEW_PATH);
+    await tick(CADENCE_MS.normal + CADENCE_MS.jitter + 100);
+    expect(calls(OVERVIEW_PATH)).toBe(before);
+  });
+
   it('a site’s versions changing reloads its versions only; its build or domain also reloads the overview, which isn’t polled at the site’s pace', async () => {
     const { api, calls } = fakeApi();
     goLive();

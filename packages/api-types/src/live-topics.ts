@@ -98,6 +98,30 @@ export const topics = {
 } as const;
 
 /**
+ * PUSH-12: the parts a campaign's public writes: a site's visitors (its forms, sign-ups and wall)
+ * and its donors (contributions, by the CRM's webhooks). On a busy day they change every few
+ * seconds, and only their own pages show them.
+ */
+const SITE_VISITOR_PARTS: readonly string[] = ['submissions', 'activity', 'wall'];
+const ORG_DONOR_PARTS: readonly string[] = ['contributions'];
+
+/**
+ * A screen that shows a site itself (its header, the admin's page for it) listens for these rather
+ * than `site(id).all`: every part but its visitors', so a busy site's forms don't reload it. A
+ * publish of the whole site (`site:<id>`) still reaches each of them (`topicMatches`).
+ */
+export function wholeSite(id: string): string[] {
+  const site = topics.site(id);
+  return SITE_PARTS.filter((p) => !SITE_VISITOR_PARTS.includes(p)).map((p) => site[p]);
+}
+
+/** As `wholeSite`, for a screen that shows an organization itself: every part but its donors'. */
+export function wholeOrg(id: string): string[] {
+  const org = topics.org(id);
+  return ORG_PARTS.filter((p) => !ORG_DONOR_PARTS.includes(p)).map((p) => org[p]);
+}
+
+/**
  * PUSH-5: what an addition changing touches: its own page, its website's list and releases (its
  * preview release is made, approved, rejected or put live with it), the platform's queue, and the
  * admin's jobs list (its fit is a job, and a decline or a sweep ends it).
@@ -113,34 +137,31 @@ export function additionTopics(additionId: string, websiteId: string | null): st
 }
 
 /**
- * Topics the server publishes so far. A loader relaxes its safety poll while the socket is up
- * only when every topic it listens for is one of these: a topic nobody publishes yet would
- * otherwise wait for the slow poll. Each story that adds publishers adds them here; PUSH-12
- * relaxes every cadence.
+ * PUSH-12 (P6): the topics whose screens change without a publish. Since Phase 2 every writer
+ * publishes what it touched (routes, the build workflow, crons, webhooks), so every other topic
+ * is published, and a screen hearing only published topics relaxes its safety poll while the
+ * socket is up. Each entry names the writer that doesn't publish. A writer that is cheap to make
+ * publish is made to, rather than listed here.
  */
-const site = (part: string) => (t: string) => new RegExp(`^site:[^:]+:${part}$`).test(t);
-const org = (part: string) => (t: string) => new RegExp(`^org:[^:]+:${part}$`).test(t);
-const PUBLISHED: readonly ((t: string) => boolean)[] = [
-  // PUSH-5: site additions.
-  (t) => t.startsWith('addition:'),
-  site('additions'),
-  (t) => t === ADMIN.additions,
-  // PUSH-6/7: written only by routes and writers that publish them (the build workflow, domain
-  // checks, integration health, contribution sync, governance, notifications, form handlers).
-  site('build'),
-  site('releases'),
-  site('domains'),
-  site('integrations'),
-  site('submissions'),
-  org('integrations'),
-  org('contributions'),
-  org('governance'),
-  (t) => t === ADMIN.governance,
-  (t) => t === ADMIN.jobs,
-  (t) => t === ME.notifications,
+const NOT_PUBLISHED: readonly ((t: string) => boolean)[] = [
+  // Server log rows (lib/logger) are written from everywhere, on almost every request: publishing
+  // each would make the topic as busy as the logs. The logs pages keep their poll.
+  (t) => t === ADMIN.logs,
+  // Platform analytics count sign-ups, sign-ins (lastLoginAt), builds and every model call
+  // (packages/ai-pipeline's gateway, which has no bus). None of those writers publishes here.
+  (t) => t === ADMIN.analytics,
+  // Monitoring's health measures the database as it is read, and its performance card averages
+  // every build's duration and every model call's latency: no write publishes those. (Site checks,
+  // donate links and dead contribution syncs do publish; the poll still has to read the rest.)
+  (t) => t === ADMIN.monitoring,
 ];
 
-export const isPublished = (topic: string) => PUBLISHED.some((f) => f(topic));
+/**
+ * Whether the server publishes a topic: a screen relaxes its safety poll while the socket is up
+ * only when every topic it listens for is published. Every topic is, except NOT_PUBLISHED and the
+ * control topics (no screen listens for those).
+ */
+export const isPublished = (topic: string) => isTopic(topic) && !topic.startsWith('control:') && !NOT_PUBLISHED.some((f) => f(topic));
 
 /** The person's own name for one of their `user:<id>:…` topics, or null when it isn't theirs. */
 export function asOwnTopic(topic: string, userId: string): string | null {

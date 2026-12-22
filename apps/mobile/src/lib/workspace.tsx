@@ -21,8 +21,10 @@ const WORKSPACE_KEY = 'campaignsites.workspace';
 /**
  * Above this many sites, the overview listens for the campaign's own topics only (4, plus 3 a site
  * otherwise): the socket's topics (at most 200, lib/live MAX_TOPICS) stay for the other screens.
+ * The overview route lists at most 50 sites (`MAX_SITES` there), so today this is the same 50: at most
+ * 154 topics. Kept as a guard in case that cap rises (PUSH-12).
  */
-export const MAX_SITES_HEARD = 60;
+export const MAX_SITES_HEARD = 50;
 
 type Overview =
   | { status: 'idle' | 'loading' }

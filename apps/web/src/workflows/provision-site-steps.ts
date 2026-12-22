@@ -644,6 +644,8 @@ export async function buildRelease(
   await assertStillActive(input, runId);
   const generated = obj(obj(await builderOutput(input)).generation).draft as (GeneratedDraftIn & { heroOptions?: HeroOptionIn[] | null }) | undefined;
   const applied = generated ? await applyGeneratedDraft(input.websiteId, generated, { runId }) : undefined;
+  // PUSH-12: the generated draft's pages are the site's pages list now (the stage's own publish is the build's).
+  if (applied && (applied.written.length > 0 || applied.removed.length > 0)) await publishSoon(topics.site(input.websiteId).pages);
   const result = await createRelease(input.websiteId, input.actorUserId, { runId });
   if (!result.ok) {
     if (result.reason === 'not_found') throw new FatalError('The website no longer exists');

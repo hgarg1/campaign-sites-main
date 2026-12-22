@@ -544,6 +544,121 @@ describe('Phase 3 audit fixes: the socket', () => {
   });
 });
 
+describe('Phase 4 audit fixes: the socket (PUSH-12)', () => {
+  /** Every topic the socket was asked to listen for, and not asked to stop. */
+  const listening = (sock: FakeSocket) => {
+    const on = new Set<string>();
+    for (const m of sock.sent) {
+      ((m.subscribe as string[]) ?? []).forEach((t) => on.add(t));
+      ((m.unsubscribe as string[]) ?? []).forEach((t) => on.delete(t));
+    }
+    return [...on];
+  };
+  const ready = async (l: ReturnType<typeof createLive>, ...listen: string[][]) => {
+    l.setSession(session(ticketFetch()).s);
+    for (const t of listen) l.listen(t, jest.fn());
+    await tick();
+    latest().says({ ready: true });
+  };
+
+  it('keeps what the server refused, asks once more after 30 s for one a new site could explain, and counts it taken if the server stays quiet', async () => {
+    const { l } = setup();
+    const onState = jest.fn();
+    l.onState(onState);
+    await ready(l, [topics.admin.jobs, topics.site('w2').build, topics.org('o9').team]);
+    onState.mockClear();
+    latest().says({ refused: [topics.site('w2').build, topics.org('o9').team, topics.admin.jobs] });
+    expect([topics.site('w2').build, topics.org('o9').team, topics.admin.jobs].every(l.refused)).toBe(true);
+    // Screens hear of it, so they stop relaxing.
+    expect(onState).toHaveBeenCalled();
+    const sent = latest().sent.length;
+    await tick(SOCKET_MS.refusedRetry);
+    // Asked again: the site and the org (a site made, an org joined since the ticket), not admin.
+    expect(latest().sent.slice(sent)).toEqual([{ subscribe: [topics.site('w2').build, topics.org('o9').team] }]);
+    // Refused again: kept. The other, quiet for refusedSettle: taken.
+    latest().says({ refused: [topics.org('o9').team] });
+    await tick(SOCKET_MS.refusedSettle);
+    expect(l.refused(topics.site('w2').build)).toBe(false);
+    expect(l.refused(topics.org('o9').team)).toBe(true);
+    expect(l.refused(topics.admin.jobs)).toBe(true);
+    // Once each per socket: nothing more is asked.
+    const after = latest().sent.length;
+    for (let i = 0; i < 3; i++) {
+      latest().says({ alive: true });
+      await tick(SOCKET_MS.refusedRetry);
+    }
+    expect(latest().sent).toHaveLength(after);
+    // A new socket starts with nothing refused.
+    latest().ends(4000);
+    await tick(SOCKET_MS.jitter);
+    latest().says({ ready: true });
+    expect(l.refused(topics.org('o9').team)).toBe(false);
+    expect(l.refused(topics.admin.jobs)).toBe(false);
+  });
+
+  it('a topic past MAX_TOPICS, never asked for, counts as refused', async () => {
+    const { l } = setup();
+    await ready(l, Array.from({ length: MAX_TOPICS + 1 }, (_, i) => topics.admin.user(`x${i}`)));
+    await tick(0);
+    expect(l.refused(topics.admin.user('x0'))).toBe(false);
+    expect(l.refused(topics.admin.user(`x${MAX_TOPICS}`))).toBe(true);
+  });
+
+  it('the first subscribe to a socket listening for nothing goes at once; later changes wait SYNC_MS', async () => {
+    const { l } = setup();
+    const off = l.listen([topics.admin.users], jest.fn());
+    await ready(l);
+    off();
+    await tick(SYNC_MS);
+    // Listening for nothing now (the socket stays a moment, between screens).
+    expect(listening(latest())).toEqual([]);
+    latest().sent = [];
+    l.listen([topics.admin.jobs], jest.fn());
+    l.listen([topics.admin.monitoring], jest.fn());
+    await tick(0);
+    // Both screens of the render in one message, without the wait.
+    expect(latest().sent).toEqual([{ subscribe: [topics.admin.jobs, topics.admin.monitoring] }]);
+    l.listen([topics.admin.settings], jest.fn());
+    await tick(SYNC_MS - 1);
+    expect(latest().sent).toHaveLength(1);
+    await tick(1);
+    expect(latest().sent).toHaveLength(2);
+  });
+
+  it('splits a subscribe over 12 KB into frames, every unsubscribe first', async () => {
+    const { l } = setup();
+    const long = (p: string) => Array.from({ length: 150 }, (_, i) => topics.addition(`${p}${'c'.repeat(90)}${i}`));
+    const off = l.listen(long('a'), jest.fn());
+    await ready(l);
+    await tick(0);
+    expect(latest().sent.length).toBeGreaterThan(1);
+    expect(latest().sent.every((m) => JSON.stringify(m).length <= 12_000)).toBe(true);
+    const before = latest().sent.length;
+    off();
+    l.listen(long('b'), jest.fn());
+    await tick(SYNC_MS);
+    const frames = latest().sent.slice(before);
+    expect(frames.length).toBeGreaterThan(2);
+    const firstSub = frames.findIndex((m) => 'subscribe' in m);
+    expect(frames.slice(firstSub).some((m) => 'unsubscribe' in m)).toBe(false);
+    expect(new Set(listening(latest()))).toEqual(new Set(long('b')));
+  });
+
+  it('after the bus went down (1013) it waits 30 s and up to 30 s more, at random', async () => {
+    const appState = fakeAppState();
+    const l = createLive({ webSocket: () => FakeSocket, appState, random: () => 1 });
+    l.setSession(session(ticketFetch()).s);
+    l.listen([topics.admin.jobs], jest.fn());
+    await tick();
+    latest().ends(1013);
+    await tick(SOCKET_MS.busDown + SOCKET_MS.busDownSpread - 1);
+    expect(FakeSocket.all).toHaveLength(1);
+    await tick(1);
+    expect(FakeSocket.all).toHaveLength(2);
+    l.dispose();
+  });
+});
+
 describe('Phase 3 audit fixes: a screen’s loader', () => {
   beforeEach(() => {
     (globalThis as { WebSocket?: unknown }).WebSocket = FakeSocket;

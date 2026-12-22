@@ -48,7 +48,8 @@ export default function TenantDashboardPage() {
       if (g.ok) setAggregateData(await g.json());
       assertAllOk(a, g);
     },
-    { cadence: 'slow', topics: [topics.org(orgId).hierarchy] },
+    // PUSH-12: not relaxed. A child's member, website and build writers don't publish its ancestors' hierarchy.
+    { cadence: 'slow', topics: [topics.org(orgId).hierarchy], relax: false },
   );
 
   const loading = orgLoading;

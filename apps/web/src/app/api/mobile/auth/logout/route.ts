@@ -20,7 +20,8 @@ export async function POST(request: NextRequest) {
   }
   // Its devices lists. Its live sockets close (PUSH-8) in revokeMobileDevice.
   if (await revokeMobileDevice({ deviceId: session.deviceId, userId: session.userId, revokedByUserId: session.userId })) {
-    publishSoon(topics.user(session.userId).devices);
+    // And the admin's page for this person (its phones card).
+    publishSoon(topics.user(session.userId).devices, topics.admin.user(session.userId));
   }
   return NextResponse.json({ success: true });
 }

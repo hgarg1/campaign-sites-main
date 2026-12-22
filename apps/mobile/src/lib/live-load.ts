@@ -54,12 +54,18 @@ export type LiveLoadOptions = {
   onAccessChanged?: () => void;
   /**
    * Which screens listen on the socket. `published` (the admin screens, as PUSH-9 built them): only
-   * one that hears some published topic, so no socket is held open for names nobody publishes.
-   * `any` (the campaign screens): every topic it shows. Since PUSH-6 every route that changes a
-   * campaign's team, roles, settings, websites or votes publishes, so these are heard; `isPublished`
-   * still decides the relaxed cadence and "Live", until PUSH-12 certifies the rest.
+   * one that hears some published topic, so no socket is held open for names nobody publishes (since
+   * PUSH-12 that is every topic but `NOT_PUBLISHED` in live-topics: logs, analytics, monitoring).
+   * `any` (the campaign screens): every topic it shows. `isPublished` decides the relaxed cadence and
+   * "Live" for both.
    */
   listen?: 'published' | 'any';
+  /**
+   * PUSH-12: false keeps the full cadence while the socket is up, and says no "Live": for a screen
+   * derived from many writers that don't publish its topics. It still listens, and refreshes for a
+   * change heard. Default true.
+   */
+  relax?: boolean;
 };
 
 /** For a loader: a failure that is the server refusing it (it may no longer be this person's to see), not one worth trying again. */
@@ -82,13 +88,18 @@ export function useSocketLive(): boolean {
   return useSyncExternalStore(appLive.onState, () => appLive.state() === 'live');
 }
 
+/** Whether the socket refused any of these topics (PUSH-12): their changes won't come by it. */
+function useAnyRefused(topics: readonly string[]): boolean {
+  return useSyncExternalStore(appLive.onState, () => topics.some(appLive.refused));
+}
+
 /**
  * The machine itself (the module comment). Returns `refresh`, a load the person asked for (a pull):
  * not quiet, and the poll starts again from it; and `live`, whether the socket is up and every topic
  * is published (a screen also checks that its last refresh worked before it says "Live").
  */
 export function useLiveLoad(load: Loader, opts: LiveLoadOptions = {}) {
-  const { topics = NO_TOPICS, paused = false, cadence = 'normal', key = '', enabled = true, loadedAt, onAccessChanged, listen = 'published' } = opts;
+  const { topics = NO_TOPICS, paused = false, cadence = 'normal', key = '', enabled = true, loadedAt, onAccessChanged, listen = 'published', relax = true } = opts;
   const pausedRef = useRef(paused);
   /** The last load of any kind, and its key: a screen just loaded isn't loaded again at once. */
   const last = useRef<{ key: string; at: number } | null>(null);
@@ -137,14 +148,16 @@ export function useLiveLoad(load: Loader, opts: LiveLoadOptions = {}) {
 
       const want = topicKey ? topicKey.split('\n') : [];
       // Relaxed only when the server publishes every topic this screen listens for (isPublished).
-      const pushed = want.length > 0 && want.every(isPublished);
+      const pushed = relax && want.length > 0 && want.every(isPublished);
+      // PUSH-12: and only while the socket is up and took every one of them (none refused).
+      const relaxed = () => pushed && appLive.state() === 'live' && !want.some(appLive.refused);
       // On the socket: see `listen`.
       const listening = listen === 'any' ? want.length > 0 : want.some(isPublished);
       const delay = () => {
         if (refused) return CADENCE_MS.maxBackoff;
         // Backing off from the screen's own cadence (a fast build page, a slow quiet area).
         if (errors) return Math.min(CADENCE_MS.maxBackoff, CADENCE_MS[cadence] * 2 ** (errors - 1));
-        if (pushed && appLive.state() === 'live') return CONNECTED_MS[cadence] + (cadence === 'fast' ? 0 : Math.round(Math.random() * CADENCE_MS.jitter));
+        if (relaxed()) return CONNECTED_MS[cadence] + (cadence === 'fast' ? 0 : Math.round(Math.random() * CADENCE_MS.jitter));
         if (cadence === 'fast') return CADENCE_MS.fast;
         if (cadence === 'working') {
           const d = working;
@@ -241,11 +254,15 @@ export function useLiveLoad(load: Loader, opts: LiveLoadOptions = {}) {
           )
         : () => undefined;
       let wasLive = appLive.state() === 'live';
+      let wasRelaxed = relaxed();
       const offState = listening
         ? appLive.onState(() => {
             const isLive = appLive.state() === 'live';
-            // The socket going down: back to the full cadence at once, not after a relaxed wait.
-            if (pushed && wasLive && !isLive && !stopped && !running && !errors && !owed) schedule();
+            const isRelaxed = relaxed();
+            // The socket going down, or refusing one of its topics: back to the full cadence at
+            // once, not after a relaxed wait.
+            if (wasRelaxed && !isRelaxed && !stopped && !running && !errors && !owed) schedule();
+            wasRelaxed = isRelaxed;
             // Up for the first time after failing (the phone was offline): the same as a catch-up. A
             // reconnect's own catch-up comes first and has already done this.
             if (!wasLive && isLive && errors && !stopped) {
@@ -279,7 +296,7 @@ export function useLiveLoad(load: Loader, opts: LiveLoadOptions = {}) {
         offState();
         app?.remove();
       };
-    }, [attempt, topicKey, cadence, key, enabled, listen]),
+    }, [attempt, topicKey, cadence, key, enabled, listen, relax]),
   );
 
   // A sheet opening holds what a quiet refresh would bring; closing it runs one owed meanwhile.
@@ -299,7 +316,8 @@ export function useLiveLoad(load: Loader, opts: LiveLoadOptions = {}) {
   const nudge = useCallback(() => poll.current?.now(), []);
 
   const socketLive = useSocketLive();
-  const live = socketLive && topics.length > 0 && topics.every(isPublished);
+  const anyRefused = useAnyRefused(topics);
+  const live = socketLive && relax && !anyRefused && topics.length > 0 && topics.every(isPublished);
   return { refresh, nudge, live };
 }
 

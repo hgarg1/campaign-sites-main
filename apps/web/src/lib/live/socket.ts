@@ -15,7 +15,7 @@
  *  - 4401 (signed out): it stops; the page's own refresh finds the 401.
  *  - 4403 (access changed): a new ticket, which says what may be heard now.
  *  - 4000 (renew, near the platform's deadline): again after a random 0–3 s.
- *  - 1013 (the bus is down): again in 30 s.
+ *  - 1013 (the bus is down): again in 30–60 s, at random (a whole instance's sockets close together).
  *  - Anything else (a deploy, the network): again after a random 0–3 s, backing off.
  *
  * Each reconnect after one it did not choose (a drop, a renew, the bus) is
@@ -25,9 +25,13 @@
  *
  * A wait it was told to keep (the bus down, live updates off) holds for a tab
  * shown again or a new page too, so focus and navigation can't hammer the ticket.
+ *
+ * PUSH-12: a topic the server refuses (`{ "refused": [...] }`: not allowed, not yet, or past
+ * 200) is kept in `refused` for this socket; a hook listening for one doesn't relax its poll.
+ * One a new site or membership could explain is asked for once more after 30 s.
  */
 
-import { SOCKET_MS } from '@campaignsites/api-types/live-timing';
+import { RETRY_REFUSED, SOCKET_MS, subscriptionFrames } from '@campaignsites/api-types/live-timing';
 import { topicMatches } from '@/lib/live-topics';
 
 export type LiveSocketState = 'off' | 'connecting' | 'live';
@@ -55,6 +59,13 @@ let idleTimer: ReturnType<typeof setTimeout> | undefined;
 let hiddenTimer: ReturnType<typeof setTimeout> | undefined;
 let silenceTimer: ReturnType<typeof setTimeout> | undefined;
 let watching = false;
+/** Topics the server said it won't send on this socket (PUSH-12). */
+let refused = new Set<string>();
+/** Refused topics asked for again, and when: taken once the server stays quiet about them (SOCKET_MS.refusedSettle). */
+const settling = new Map<string, number>();
+/** Refused topics already asked for again on this socket: once each, so a lasting refusal costs little. */
+let retried = new Set<string>();
+let settleTimer: ReturnType<typeof setTimeout> | undefined;
 
 const supported = () => typeof window !== 'undefined' && typeof WebSocket === 'function' && typeof fetch === 'function';
 const visible = () => typeof document === 'undefined' || document.visibilityState === 'visible';
@@ -69,7 +80,63 @@ function setState(next: LiveSocketState) {
 /** Whether the tab's socket is up and listening. */
 export const liveSocketState = (): LiveSocketState => state;
 
-/** Called when the socket comes up or goes down. */
+/** Whether the server refused this topic on the tab's socket: a change to it won't come by the socket (PUSH-12). */
+export const liveTopicRefused = (topic: string): boolean => refused.has(topic);
+
+const told = () => stateSubs.forEach((f) => f());
+
+/** A new socket, or none: nothing refused yet. */
+function forgetRefused() {
+  clearTimeout(settleTimer);
+  settleTimer = undefined;
+  settling.clear();
+  retried = new Set();
+  if (!refused.size) return;
+  refused = new Set();
+  told();
+}
+
+function onRefused(list: string[]) {
+  let changed = false;
+  for (const t of list) {
+    settling.delete(t);
+    if (!refused.has(t)) {
+      refused.add(t);
+      changed = true;
+    }
+  }
+  if (changed) told();
+  const again = list.filter((t) => RETRY_REFUSED.test(t) && !retried.has(t));
+  if (!again.length) return;
+  again.forEach((t) => retried.add(t));
+  // The server reads a person's access again at most every 30 s: a site made, or an org joined,
+  // since the ticket may be allowed then.
+  const s = ws;
+  setTimeout(() => {
+    if (ws !== s || !ws) return;
+    again.forEach((t) => sent.delete(t));
+    sync();
+  }, SOCKET_MS.refusedRetry);
+}
+
+/** Refused topics asked for again that the server stayed quiet about were taken. */
+function settleSoon() {
+  if (settleTimer !== undefined || !settling.size) return;
+  settleTimer = setTimeout(() => {
+    settleTimer = undefined;
+    const due = Date.now() - SOCKET_MS.refusedSettle;
+    let changed = false;
+    settling.forEach((at, t) => {
+      if (at > due) return;
+      settling.delete(t);
+      changed = refused.delete(t) || changed;
+    });
+    if (changed) told();
+    settleSoon();
+  }, SOCKET_MS.refusedSettle);
+}
+
+/** Called when the socket comes up or goes down, or a topic is refused or taken. */
 export function onLiveSocketState(fn: () => void): () => void {
   stateSubs.add(fn);
   return () => void stateSubs.delete(fn);
@@ -81,15 +148,36 @@ function wanted(): Set<string> {
   return all;
 }
 
+let syncTimer: ReturnType<typeof setTimeout> | undefined;
+
 /** Tell the server what this tab listens for now. */
 function sync() {
+  clearTimeout(syncTimer);
+  syncTimer = undefined;
   if (!ws || state !== 'live') return;
   const want = wanted();
   const drop = [...sent].filter((t) => !want.has(t));
   const add = [...want].filter((t) => !sent.has(t));
-  if (drop.length) ws.send(JSON.stringify({ unsubscribe: drop }));
-  if (add.length) ws.send(JSON.stringify({ subscribe: add }));
   sent = want;
+  // A refused topic asked for again stays refused until the server has been quiet about it.
+  const at = Date.now();
+  add.forEach((t) => refused.has(t) && settling.set(t, at));
+  settleSoon();
+  // One message when it fits (the server applies its unsubscribe, then its subscribe); else
+  // several under 12 KB, every unsubscribe first.
+  for (const frame of subscriptionFrames(drop, add)) ws.send(frame);
+}
+
+/**
+ * PUSH-12: listening changes within SOCKET_MS.sync (250 ms, as the app's) go out as one message:
+ * a page's hooks mounting, some only once their first load is in, and the last page's leaving.
+ * The server takes at most 8 messages waiting and 60 a minute. The first after the socket
+ * listens for nothing goes at once (the hooks of one render still share it): only later
+ * changes wait.
+ */
+function syncSoon() {
+  if (syncTimer !== undefined) return;
+  syncTimer = setTimeout(sync, sent.size ? SOCKET_MS.sync : 0);
 }
 
 function later(ms: number, askedByServer = false) {
@@ -118,6 +206,7 @@ function close(reason: string) {
   const s = ws;
   ws = null;
   sent = new Set();
+  forgetRefused();
   everLive = false;
   setState('off');
   s?.close(1000, reason);
@@ -136,7 +225,8 @@ function onClosed(code: number, reachedReady: boolean) {
   // spread, so tabs that came together don't stay together.
   if (code === 4000 && reachedReady) return later(jitter());
   if (code === 4403) return later(jitter());
-  if (code === 1013) return later(SOCKET_MS.busDown + jitter(), true);
+  // Every socket of an instance hears 1013 together: spread over 30 s more, not 3.
+  if (code === 1013) return later(SOCKET_MS.busDown + Math.round(Math.random() * SOCKET_MS.busDownSpread), true);
   later(backoff());
 }
 
@@ -181,6 +271,7 @@ async function connect(): Promise<void> {
         if (ws !== sock) return;
         ws = null;
         sent = new Set();
+        forgetRefused();
         setState('off');
         try {
           sock.close(1000, 'silent');
@@ -194,7 +285,7 @@ async function connect(): Promise<void> {
     sock.onmessage = (e: MessageEvent) => {
       if (ws !== sock || typeof e.data !== 'string') return;
       heard();
-      let m: { ready?: boolean; changed?: unknown } | null;
+      let m: { ready?: boolean; changed?: unknown; refused?: unknown } | null;
       try {
         m = JSON.parse(e.data);
       } catch {
@@ -207,6 +298,7 @@ async function connect(): Promise<void> {
         const again = everLive;
         everLive = true;
         sent = new Set();
+        forgetRefused();
         setState('live');
         sync();
         // Back after a gap: one refresh of everything, for what was missed.
@@ -219,12 +311,14 @@ async function connect(): Promise<void> {
           if (changed.some((t) => l.topics.some((w) => topicMatches(w, t)))) l.onChange();
         });
       }
+      if (Array.isArray(m.refused)) onRefused(m.refused.filter((t): t is string => typeof t === 'string'));
     };
     sock.onclose = (e: CloseEvent) => {
       if (ws !== sock) return;
       clearTimeout(silenceTimer);
       ws = null;
       sent = new Set();
+      forgetRefused();
       setState('off');
       onClosed(e.code, reachedReady);
     };
@@ -264,11 +358,11 @@ export function listenLive(topics: readonly string[], onChange: () => void): () 
   listeners.add(l);
   clearTimeout(idleTimer);
   watch();
-  if (ws) sync();
+  if (ws) syncSoon();
   else soon();
   return () => {
     listeners.delete(l);
-    sync();
+    syncSoon();
     if (!listeners.size) {
       clearTimeout(idleTimer);
       idleTimer = setTimeout(() => {
@@ -297,5 +391,8 @@ export function resetLiveSocketForTests() {
   notBefore = 0;
   serverWait = false;
   sent = new Set();
+  clearTimeout(syncTimer);
+  syncTimer = undefined;
+  forgetRefused();
   state = 'off';
 }

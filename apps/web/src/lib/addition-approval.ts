@@ -40,7 +40,8 @@ import { APPROVAL_EXPIRES_AFTER_MS, APPROVAL_REMIND_AFTER_MS, approversFor, canA
 import { reconcileStale } from '@/lib/addition-stale';
 import { ADDITION_LIMITS } from '@/lib/additions';
 import { tellStaff } from '@/lib/addition-staff';
-import { additionChanged } from '@/lib/live-publish';
+import { additionChanged, publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 type Approver = { userId: string; email: string | null; disabledTypes: string[] };
 
@@ -399,6 +400,8 @@ export async function afterAdditionLive(input: { orgId: string; websiteId: strin
       skipped = request.newPage
         ? await addPageToDraft(input.websiteId, input.releaseId, request.pageSlug, fit.sectionId)
         : await addToDraft(input.websiteId, input.releaseId, request.pageSlug, fit.sectionId);
+      // PUSH-12: the draft's pages changed (a new page joins the site's pages list).
+      if (!skipped) publishSoon(topics.site(input.websiteId).pages);
       // Publishing the draft without it then asks first (site-publish.ts, drops_additions).
       if (skipped) logger.warn('A live site addition was not added to the draft', 'provisioning', { additionId: request.id, reason: skipped });
       // ADD-18: a new page left out of the draft is said so to the requester, with why, so the editor's next publish is no surprise.

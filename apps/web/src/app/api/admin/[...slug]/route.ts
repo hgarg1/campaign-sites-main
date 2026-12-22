@@ -910,7 +910,8 @@ export async function PATCH(request: NextRequest, { params }: { params: { slug: 
         ...(body.maxChildDepth !== undefined && { maxChildDepth: body.maxChildDepth }),
       },
     });
-    publishSoon(topics.org(second).all, topics.admin.hierarchy);
+    // The master tenants page shows `canCreateChildren`.
+    publishSoon(topics.org(second).all, topics.admin.hierarchy, topics.admin.masterTenants);
     return NextResponse.json(updated);
   }
 

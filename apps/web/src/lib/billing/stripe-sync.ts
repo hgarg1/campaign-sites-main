@@ -89,6 +89,8 @@ async function publishAccountChanged(organizationId: string): Promise<void> {
   }
   publishSoon(
     ...[organizationId, ...payees.map((p) => p.organizationId)].flatMap((id) => [topics.org(id).billing, topics.org(id).usage]),
+    // The admin's billing overview counts plans and statuses (PUSH-12).
+    topics.admin.billing,
   );
 }
 

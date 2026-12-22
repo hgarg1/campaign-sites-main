@@ -26,8 +26,8 @@ export async function DELETE(request: NextRequest, { params }: { params: { devic
       deviceId: params.deviceId,
       from: session.channel === 'mobile' ? `app on device ${session.deviceId}` : 'web',
     });
-    // Its devices lists. The phone's live sockets close (PUSH-8) in revokeMobileDevice.
-    publishSoon(topics.user(session.userId).devices);
+    // Its devices lists, and the admin's page for this person (its phones card). The phone's live sockets close (PUSH-8) in revokeMobileDevice.
+    publishSoon(topics.user(session.userId).devices, topics.admin.user(session.userId));
     return NextResponse.json({ success: true, signedOutThisDevice: params.deviceId === session.deviceId });
   } catch (error) {
     logger.error('Failed to sign out a device', 'mobile-devices', error);

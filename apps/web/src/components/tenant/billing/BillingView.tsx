@@ -372,7 +372,8 @@ export function BillingView({ orgId }: { orgId: string }) {
       setFailed(false);
     },
     // Slow: the summary asks the payment provider for invoices (LIVE-12).
-    { enabled: summary !== null || failed, paused: busy !== null, cadence: 'slow', topics: [topics.org(orgId).billing, topics.org(orgId).usage] },
+    // PUSH-12: not relaxed. Pooled usage is written by any pooled org's builds, editor and section AI and fits, and the domains meter by domain moves; not all publish this org's usage.
+    { enabled: summary !== null || failed, paused: busy !== null, cadence: 'slow', topics: [topics.org(orgId).billing, topics.org(orgId).usage], relax: false },
   );
   const returnNote = useCheckoutReturn(orgId, load);
 

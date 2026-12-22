@@ -12,6 +12,7 @@ import { logSystemAdminAction } from '@/lib/audit-log';
 import { deleteUserAccount } from '@/lib/admin-user-lifecycle';
 import { getRequestUserId } from '@/lib/request-session';
 import { publishSoon } from '@/lib/live-publish';
+import { publishAfter, securityTopicsOf } from '@/lib/live-later';
 import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
@@ -145,7 +146,11 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    if (deleted.length > 0) publishSoon(topics.admin.users, ...deleted.map((id) => topics.admin.user(id)));
+    if (deleted.length > 0) {
+      publishSoon(topics.admin.users, ...deleted.map((id) => topics.admin.user(id)));
+      // A deleted admin leaves the security and passkey lists.
+      publishAfter(() => securityTopicsOf(...deleted));
+    }
     return NextResponse.json({
       success: failed.length === 0,
       deletedCount: deleted.length,

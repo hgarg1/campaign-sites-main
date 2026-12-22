@@ -19,6 +19,8 @@ import { prisma } from './database';
 import { logSystemAdminAction } from './audit-log';
 import { emitDomainEvent } from './domain-events';
 import { combineStatus } from './org-cascade';
+import { publishSoon } from './live-publish';
+import { topics } from './live-topics';
 
 export type OrgStatusChange = 'suspend' | 'deactivate' | 'reactivate';
 export type OrgOwnStatus = 'ACTIVE' | 'SUSPENDED' | 'DEACTIVATED';
@@ -71,6 +73,9 @@ export async function changeOrganizationStatus(input: {
     },
   });
   if (count !== 1) return { ok: false, status: 409, error: CHANGED_FIRST };
+  // PUSH-12: the master tenants page shows each org's own status. Every route that calls this
+  // (web, batch, app) publishes the org's and the lists' topics itself.
+  publishSoon(topics.admin.masterTenants);
   // PUSH-8: no re-ticket. Members of a suspended or deactivated organization keep their portal
   // access (the status stops its sites, not its members), so their live grant is unchanged.
 

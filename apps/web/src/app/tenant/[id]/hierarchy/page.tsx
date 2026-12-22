@@ -294,7 +294,8 @@ export default function HierarchyPage() {
 
   useEffect(() => { fetchAll(); }, [orgId]);
   // LIVE-8: a child created, suspended or moved elsewhere, and its counts, show here.
-  useLiveRefresh((signal) => fetchAll(true, signal), { enabled: !loading, paused: actionLoading !== null, topics: [topics.org(orgId).hierarchy, topics.org(orgId).ownership] });
+  // PUSH-12: not relaxed. The network totals come from children's member, website and build writers, which don't publish this hierarchy.
+  useLiveRefresh((signal) => fetchAll(true, signal), { enabled: !loading, paused: actionLoading !== null, topics: [topics.org(orgId).hierarchy, topics.org(orgId).ownership], relax: false });
 
   const handleSuspend = async (childId: string) => {
     setActionLoading(childId + '-suspend');

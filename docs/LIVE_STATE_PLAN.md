@@ -32,18 +32,22 @@ shows only after a reload.
   window getting focus, or the network coming back refreshes at once.
 - **Same person, other tabs: at once.** A change made in one tab tells the person's other tabs
   over a `BroadcastChannel`, and they refresh what it touched immediately.
-- **Other people's changes: within one cadence.** Polling the routes the pages already use (see
-  L2), every 15 s by default, while the platform works every 4 s easing to 15 s.
+- **Other people's changes: within a second, or one cadence.** Since push (L2,
+  `docs/LIVE_PUSH_PLAN.md`), a writer publishes the topics it touched, and each open page
+  hearing one reloads its own routes at once (no sooner than the 2 s gap). Polling those routes
+  stays as the safety net: 60 s by default while the socket is up (30 s while the platform
+  works, 120 s on heavy pages), and the cadences in L1 while it is down or for a topic the server
+  doesn't publish or refused.
 
 ## Decisions (defaults taken)
 
 | # | Decision | Default built | Who confirms |
 |---|---|---|---|
 | L1 | Cadence | 15 s while visible, with up to 2 s of jitter so tabs do not fire together. While the platform works on something the page shows (a fit, a build, a domain check): 4 s easing to 15 s. Heavy pages (logs, audit, analytics): 30 s | Product |
-| L2 | Polling or push | **Polling.** Push (SSE or WebSockets) needs a change bus. Postgres `LISTEN` needs a dedicated connection, and production functions get one connection each (`connection_limit=1`, see the 2026-12-11 fit incident). Without a bus, a server-sent stream would itself poll the database. Polling the pages' own routes needs no new infrastructure and has the same reach. Revisit with Vercel Queues or a hosted pub/sub if the portals grow past a few hundred people at once | Decided |
-| L3 | Mobile app | Out of scope. The phone app refreshes on focus and pull-to-refresh already; live state there is its own story | Product |
+| L2 | Polling or push | **Superseded 2026-12-21 by push** (`docs/LIVE_PUSH_PLAN.md`): Vercel Functions WebSockets with an Upstash Redis change bus. Every writer publishes topic names, and each open page reloads its own routes when one arrives. Polling stays, relaxed to 30–120 s while connected, as the safety net; while the socket is down, the cadences below still apply. *Original decision:* **Polling.** Push (SSE or WebSockets) needs a change bus. Postgres `LISTEN` needs a dedicated connection, and production functions get one connection each (`connection_limit=1`, see the 2026-12-11 fit incident). Without a bus, a server-sent stream would itself poll the database. Polling the pages' own routes needs no new infrastructure and has the same reach. Revisit with Vercel Queues or a hosted pub/sub if the portals grow past a few hundred people at once | Decided |
+| L3 | Mobile app | **Done 2026-12-21 in `docs/LIVE_PUSH_PLAN.md` PUSH-9 to PUSH-11.** The app keeps one socket in the foreground, ticketed under its bearer token. Admin and campaign screens refresh quietly on a heard change, pause under an open sheet or form, and show "🟢 Live". *Original decision:* out of scope; the app refreshed on focus and pull-to-refresh. | Product |
 | L4 | Site editor | Not refreshed (rule 2) | Decided |
-| L5 | Cost | About 4 requests a minute per open, visible page. The portals' users are staff and campaign teams, tens at once. No cost concern at that scale; L1's heavy-page cadence and the hidden-tab rule keep it there | Done |
+| L5 | Cost | *Before push:* about 4 requests a minute per open, visible page. *Now (`docs/LIVE_PUSH_PLAN.md`, P10 and the Phase 4 audit):* while the socket is up, about 1 a minute per hook on a normal page (2 a minute while the platform works, 1 every 2 minutes on heavy pages), plus a refresh for each change heard and one catch-up at each socket renew (every 4 to 5 minutes); the L1 cadences return while it is down. Each open tab also holds one socket (about 80 Redis commands an hour for its tickets). The portals' users are staff and campaign teams, tens at once. No cost concern at that scale; the hidden-tab rule and the relaxed poll keep it there. A week of measured cost is an owner follow-up (P10) | Done |
 
 ## How it works
 
@@ -146,5 +150,6 @@ shows only after a reload.
 
 ## Not in scope
 
-- The phone app (L3), the public marketing pages, and the renderer.
-- Server push (L2).
+- The public marketing pages and the renderer.
+- The phone app (L3) and server push (L2) were out of scope here; both are done, in
+  `docs/LIVE_PUSH_PLAN.md` (PUSH-1 to PUSH-13).

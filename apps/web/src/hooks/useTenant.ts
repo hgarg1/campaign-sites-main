@@ -163,7 +163,8 @@ const list = <T,>(json: unknown): T[] => {
 };
 
 export function useTenantOrg(orgId: string, live: ResourceLive = {}) {
-  const r = useLiveResource<TenantOrg | null>(`/api/tenant/${orgId}`, null, undefined, { topics: [topics.org(orgId).profile], ...live });
+  // PUSH-12: also its team and websites: the answer carries their counts.
+  const r = useLiveResource<TenantOrg | null>(`/api/tenant/${orgId}`, null, undefined, { topics: [topics.org(orgId).profile, topics.org(orgId).team, topics.org(orgId).websites], ...live });
   return { data: r.data, loading: r.loading, error: r.error, refetch: r.refetch, changedElsewhere: r.changedElsewhere, takeLatest: r.takeLatest };
 }
 
@@ -200,7 +201,8 @@ export function useTenantMembers(orgId: string, live: ResourceLive = {}) {
 
 export function useTenantUsage(orgId: string, live: ResourceLive = {}) {
   // Slow: the usage report measures storage and counts (LIVE-12).
-  const r = useLiveResource<TenantUsage | null>(`/api/tenant/${orgId}/usage`, null, undefined, { cadence: 'slow', topics: [topics.org(orgId).usage], ...live });
+  // PUSH-12: not relaxed. Pooled usage is written by any pooled org's builds, editor and section AI and fits, and the domains meter by domain moves; not all publish this org's usage.
+  const r = useLiveResource<TenantUsage | null>(`/api/tenant/${orgId}/usage`, null, undefined, { cadence: 'slow', topics: [topics.org(orgId).usage], relax: false, ...live });
   return { data: r.data, loading: r.loading, error: r.error, refetch: r.refetch };
 }
 

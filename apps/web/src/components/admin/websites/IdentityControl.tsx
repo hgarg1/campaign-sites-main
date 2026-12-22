@@ -12,7 +12,7 @@ import { useSystemAdminPermissions } from '@/hooks/use-system-admin-permissions'
 import { ChangedElsewhere } from '@/components/ui/ChangedElsewhere';
 import { announceChange } from '@/lib/live';
 import { useLiveResource } from '@/lib/live/resource';
-import { topics } from '@/lib/live-topics';
+import { topics, wholeSite } from '@/lib/live-topics';
 
 interface State {
   confirmedAt: string | null;
@@ -33,7 +33,7 @@ export function IdentityControl({ websiteId }: { websiteId: string }) {
     takeLatest,
   } = useLiveResource<State | null>(`/api/admin/websites/${websiteId}/identity`, null, undefined, {
     cadence: 'slow',
-    topics: [topics.site(websiteId).all],
+    topics: wholeSite(websiteId),
     paused: saving,
     hold: evidence.trim().length > 0,
     // Only the confirmation: a site marked as a test site has no candidate to confirm, so the

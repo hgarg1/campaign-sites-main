@@ -9,7 +9,7 @@ import { PageLoading } from '@/components/ui/Skeleton';
 import { useDialogs } from '@/components/ui/Dialogs';
 import { SuspendedByNote } from '@/components/tenant/SuspendedByNote';
 import { POLICY_ACTION_HINTS, policyActionLabel } from '@/lib/policy-action-labels';
-import { topics } from '@/lib/live-topics';
+import { topics, wholeOrg } from '@/lib/live-topics';
 
 interface PolicyRule {
   resource: string;
@@ -257,7 +257,7 @@ export default function ChildOrgPage() {
       assertLive(res);
       if (res.ok) setPolicy((await res.json()).policy);
     },
-    { enabled: !loading && (accessOk === true || lostWhileOpen), editing: policyEdit, paused: actionLoading !== null || policySaving, topics: [topics.org(childId).all, topics.org(orgId).hierarchy] },
+    { enabled: !loading && (accessOk === true || lostWhileOpen), editing: policyEdit, paused: actionLoading !== null || policySaving, topics: [...wholeOrg(childId), topics.org(orgId).hierarchy] },
   );
 
   const savePolicy = async () => {

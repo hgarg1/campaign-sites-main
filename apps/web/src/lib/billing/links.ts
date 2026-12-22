@@ -149,7 +149,8 @@ export async function endInvalidLink(organizationId: string, payerOrgId: string,
   if (!done) return false;
   // PUSH-7: the org now pays for itself, and the payer's pool lost it. Tracked, not awaited (it runs
   // in loops): the domain-event step awaits publishesSettled(), and waitUntil keeps the sweep's.
-  void publishTracked(topics.org(organizationId).billing, topics.org(organizationId).usage, topics.org(payerOrgId).billing, topics.org(payerOrgId).usage);
+  // The admin's billing overview lists payer links too (PUSH-12).
+  void publishTracked(topics.org(organizationId).billing, topics.org(organizationId).usage, topics.org(payerOrgId).billing, topics.org(payerOrgId).usage, topics.admin.billing);
   // Recorded here and in the job's result (the admin Jobs list, or the hygiene report).
   logger.warn('A payer link ended because the payer no longer holds; the org now uses its own account', 'billing', {
     organizationId,

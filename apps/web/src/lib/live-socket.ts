@@ -7,12 +7,14 @@ import { asOwnTopic, topicMatches, topics } from './live-topics';
 /**
  * PUSH-3 (docs/LIVE_PUSH_PLAN.md): one open socket, after its ticket was spent.
  *
- * The client may send only `{ "subscribe": [...] }` and `{ "unsubscribe": [...] }`. A topic it may
- * not hear is dropped without a word, and a socket listens for at most 200. Anything else is
- * ignored.
+ * The client may send only `{ "subscribe": [...] }` and `{ "unsubscribe": [...] }`. A socket
+ * listens for at most 200 topics. Anything else is ignored.
  *
  * The server sends:
  *  - `{ "ready": true }` once it's listening on the bus;
+ *  - `{ "refused": [...] }` after a subscribe, for the topics it didn't take (not allowed, past
+ *    200, or not allowed yet: a grant read again at most every 30 s). The client keeps polling for
+ *    those; an older client ignores the message (PUSH-12, Phase 4 audit);
  *  - `{ "changed": [...] }` for the topics heard that the socket listens for;
  *  - a ping frame and `{ "alive": true }` every 25 s (a browser can't see ping frames; a client
  *    hearing nothing for a minute knows its socket is dead).
@@ -67,8 +69,9 @@ type Options = {
 export const ACCESS_REFRESH_MS = 30_000;
 const REFRESHABLE = /^(org|site|addition):/;
 
-function readTopics(value: unknown): string[] {
-  return Array.isArray(value) ? [...new Set(value.filter((t): t is string => typeof t === 'string'))].slice(0, MAX_TOPICS_PER_SOCKET) : [];
+/** The distinct topics asked for, at most `max` (the frame's size bounds them anyway: 16 KB). */
+function readTopics(value: unknown, max = MAX_TOPICS_PER_SOCKET): string[] {
+  return Array.isArray(value) ? [...new Set(value.filter((t): t is string => typeof t === 'string'))].slice(0, max) : [];
 }
 
 export function runLiveSocket(ws: LiveSocket, ticketGrant: LiveGrant, opts: Options): void {
@@ -150,23 +153,39 @@ export function runLiveSocket(ws: LiveSocket, ticketGrant: LiveGrant, opts: Opti
       if (!message || typeof message !== 'object') return;
       const { subscribe, unsubscribe } = message as { subscribe?: unknown; unsubscribe?: unknown };
       for (const t of readTopics(unsubscribe)) listening.delete(t);
-      for (const t of readTopics(subscribe)) {
-        if (listening.size >= MAX_TOPICS_PER_SOCKET) break;
+      const asked = readTopics(subscribe, Infinity);
+      // What wasn't taken is said, so the client keeps polling for it rather than trusting the socket.
+      const notTaken: string[] = asked.slice(MAX_TOPICS_PER_SOCKET);
+      for (const t of asked.slice(0, MAX_TOPICS_PER_SOCKET)) {
         if (listening.has(t)) continue;
+        if (listening.size >= MAX_TOPICS_PER_SOCKET) {
+          notTaken.push(t);
+          continue;
+        }
         if (await mayHear(grant, t, additionOrg)) {
           listening.add(t);
           continue;
         }
         if (++refused > SOCKET_LIMITS.refused) return shut(CLOSE.policy, 'too many refused topics');
         // Not in the grant: perhaps a site made or an org joined since the ticket. Look once more.
-        if (grant.admin || !opts.refreshAccess || !REFRESHABLE.test(t) || now() - refreshedAt < ACCESS_REFRESH_MS) continue;
+        if (grant.admin || !opts.refreshAccess || !REFRESHABLE.test(t) || now() - refreshedAt < ACCESS_REFRESH_MS) {
+          notTaken.push(t);
+          continue;
+        }
         refreshedAt = now();
         const fresh = await opts.refreshAccess().catch(() => null);
-        if (closed || !fresh) continue;
-        grant.orgIds = fresh.orgIds;
-        grant.siteIds = fresh.siteIds;
-        if (await mayHear(grant, t, additionOrg)) listening.add(t);
+        if (closed) return;
+        if (fresh) {
+          grant.orgIds = fresh.orgIds;
+          grant.siteIds = fresh.siteIds;
+          if (await mayHear(grant, t, additionOrg)) {
+            listening.add(t);
+            continue;
+          }
+        }
+        notTaken.push(t);
       }
+      if (notTaken.length && !closed) ws.send(JSON.stringify({ refused: notTaken }));
     })
       .catch((e) => logger.warn('Live socket message failed', 'live-socket', { error: e instanceof Error ? e.message : String(e) }))
       .finally(() => {

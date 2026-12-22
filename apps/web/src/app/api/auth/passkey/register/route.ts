@@ -11,7 +11,7 @@ import { createSessionToken } from '@/lib/session-auth';
 import { PASSKEY_DEVICE_COOKIE, passkeyDeviceCookieOptions, rememberPasskeyDevice } from '@/lib/passkey-device';
 import { getRequestSession } from '@/lib/request-session';
 import { SESSION_COOKIE } from '@/lib/session-cookie';
-import { accessChangedSoon, publishSoon } from '@/lib/live-publish';
+import { accessChangedSoon, publishSoon, securityFor } from '@/lib/live-publish';
 import { topics } from '@/lib/live-topics';
 
 const RP_NAME = 'CampaignSites Admin';
@@ -182,7 +182,7 @@ export async function POST(request: NextRequest) {
     });
     response.cookies.delete('passkey_required');
     // The device that registered the passkey holds it: the sign-in page may point at it next time.
-    const owner = await prisma.user.findUnique({ where: { id: session.userId }, select: { email: true } });
+    const owner = await prisma.user.findUnique({ where: { id: session.userId }, select: { email: true, role: true } });
     if (owner) {
       response.cookies.set(
         PASSKEY_DEVICE_COOKIE,
@@ -190,8 +190,8 @@ export async function POST(request: NextRequest) {
         passkeyDeviceCookieOptions,
       );
     }
-    // The passkey lists, and the admin's user page (its passkey count).
-    publishSoon(topics.admin.security, topics.admin.user(session.userId));
+    // The admin's user page (its passkey count), and the passkey lists for a platform admin (they list only admins).
+    publishSoon(topics.admin.user(session.userId), ...securityFor(owner?.role));
     return response;
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Registration failed';

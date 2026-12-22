@@ -515,6 +515,8 @@ async function publishExecuted(proposal: GovernanceProposal): Promise<void> {
       topics.admin.organizations,
       topics.admin.hierarchy,
       topics.admin.governance,
+      // The master tenants page shows each org's own status (a suspend, reactivate or deactivate).
+      topics.admin.masterTenants,
     );
   } catch {
     // Never fails the action: the screens catch up on their safety poll.

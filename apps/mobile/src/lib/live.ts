@@ -23,8 +23,13 @@
  *    each listener's `onAccessChanged`, and the session's, asks again what
  *    this person may open.
  *  - 4000 (renew, near the platform's deadline): again after a random 0–3 s.
- *  - 1013 (the bus is down): again in 30 s.
+ *  - 1013 (the bus is down): again in 30–60 s, at random (a whole instance's sockets close together).
  *  - Anything else (a deploy, the network): again after a random 0–3 s, backing off.
+ *
+ * PUSH-12: a topic the server refuses (`{ "refused": [...] }`: not allowed, not yet, or past
+ * 200), or one past MAX_TOPICS it never asked for, is `refused(topic)` on this socket: its screen
+ * neither relaxes its poll nor says "Live". One a new site or membership could explain is asked
+ * for once more after 30 s.
  *
  * A reconnect after a close it didn't choose is followed by one catch-up
  * refresh of every listener. A socket that was live and is replaced within
@@ -36,7 +41,7 @@
  * route's Origin check accepts: it is the host the socket is opened on.
  */
 import { AppState } from 'react-native';
-import { SOCKET_MS } from '@campaignsites/api-types/live-timing';
+import { RETRY_REFUSED, SOCKET_MS, subscriptionFrames } from '@campaignsites/api-types/live-timing';
 import { topicMatches } from '@campaignsites/api-types/live-topics';
 import { ApiError, type Api } from './api';
 
@@ -108,10 +113,10 @@ export const LIVE_GRACE_MS = 10_000;
 /** In the background this long before the socket closes: a system dialog on Android reports the background too. */
 export const BACKGROUND_GRACE_MS = 10_000;
 
-/** Subscribes and unsubscribes within this are sent as one message (the server allows 60 a minute, 8 queued). */
-export const SYNC_MS = 250;
+/** Subscribes and unsubscribes within this are sent as one message (the server allows 60 a minute, 8 queued); the first to a socket listening for nothing goes at once. */
+export const SYNC_MS = SOCKET_MS.sync;
 
-/** The server listens for at most this many topics on one socket (MAX_TOPICS_PER_SOCKET); more are not asked for. */
+/** The server listens for at most this many topics on one socket (MAX_TOPICS_PER_SOCKET); more are not asked for, and count as refused. */
 export const MAX_TOPICS = 200;
 
 /**
@@ -164,6 +169,13 @@ export function createLive(deps: LiveDeps = {}) {
   /** Set while subscription changes are being gathered into one message. */
   let syncTimer: ReturnType<typeof setTimeout> | undefined;
   let appSub: { remove(): void } | null = null;
+  /** Topics the server said it won't send on this socket, or that it was never asked for (past MAX_TOPICS). */
+  let refusedTopics = new Set<string>();
+  /** Refused topics asked for again, and when (`monotonic`): taken once the server stays quiet about them. */
+  const settling = new Map<string, number>();
+  /** Refused topics already asked for again on this socket: once each. */
+  let retried = new Set<string>();
+  let settleTimer: ReturnType<typeof setTimeout> | undefined;
   let wentBackground = false;
   /** 4401s in a row from a session that still stands (spent or refused tickets). */
   let refusals = 0;
@@ -220,35 +232,102 @@ export function createLive(deps: LiveDeps = {}) {
     });
   }
 
-  /** What the screens listen for, at most MAX_TOPICS (the server ignores the rest; their screens still poll). */
-  function wanted(): Set<string> {
-    const all = new Set<string>();
+  /** What the screens listen for: at most MAX_TOPICS asked for (the server ignores the rest), and the rest. */
+  function wanted(): { want: Set<string>; over: string[] } {
+    const want = new Set<string>();
+    const over: string[] = [];
     for (const l of listeners) {
       for (const t of l.topics) {
-        if (all.size >= MAX_TOPICS) return all;
-        all.add(t);
+        if (want.has(t)) continue;
+        if (want.size < MAX_TOPICS) want.add(t);
+        else over.push(t);
       }
     }
-    return all;
+    return { want, over };
   }
 
-  /** Tell the server what the app listens for now: one message, with what to drop and what to add. */
+  /** A new socket, or none: nothing refused yet. */
+  function forgetRefused() {
+    clearTimeout(settleTimer);
+    settleTimer = undefined;
+    settling.clear();
+    retried = new Set();
+    if (!refusedTopics.size) return;
+    refusedTopics = new Set();
+    stateSubs.forEach((f) => f());
+  }
+
+  function markRefused(list: readonly string[]) {
+    let changed = false;
+    for (const t of list) {
+      settling.delete(t);
+      if (!refusedTopics.has(t)) {
+        refusedTopics.add(t);
+        changed = true;
+      }
+    }
+    if (changed) stateSubs.forEach((f) => f());
+  }
+
+  /** The server's `{ refused }`: kept, and one a new site or membership could explain asked for once more. */
+  function onRefused(list: string[]) {
+    markRefused(list);
+    const again = list.filter((t) => RETRY_REFUSED.test(t) && !retried.has(t));
+    if (!again.length) return;
+    again.forEach((t) => retried.add(t));
+    const s = ws;
+    setTimeout(() => {
+      if (!ws || ws !== s) return;
+      again.forEach((t) => sent.delete(t));
+      flush();
+    }, SOCKET_MS.refusedRetry);
+  }
+
+  /** Refused topics asked for again that the server stayed quiet about were taken. */
+  function settleSoon() {
+    if (settleTimer !== undefined || !settling.size) return;
+    settleTimer = setTimeout(() => {
+      settleTimer = undefined;
+      const due = monotonic() - SOCKET_MS.refusedSettle;
+      let changed = false;
+      settling.forEach((at, t) => {
+        if (at > due) return;
+        settling.delete(t);
+        changed = refusedTopics.delete(t) || changed;
+      });
+      if (changed) stateSubs.forEach((f) => f());
+      settleSoon();
+    }, SOCKET_MS.refusedSettle);
+  }
+
+  /**
+   * Tell the server what the app listens for now: one message, with what to drop and what to add
+   * (several under 12 KB when it doesn't fit, every unsubscribe first).
+   */
   function flush() {
     clearTimeout(syncTimer);
     syncTimer = undefined;
     if (!ws || actual !== 'live') return;
-    const want = wanted();
+    const { want, over } = wanted();
     const drop = [...sent].filter((t) => !want.has(t));
     const add = [...want].filter((t) => !sent.has(t));
     sent = want;
-    if (!drop.length && !add.length) return;
-    ws.send(JSON.stringify({ ...(drop.length ? { unsubscribe: drop } : {}), ...(add.length ? { subscribe: add } : {}) }));
+    // Never asked for: as good as refused. One asked for again stays refused until the server
+    // has been quiet about it.
+    markRefused(over);
+    const at = monotonic();
+    add.forEach((t) => refusedTopics.has(t) && settling.set(t, at));
+    settleSoon();
+    for (const frame of subscriptionFrames(drop, add)) ws.send(frame);
   }
 
-  /** Soon: screens coming and going together (a tab, its panes) make one message. */
+  /**
+   * Soon: screens coming and going together (a tab, its panes) make one message. The first to a
+   * socket listening for nothing goes at once (the screens of one render still share it).
+   */
   function sync() {
     if (!ws || actual !== 'live' || syncTimer !== undefined) return;
-    syncTimer = setTimeout(flush, SYNC_MS);
+    syncTimer = setTimeout(flush, sent.size ? SYNC_MS : 0);
   }
 
   function later(ms: number, askedByServer = false) {
@@ -278,6 +357,7 @@ export function createLive(deps: LiveDeps = {}) {
     syncTimer = undefined;
     ws = null;
     sent = new Set();
+    forgetRefused();
   }
 
   /** Closed on purpose (the background, idle, signed out): the next connect is no catch-up. */
@@ -346,7 +426,8 @@ export function createLive(deps: LiveDeps = {}) {
       session.onAccessChanged?.();
       return later(reachedReady ? jitter() : backoff());
     }
-    if (code === 1013) return later(SOCKET_MS.busDown + jitter(), true);
+    // Every socket of an instance hears 1013 together: spread over 30 s more, not 3.
+    if (code === 1013) return later(SOCKET_MS.busDown + Math.round(random() * SOCKET_MS.busDownSpread), true);
     later(backoff());
   }
 
@@ -418,7 +499,7 @@ export function createLive(deps: LiveDeps = {}) {
       sock.onmessage = (e) => {
         if (ws !== sock || typeof e.data !== 'string') return;
         alive();
-        let m: { ready?: boolean; changed?: unknown } | null;
+        let m: { ready?: boolean; changed?: unknown; refused?: unknown } | null;
         try {
           m = JSON.parse(e.data);
         } catch {
@@ -432,6 +513,7 @@ export function createLive(deps: LiveDeps = {}) {
           const again = everLive;
           everLive = true;
           sent = new Set();
+          forgetRefused();
           actual = 'live';
           // Listening first, then the catch-up: nothing changed between the two goes unheard.
           flush();
@@ -447,6 +529,7 @@ export function createLive(deps: LiveDeps = {}) {
           changed.forEach((t) => heard.set(t, now));
           if (changed.length) deliver(changed);
         }
+        if (Array.isArray(m.refused)) onRefused(m.refused.filter((t): t is string => typeof t === 'string'));
       };
       sock.onclose = (e) => {
         // A late close of a socket already replaced (the background, then straight back) is no news.
@@ -513,7 +596,10 @@ export function createLive(deps: LiveDeps = {}) {
     /** Whether the app's socket is up and listening (or being replaced, within LIVE_GRACE_MS). */
     state: (): LiveSocketState => state,
 
-    /** Called when the socket comes up or goes down. */
+    /** Whether the server refused this topic on the socket now (or it was never asked for): it won't come by the socket. */
+    refused: (topic: string): boolean => refusedTopics.has(topic),
+
+    /** Called when the socket comes up or goes down, or a topic is refused or taken. */
     onState(fn: () => void): () => void {
       stateSubs.add(fn);
       return () => void stateSubs.delete(fn);

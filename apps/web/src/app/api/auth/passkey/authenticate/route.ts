@@ -10,7 +10,7 @@ import {
 } from '@/lib/passkey-sign-in';
 import { PASSKEY_DEVICE_COOKIE, passkeyDeviceCookieOptions, rememberPasskeyDevice } from '@/lib/passkey-device';
 import { SESSION_COOKIE } from '@/lib/session-cookie';
-import { publishSoon } from '@/lib/live-publish';
+import { publishSoon, securityFor } from '@/lib/live-publish';
 import { topics } from '@/lib/live-topics';
 
 /**
@@ -76,8 +76,9 @@ export async function POST(request: NextRequest) {
     rememberPasskeyDevice(request.cookies.get(PASSKEY_DEVICE_COOKIE)?.value, user.email, request.headers),
     passkeyDeviceCookieOptions,
   );
-  // The passkey's last use and the last sign-in were stamped (lib/passkey-sign-in): the passkey lists,
-  // and the admin's page for this person, show them.
-  publishSoon(topics.admin.security, topics.admin.user(user.id));
+  // The passkey's last use and the last sign-in were stamped (lib/passkey-sign-in): the admin's page
+  // for this person shows them, and the passkey lists too when they are a platform admin (those
+  // lists show only admins). Not for anyone else (PUSH-12): any account may sign in with a passkey.
+  publishSoon(topics.admin.user(user.id), ...securityFor(user.role));
   return res;
 }

@@ -160,6 +160,8 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
     topics.org(parentOrgId).hierarchy,
     topics.org(parentOrgId).governance,
     topics.admin.hierarchy,
+    // The admin's governance page lists owners (PUSH-12).
+    topics.admin.governance,
   );
   return NextResponse.json({ data: ownership }, { status: 201 });
 }
@@ -241,6 +243,8 @@ export async function DELETE(req: NextRequest, { params }: { params: { orgId: st
     topics.org(parentOrgId).hierarchy,
     topics.org(parentOrgId).governance,
     topics.admin.hierarchy,
+    // The admin's governance page lists owners (PUSH-12).
+    topics.admin.governance,
   );
   return NextResponse.json({ data: updated });
 }

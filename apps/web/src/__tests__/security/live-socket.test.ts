@@ -48,6 +48,9 @@ class FakeSocket implements LiveSocket {
   changed() {
     return this.sent.filter((m): m is { changed: string[] } => typeof m === 'object' && m !== null && 'changed' in m).map((m) => m.changed);
   }
+  refused() {
+    return this.sent.filter((m): m is { refused: string[] } => typeof m === 'object' && m !== null && 'refused' in m).map((m) => m.refused);
+  }
 }
 
 const MEMBER: LiveGrant = { userId: 'u1', sessionKey: 'sess1', admin: false, orgIds: ['o1'], siteIds: ['w1'] };
@@ -134,6 +137,25 @@ it('listens for at most 200 topics; the 201st is dropped', async () => {
   expect(ws.changed()).toEqual([[asked[MAX_TOPICS_PER_SOCKET - 1]]]);
 });
 
+it('says which topics it didn’t take: not allowed, or past 200 (PUSH-12)', async () => {
+  const ws = await open();
+  ws.say({ subscribe: [topics.org('o1').team, topics.org('o2').team, topics.admin.jobs] });
+  await flush();
+  expect(ws.refused()).toEqual([['org:o2:team', 'admin:jobs']]);
+  // Everything taken: nothing to say.
+  ws.say({ subscribe: [topics.site('w1').build] });
+  await flush();
+  expect(ws.refused()).toHaveLength(1);
+
+  const full = await open({ ...MEMBER, admin: true });
+  const asked = Array.from({ length: MAX_TOPICS_PER_SOCKET + 2 }, (_, i) => topics.org(`o${i}`).all);
+  full.say({ subscribe: asked.slice(0, MAX_TOPICS_PER_SOCKET - 1) });
+  await flush();
+  full.say({ subscribe: asked.slice(MAX_TOPICS_PER_SOCKET - 1) });
+  await flush();
+  expect(full.refused()).toEqual([asked.slice(MAX_TOPICS_PER_SOCKET)]);
+});
+
 it('unsubscribes, and ignores anything that isn’t a subscribe or unsubscribe of topics', async () => {
   const ws = await open();
   ws.say({ subscribe: [topics.org('o1').team] });
@@ -211,6 +233,8 @@ describe('access that grew after the ticket', () => {
     expect(refresh).toHaveBeenCalledTimes(2);
     await publish(topics.site('w9').additions, topics.org('o9').team, topics.site('w8').build);
     expect(ws.changed()).toEqual([]);
+    // Each said, including the one not looked up again within the 30 s.
+    expect(ws.refused()).toEqual([['site:w9:additions', 'org:o9:team'], ['site:w8:build'], ['site:w9:additions']]);
   });
 
   it('never for admin topics, a person\'s own, or a failed read', async () => {

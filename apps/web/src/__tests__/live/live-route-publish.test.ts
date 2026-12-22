@@ -12,7 +12,7 @@ import path from 'path';
 
 const API = path.join(__dirname, '..', '..', 'app', 'api');
 const MUTATING = /^export\s+(?:async\s+)?(?:function\s+|const\s+)(POST|PUT|PATCH|DELETE)\b/gm;
-const PUBLISHES = /\b(publishSoon|additionChanged|publishChange|endSession|accessChangedSoon|roleHoldersAccessChanged)\(/;
+const PUBLISHES = /\b(publishSoon|publishTracked|additionChanged|publishChange|endSession|accessChangedSoon|roleHoldersAccessChanged)\(/;
 const NOTE = /\/\/ live: (published by (\w+)|exempt — \S)/;
 const SRC = path.join(__dirname, '..', '..');
 

@@ -27,7 +27,7 @@ import { useSystemAdminPermissions } from '@/hooks/use-system-admin-permissions'
 import { PermissionGatedButton } from '@/components/admin/rbac/PermissionGate';
 import { OrgBillingTab } from '@/components/admin/billing/OrgBillingTab';
 import { PageLoading } from '@/components/ui/Skeleton';
-import { topics } from '@/lib/live-topics';
+import { topics, wholeOrg } from '@/lib/live-topics';
 
 // ─── Hierarchy tab types ────────────────────────────────────────────────────
 
@@ -100,7 +100,7 @@ function HierarchyTab({ orgId }: { orgId: string }) {
       enabled: !hierarchyLoading,
       cadence: 'slow', // the tree is built with a query per descendant
       paused: showSuspendModal || showDeactivateModal || showReactivateModal || actionLoading,
-      topics: [topics.org(orgId).all, topics.admin.hierarchy],
+      topics: [...wholeOrg(orgId), topics.admin.hierarchy],
     },
   );
 

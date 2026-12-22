@@ -14,6 +14,8 @@ import {
   LIVE_CHANNEL,
   MAX_TOPICS_PER_MESSAGE,
   PUBLISH_TIMEOUT_MS,
+  SUBSCRIBER_PING_MS,
+  SUBSCRIBER_PING_TIMEOUT_MS,
   accessChanged,
   memoryTransport,
   publishChange,
@@ -168,6 +170,8 @@ describe('on Redis', () => {
       connect: jest.fn().mockResolvedValue(undefined),
       publish: jest.fn().mockResolvedValue(1),
       subscribe: jest.fn().mockResolvedValue(undefined),
+      ping: jest.fn().mockResolvedValue('PONG'),
+      disconnect: jest.fn().mockResolvedValue(undefined),
     };
   }
 
@@ -202,6 +206,31 @@ describe('on Redis', () => {
     await expect(subscribeChanges(jest.fn()).ready).resolves.toBe(false);
     await expect(subscribeChanges(jest.fn()).ready).resolves.toBe(true);
     expect(up.subscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('pings its subscriber; one unanswered is a subscriber lost, and its sockets are told (PUSH-12)', async () => {
+    process.env.LIVE_REDIS_URL = 'rediss://live.example:6379';
+    const sub = fakeClient();
+    mockCreateClient.mockImplementationOnce(() => sub);
+    const lost = jest.fn();
+    const s = subscribeChanges(jest.fn(), lost);
+    await expect(s.ready).resolves.toBe(true);
+    // Answered: nothing happens, and it pings again.
+    await jest.advanceTimersByTimeAsync(SUBSCRIBER_PING_MS);
+    expect(sub.ping).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(SUBSCRIBER_PING_MS);
+    expect(sub.ping).toHaveBeenCalledTimes(2);
+    expect(lost).not.toHaveBeenCalled();
+    // Half-open: the PING never comes back.
+    sub.ping.mockImplementation(() => new Promise(() => undefined));
+    await jest.advanceTimersByTimeAsync(SUBSCRIBER_PING_MS + SUBSCRIBER_PING_TIMEOUT_MS);
+    expect(lost).toHaveBeenCalledTimes(1);
+    expect(sub.disconnect).toHaveBeenCalled();
+    // And no more pings on a subscriber given up.
+    const pings = sub.ping.mock.calls.length;
+    await jest.advanceTimersByTimeAsync(SUBSCRIBER_PING_MS * 3);
+    expect(sub.ping).toHaveBeenCalledTimes(pings);
+    s.stop();
   });
 });
 

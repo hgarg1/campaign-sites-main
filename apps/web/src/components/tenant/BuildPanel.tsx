@@ -116,7 +116,8 @@ export function BuildPanel({ orgId, websiteId, onFinished }: { orgId: string; we
   }, [load]);
 
   // LIVE-4: a run started elsewhere (another teammate, the phone) shows here; a running one is followed closely.
-  useLiveRefresh((signal) => load(true, signal), { cadence: run?.active ? 'fast' : 'slow', paused: busy !== null, topics: [topics.site(websiteId).build] });
+  // PUSH-12: the plan's line (Free, the per-build budget) follows the org's billing; the run, the build.
+  useLiveRefresh((signal) => load(true, signal), { cadence: run?.active ? 'fast' : 'slow', paused: busy !== null, topics: [topics.site(websiteId).build, topics.org(orgId).billing] });
 
   const start = async () => {
     setBusy('start');

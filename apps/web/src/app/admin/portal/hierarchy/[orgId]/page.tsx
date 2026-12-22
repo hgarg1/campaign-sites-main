@@ -9,7 +9,7 @@ import { PageLoading } from '@/components/ui/Skeleton';
 import { ConfirmationModal } from '@/components/shared/ConfirmationModal';
 import { useToast } from '@/components/admin/shared/ToastContext';
 import { changeOrgStatus, ORG_STATUS_DONE, type OrgStatusAction } from '@/lib/org-status-action';
-import { topics } from '@/lib/live-topics';
+import { topics, wholeOrg } from '@/lib/live-topics';
 
 /** Throws the route's error message when it refused, so nothing is reported done that was not. */
 async function ensureOk(res: Response): Promise<void> {
@@ -157,7 +157,7 @@ export default function HierarchyOrgDetailPage() {
       cadence: 'slow',
       editing: settingsDirty,
       paused: showParentModal || showSuspendModal || showDeactivateModal || showReactivateModal || statusBusy || savingSettings || assigningParent || removingParent,
-      topics: [topics.org(orgId).all, topics.admin.hierarchy],
+      topics: [...wholeOrg(orgId), topics.admin.hierarchy],
       onGone: () => setError('This organization was deleted.'),
     },
   );

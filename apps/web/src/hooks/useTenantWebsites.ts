@@ -4,7 +4,7 @@ import { useCallback, useState } from 'react';
 import { announceChange } from '@/lib/live';
 import { useLiveResource, type ResourceLive } from '@/lib/live/resource';
 import { responseError } from '@/lib/billing/refusal-client';
-import { topics } from '@/lib/live-topics';
+import { topics, wholeSite } from '@/lib/live-topics';
 
 export interface TenantWebsite {
   id: string;
@@ -133,7 +133,8 @@ export function useTenantWebsite(orgId: string, websiteId: string, live: Resourc
   const topic = topics.site(websiteId).all;
   const { onGone } = live;
   const r = useLiveResource<TenantWebsite | null>(base, null, undefined, {
-    topics: [topic],
+    // PUSH-12: the site itself, not its visitors' forms and wall (their own pages hear those).
+    topics: wholeSite(websiteId),
     ...live,
     onGone: onGone && (() => {
       if (!deletingHere.has(websiteId)) onGone();

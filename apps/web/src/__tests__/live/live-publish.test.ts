@@ -15,7 +15,7 @@ jest.mock('@/lib/logger', () => ({ logger: { warn: jest.fn(), info: jest.fn(), e
 
 import { COALESCE_MS, memoryTransport, setLiveTransportForTests } from '@/lib/live-bus';
 import { additionChanged, publishSoon } from '@/lib/live-publish';
-import { additionTopics, isPublished, topics } from '@/lib/live-topics';
+import { additionTopics, isPublished, topicMatches, topics, wholeOrg, wholeSite } from '@/lib/live-topics';
 
 const settle = () => new Promise((r) => setTimeout(r, COALESCE_MS + 50));
 const heard = (bus: { sent: string[] }) => bus.sent.flatMap((m) => (JSON.parse(m) as { topics: string[] }).topics);
@@ -61,10 +61,59 @@ it('returns at once and never throws: no bus, a bus that fails, or outside a req
   await settle();
 });
 
-it('the topics it publishes are the ones a page may relax its poll for', () => {
+it('PUSH-12: every topic is published, but the few whose writers do not publish them', () => {
   for (const t of additionTopics('a1', 'w1')) expect(isPublished(t)).toBe(true);
   expect(isPublished(topics.site('w1').build)).toBe(true);
-  expect(isPublished(topics.org('o1').team)).toBe(false);
+  expect(isPublished(topics.site('w1').all)).toBe(true);
+  expect(isPublished(topics.org('o1').team)).toBe(true);
+  expect(isPublished(topics.admin.users)).toBe(true);
+  expect(isPublished(topics.admin.user('u1'))).toBe(true);
+  for (const t of Object.values(topics.me)) expect(isPublished(t)).toBe(true);
+  // Written by the logger, the model gateway and live measurements: polled.
+  expect(isPublished(topics.admin.logs)).toBe(false);
+  expect(isPublished(topics.admin.analytics)).toBe(false);
+  expect(isPublished(topics.admin.monitoring)).toBe(false);
+  // Not a screen's, and not a topic.
+  expect(isPublished(topics.control.accessChanged('u1'))).toBe(false);
+  expect(isPublished('Not a topic')).toBe(false);
+});
+
+it('PUSH-12: a screen showing a site or an organization hears all of it but what its public writes', () => {
+  const site = wholeSite('w1');
+  expect(site).toEqual(expect.arrayContaining([topics.site('w1').build, topics.site('w1').releases, topics.site('w1').domains]));
+  for (const busy of [topics.site('w1').submissions, topics.site('w1').activity, topics.site('w1').wall]) {
+    expect(site.some((t) => topicMatches(t, busy))).toBe(false);
+  }
+  // A publish of the whole site still reaches it.
+  expect(site.every((t) => topicMatches(t, topics.site('w1').all))).toBe(true);
+  const org = wholeOrg('o1');
+  expect(org).toEqual(expect.arrayContaining([topics.org('o1').team, topics.org('o1').websites, topics.org('o1').billing]));
+  expect(org.some((t) => topicMatches(t, topics.org('o1').contributions))).toBe(false);
+  expect(org.every(isPublished)).toBe(true);
+});
+
+it('PUSH-12: a sign-up (unauthenticated, as often as anyone likes) and the run it starts publish nothing admin-wide', () => {
+  const root = path.join(__dirname, '..', '..');
+  for (const file of ['app/api/get-started/submit/route.ts', 'lib/intake-processing.ts']) {
+    const code = fs
+      .readFileSync(path.join(root, file), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/(^|[^:])\/\/.*$/gm, '$1');
+    expect(code).not.toMatch(/topics\.admin\b|['"`]admin:/);
+  }
+});
+
+it('PUSH-12: a visitor’s wall message or entry is published once, by the forms route, not again by its handler', () => {
+  const root = path.join(__dirname, '..', '..');
+  const read = (file: string) =>
+    fs
+      .readFileSync(path.join(root, file), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/(^|[^:])\/\/.*$/gm, '$1');
+  const route = read('app/api/render/forms/route.ts');
+  expect(route).toContain('publishSoon(topics.site(site.id).wall)');
+  expect(route).toContain('publishSoon(topics.site(site.id).activity)');
+  for (const handler of ['lib/supporter-wall.ts', 'lib/entries.ts']) expect(read(handler)).not.toMatch(/publish(Soon|Tracked)\(/);
 });
 
 it('every file that writes an addition publishes the change', () => {

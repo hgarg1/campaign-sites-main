@@ -264,6 +264,18 @@ describe('cadences, as the web’s', () => {
     expect(loads('/api/mobile/admin/organizations?')).toBe(2);
   });
 
+  it('PUSH-12: the builds list keeps its cadence while live (its spend and "today" publish nothing), and says no "Live"', async () => {
+    goLive();
+    await wrap(<AdminBuilds />);
+    await tick();
+    await says({ ready: true });
+    expect(latest().listening()).toEqual([topics.admin.jobs]);
+    expect(screen.queryByLabelText('Live. This screen updates on its own.')).toBeNull();
+    const before = loads('/api/mobile/admin/builds?');
+    await tick(CADENCE_MS.normal + CADENCE_MS.jitter + 100);
+    expect(loads('/api/mobile/admin/builds?')).toBe(before + 1);
+  });
+
   it('a build’s page follows it step by step while it runs, and calmly once it has ended', async () => {
     mockParams.id = 'run_1';
     await wrap(<AdminBuild />);

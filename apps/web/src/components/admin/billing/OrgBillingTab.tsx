@@ -188,7 +188,8 @@ export function OrgBillingTab({ orgId }: { orgId: string }) {
       setData(await liveJson<BillingData>(await fetch(`/api/admin/organizations/${orgId}/billing`, { cache: 'no-store', signal })));
       setError(null);
     },
-    { enabled: data !== null || error !== null, paused: busy, cadence: 'slow', topics: [topics.org(orgId).billing, topics.org(orgId).usage, topics.admin.billing] },
+    // PUSH-12: not relaxed. Pooled usage is written by any pooled org's builds, editor and section AI and fits, and the domains meter by domain moves; not all publish this org's usage.
+    { enabled: data !== null || error !== null, paused: busy, cadence: 'slow', topics: [topics.org(orgId).billing, topics.org(orgId).usage, topics.admin.billing], relax: false },
   );
 
   const post = async (payload: Record<string, unknown>, done: string, path = '', method = 'POST'): Promise<boolean> => {

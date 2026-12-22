@@ -3,7 +3,7 @@ import { prisma } from '@/lib/database';
 import { hasSystemAdminPermission } from '@/lib/rbac';
 import { logSystemAdminAction } from '@/lib/audit-log';
 import { getRequestUserId } from '@/lib/request-session';
-import { publishSoon } from '@/lib/live-publish';
+import { publishSoon, securityFor } from '@/lib/live-publish';
 import { topics } from '@/lib/live-topics';
 
 interface RouteParams {
@@ -70,7 +70,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     // Get existing user
     const existing = await prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, email: true, name: true },
+      select: { id: true, email: true, name: true, role: true },
     });
 
     if (!existing) {
@@ -120,7 +120,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       },
     });
 
-    publishSoon(topics.admin.users, topics.admin.user(updated.id), topics.user(updated.id).profile);
+    // The security and passkey lists show an admin's email.
+    publishSoon(topics.admin.users, topics.admin.user(updated.id), topics.user(updated.id).profile, ...securityFor(existing.role));
 
     return NextResponse.json(
       {

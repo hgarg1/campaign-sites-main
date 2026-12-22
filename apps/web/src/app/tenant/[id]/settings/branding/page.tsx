@@ -129,7 +129,8 @@ export default function BrandingPage() {
   useEffect(() => {
     loadInherited().catch(() => {});
   }, [loadInherited]);
-  useLiveRefresh(loadInherited, { cadence: 'slow', topics: [topics.org(orgId).settings] });
+  // PUSH-12: not relaxed. The inherited theme changes with a parent's branding save or setup, which publishes the parent's topics, not this org's.
+  useLiveRefresh(loadInherited, { cadence: 'slow', topics: [topics.org(orgId).settings], relax: false });
 
   const handleSave = async () => {
     setSaving(true);

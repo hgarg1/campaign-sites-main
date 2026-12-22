@@ -144,8 +144,10 @@ export async function PATCH(request: Request) {
       },
     });
 
-    // Its own profile, and the admin's user page and list, show the name.
-    publishSoon(topics.user(userId).profile, topics.admin.user(userId), topics.admin.users);
+    // Its own profile, and the admin's page for this person, show the name. Not the user list (PUSH-12):
+    // anyone signed in may rename themselves as often as they like, and a name on the list is
+    // cosmetic, so the list's own poll brings it.
+    publishSoon(topics.user(userId).profile, topics.admin.user(userId));
     return NextResponse.json(updatedUser, { status: 200 });
   } catch (error) {
     logger.error('Error updating user profile in /api/auth/me', 'auth', error);

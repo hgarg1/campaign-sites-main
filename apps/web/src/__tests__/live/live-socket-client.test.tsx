@@ -6,7 +6,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { CADENCE_MS, CONNECTED_MS, MIN_GAP_MS, resetLiveForTests, useLiveRefresh, type LiveOptions } from '@/lib/live';
-import { SOCKET_MS, liveSocketState, resetLiveSocketForTests } from '@/lib/live/socket';
+import { SOCKET_MS, liveSocketState, liveTopicRefused, resetLiveSocketForTests } from '@/lib/live/socket';
 import { topics } from '@/lib/live-topics';
 
 class FakeWebSocket {
@@ -30,6 +30,9 @@ class FakeWebSocket {
   }
   changed(...t: string[]) {
     this.onmessage?.({ data: JSON.stringify({ changed: t }) });
+  }
+  refused(...t: string[]) {
+    this.onmessage?.({ data: JSON.stringify({ refused: t }) });
   }
   drop(code: number) {
     this.onclose?.({ code });
@@ -111,6 +114,39 @@ it('opens one socket for the tab with a ticket, never the session, and listens f
   expect(last().sent).toEqual([{ subscribe: ['site:w1:additions', 'addition:a1'] }]);
 });
 
+it('PUSH-12: listening changes within SOCKET_MS.sync go out as one message, however many hooks leave and arrive', async () => {
+  const page = (ids: string[]) => (
+    <>
+      {ids.map((id) => (
+        <Probe key={id} refresh={jest.fn()} opts={{ topics: [topics.site(id).build, topics.site(id).releases] }} />
+      ))}
+    </>
+  );
+  await render(page(['a', 'b', 'c']));
+  await flush();
+  await connected();
+  expect(last().sent).toHaveLength(1);
+  // A dozen hooks leave and a dozen arrive (the server takes at most 8 messages waiting), and 'c'
+  // is on both pages: nothing is said about it.
+  await render(page(['c', ...Array.from({ length: 12 }, (_, i) => `n${i}`)]));
+  // More arrive a step later, as a page's hooks do once its first load is in.
+  await advance(100);
+  await render(page(['c', ...Array.from({ length: 13 }, (_, i) => `n${i}`)]));
+  expect(last().sent).toHaveLength(1);
+  await advance(SOCKET_MS.sync);
+  expect(last().sent).toHaveLength(2);
+  const msg = last().sent[1] as { unsubscribe: string[]; subscribe: string[] };
+  expect(new Set(msg.unsubscribe)).toEqual(new Set(['site:a:build', 'site:a:releases', 'site:b:build', 'site:b:releases']));
+  expect(msg.subscribe).toHaveLength(26);
+  expect(msg.subscribe).not.toContain('site:c:build');
+
+  // A topic dropped and taken up again within the window: no message at all.
+  await render(page(['c', 'n0']));
+  await render(page(['c', ...Array.from({ length: 13 }, (_, i) => `n${i}`)]));
+  await advance(SOCKET_MS.sync);
+  expect(last().sent).toHaveLength(2);
+});
+
 it('a change heard refreshes only the pages listening for it, after the minimum gap', async () => {
   const team = jest.fn();
   const build = jest.fn();
@@ -152,13 +188,119 @@ it('relaxes the safety poll while connected, and returns to the full cadence whe
   expect(refresh).toHaveBeenCalledTimes(3);
 });
 
-it('keeps the full cadence while connected for a page listening for a topic nothing publishes yet', async () => {
+it('keeps the full cadence while connected for a page listening for a topic not published (PUSH-12: NOT_PUBLISHED)', async () => {
   const refresh = jest.fn();
-  await render(<Probe refresh={refresh} opts={{ topics: [topics.site('w1').additions, topics.org('o1').team] }} />);
+  await render(<Probe refresh={refresh} opts={{ topics: [topics.site('w1').additions, topics.admin.logs] }} />);
   await flush();
   await connected();
   for (let i = 0; i < 3; i += 1) await advance(CADENCE_MS.normal);
   expect(refresh).toHaveBeenCalledTimes(3);
+});
+
+it('PUSH-12: relax: false keeps the full cadence while connected, and still refreshes for a change heard', async () => {
+  const refresh = jest.fn();
+  await render(<Probe refresh={refresh} opts={{ topics: [topics.org('o1').hierarchy], relax: false }} />);
+  await flush();
+  await connected();
+  expect(last().sent).toEqual([{ subscribe: ['org:o1:hierarchy'] }]);
+  for (let i = 0; i < 3; i += 1) await advance(CADENCE_MS.normal);
+  expect(refresh).toHaveBeenCalledTimes(3);
+  await advance(MIN_GAP_MS);
+  await act(async () => last().changed('org:o1:hierarchy'));
+  expect(refresh).toHaveBeenCalledTimes(4);
+});
+
+describe('Phase 4 audit fixes (PUSH-12)', () => {
+  it('a topic the server refused keeps the full cadence; asked once more after 30 s, and taken if the server stays quiet', async () => {
+    const refresh = jest.fn();
+    await render(<Probe refresh={refresh} opts={{ topics: [topics.site('w2').additions] }} />);
+    await flush();
+    await connected();
+    await act(async () => last().refused('site:w2:additions'));
+    expect(liveTopicRefused('site:w2:additions')).toBe(true);
+    const sent = last().sent.length;
+    // The normal cadence, not the relaxed minute.
+    await advance(CADENCE_MS.normal);
+    await advance(CADENCE_MS.normal);
+    expect(refresh).toHaveBeenCalledTimes(2);
+    // 30 s on (SOCKET_MS.refusedRetry), asked again.
+    expect(SOCKET_MS.refusedRetry).toBe(CADENCE_MS.normal * 2);
+    expect(last().sent.slice(sent)).toEqual([{ subscribe: ['site:w2:additions'] }]);
+    await aliveFor(SOCKET_MS.refusedSettle);
+    expect(liveTopicRefused('site:w2:additions')).toBe(false);
+    // Taken: relaxed again. The poll already set (at 30 s) runs at 45 s; the next waits the minute.
+    expect(refresh).toHaveBeenCalledTimes(2);
+    await aliveFor(CADENCE_MS.normal - SOCKET_MS.refusedSettle);
+    expect(refresh).toHaveBeenCalledTimes(3);
+    await aliveFor(CONNECTED_MS.normal - 1_000);
+    expect(refresh).toHaveBeenCalledTimes(3);
+    await aliveFor(1_000);
+    expect(refresh).toHaveBeenCalledTimes(4);
+  });
+
+  it('refused again it stays refused, and isn’t asked a third time on the same socket; a new socket forgets it', async () => {
+    await render(<Probe refresh={jest.fn()} opts={{ topics: [topics.org('o9').team, topics.admin.jobs] }} />);
+    await flush();
+    await connected();
+    await act(async () => last().refused('org:o9:team', 'admin:jobs'));
+    const sent = last().sent.length;
+    await aliveFor(SOCKET_MS.refusedRetry);
+    // Only the org: a new membership could explain it; an admin topic can't change on this socket.
+    expect(last().sent.slice(sent)).toEqual([{ subscribe: ['org:o9:team'] }]);
+    await act(async () => last().refused('org:o9:team'));
+    await aliveFor(SOCKET_MS.refusedRetry * 3);
+    expect(last().sent).toHaveLength(sent + 1);
+    expect(liveTopicRefused('org:o9:team')).toBe(true);
+    await act(async () => last().drop(4000));
+    await advance(SOCKET_MS.jitter);
+    await flush();
+    await connected();
+    expect(liveTopicRefused('org:o9:team')).toBe(false);
+    expect(liveTopicRefused('admin:jobs')).toBe(false);
+  });
+
+  it('the first subscribe to a socket listening for nothing goes at once', async () => {
+    await render(<Probe refresh={jest.fn()} opts={{ topics: [topics.site('w1').additions] }} />);
+    await flush();
+    await connected();
+    await render(<></>);
+    await advance(SOCKET_MS.sync);
+    expect(last().sent.at(-1)).toEqual({ unsubscribe: ['site:w1:additions'] });
+    await render(<Probe refresh={jest.fn()} opts={{ topics: [topics.site('w2').additions] }} />);
+    await advance(0);
+    expect(last().sent.at(-1)).toEqual({ subscribe: ['site:w2:additions'] });
+  });
+
+  it('splits frames over 12 KB, every unsubscribe first', async () => {
+    const long = (p: string) => Array.from({ length: 150 }, (_, i) => topics.addition(`${p}${'c'.repeat(90)}${i}`));
+    await render(<Probe refresh={jest.fn()} opts={{ topics: long('a') }} />);
+    await flush();
+    await connected();
+    expect(last().sent.length).toBeGreaterThan(1);
+    const before = last().sent.length;
+    await render(<Probe refresh={jest.fn()} opts={{ topics: long('b') }} />);
+    await advance(SOCKET_MS.sync);
+    const frames = last().sent.slice(before) as Record<string, string[]>[];
+    expect(frames.length).toBeGreaterThan(2);
+    expect(frames.every((m) => JSON.stringify(m).length <= 12_000)).toBe(true);
+    const firstSub = frames.findIndex((m) => 'subscribe' in m);
+    expect(frames.slice(firstSub).some((m) => 'unsubscribe' in m)).toBe(false);
+    expect(frames.flatMap((m) => m.subscribe ?? [])).toEqual(long('b'));
+    expect(new Set(frames.flatMap((m) => m.unsubscribe ?? []))).toEqual(new Set(long('a')));
+  });
+
+  it('after the bus went down (1013) it waits 30 s and up to 30 s more, at random', async () => {
+    await render(<Probe refresh={jest.fn()} opts={{ topics: [topics.site('w1').additions] }} />);
+    await flush();
+    await connected();
+    jest.spyOn(Math, 'random').mockReturnValue(1);
+    await act(async () => last().drop(1013));
+    await advance(SOCKET_MS.busDown + SOCKET_MS.busDownSpread - 1);
+    expect(FakeWebSocket.all).toHaveLength(1);
+    await advance(1);
+    await flush();
+    expect(FakeWebSocket.all).toHaveLength(2);
+  });
 });
 
 it('a drop never pushes back a refresh already owed', async () => {
@@ -176,9 +318,9 @@ it('a drop never pushes back a refresh already owed', async () => {
   expect(refresh).toHaveBeenCalledTimes(2);
 });
 
-it('a page listening only for topics nothing publishes yet opens no socket', async () => {
+it('a page listening only for topics not published opens no socket', async () => {
   const refresh = jest.fn();
-  await render(<Probe refresh={refresh} opts={{ topics: [topics.org('o1').team] }} />);
+  await render(<Probe refresh={refresh} opts={{ topics: [topics.admin.logs, topics.admin.analytics] }} />);
   await flush();
   expect(mockFetch).not.toHaveBeenCalled();
   await advance(CADENCE_MS.normal);
@@ -415,7 +557,7 @@ it('with nothing listening it closes after a short wait, and unsubscribes what i
   await flush();
   await connected();
   await render(<Probe refresh={jest.fn()} opts={{ topics: [topics.site('w1').additions] }} />);
-  await flush();
+  await advance(SOCKET_MS.sync);
   expect(last().sent.at(-1)).toEqual({ unsubscribe: ['addition:a1'] });
   await render(<></>);
   await advance(SOCKET_MS.idle);

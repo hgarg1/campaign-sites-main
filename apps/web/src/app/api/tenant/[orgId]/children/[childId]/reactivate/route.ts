@@ -54,7 +54,7 @@ export async function POST(
 
     if (result.autoExecuted) {
       const updated = await prisma.organization.findUnique({ where: { id: params.childId } });
-      publishSoon(topics.org(params.childId).all, topics.org(params.orgId).hierarchy, topics.org(params.orgId).governance, topics.admin.organizations, topics.admin.hierarchy, topics.admin.governance);
+      publishSoon(topics.org(params.childId).all, topics.org(params.orgId).hierarchy, topics.org(params.orgId).governance, topics.admin.organizations, topics.admin.hierarchy, topics.admin.governance, topics.admin.masterTenants);
       // Its co-owners' hierarchy and governance pages too (found after the response).
       publishAfter(async () => (await activeOwnerIds(params.childId)).flatMap((id) => [topics.org(id).governance, topics.org(id).hierarchy]));
       return NextResponse.json({ ...updated, restoredCount: 0, autoExecuted: true });

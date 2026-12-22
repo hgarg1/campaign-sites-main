@@ -73,7 +73,8 @@ export default function RestrictionsPage() {
       setData(await liveJson(await fetch(`/api/tenant/${orgId}/policy-explain`, { cache: 'no-store', signal })));
       setError('');
     },
-    { enabled: !loading, topics: [topics.org(orgId).policies] },
+    // PUSH-12: not relaxed. Platform and parent policies are inherited, and their writers publish their own orgs' topics, not this one's.
+    { enabled: !loading, topics: [topics.org(orgId).policies], relax: false },
   );
 
   return (

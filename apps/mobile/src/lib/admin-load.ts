@@ -44,6 +44,8 @@ export type AdminLoadOptions = {
   paused?: boolean;
   /** LIVE's cadence for the safety poll: `fast` for a build reporting step by step, `slow` for a quiet area. Default `normal`. */
   cadence?: Cadence;
+  /** PUSH-12: false keeps the full cadence while live (see `LiveLoadOptions.relax`). Default true. */
+  relax?: boolean;
 };
 
 /** What to say, whether a retry could help, and whether to ask again what this admin may open. */
@@ -58,7 +60,7 @@ export function adminLoadError(e: unknown): { message: string; retry: boolean; r
 }
 
 export function useAdminLoad<T>(path: string, opts: AdminLoadOptions = {}) {
-  const { topics, paused = false, cadence = 'normal' } = opts;
+  const { topics, paused = false, cadence = 'normal', relax = true } = opts;
   const { api } = useSession();
   const { reload: recheck } = useAdminAccess();
   const [load, setLoad] = useState<AdminLoad<T>>({ status: 'loading' });
@@ -99,7 +101,7 @@ export function useAdminLoad<T>(path: string, opts: AdminLoadOptions = {}) {
 
   // Loaded on coming to the screen, then kept current while it is in front (lib/live-load); only
   // screens hearing a published topic hold the socket open (PUSH-9).
-  const { refresh: reload, live: socketLive } = useLiveLoad(fetchIt, { topics, paused, cadence, key: path, onAccessChanged: () => void recheck(), listen: 'published' });
+  const { refresh: reload, live: socketLive } = useLiveLoad(fetchIt, { topics, paused, cadence, relax, key: path, onAccessChanged: () => void recheck(), listen: 'published' });
 
   const refresh = useCallback(async () => {
     setRefreshing(true);

@@ -247,6 +247,9 @@ async function fitJob(requestId: string, jobId: string): Promise<AdditionFitResu
     const result: AdditionFitResult = { kind: 'failed', error: message, summary: FAILED_SUMMARY, logIds: [] };
     await finish('FAILED', { fit: result }, message).catch(() => undefined);
     return result;
+  } finally {
+    // PUSH-12: the fit's model calls count toward the organization's month (its usage screens).
+    if (page) await publishSoon(topics.org(request.organizationId).usage);
   }
 }
 
@@ -256,10 +259,8 @@ export async function settleFit(requestId: string, jobId: string, fit: AdditionF
   const mine = { status: 'FITTING' as const, buildJobId: jobId };
   if (fit.kind === 'section') {
     const out = await assembleAddition(requestId, jobId, fit, deps);
-    if (out.status === 'FIT_FAILED') {
-      await prisma.additionRequest.updateMany({ where: { id: requestId, status: 'FIT_FAILED', buildJobId: jobId }, data: { fitAttempts: { increment: 1 } } });
-      await tellStaff(requestId, 'fit_failed');
-    }
+    // Its failed attempt is counted in assembleAddition's own write, before it publishes.
+    if (out.status === 'FIT_FAILED') await tellStaff(requestId, 'fit_failed');
     return out.status;
   }
   if (fit.kind === 'component') {

@@ -54,7 +54,7 @@ export interface OrganizationWebsite {
 
 /** PW-408: the org's usage report, as the org sees it (lib/usage). */
 import type { TenantUsage } from './useTenant';
-import { topics } from '@/lib/live-topics';
+import { topics, wholeOrg } from '@/lib/live-topics';
 export type OrganizationUsage = TenantUsage;
 
 interface OrganizationsResponse {
@@ -105,7 +105,7 @@ export function useOrganizations(options: UseOrganizationsOptions = {}, live: Re
 }
 
 export function useOrganization(organizationId: string, live: ResourceLive = {}) {
-  const r = useLiveResource<Organization | null>(`/api/admin/organizations/${organizationId}`, null, undefined, { cadence: 'slow', topics: [topics.org(organizationId).all, topics.admin.organizations], ...live });
+  const r = useLiveResource<Organization | null>(`/api/admin/organizations/${organizationId}`, null, undefined, { cadence: 'slow', topics: [...wholeOrg(organizationId), topics.admin.organizations], ...live });
   const { refetch } = r;
 
   /** White label only: status changes go through the suspend and reactivate routes (lib/org-status-action). */
@@ -160,6 +160,7 @@ export function useOrganizationWebsites(organizationId: string, live: ResourceLi
 }
 
 export function useOrganizationUsage(organizationId: string, live: ResourceLive = {}) {
-  const r = useLiveResource<OrganizationUsage | null>(`/api/admin/organizations/${organizationId}/usage`, null, undefined, { cadence: 'slow', topics: [topics.org(organizationId).usage], ...live });
+  // PUSH-12: not relaxed. Pooled usage is written by any pooled org's builds, editor and section AI and fits, and the domains meter by domain moves; not all publish this org's usage.
+  const r = useLiveResource<OrganizationUsage | null>(`/api/admin/organizations/${organizationId}/usage`, null, undefined, { cadence: 'slow', topics: [topics.org(organizationId).usage], relax: false, ...live });
   return { data: r.data, loading: r.loading, error: r.error, refetch: r.refetch };
 }

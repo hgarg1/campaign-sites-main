@@ -76,7 +76,8 @@ export async function makePrimary(websiteId: string, domainId: string): Promise<
     prisma.siteDomain.updateMany({ where: { websiteId, isPrimary: true, id: { not: domainId } }, data: { isPrimary: false } }),
     prisma.siteDomain.updateMany({ where: { id: domainId, websiteId }, data: { isPrimary: true } }),
   ]);
-  publishTracked(topics.site(websiteId).domains);
+  // PUSH-12: the platform's websites list shows each site's main address.
+  publishTracked(topics.site(websiteId).domains, topics.admin.websites);
   const site = await prisma.website.findUnique({
     where: { id: websiteId },
     select: { slug: true, domains: { where: { status: { not: 'REMOVING' } }, select: { hostname: true } } },

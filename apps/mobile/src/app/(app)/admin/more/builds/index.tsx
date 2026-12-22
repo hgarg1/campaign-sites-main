@@ -32,7 +32,9 @@ export default function AdminBuilds() {
   const edges = useScreenEdges();
   const [show, setShow] = useState<MobileAdminBuildShow>('all');
   const path = `/api/mobile/admin/builds?show=${show}`;
-  const { load, refreshing, refresh, live } = useAdminLoad<MobileAdminBuildRunList>(path, { topics: [topics.admin.jobs] });
+  // PUSH-12: not relaxed. A run's stages publish `admin:jobs`, but the AI spend line adds up every
+  // model call (none publishes), and "today" starts again at midnight UTC: both wait for the poll.
+  const { load, refreshing, refresh, live } = useAdminLoad<MobileAdminBuildRunList>(path, { topics: [topics.admin.jobs], relax: false });
   // What is shown answers an earlier choice until this one's answer comes; if it can't come, that's said.
   const switching = load.status === 'ready' && load.path !== path;
   const stuck = switching && (load.offline || Boolean(load.problem));

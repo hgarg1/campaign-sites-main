@@ -13,7 +13,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { CADENCE_MS, CONNECTED_MS, MIN_GAP_MS, type Cadence } from '@campaignsites/api-types/live-timing';
 import { isPublished, topicMatches } from '@/lib/live-topics';
-import { listenLive, liveSocketState, onLiveSocketState } from './socket';
+import { listenLive, liveSocketState, liveTopicRefused, onLiveSocketState } from './socket';
 
 export type LiveState = 'live' | 'paused' | 'retrying' | 'signed-out' | 'forbidden';
 
@@ -180,6 +180,12 @@ export interface LiveOptions {
   indicator?: boolean;
   /** What the page shows is gone (a `LiveGoneError`): refreshing has stopped. */
   onGone?: () => void;
+  /**
+   * PUSH-12: false keeps the full cadence while the socket is up. For a page derived from many
+   * writers that don't publish its topics (network totals, pooled usage, inherited policies): it
+   * still listens, and refreshes at once for a change heard. Default true.
+   */
+  relax?: boolean;
 }
 
 const visible = () => typeof document === 'undefined' || document.visibilityState === 'visible';
@@ -194,7 +200,7 @@ const visible = () => typeof document === 'undefined' || document.visibilityStat
  * error; it runs again when the pause ends.
  */
 export function useLiveRefresh(refresh: (signal: AbortSignal) => unknown, opts: LiveOptions = {}): void {
-  const { cadence = 'normal', topics = [], paused = false, editing = false, enabled = true, indicator = true, onGone } = opts;
+  const { cadence = 'normal', topics = [], paused = false, editing = false, enabled = true, indicator = true, onGone, relax = true } = opts;
   const latest = useRef(refresh);
   latest.current = refresh;
   const gone = useRef(onGone);
@@ -237,11 +243,13 @@ export function useLiveRefresh(refresh: (signal: AbortSignal) => unknown, opts: 
 
     const want = topicKey ? topicKey.split('\n') : [];
     // Relaxed only when the server publishes every topic this loader listens for (see isPublished).
-    const pushed = want.length > 0 && want.every(isPublished);
+    const pushed = relax && want.length > 0 && want.every(isPublished);
+    // PUSH-12: and only while the socket is up and took every one of them (none refused).
+    const relaxed = () => pushed && liveSocketState() === 'live' && !want.some(liveTopicRefused);
     const delay = () => {
       if (forbidden) return CADENCE_MS.maxBackoff;
       if (errors) return Math.min(CADENCE_MS.maxBackoff, CADENCE_MS.normal * 2 ** (errors - 1));
-      if (pushed && liveSocketState() === 'live') return CONNECTED_MS[cadence] + (cadence === 'fast' ? 0 : Math.round(Math.random() * CADENCE_MS.jitter));
+      if (relaxed()) return CONNECTED_MS[cadence] + (cadence === 'fast' ? 0 : Math.round(Math.random() * CADENCE_MS.jitter));
       if (cadence === 'fast') return CADENCE_MS.fast;
       if (cadence === 'working') {
         const d = working;
@@ -359,14 +367,15 @@ export function useLiveRefresh(refresh: (signal: AbortSignal) => unknown, opts: 
     // PUSH-4: a change heard on the tab's socket (or its catch-up after a gap) refreshes as an announced one does.
     // Only for a page that listens for something published already: no socket hearing nothing.
     const offSocket = want.some(isPublished) ? listenLive(want, () => now()) : () => undefined;
-    // The socket going down: back to the full cadence at once, not after a relaxed wait.
-    let wasLive = liveSocketState() === 'live';
+    // The socket going down, or refusing one of its topics: back to the full cadence at once, not
+    // after a relaxed wait.
+    let wasRelaxed = relaxed();
     const offState = want.length
       ? onLiveSocketState(() => {
-          const isLive = liveSocketState() === 'live';
+          const isRelaxed = relaxed();
           // Not over a refresh already owed (a change heard within the gap): that one stays due.
-          if (wasLive && !isLive && !stopped && !controller && !errors && !owed) schedule();
-          wasLive = isLive;
+          if (wasRelaxed && !isRelaxed && !stopped && !controller && !errors && !owed) schedule();
+          wasRelaxed = isRelaxed;
         })
       : () => undefined;
 
@@ -388,5 +397,5 @@ export function useLiveRefresh(refresh: (signal: AbortSignal) => unknown, opts: 
       entries.delete(id);
       publish();
     };
-  }, [enabled, cadence, topicKey, indicator]);
+  }, [enabled, cadence, topicKey, indicator, relax]);
 }

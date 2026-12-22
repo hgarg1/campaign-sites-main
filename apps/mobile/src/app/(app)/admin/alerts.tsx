@@ -44,7 +44,7 @@ export default function AdminAlerts() {
   const { load, refreshing, refresh, live } = useAdminLoad<MobileAdminAlerts>('/api/mobile/admin/alerts', {
     // The services' health and open alerts, and failed builds (as the web's Monitoring and Build Jobs).
     topics: [topics.admin.monitoring, topics.admin.jobs],
-    // Its health checks are heavy, and `admin:monitoring` isn't published by every writer yet.
+    // Its health checks are heavy, and health is measured as it is read: `admin:monitoring` is NOT_PUBLISHED (live-topics), so this keeps its poll.
     cadence: 'slow',
   });
 
