@@ -4,6 +4,8 @@ import { admitRun, refusalBody } from '@/lib/build-admission';
 import { latestRun } from '@/lib/build-runs';
 import { getProvisioningLimits } from '@/lib/provisioning-limits';
 import { billingRefusalBody, entitlements, freeRefusal, onFreePlan } from '@/lib/billing/entitlements';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -70,6 +72,7 @@ export async function POST(
       source: 'tenant',
     });
     if (!result.ok) return NextResponse.json(refusalBody(result), { status: result.status });
+    publishSoon(topics.site(access.website!.id).build, topics.org(params.orgId).websites, topics.admin.websites, topics.admin.jobs);
     return NextResponse.json({ runId: result.runId, websiteId: access.website!.id }, { status: 202 });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

@@ -3,6 +3,8 @@ import { prisma } from '@/lib/database';
 import { hasSystemAdminPermission } from '@/lib/rbac';
 import { logSystemAdminAction } from '@/lib/audit-log';
 import { getRequestUserId } from '@/lib/request-session';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 interface RouteParams {
   params: {
@@ -117,6 +119,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         to: { email: updated.email },
       },
     });
+
+    publishSoon(topics.admin.users, topics.admin.user(updated.id), topics.user(updated.id).profile);
 
     return NextResponse.json(
       {

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { writeAuditLog } from '@/app/api/tenant/auth-utils';
 import { unpublishWebsite } from '@campaignsites/provisioning-core';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,6 +30,10 @@ export async function POST(_req: NextRequest, { params }: { params: { orgId: str
         action: 'website.unpublish',
         extra: { websiteId: access.website!.id, previousReleaseId: result.previousReleaseId },
       });
+    }
+    if (result.changed) {
+      const site = topics.site(access.website!.id);
+      publishSoon(site.releases, site.additions, topics.org(params.orgId).websites, topics.admin.websites);
     }
     return NextResponse.json({ changed: result.changed, previousReleaseId: result.previousReleaseId, cacheRefreshed: result.cacheRefreshed });
   } catch {

@@ -6,6 +6,8 @@
  */
 import { prisma } from '@/lib/database';
 import { entitlements } from '@/lib/billing/entitlements';
+import { publishTracked } from '@/lib/live-tracked';
+import { topics } from '@/lib/live-topics';
 
 /** How long sync carries on after the plan stops including it. */
 export const CRM_KEEP_DAYS = 30;
@@ -37,6 +39,7 @@ export async function resumeCrmSync(organizationId: string): Promise<number> {
     data: { syncStatus: 'pending', syncError: null, nextAttemptAt: null, lockedUntil: null },
   });
   if (count) {
+    void publishTracked(topics.org(organizationId).contributions);
     const { startContributionSync } = await import('@/lib/contribution-sync');
     await startContributionSync(organizationId);
   }

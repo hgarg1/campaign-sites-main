@@ -10,6 +10,9 @@ import {
 import { createProposal } from '@/lib/governance';
 import { GovernanceActionType, Prisma } from '@prisma/client';
 import { validatePolicyRules } from '@/lib/org-policy';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
+import { activeOwnerIds, publishAfter } from '@/lib/live-later';
 
 export const dynamic = 'force-dynamic';
 
@@ -216,6 +219,20 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
       },
     });
 
+    publishSoon(
+      topics.org(orgId).governance,
+      topics.org(childOrgId).governance,
+      topics.admin.governance,
+      // A sole owner's proposal has already run on the child.
+      ...(result.autoExecuted ? [topics.org(childOrgId).all, topics.org(orgId).hierarchy, topics.admin.organizations, topics.admin.hierarchy] : []),
+    );
+    // Every co-owner of the child lists its proposals too (found after the response).
+    publishAfter(async () =>
+      (await activeOwnerIds(childOrgId)).flatMap((id) => [
+        topics.org(id).governance,
+        ...(result.autoExecuted ? [topics.org(id).hierarchy] : []),
+      ]),
+    );
     return NextResponse.json(result, { status: 201 });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to create proposal';

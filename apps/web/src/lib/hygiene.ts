@@ -29,6 +29,9 @@ import { checkPushReceipts } from '@/lib/push';
 import { retryPurges } from '@campaignsites/provisioning-core';
 import { askForIdentityReviews } from '@/lib/site-identity';
 import { sweepBilling } from '@/lib/billing/lifecycle';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
+import { buildTopics } from '@/lib/live-tracked';
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -71,6 +74,22 @@ export interface ReapSummary {
   eventJobs: number;
 }
 
+/**
+ * PUSH-7: runs the sweep closed: each site's build panel, its org's website list, and the
+ * platform's websites and jobs pages. Not awaited: the cron's `waitUntil` keeps it alive.
+ */
+async function publishBuilds(websiteIds: Set<string>): Promise<void> {
+  if (!websiteIds.size) return;
+  let sites: { id: string; organizationId: string }[] = [];
+  try {
+    sites = (await prisma.website.findMany({ where: { id: { in: [...websiteIds] } }, select: { id: true, organizationId: true } })) ?? [];
+  } catch {
+    // Published without the org's list: it catches up on its poll.
+  }
+  const org = new Map(sites.map((s) => [s.id, s.organizationId]));
+  publishSoon(...[...websiteIds].flatMap((id) => [...buildTopics(id, org.get(id)), topics.site(id).releases]));
+}
+
 async function freeSlot(websiteId: string, activeRunId: string): Promise<boolean> {
   const site = await prisma.website.findUnique({ where: { id: websiteId }, select: { liveReleaseId: true } });
   const freed = await prisma.website.updateMany({
@@ -101,6 +120,7 @@ export async function reapStuckRuns(opts: { now?: Date; limit?: number; hasEnded
   });
   const runs = new Map<string, { websiteId: string; runId: string | null }>();
   for (const s of stale) runs.set(`${s.websiteId}|${s.runId ?? ''}`, s);
+  const touched = new Set<string>();
 
   for (const { websiteId, runId } of runs.values()) {
     if (runId && !runId.startsWith(RESERVATION_PREFIX) && !(await hasEnded(runId))) continue;
@@ -109,6 +129,7 @@ export async function reapStuckRuns(opts: { now?: Date; limit?: number; hasEnded
       data: { status: 'FAILED', error: 'The run ended without finishing (hygiene sweep)', completedAt: now },
     });
     if (!reaped.count) continue;
+    touched.add(websiteId);
     summary.runs += 1;
     summary.stages += reaped.count;
     if (runId) {
@@ -125,8 +146,12 @@ export async function reapStuckRuns(opts: { now?: Date; limit?: number; hasEnded
   });
   for (const site of reserved) {
     const at = Number(site.activeRunId!.slice(RESERVATION_PREFIX.length).split(':')[0]);
-    if (Number.isFinite(at) && now.getTime() - at > STUCK_RESERVATION_MS && (await freeSlot(site.id, site.activeRunId!))) summary.reservations += 1;
+    if (Number.isFinite(at) && now.getTime() - at > STUCK_RESERVATION_MS && (await freeSlot(site.id, site.activeRunId!))) {
+      summary.reservations += 1;
+      touched.add(site.id);
+    }
   }
+  await publishBuilds(touched);
 
   // Domain event jobs (PW-301) whose workflow ended mid-way.
   const eventJobs = await prisma.opsJob.findMany({
@@ -230,6 +255,11 @@ export async function deleteStalePreviews(opts: { now?: Date; limit?: number; da
   const r = await prisma.siteRelease.deleteMany({
     where: { id: { in: ids }, publishedAt: null, status: { in: ['READY', 'REJECTED'] }, liveFor: null, approval: null },
   });
+  // PUSH-7: those sites' release histories. Not awaited: the cron's `waitUntil` keeps it alive.
+  if (r.count) {
+    const sites = new Set(candidates.filter((c) => ids.includes(c.id)).map((c) => c.websiteId));
+    publishSoon(...[...sites].map((id) => topics.site(id).releases));
+  }
   return { deleted: r.count };
 }
 

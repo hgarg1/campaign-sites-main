@@ -4,6 +4,8 @@ import { writeAuditLog } from '@/app/api/tenant/auth-utils';
 import { listDomains, removeDomain } from '@/lib/domains/site-domains';
 import { makePrimary, serves } from '@/lib/domains/serving';
 import { prisma } from '@/lib/database';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,6 +36,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { orgId: str
     if (!domain.isPrimary) {
       await makePrimary(websiteId, domain.id);
       await writeAuditLog({ orgId: params.orgId, actorUserId: access.userId, action: 'website.domain.primary', extra: { websiteId, hostname: domain.hostname } });
+      publishSoon(topics.site(websiteId).domains);
     }
     return NextResponse.json(await listDomains(websiteId));
   } catch {
@@ -54,6 +57,7 @@ export async function DELETE(req: NextRequest, { params }: { params: { orgId: st
       action: result.value.held.length ? 'website.domain.retire' : 'website.domain.remove',
       extra: { websiteId: access.website!.id, hostnames: [...result.value.removed, ...result.value.pending, ...result.value.held], release },
     });
+    publishSoon(topics.site(access.website!.id).domains);
     return NextResponse.json(result.value, { status: result.status });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

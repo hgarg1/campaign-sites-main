@@ -7,6 +7,8 @@ import { enforceSystemPolicy } from '@/app/api/tenant/auth-utils';
 import { startHealthCheck } from '@/lib/integration-health';
 import { INTEGRATION_TYPES, orgAccess, sealOrgConfig, secretsUnavailable } from '@/lib/org-integrations';
 import { featureGate, isCrmProvider, refusalResponse } from '@/lib/billing/gates';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,6 +53,7 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
       data: { type: type as IntegrationType, provider: name, config: sealOrgConfig(params.orgId, name, body.config), organizationId: params.orgId, isActive: true },
     });
     await startHealthCheck({ kind: 'organization', id: integration.id }); // PW-402
+    publishSoon(topics.org(params.orgId).integrations);
     return NextResponse.json(serializeOrgIntegration(integration), { status: 201 });
   } catch (error) {
     return secretsUnavailable(error) ?? NextResponse.json({ error: 'Internal server error' }, { status: 500 });

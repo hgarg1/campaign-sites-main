@@ -2,6 +2,8 @@ import { Prisma } from '@prisma/client';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,6 +49,7 @@ export async function POST(req: NextRequest, { params }: Params) {
       data: { path, title, content: {}, websiteId: access.website!.id },
     });
 
+    publishSoon(topics.site(access.website!.id).pages);
     return NextResponse.json(page, { status: 201 });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {

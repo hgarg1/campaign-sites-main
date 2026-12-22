@@ -7,6 +7,8 @@ import { checkStaffEntry, isOffset, isStaffFeature } from '@/lib/entries';
 import { logger } from '@/lib/logger';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { writeAuditLog, writeViewAudit } from '@/app/api/tenant/auth-utils';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -151,6 +153,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     await writeAuditLog({ orgId: params.orgId, actorUserId: access.userId, action: 'website.entries.create', extra: { websiteId, feature, entryId: entry.id } });
     const refreshed = await revalidateLiveFeed(websiteId, def.feed, {});
     if (!refreshed) logger.warn('Could not refresh a live feed on the live site', 'render', { websiteId, feed: def.feed });
+    publishSoon(topics.site(websiteId).activity);
     return NextResponse.json({ entry, refreshed }, { status: 201 });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

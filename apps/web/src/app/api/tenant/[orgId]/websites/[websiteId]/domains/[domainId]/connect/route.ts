@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { writeAuditLog } from '@/app/api/tenant/auth-utils';
 import { connectOption, startConnect } from '@/lib/domains/domain-connect-flow';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,6 +31,8 @@ export async function POST(_req: NextRequest, { params }: Params) {
     const r = await startConnect(access.website!.id, params.domainId);
     if (!r.ok) return NextResponse.json({ error: r.error, fallback: 'manual' }, { status: r.status });
     await writeAuditLog({ orgId: params.orgId, actorUserId: access.userId, action: 'website.domain.connect', extra: { websiteId: access.website!.id, domainId: params.domainId, provider: r.value.providerName } });
+    // The domain's records were refreshed for the manual path.
+    publishSoon(topics.site(access.website!.id).domains);
     return NextResponse.json(r.value);
   } catch {
     return NextResponse.json({ error: 'Internal server error', fallback: 'manual' }, { status: 500 });

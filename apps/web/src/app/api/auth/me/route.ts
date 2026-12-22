@@ -5,6 +5,8 @@ import { logger } from '../../../../lib/logger';
 import { isDatabaseEnabled } from '../../../../lib/runtime-config';
 import { getRequestSession } from '@/lib/request-session';
 import type { Me } from '@campaignsites/api-types';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -142,6 +144,8 @@ export async function PATCH(request: Request) {
       },
     });
 
+    // Its own profile, and the admin's user page and list, show the name.
+    publishSoon(topics.user(userId).profile, topics.admin.user(userId), topics.admin.users);
     return NextResponse.json(updatedUser, { status: 200 });
   } catch (error) {
     logger.error('Error updating user profile in /api/auth/me', 'auth', error);

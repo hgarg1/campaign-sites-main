@@ -4,6 +4,8 @@ import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { logger } from '@/lib/logger';
 import { keyMode, stripeClient, stripeSecretKey, stripeWebhookSecret } from '@/lib/billing/stripe';
 import { handleStripeEvent } from '@/lib/billing/stripe-sync';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,6 +36,9 @@ export async function POST(req: Request) {
   try {
     const outcome = await handleStripeEvent(stripe, event);
     if (outcome === 'unmatched') logger.warn('Stripe event for a customer that is not ours; recorded and ignored', 'billing', { eventId: event.id, type: event.type });
+    // The admin's billing pages list every event. The organization's own billing topic needs the
+    // organization, which only handleStripeEvent knows: it publishes that in PUSH-7.
+    if (outcome !== 'duplicate') publishSoon(topics.admin.billing);
     return NextResponse.json({ received: true });
   } catch (err) {
     logger.error('Stripe event failed; Stripe will retry', 'billing', err, { eventId: event.id, type: event.type });

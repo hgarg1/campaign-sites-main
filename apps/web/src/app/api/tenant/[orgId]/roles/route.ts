@@ -10,6 +10,8 @@ import { getAuthUserId, verifyOrgMember, verifyOrgOwner, writeAuditLog } from '@
 import { checkOrgPolicy } from '@/lib/org-policy';
 import { permissionEntriesError } from '@/lib/member-policy';
 import { checkSystemPolicy } from '@/lib/system-policy';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -101,6 +103,7 @@ export async function POST(
       extra: { type: 'custom_role.create', roleId: role.id, roleName: role.name },
     });
 
+    publishSoon(topics.org(params.orgId).roles, topics.org(params.orgId).team);
     return NextResponse.json(role, { status: 201 });
   } catch (e: any) {
     if (e?.code === 'P2002') {

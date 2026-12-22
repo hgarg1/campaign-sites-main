@@ -6,6 +6,8 @@ import { writeAuditLog } from '@/app/api/tenant/auth-utils';
 import { ASSET_SELECT, MAX_UPLOAD_BYTES, MediaRejected, processUpload, type MediaKind } from '@/lib/site-media';
 import { cutoutProvider } from '@/lib/cutout';
 import { countStorageBytes, refusalResponse, withinLimit } from '@/lib/billing/gates';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -95,6 +97,8 @@ export async function POST(req: NextRequest, { params }: Params) {
     if (!stored.ok) return refusalResponse(stored);
     const asset = stored.value;
     await writeAuditLog({ orgId: params.orgId, actorUserId: access.userId, action: 'website.media.upload', extra: { websiteId: access.website!.id, assetId: asset.id, ...(held && { via: 'request_addition', held: true }) } });
+    // The org's storage use. The media library itself has no live topic.
+    publishSoon(topics.org(params.orgId).usage);
     return NextResponse.json({ asset, src: `asset:${asset.id}` }, { status: 201 });
   } catch (e) {
     if (e instanceof MediaRejected) return NextResponse.json({ error: e.message }, { status: 422 });

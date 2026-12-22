@@ -12,6 +12,8 @@ import {
 
 import { startHealthCheck } from '@/lib/integration-health';
 import { featureGate, isCrmProvider, refusalResponse } from '@/lib/billing/gates';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -69,6 +71,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     });
     await startHealthCheck({ kind: 'website', id: integration.id }); // PW-402
 
+    publishSoon(topics.site(websiteId).integrations);
     return NextResponse.json(serializeIntegration(integration), { status: 201 });
   } catch (error) {
     if (error instanceof IntegrationSecretsUnavailableError) {

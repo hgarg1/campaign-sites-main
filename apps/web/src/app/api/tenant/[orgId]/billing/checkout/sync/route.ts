@@ -5,6 +5,8 @@ import { logger } from '@/lib/logger';
 import { stripeClient } from '@/lib/billing/stripe';
 import { sessionSubscription } from '@/lib/billing/checkout';
 import { syncSubscription } from '@/lib/billing/stripe-sync';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,6 +28,7 @@ export async function POST(req: Request, { params }: { params: { orgId: string }
     if (!found.ok) return NextResponse.json({ error: found.error }, { status: found.status });
     if (!found.subscriptionId) return NextResponse.json({ synced: false });
     const outcome = await syncSubscription(stripe, found.subscriptionId);
+    if (outcome === 'applied') publishSoon(topics.org(params.orgId).billing, topics.org(params.orgId).usage, topics.admin.billing);
     return NextResponse.json({ synced: outcome === 'applied' });
   } catch (err) {
     logger.error('Checkout sync failed', 'billing', err, { orgId: params.orgId });

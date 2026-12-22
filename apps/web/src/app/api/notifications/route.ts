@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { getRequestSession } from '@/lib/request-session';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 const ORG_ID = /^[A-Za-z0-9_-]{1,64}$/;
 /**
@@ -96,6 +98,8 @@ export async function PATCH(request: NextRequest) {
       });
       updated = result.count;
     }
+    // The bells and notification pages, on every screen this person has open.
+    if (updated > 0) publishSoon(topics.user(session.userId).notifications);
     return NextResponse.json({ updated });
   } catch {
     return NextResponse.json({ updated: 0 });

@@ -54,8 +54,12 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
       );
     }
     // A new live site outdates the previews made on the old one: the additions pages look again,
-    // and the look finds them stale (reconcileStale) and announces each.
-    if (result.action !== 'unchanged') publishSoon(topics.site(access.website!.id).additions);
+    // and the look finds them stale (reconcileStale) and announces each. The release history and
+    // the site's status in the lists change too.
+    if (result.action !== 'unchanged') {
+      const site = topics.site(access.website!.id);
+      publishSoon(site.additions, site.releases, topics.org(params.orgId).websites, topics.admin.websites);
+    }
     if (result.additionWentLive) {
       // The draft gets the section and the requester hears it is live (not again on a rollback); never fails the publish.
       await afterAdditionLive({ orgId: params.orgId, websiteId: access.website!.id, releaseId: result.release.id, userId: access.userId }).catch(() => undefined);

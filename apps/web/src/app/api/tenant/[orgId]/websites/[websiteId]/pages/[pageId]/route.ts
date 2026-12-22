@@ -4,6 +4,8 @@ import { prisma } from '@/lib/database';
 import { authorizeWebsiteRequest, type WebsitePermission } from '@/lib/website-access';
 import { validatePageEdit } from '@/lib/site-editor';
 import { recordRename } from '@/lib/page-redirects';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -70,6 +72,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       return saved;
     });
 
+    publishSoon(topics.site(page.websiteId).pages);
     return NextResponse.json(updated);
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
@@ -85,6 +88,7 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
     if (!result.ok) return result.response;
 
     await prisma.page.delete({ where: { id: result.page.id } });
+    publishSoon(topics.site(result.page.websiteId).pages);
     return new NextResponse(null, { status: 204 });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

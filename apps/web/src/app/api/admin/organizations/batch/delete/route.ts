@@ -13,6 +13,8 @@ import { logSystemAdminAction } from '@/lib/audit-log';
 import { getRequestUserId } from '@/lib/request-session';
 import { lockBillingLinks } from '@/lib/billing/links';
 import { closeOrgSubscription, orgsPaidFor } from '@/lib/billing/lifecycle';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -145,6 +147,9 @@ export async function POST(request: NextRequest) {
         deletedIds: deleted,
       },
     });
+
+    if (deleted.length > 0) publishSoon(...deleted.map((id) => topics.org(id).all), topics.admin.organizations, topics.admin.hierarchy);
+    // PUSH-8: no re-ticket. A deleted organization's pages are gone; its topics carry no data.
 
     return NextResponse.json({
       success: true,

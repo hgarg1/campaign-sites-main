@@ -8,6 +8,8 @@ import { createSessionToken } from '@/lib/session-auth';
 import { recordLastLogin } from '@/lib/last-login';
 import { findInviteByToken, signUpWithInvite } from '@/lib/org-invites';
 import { SESSION_COOKIE } from '@/lib/session-cookie';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,5 +53,7 @@ export async function POST(req: NextRequest, { params }: { params: { token: stri
   response.cookies.set(SESSION_COOKIE, createSessionToken(result.userId), cookie);
   // Routing hint for middleware only, as the login route sets it.
   response.cookies.set('userRole', 'USER', cookie);
+  // A new member on the organization's team (the invite used), and a new person on the admin's list.
+  publishSoon(topics.org(result.organizationId).team, topics.admin.users);
   return response;
 }

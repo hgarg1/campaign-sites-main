@@ -1,6 +1,8 @@
 import { NextRequest } from 'next/server';
 import { hasSystemAdminPermission } from '@/lib/rbac';
 import { runLifecycleRoute, type LifecycleRouteSpec } from '@/lib/admin-user-lifecycle-route';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,7 +22,9 @@ const UNSUSPEND: LifecycleRouteSpec = {
 
 // POST /api/admin/users/[id]/unsuspend - Lift a suspension (clears suspendedAt/suspendedBy).
 export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
-  return runLifecycleRoute(request, params.id, UNSUSPEND, (adminId) =>
+  const res = await runLifecycleRoute(request, params.id, UNSUSPEND, (adminId) =>
     hasSystemAdminPermission(adminId, 'system_admin_portal:users:unsuspend')
   );
+  if (res.ok) publishSoon(topics.admin.users, topics.admin.user(params.id), topics.user(params.id).profile);
+  return res;
 }

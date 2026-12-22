@@ -30,7 +30,8 @@ export const CADENCE_MS = { fast: 3_000, working: 4_000, normal: 15_000, slow: 3
  * PUSH-4 (P6): the safety poll while the tab's live socket is up, for a loader with topics; a change
  * arrives by the socket. `fast` stays until the build workflow publishes each stage (PUSH-7).
  */
-export const CONNECTED_MS = { fast: 3_000, working: 30_000, normal: 60_000, slow: 120_000 } as const;
+// `fast` (a build reporting stage by stage) relaxes too, now the build workflow publishes each stage (P6, PUSH-7).
+export const CONNECTED_MS = { fast: 30_000, working: 30_000, normal: 60_000, slow: 120_000 } as const;
 
 /**
  * Thrown by a loader (or `liveJson`) when the session ended (401: refreshing stops) or access

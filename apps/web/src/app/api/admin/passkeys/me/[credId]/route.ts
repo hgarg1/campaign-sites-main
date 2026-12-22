@@ -7,6 +7,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { getRequestSession } from '@/lib/request-session';
+import { accessChangedSoon, publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -49,6 +51,9 @@ export async function DELETE(
       select: { id: true, revokedAt: true },
     });
 
+    publishSoon(topics.admin.security, topics.admin.user(session.userId), topics.user(session.userId).profile);
+    // PUSH-8: admin access in the app needs a live passkey; their sockets close and ask again.
+    accessChangedSoon(session.userId);
     return NextResponse.json(updated);
   } catch {
     return NextResponse.json({ error: 'Failed to revoke passkey' }, { status: 500 });

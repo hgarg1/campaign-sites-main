@@ -5,6 +5,8 @@ import { resetPasswordWithToken } from '@/lib/password-reset';
 import { EDGE_WHITESPACE_MESSAGE, passwordPolicyRequirementText } from '@/lib/password-policy';
 import { currentPasswordPolicy } from '@/lib/security-config';
 import { REUSED_PASSWORD_MESSAGE } from '@/lib/password-history';
+import { accessChangedSoon, publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,6 +33,10 @@ export async function POST(request: NextRequest) {
 
     const result = await resetPasswordWithToken(token, password);
     if (result.ok) {
+      // PUSH-7: the admin's page for this person and their own profile (password changed) look again.
+      // PUSH-8: every session from before is refused now, so their live sockets close and ask again.
+      publishSoon(topics.admin.user(result.userId), topics.user(result.userId).profile);
+      accessChangedSoon(result.userId);
       return NextResponse.json({ success: true });
     }
     if (result.reason === 'whitespace') {

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { getAuthUserId, verifyOrgAdmin } from '@/app/api/tenant/auth-utils';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -95,6 +97,7 @@ export async function POST(
       data: { branding: { ...branding, webhookLog: newLog } },
     });
 
+    publishSoon(topics.org(params.orgId).settings);
     return NextResponse.json({ success, statusCode, responseBody, durationMs });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

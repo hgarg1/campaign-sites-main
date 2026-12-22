@@ -3,6 +3,8 @@
  */
 
 import { prisma } from './database';
+import { publishSoon } from './live-publish';
+import { topics } from './live-topics';
 
 export interface AuditLogEntry {
   action: string;
@@ -37,6 +39,8 @@ export async function logSystemAdminAction(entry: AuditLogEntry): Promise<void> 
         errorMessage: entry.errorMessage || undefined,
       },
     });
+    // PUSH-7: the admin logs page hears each entry (one topic, not awaited, never throws).
+    publishSoon(topics.admin.logs);
   } catch (error) {
     console.error('Failed to log system admin action to database:', error);
     // Don't throw - logging failures should not break the main operation

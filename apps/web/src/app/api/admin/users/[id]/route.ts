@@ -7,6 +7,8 @@ import { notifyAdmins } from '@/lib/notifications';
 import { getAdminUserDetail } from '@/lib/admin-user-detail';
 import { runLifecycleRoute, type LifecycleRouteSpec } from '@/lib/admin-user-lifecycle-route';
 import { getRequestUserId } from '@/lib/request-session';
+import { accessChangedSoon, publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -137,6 +139,9 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       });
     }
 
+    publishSoon(topics.admin.users, topics.admin.user(updated.id), topics.user(updated.id).profile);
+    // PUSH-8: the account type decides admin access on the web; their sockets ask again.
+    if (body.role && body.role !== existing.role) accessChangedSoon(updated.id);
     return NextResponse.json(
       {
         message: 'User updated successfully',
@@ -181,7 +186,9 @@ const DELETE_SPEC: LifecycleRouteSpec = {
 // DELETE /api/admin/users/[id] - Soft-delete a user (sets deletedAt; their sessions stop
 // working). Optional body: { justification }.
 export async function DELETE(request: NextRequest, { params }: RouteParams) {
-  return runLifecycleRoute(request, params.id, DELETE_SPEC, (adminId) =>
+  const res = await runLifecycleRoute(request, params.id, DELETE_SPEC, (adminId) =>
     hasSystemAdminPermission(adminId, 'system_admin_portal:users:delete')
   );
+  if (res.ok) publishSoon(topics.admin.users, topics.admin.user(params.id), topics.user(params.id).profile);
+  return res;
 }

@@ -3,6 +3,8 @@ import { requireAdmin } from '@/lib/require-admin';
 import { prisma } from '@/lib/database';
 import { cancelRun } from '@/lib/build-runs';
 import { logSystemAdminAction } from '@/lib/audit-log';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,6 +38,12 @@ export async function POST(_request: NextRequest, { params }: { params: { id: st
       changes: { jobId: job.id, runId: job.runId },
     });
     if (!result.ok) return NextResponse.json({ error: result.error, reason: result.reason }, { status: result.status });
+    publishSoon(
+      topics.admin.jobs,
+      topics.admin.websites,
+      topics.site(job.websiteId).build,
+      topics.org(job.website.organizationId).websites,
+    );
     return NextResponse.json({ cancelled: true, runId: result.runId });
   } catch {
     return NextResponse.json({ error: 'Failed to cancel the build' }, { status: 500 });

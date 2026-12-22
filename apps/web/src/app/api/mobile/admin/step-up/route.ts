@@ -35,6 +35,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  // live: exempt — a confirmed step-up is held for the next action on this phone; no screen shows it
   const auth = await requireMobileAdmin(request, MOBILE_ADMIN_ACCESS);
   if (!auth.ok) return auth.error;
   const body = ((await request.json().catch(() => null)) ?? {}) as { challengeToken?: unknown; response?: unknown };

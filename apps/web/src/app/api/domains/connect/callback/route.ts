@@ -27,6 +27,7 @@ export async function POST(req: NextRequest) {
   });
   if (!access.ok) return access.response;
 
+  // live: exempt — it changes no domain (see above); the verification run it may start publishes what it changes (PUSH-7)
   try {
     const outcome = await handleCallback(domainId, { error: str(body?.error), errorDescription: str(body?.errorDescription), state: str(body?.state) }, startDomainVerification);
     return NextResponse.json({ ...outcome, orgId: domain.website.organizationId, websiteId: domain.websiteId });

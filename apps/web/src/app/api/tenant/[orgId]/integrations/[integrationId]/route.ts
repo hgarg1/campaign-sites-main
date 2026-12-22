@@ -7,6 +7,8 @@ import { enforceSystemPolicy } from '@/app/api/tenant/auth-utils';
 import { HEALTH_RESET, startHealthCheck } from '@/lib/integration-health';
 import { findOrgIntegration, orgAccess, secretsUnavailable, updatedOrgConfig } from '@/lib/org-integrations';
 import { featureGate, isCrmProvider, refusalResponse } from '@/lib/billing/gates';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -46,6 +48,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     if (updated.isActive && (body.config !== undefined || (body.isActive === true && !row.isActive))) {
       await startHealthCheck({ kind: 'organization', id: updated.id });
     }
+    publishSoon(topics.org(params.orgId).integrations);
     return NextResponse.json(serializeOrgIntegration(updated));
   } catch (error) {
     return secretsUnavailable(error) ?? NextResponse.json({ error: 'Internal server error' }, { status: 500 });
@@ -60,5 +63,7 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
   if (denied) return denied;
 
   const removed = await prisma.organizationIntegration.deleteMany({ where: { id: params.integrationId, organizationId: params.orgId } });
-  return removed.count === 1 ? new NextResponse(null, { status: 204 }) : notFound();
+  if (removed.count !== 1) return notFound();
+  publishSoon(topics.org(params.orgId).integrations);
+  return new NextResponse(null, { status: 204 });
 }

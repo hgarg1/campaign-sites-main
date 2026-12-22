@@ -4,6 +4,8 @@ import { writeAuditLog } from '@/app/api/tenant/auth-utils';
 import { attachDomain, listDomains } from '@/lib/domains/site-domains';
 import { startDomainVerification } from '@/lib/domains/verify-start';
 import { refusalResponse } from '@/lib/billing/gates';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,6 +38,7 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
     await writeAuditLog({ orgId: params.orgId, actorUserId: access.userId, action: 'website.domain.add', extra: { websiteId: access.website!.id, hostname: body.hostname } });
     // PW-304: start checking right away, so the domain goes live soon after the records are added.
     for (const d of result.value) if (d.status === 'AWAITING_DNS') await startDomainVerification(d.id);
+    publishSoon(topics.site(access.website!.id).domains);
     return NextResponse.json({ domains: await listDomains(access.website!.id) }, { status: result.status });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

@@ -4,6 +4,8 @@ import { prisma } from '@/lib/database';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { isValidSlug } from '@/lib/website-slug';
 import { deleteWebsite, renameSlug } from '@/lib/site-lifecycle';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -67,6 +69,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   }
 
   try {
+    const changed = [topics.site(access.website!.id).all, topics.org(params.orgId).websites, topics.admin.websites];
     // access.website is already scoped to params.orgId.
     const update = () => prisma.website.update({ where: { id: access.website!.id }, data, include: WEBSITE_INCLUDE });
     if (typeof data.slug === 'string') {
@@ -74,9 +77,12 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       const current = await prisma.website.findUniqueOrThrow({ where: { id: access.website!.id }, select: { id: true, slug: true, liveReleaseId: true } });
       const renamed = await renameSlug(current, data.slug, update);
       if (!renamed.ok) return NextResponse.json({ error: renamed.error }, { status: renamed.status });
+      publishSoon(...changed);
       return NextResponse.json(renamed.value);
     }
-    return NextResponse.json(await update());
+    const updated = await update();
+    publishSoon(...changed);
+    return NextResponse.json(updated);
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
       return NextResponse.json({ error: 'That slug is already taken' }, { status: 409 });
@@ -97,6 +103,7 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
     // SEO-43: unpublish, purge, detach domains, tombstone, then delete.
     const deleted = await deleteWebsite(access.website!.id);
     if (!deleted.ok) return NextResponse.json(deleted, { status: deleted.status });
+    publishSoon(topics.site(access.website!.id).all, topics.org(params.orgId).websites, topics.org(params.orgId).usage, topics.admin.websites);
     return new NextResponse(null, { status: 204 });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

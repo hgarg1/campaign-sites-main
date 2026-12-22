@@ -33,6 +33,7 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json({ error: 'That is not an Expo push token.', code: 'invalid_token' }, { status: 400 });
   }
 
+  // live: exempt — no screen shows a phone's push token (the devices lists show its name, platform and last use)
   try {
     const deviceId = session.deviceId;
     if (token !== null) {

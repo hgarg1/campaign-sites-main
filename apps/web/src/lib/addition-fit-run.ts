@@ -25,7 +25,8 @@ import { budgetRefusal } from '@/lib/billing/budget';
 import { assembleAddition, storedFit, type AssembleDeps } from '@/lib/addition-assemble';
 import { ADDITION_LIMITS, type NewPage, type TextBlock } from '@/lib/additions';
 import { tellStaff } from '@/lib/addition-staff';
-import { additionChanged } from '@/lib/live-publish';
+import { additionChanged, publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 /**
  * A fit costs at most about this many editor section actions: two decisions,
@@ -126,6 +127,8 @@ export async function prepareFit(requestId: string, opts: { byStaff?: boolean } 
     await failRequest(requestId, { status: 'FITTING' }, 'llm_budget_exceeded', `Your organization has used its model budget for the month, so the preview was not prepared. It can be tried again next month.`);
     return { ok: false, reason: 'budget' };
   }
+  // The fit's job joins the admin's jobs list (a moved-on request's job, already failed, too).
+  await publishSoon(topics.admin.jobs);
   if ('moved' in admitted) return { ok: false, reason: 'moved on' };
   return { ok: true, jobId: admitted.jobId };
 }
@@ -139,7 +142,16 @@ async function campaignFacts(websiteId: string, site: Obj): Promise<CampaignFact
   return { candidateName: fact(site.candidateName), office: fact(site.office), district: fact(site.jurisdiction), electionDate: fact(site.electionDate), issues: [] } as unknown as CampaignFacts;
 }
 
+/** The fit, run as its job; the admin's jobs list hears each change of the job's state. */
 export async function runFit(requestId: string, jobId: string): Promise<AdditionFitResult> {
+  try {
+    return await fitJob(requestId, jobId);
+  } finally {
+    await publishSoon(topics.admin.jobs);
+  }
+}
+
+async function fitJob(requestId: string, jobId: string): Promise<AdditionFitResult> {
   const job = await prisma.buildJob.findUnique({ where: { id: jobId }, select: { status: true, output: true } });
   const saved = obj(job?.output).fit as AdditionFitResult | undefined;
   if ((job?.status === 'COMPLETED' || job?.status === 'FAILED') && saved?.kind) return saved;

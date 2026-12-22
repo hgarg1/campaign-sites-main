@@ -3,6 +3,8 @@ import { prisma } from '@/lib/database';
 import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { getAuthUserId, verifyOrgMember, enforceSystemPolicy, writeAuditLog } from '@/app/api/tenant/auth-utils';
 import { notifyOrgMembers } from '@/lib/notifications';
+import { accessChangedSoon, publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -94,6 +96,9 @@ export async function PATCH(
       actorId: userId,
     }).catch(() => {});
 
+    publishSoon(topics.org(params.orgId).team, topics.admin.organizations, topics.admin.user(target.userId), topics.user(target.userId).profile);
+    // PUSH-8: what they may hear follows their role (an admin hears the organizations below); their sockets ask again.
+    if (fromRole !== role) accessChangedSoon(target.userId);
     return NextResponse.json({ id: updated.id, userId: updated.userId, role: updated.role, user: updated.user, joinedAt: null });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
@@ -159,6 +164,15 @@ export async function DELETE(
       actorId: userId,
     }).catch(() => {});
 
+    publishSoon(
+      topics.org(params.orgId).team,
+      topics.admin.organizations,
+      topics.admin.users,
+      topics.admin.user(target.userId),
+      topics.user(target.userId).profile,
+    );
+    // PUSH-8: their access to this organization ended; their sockets close and ask again.
+    accessChangedSoon(target.userId);
     return new NextResponse(null, { status: 204 });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

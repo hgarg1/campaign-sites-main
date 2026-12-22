@@ -6,6 +6,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { orgAccess } from '@/lib/org-integrations';
 import { retryDead } from '@/lib/contribution-sync';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,5 +19,7 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
   const body = (await req.json().catch(() => ({}))) as { ids?: unknown };
   const ids = Array.isArray(body.ids) ? body.ids.filter((x): x is string => typeof x === 'string').slice(0, 500) : undefined;
   if (Array.isArray(body.ids) && !ids?.length) return NextResponse.json({ error: 'No events given' }, { status: 400 });
-  return NextResponse.json({ retried: await retryDead(params.orgId, ids) });
+  const retried = await retryDead(params.orgId, ids);
+  if (retried) publishSoon(topics.org(params.orgId).contributions);
+  return NextResponse.json({ retried });
 }

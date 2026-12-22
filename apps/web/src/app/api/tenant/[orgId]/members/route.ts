@@ -3,6 +3,8 @@ import { prisma } from '@/lib/database';
 import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { getAuthUserId, verifyOrgMember, enforceSystemPolicy, writeAuditLog } from '@/app/api/tenant/auth-utils';
 import { notifyOrgMembers } from '@/lib/notifications';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -103,6 +105,13 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
       actorId: userId,
     }).catch(() => {});
 
+    publishSoon(
+      topics.org(params.orgId).team,
+      topics.admin.organizations,
+      topics.admin.users,
+      topics.admin.user(invitedUser.id),
+      topics.user(invitedUser.id).profile,
+    );
     return NextResponse.json({ id: newMember.id, userId: newMember.userId, role: newMember.role, user: newMember.user, joinedAt: null }, { status: 201 });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

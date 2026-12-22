@@ -15,6 +15,7 @@ interface RouteParams {
 
 // POST /api/admin/users/[id]/reset-password - Send password reset email
 export async function POST(request: NextRequest, { params }: RouteParams) {
+  // live: exempt — sends a reset email; the token it stores shows on no screen
   try {
     const userId = params.id;
 

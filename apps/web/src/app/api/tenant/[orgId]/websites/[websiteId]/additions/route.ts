@@ -73,6 +73,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     const website = access.website!;
     const input = parseAdditionInput(body);
     await checkAgainstSite(website.id, input);
+    // live: published by createDraft
     const created = await createDraft({
       organizationId: website.organizationId,
       websiteId: website.id,

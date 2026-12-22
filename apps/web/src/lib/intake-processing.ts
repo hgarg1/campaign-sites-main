@@ -30,6 +30,8 @@ import { countSites, withinLimit } from '@/lib/billing/gates';
 import { entitlements, onFreePlan } from '@/lib/billing/entitlements';
 import type { BillingRefusal } from '@/lib/billing/entitlements';
 import { processIntakeRun } from '@/workflows/process-intake';
+import { topics } from '@/lib/live-topics';
+import { publishTracked } from '@/lib/live-tracked';
 
 /** A claim older than this belonged to a run that died; another may take over. */
 export const STALE_CLAIM_MS = 15 * 60_000;
@@ -213,6 +215,9 @@ export async function processIntake(intakeId: string, opts: { now?: Date } = {})
       return { status: 'refused', reason: found.refused.reason, error: found.refused.error };
     }
     const site = found;
+    // PUSH-7: a new draft site: the org's website list and usage, and the platform's websites page.
+    // Not awaited: the workflow step awaits publishesSettled().
+    if (site.created) publishTracked(topics.org(intake.organizationId).websites, topics.org(intake.organizationId).usage, topics.admin.websites);
 
     const { valid, invalid } = sortInvites(intake.teamInvites, intake.user.email);
     const added: string[] = [];
@@ -221,6 +226,7 @@ export async function processIntake(intakeId: string, opts: { now?: Date } = {})
       const r = await createOrgInvite({ organizationId: intake.organizationId, email, role: 'MEMBER', invitedByUserId: intake.userId });
       (r.invite.status === 'ACCEPTED' ? added : invited).push(email);
     }
+    if (added.length || invited.length) publishTracked(topics.org(intake.organizationId).team);
 
     const lines = [
       `Your draft site for ${intake.campaignName} is ready to work on. Add your candidate's photo and details, connect your fundraising page, then build it: we write the first version from the brief you uploaded.`,

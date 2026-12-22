@@ -6,6 +6,8 @@ import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { writeAuditLog } from '@/app/api/tenant/auth-utils';
 import { recordDecision, type ApprovalDecision } from '@/lib/release-approvals';
 import { decideAddition } from '@/lib/addition-approval';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -61,6 +63,11 @@ export async function POST(req: NextRequest, { params }: Params) {
       if (decided.status === 'APPROVED' && decided.live) {
         await writeAuditLog({ orgId: params.orgId, actorUserId: access.userId, action: 'website.addition.publish', extra: { websiteId: access.website!.id, releaseId: params.releaseId, additionId: pending.additionRequestId } });
       }
+      // live: the addition's own topics are published by decideAddition; the approval shows in the release history.
+      publishSoon(
+        topics.site(access.website!.id).releases,
+        ...(decided.status === 'APPROVED' && decided.live ? [topics.org(params.orgId).websites, topics.admin.websites] : []),
+      );
       return NextResponse.json(decided.status === 'APPROVED' ? { status: 'APPROVED', live: decided.live, ...(decided.live ? { liveUrl: decided.liveUrl } : { held: decided.held }) } : { status: 'REJECTED' });
     }
 
@@ -81,6 +88,7 @@ export async function POST(req: NextRequest, { params }: Params) {
       extra: { websiteId: access.website!.id, releaseId: params.releaseId, runId: result.runId, ...(note ? { note } : {}) },
     });
 
+    const decisionTopics = [topics.site(access.website!.id).releases, topics.site(access.website!.id).build];
     const payload: ApprovalDecision = { decision: body.decision, userId: access.userId, note };
     try {
       if (!result.token) throw new Error('No build is waiting on this request');
@@ -97,11 +105,14 @@ export async function POST(req: NextRequest, { params }: Params) {
       } else {
         await prisma.siteRelease.updateMany({ where: { websiteId: access.website!.id, id: params.releaseId, status: 'READY' }, data: { status: 'REJECTED' } });
       }
+      // The decision is recorded even though no build acts on it.
+      publishSoon(...decisionTopics);
       return NextResponse.json(
         { status: result.status, error: 'The build that asked for approval has stopped. The decision is recorded; publish the release from the history if it should go live.' },
         { status: 409 },
       );
     }
+    publishSoon(...decisionTopics);
     return NextResponse.json({ status: result.status });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

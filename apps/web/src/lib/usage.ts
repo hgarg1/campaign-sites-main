@@ -21,6 +21,8 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 import { planUsage, type PlanUsage, type PlanUsageView } from '@/lib/billing/plan-usage';
 
 export interface MonthUsage {
@@ -225,5 +227,8 @@ export async function nightlyRollups(opts: { now?: Date } = {}): Promise<Record<
   const months = now.getUTCDate() <= 3 ? [addMonths(month, -1), month] : [month];
   let orgs = 0;
   for (const m of months) orgs += (await rollupMonth(m, { now })).orgs;
+  // PUSH-7: the platform's usage figures. An org's own page reads this month live, and its
+  // history changes here only in a month's first days, so it waits for its poll.
+  if (orgs) publishSoon(topics.admin.analytics);
   return { months: months.length, orgs };
 }

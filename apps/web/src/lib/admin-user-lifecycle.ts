@@ -19,6 +19,7 @@
 
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/database';
+import { accessChangedSoon } from '@/lib/live-publish';
 
 /** The RBAC role that carries full portal access. */
 export const GLOBAL_ADMIN_ROLE_NAME = 'Global_Admin';
@@ -142,6 +143,10 @@ async function apply(tx: Tx, action: LifecycleAction, targetId: string, actorId:
 /**
  * Run one lifecycle action. Serializable, so two admins suspending the last two
  * global admins at the same moment cannot both succeed.
+ *
+ * Once it commits, the person's live sockets close and ask again (PUSH-8): after
+ * a suspension or deletion the new ticket is refused; reinstating also revoked
+ * every session (sessionsRevokedAt), so theirs are refused too until they sign in.
  */
 export async function changeUserLifecycle(
   action: LifecycleAction,
@@ -150,9 +155,11 @@ export async function changeUserLifecycle(
   now: Date = new Date()
 ): Promise<LifecycleResult> {
   try {
-    return await prisma.$transaction((tx) => apply(tx, action, targetId, actorId, now), {
+    const result = await prisma.$transaction((tx) => apply(tx, action, targetId, actorId, now), {
       isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
     });
+    if (result.ok) accessChangedSoon(targetId);
+    return result;
   } catch (err) {
     // P2034: serialization failure under concurrent writes.
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2034') {

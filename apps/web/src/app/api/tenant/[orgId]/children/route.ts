@@ -3,6 +3,8 @@ import { getAuthUserId, verifyOrgAccess, verifyOrgAdmin } from '@/app/api/tenant
 import { insertAncestry, getOrgDepth } from '@/lib/ancestry';
 import { prisma } from '@/lib/database';
 import { featureGate, refusalResponse } from '@/lib/billing/gates';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -72,6 +74,14 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
     data: { organizationId: child.id, userId, role: 'OWNER' },
   });
 
+  publishSoon(
+    topics.org(params.orgId).hierarchy,
+    topics.admin.organizations,
+    topics.admin.hierarchy,
+    topics.admin.users,
+    topics.admin.user(userId),
+    topics.user(userId).profile,
+  );
   return NextResponse.json(child, { status: 201 });
 }
 

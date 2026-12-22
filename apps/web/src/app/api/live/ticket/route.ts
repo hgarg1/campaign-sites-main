@@ -13,6 +13,7 @@ export const dynamic = 'force-dynamic';
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
 export async function POST(request: NextRequest) {
+  // live: exempt — the live ticket itself, kept in Redis; no screen shows it
   try {
     const result = await issueTicket(request);
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status, headers: NO_STORE });

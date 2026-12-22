@@ -13,6 +13,9 @@ import { MIN_JUSTIFICATION, readReason } from '@/lib/mobile-admin-reason';
 import { archiveWebsiteFromApp, auditArchiveStepUpRefused, auditWebsiteError, websiteDenial } from '@/lib/mobile-admin-websites';
 import { isStepUpTarget, requireStepUp } from '@/lib/mobile-step-up';
 import { logger } from '@/lib/logger';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
+import { publishAfter, websiteOrgId } from '@/lib/live-later';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,6 +35,13 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
   try {
     const result = await archiveWebsiteFromApp(auth, params.id, justification);
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+    // As the web's archive: every page showing the website, the admin list, and its organization's
+    // website list and usage. The result doesn't carry the organization, so it is read after the response.
+    publishSoon(topics.site(params.id).all, topics.admin.websites);
+    publishAfter(async () => {
+      const orgId = await websiteOrgId(params.id);
+      return orgId ? [topics.org(orgId).websites, topics.org(orgId).usage] : [];
+    });
     return NextResponse.json({ archivedAt: result.archivedAt.toISOString(), rendererPurged: result.purged });
   } catch (error) {
     logger.error('Mobile admin website archive failed', 'admin', error);

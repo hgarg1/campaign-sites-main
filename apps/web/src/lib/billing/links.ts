@@ -9,6 +9,8 @@ import { logger } from '@/lib/logger';
 import { getDescendantIds } from '@/lib/ancestry';
 import { carryMemberMonth } from '@/lib/billing/budget';
 import { FREE_PLAN, standingOf, validPayer } from '@/lib/billing/entitlements';
+import { topics } from '@/lib/live-topics';
+import { publishTracked } from '@/lib/live-tracked';
 
 /** One lock for every change to who pays for whom, so two changes cannot build a chain between them. */
 export const BILLING_LINKS_LOCK = 7_310_001;
@@ -145,6 +147,9 @@ export async function endInvalidLink(organizationId: string, payerOrgId: string,
     return moveLink(tx, account, null, { carry: true, now });
   });
   if (!done) return false;
+  // PUSH-7: the org now pays for itself, and the payer's pool lost it. Tracked, not awaited (it runs
+  // in loops): the domain-event step awaits publishesSettled(), and waitUntil keeps the sweep's.
+  void publishTracked(topics.org(organizationId).billing, topics.org(organizationId).usage, topics.org(payerOrgId).billing, topics.org(payerOrgId).usage);
   // Recorded here and in the job's result (the admin Jobs list, or the hygiene report).
   logger.warn('A payer link ended because the payer no longer holds; the org now uses its own account', 'billing', {
     organizationId,

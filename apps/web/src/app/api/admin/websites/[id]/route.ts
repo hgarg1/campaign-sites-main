@@ -6,6 +6,9 @@ import { logSystemAdminAction } from '@/lib/audit-log';
 import { requireAdminForSlug } from '@/lib/require-admin';
 import { GET as adminGet } from '../../[...slug]/route';
 import { getRequestSession } from '@/lib/request-session';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
+import { publishAfter, websiteOrgId } from '@/lib/live-later';
 
 /**
  * The website detail the admin portal shows. The catch-all admin route has
@@ -48,6 +51,13 @@ export async function DELETE(request: NextRequest, { params }: { params: { id: s
 
     const result = await archiveWebsite({ websiteId: params.id, actorId: session.userId, justification });
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+    publishSoon(topics.site(params.id).all, topics.admin.websites);
+    // Its organization's website list and usage too. The result doesn't carry the org, so it is
+    // read after the response.
+    publishAfter(async () => {
+      const orgId = await websiteOrgId(params.id);
+      return orgId ? [topics.org(orgId).websites, topics.org(orgId).usage] : [];
+    });
     return NextResponse.json({ archived: true, archivedAt: result.archivedAt, rendererPurged: result.purged });
   } catch (error) {
     logger.error('Failed to archive website', 'admin-website-archive', error, { websiteId: params.id });

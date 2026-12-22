@@ -4,6 +4,9 @@ import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { getAuthUserId, verifyOrgAdmin, verifyOrgMember, enforceSystemPolicy, writeAuditLog } from '@/app/api/tenant/auth-utils';
 import { MemberRole } from '@prisma/client';
 import { createOrgInvite, publicInvite } from '@/lib/org-invites';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
+import { publishAfter } from '@/lib/live-later';
 
 export const dynamic = 'force-dynamic';
 
@@ -79,6 +82,16 @@ export async function POST(
       toRole: role,
     });
 
+    // Someone who already has an account joins at once.
+    publishSoon(topics.org(params.orgId).team, ...(added ? [topics.admin.organizations, topics.admin.users] : []));
+    // Their admin page and own profile too. createOrgInvite doesn't return their id, so it is
+    // read by the (normalized) email after the response.
+    if (added) {
+      publishAfter(async () => {
+        const person = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+        return person ? [topics.admin.user(person.id), topics.user(person.id).profile] : [];
+      });
+    }
     return NextResponse.json({ ...publicInvite(invite), added, emailed, link }, { status: 201 });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

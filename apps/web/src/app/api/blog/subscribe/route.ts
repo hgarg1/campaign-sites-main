@@ -7,6 +7,7 @@ export const dynamic = 'force-dynamic';
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function POST(request: NextRequest) {
+  // live: exempt — a public sign-up; no screen lists blog subscribers
   try {
     if (!isDatabaseEnabled()) {
       return NextResponse.json({ error: 'Subscriptions are temporarily unavailable.' }, { status: 503 });

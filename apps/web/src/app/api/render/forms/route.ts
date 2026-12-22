@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { hasRendererAuth, rendererSecret } from '@campaignsites/provisioning-core';
-import { isFormKind } from '@campaignsites/site-spec';
+import { isFormKind, isSubmissionKind } from '@campaignsites/site-spec';
 import type { RawFields } from '@/lib/form-submissions';
 import { FORM_HANDLERS } from '@/lib/form-handlers';
 import { findLiveSite, HOST, SLUG } from '@/lib/render-sites';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,6 +50,13 @@ export async function POST(req: NextRequest) {
       userAgent: body.userAgent,
       pagePath: body.pagePath,
     });
+    // A supporter-wall message waits on the website's wall page; the engagement kinds show on its
+    // activity page. The plain submissions (volunteer, updates, contact) are published by the form
+    // handler (site submissions). Only 201 stored something: a 200 is a dropped bot post or a repeat entry.
+    if (outcome.status === 201) {
+      if (body.kind === 'supporterWall') publishSoon(topics.site(site.id).wall);
+      else if (!isSubmissionKind(body.kind)) publishSoon(topics.site(site.id).activity);
+    }
     return NextResponse.json(outcome.body, { status: outcome.status });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

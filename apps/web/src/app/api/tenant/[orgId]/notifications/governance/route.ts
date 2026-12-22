@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthUserId, verifyOrgAccess } from '@/app/api/tenant/auth-utils';
 import { prisma } from '@/lib/database';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -89,5 +91,7 @@ export async function PATCH(
     updated = result.count;
   }
 
+  // The read state is the organization's: every member's governance count, and the caller's bell (other tabs, the app).
+  if (updated) publishSoon(topics.org(params.orgId).governance, topics.user(userId).notifications);
   return NextResponse.json({ updated });
 }

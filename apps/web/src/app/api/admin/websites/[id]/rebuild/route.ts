@@ -3,6 +3,8 @@ import { getRequestSession } from '@/lib/request-session';
 import { hasSystemAdminPermission } from '@/lib/rbac';
 import { logSystemAdminAction } from '@/lib/audit-log';
 import { rebuildWebsiteAsAdmin } from '@/lib/admin-website-rebuild';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 /**
  * PW-212: a platform admin starts a provisioning run for a website, through
@@ -46,6 +48,8 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
 
     const result = await rebuildWebsiteAsAdmin({ websiteId: params.id, actorId: session.userId, justification });
     if (!result.ok) return NextResponse.json(result.body, { status: result.status });
+    // The run's own stages publish as they go (the org's website list among them).
+    publishSoon(topics.site(result.websiteId).build, topics.admin.websites, topics.admin.jobs);
     return NextResponse.json({ runId: result.runId, websiteId: result.websiteId, publishes: result.publishes }, { status: 202 });
   } catch (error) {
     console.error('Error rebuilding website:', error);

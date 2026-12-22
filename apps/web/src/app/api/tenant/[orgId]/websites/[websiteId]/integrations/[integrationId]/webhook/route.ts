@@ -7,6 +7,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { isWebhookProvider, issueWebhook } from '@/lib/contribution-webhooks';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,5 +25,8 @@ export async function POST(_req: NextRequest, { params }: Params) {
   const row = await prisma.integration.findFirst({ where: { id: params.integrationId, websiteId: access.website!.id }, select: { id: true, provider: true } });
   if (!row) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   if (!isWebhookProvider(row.provider)) return NextResponse.json({ error: 'This integration has no contribution webhook.' }, { status: 400 });
-  return NextResponse.json(await issueWebhook({ kind: 'website', id: row.id }, row.provider), { headers: { 'Cache-Control': 'no-store' } });
+  const issued = await issueWebhook({ kind: 'website', id: row.id }, row.provider);
+  // The integration now shows a webhook set up.
+  publishSoon(topics.site(access.website!.id).integrations);
+  return NextResponse.json(issued, { headers: { 'Cache-Control': 'no-store' } });
 }

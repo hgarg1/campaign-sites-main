@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { chooseHeroOption, heroOptionsFor } from '@campaignsites/provisioning-core';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,6 +39,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   try {
     const result = await chooseHeroOption(access.website!.id, index);
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+    publishSoon(topics.site(access.website!.id).look);
     return NextResponse.json({ chosen: result.chosen });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

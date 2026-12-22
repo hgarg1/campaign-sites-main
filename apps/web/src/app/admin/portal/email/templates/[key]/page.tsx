@@ -1,5 +1,6 @@
 import { Metadata } from 'next';
 import { LiveServerRefresh } from '@/components/ui/LiveServerRefresh';
+import { topics } from '@/lib/live-topics';
 import { notFound, redirect } from 'next/navigation';
 import Link from 'next/link';
 import { AdminLayout } from '@/components/admin/shared';
@@ -127,7 +128,7 @@ export default async function TemplateDetailPage({
   return (
     <AdminLayout title={template.name} subtitle={template.description ?? undefined}>
       {/* LIVE-13: the server-rendered template follows changes made elsewhere. */}
-      <LiveServerRefresh cadence="slow" topics={['admin:email']} />
+      <LiveServerRefresh cadence="slow" topics={[topics.admin.email]} />
       <div>
         {/* Back Link */}
         <div className="mb-6">

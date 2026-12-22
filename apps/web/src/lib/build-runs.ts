@@ -14,6 +14,9 @@ import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
 import { auditWarnings, type AuditWarning } from '@/lib/audit-warnings';
 import { STAGES } from '@/workflows/provision-site-steps';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
+import { buildTopics } from '@/lib/live-tracked';
 
 export const STAGE_LABELS: Record<BuildStage, string> = {
   BUILDER: 'Read the brief',
@@ -167,6 +170,9 @@ export async function cancelRun(input: { websiteId: string; organizationId: stri
     where: { websiteId: input.websiteId, runId, status: 'PENDING' },
     data: { status: 'CANCELLED', decidedAt: new Date() },
   });
+
+  // PUSH-7: the slot is free and the stages closed (an approval it waited on too). Not awaited: a route calls this.
+  publishSoon(...buildTopics(input.websiteId, input.organizationId), topics.site(input.websiteId).releases);
 
   try {
     await getRun(runId).cancel({ cancelReason: `Cancelled by user ${input.actorUserId}` });

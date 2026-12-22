@@ -11,6 +11,8 @@ import { checkThrottle, clearFailures, clientIp, recordFailure, retryMessage } f
 import { notifyPasswordChanged } from '@/lib/password-notice';
 import { getRequestSession } from '@/lib/request-session';
 import { SESSION_COOKIE } from '@/lib/session-cookie';
+import { accessChangedSoon, publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -120,6 +122,11 @@ export async function POST(request: Request) {
     });
     // A temporary or expired password is now replaced: pages stop sending here.
     response.cookies.delete('password_change_required');
+    // Its own profile and the admin's user page show when the password changed. Every older session
+    // is refused now, so the person's live sockets close and ask again (PUSH-8); this browser's, with
+    // the fresh cookie above, is let back in.
+    publishSoon(topics.user(user.id).profile, topics.admin.user(user.id));
+    accessChangedSoon(user.id);
     return response;
   } catch (error) {
     logger.error('Password change failed', 'auth', error);

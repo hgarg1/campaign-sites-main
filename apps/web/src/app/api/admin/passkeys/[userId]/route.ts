@@ -4,6 +4,8 @@ import { readJustification, setRequirePasskey } from '@/lib/admin-passkeys';
 import { logger } from '@/lib/logger';
 import { GET as listPasskeys } from '../route';
 import { getRequestSession } from '@/lib/request-session';
+import { accessChangedSoon, publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 /**
  * One admin's passkeys, for the security page. Had no GET, so it answered 405
@@ -44,6 +46,9 @@ export async function PATCH(request: NextRequest, { params }: { params: { userId
       justification,
     });
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+    publishSoon(topics.admin.security, topics.admin.user(params.userId), topics.user(params.userId).profile);
+    // PUSH-8: requiring a passkey refuses their password sessions (once they hold one); their sockets ask again.
+    if (body.requirePasskey) accessChangedSoon(params.userId);
     return NextResponse.json(result.data);
   } catch (error) {
     logger.error('Failed to update passkey requirement', 'admin-passkeys', error, { userId: params.userId });

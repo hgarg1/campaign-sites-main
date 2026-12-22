@@ -4,6 +4,8 @@ import { logSystemAdminAction } from '@/lib/audit-log';
 import { logger } from '@/lib/logger';
 import { billingConfig } from '@/lib/billing/entitlements';
 import { launchChecklist, MANUAL_STEPS, setLaunch } from '@/lib/billing/launch';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,6 +45,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: r.error, checklist: r.checklist }, { status: r.status });
     }
     await audit('success', r.changes);
+    publishSoon(topics.admin.billing);
     return NextResponse.json({ ok: true, changes: r.changes });
   } catch (err) {
     logger.error('Billing launch switch failed', 'billing', err);

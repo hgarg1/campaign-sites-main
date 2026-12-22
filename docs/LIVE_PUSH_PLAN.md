@@ -326,6 +326,25 @@ Left, on purpose:
   - Done for the tenant portal, the admin portal and the app's routes (`api/mobile/**`).
   - The guard: a test lists every mutating handler and fails unless it publishes, or is on an
     exempt list with a reason (sign-in, telemetry, a public form …).
+  - **Built 2026-12-21.** As built:
+    - **Every handler** in all 151 mutating route files does one of three things. It calls
+      `publishSoon`/`additionChanged`, or names the library function that publishes
+      (`// live: published by X`), or says why it needn't (`// live: exempt — reason`).
+    - **Lookups after the response:** topics that need a lookup first (a child's co-owners, a
+      website's organization, the orgs above) use `publishAfter` in `lib/live-later.ts`.
+    - **Hardened guard** (`live-route-publish.test.ts`):
+      - it splits handlers per export;
+      - a publish named only in a comment or a string doesn't count;
+      - every "published by X" must name a function that exists in a file that publishes;
+      - a reason must be at least 8 characters long.
+      - **It is a presence check:** it does not check which topics a publish names.
+    - **`live-topics.test.ts`** also reads `publishSoon(` calls and JSX `topics={…}` props, so it
+      catches hand-written topic strings there too.
+    - **QA fixes:**
+      - governance reaches every co-owner, and read state is published org-wide;
+      - honeypot and duplicate form posts don't publish;
+      - the removed member, the previous payer and the invitee hear their own change;
+      - the test-send email logs are published.
 - **PUSH-7** Writers outside routes publish:
   - **The build workflow**, at every stage start and finish and in `finishRun`:
     `site:<id>:build`, `org:<id>:websites`, `admin:websites`, `admin:builds`. After this, P6's
@@ -335,10 +354,122 @@ Left, on purpose:
   - **Billing webhooks** (Stripe, Paddle): `org:<id>:billing` and `admin:billing`.
   - **Site monitoring and donate-link health:** `admin:monitoring` and `site:<id>`.
   - **Other crons** that change what a screen shows.
+  - **Built 2026-12-21.** As built:
+    - **The build workflow**
+      - Each stage start and finish, `finishRun`, admit and cancel, and the end of every
+        in-stage step (ingest, art direction, each section, assembly, audit) publish
+        `buildTopics`: the site's build, its org's websites, and `admin:websites`/`admin:jobs`.
+      - The step-end publish carries the model logs and the cost a stage writes as it runs.
+      - Releases add `site:<id>:releases`.
+    - **Waiting for publishes (`lib/live-tracked.ts`):**
+      - libraries shared by routes and steps call `publishTracked`;
+      - each step awaits `publishesSettled()` before it returns;
+      - `createNotification` is tracked rather than awaited, so a route that notifies never waits
+        on the bus.
+    - **Domains, integrations, contributions:**
+      - domains, integration health, contribution sync and `receiveWebhook` publish the site's or
+        org's part;
+      - the CRM resume publishes the org's contributions;
+      - intake processing publishes the new site's lists.
+    - **Governance:**
+      - `notifyOwners` and `executeAction` publish the child, every active owner, and
+        `admin:governance`;
+      - `executeAction` also publishes `all` for the descendants affected by a suspend,
+        reactivate or deactivate.
+    - **Billing:** `syncSubscription` and the payer-link job publish `org:<id>:billing|usage` for
+      the org and the orgs it pays for. There is no Paddle code.
+    - **Notifications and the audit log:** notifications go to each recipient. The shared audit
+      writers publish `admin:logs`.
+    - **Password reset** publishes the person's admin page and profile.
+    - **Form submissions:** a new `site:<id>:submissions` part, published by the form handler.
+    - **Additions:** `additionTopics` adds the site's releases and build (the fit's job and model
+      logs) and `admin:jobs`.
+    - **Site monitor and donate links** publish `admin:monitoring` only. No tenant screen reads
+      those tables, so no `site:<id>`.
+    - **Polling relaxed while connected:** `isPublished` now also covers site `build`,
+      `releases`, `domains`, `integrations` and `submissions`; org `integrations`,
+      `contributions` and `governance`; `admin:governance` and `admin:jobs`; and the person's own
+      `notifications`. `CONNECTED_MS.fast` is 30 s.
+    - **Gaps left:**
+      - BuildPanel's free/budget line changes with the plan (`org:<id>:billing`), so it waits for
+        its 30 s poll.
+      - Server log rows (`admin:logs`) are written everywhere, so that topic stays polled.
 - **PUSH-8** Access that ends closes sockets at once.
   - Sign-out, a revoked session, device or passkey, removal from an organization, a role or
     claim change, and suspending an organization or a person each publish their control topic.
   - The sockets close (4401 or 4403), and the clients ask again with the access they now have.
+  - **Built 2026-12-21.** As built:
+    - **Helpers in `lib/live-publish.ts`:** `endSession`, `accessChangedSoon` and
+      `roleHoldersAccessChanged` (one bounded lookup, `take: 5000`, after the response).
+    - **Web logout** publishes only a correctly signed token. This is a signature check with no
+      lookup.
+    - **Session keys** are in `lib/live-session-key.ts`, which has no rbac imports.
+    - **Session ended:**
+      - web logout (the cookie's key);
+      - `revokeMobileDevice` (app logout, a person's own device sign-out, the admins' device
+        sign-outs, a sign-in that replaces a device).
+    - **Access changed, cookie rotated:** registering a passkey swaps the session cookie. Other
+      tabs then re-ticket with the new cookie, so a later sign-out still names them.
+    - **Access changed:**
+      - `changeUserLifecycle` (suspend, unsuspend, delete);
+      - change and reset password;
+      - passkey revoke and `requirePasskey`;
+      - a member's role change or removal (always the target, never the actor), and governance
+        `UPDATE_RBAC`;
+      - system-admin role and override changes, and role permission changes for every holder.
+    - **No pruning needed:** a socket's `listening` set lives only in its closure, so a close
+      ends it.
+    - **Gaps left:**
+      - Detaching a parent, or a REMOVE_PARENT proposal, takes descendants from the old
+        ancestors' admins. This needs an ancestor lookup before the write, so those sockets keep
+        hearing names until they renew.
+      - **Suspending, deactivating or deleting an org re-tickets nobody.** Its members keep their
+        portal access: the status stops sites, not members. So their live grant is the same, and
+        a mass re-ticket would only be a burst of lookups. Their screens hear `org:<id>`.
+      - **A 4403 reconnect is spread over the whole 0–3 s jitter.**
+      - **These messages carry only topic names, never data.** Pages re-check access on every
+        read, and every socket renews within about 5 minutes.
+
+#### Phase 2 audit (2026-12-21)
+
+Three auditors: UI/UX, security and what-if. Security found nothing critical, high or medium.
+
+**Fixed:**
+- **Signed out in another tab:** a 4401 now makes every listening page load once. Each meets its
+  401 and shows "Signed out" within about a second, instead of showing "Live" with failing
+  buttons until its next poll.
+- **A failing bus cannot hold up its callers:**
+  - a flush stops at the first failed chunk, so it never waits a timeout per chunk;
+  - it always resolves (`finally`), even if logging throws.
+- **Tracked publishes (`trackPublish`)** are kept alive by `waitUntil`, lookup chains included.
+  Governance's executed and tie-break publishes return their send, so `publishesSettled()`
+  really waits for them.
+- **The payer-link job no longer awaits a publish per link** inside its loops (up to 225 s with a
+  slow Redis). It tracks them instead.
+- `publishAfter` skips its lookup when there is no bus.
+- A governance status change publishes at most 5,000 descendants.
+- **The bell:** when a co-owner's read removes "Mark these read" under the keyboard's focus,
+  focus stays in the panel.
+
+**Left, on purpose:**
+- **Org ownership (LOW, existed before Phase 2):** `tenant/[orgId]/owners` POST and DELETE let
+  an owner add or remove a co-owner on another enterprise org without a role in it. Phase 2 only
+  adds that that org's governance pages refresh. This is reported to the owner as an
+  authorization question, outside this epic.
+- **Before PUSH-12 relaxes `admin:users` / `admin:organizations`:** `PATCH /api/auth/me` and the
+  get-started sign-up publish `admin:users` (and the org lists) with no throttle. Narrow them to
+  `admin:user(id)`, or throttle them, first.
+- **Build-step latency:**
+  - each publishing step pays the 250 ms coalesce window, about 5 s on a multi-minute build;
+  - a slow Redis costs at most one 2 s timeout per flush.
+- **Within a long step:** the model logs and cost show when the step ends, not per call. The
+  gateway lives in `packages/ai-pipeline`, which has no bus.
+- **BuildPanel's plan and budget line** waits for its relaxed poll, or for the tab coming back
+  into view.
+- **Crash windows:** a crash between a stage's commit and its publish means that retry finds
+  nothing to change, so it doesn't publish. The panel's poll catches up.
+- **Revocation without a re-ticket:** co-owner removal and the admin hierarchy edits, like a
+  parent detach. These carry topic names only, and the socket renews within about 5 minutes.
 
 ### Phase 3 — the phone app
 

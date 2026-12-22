@@ -8,6 +8,7 @@ export const dynamic = 'force-dynamic';
 
 /** PW-401: checks one of the org's own integrations against its provider. */
 export async function POST(_req: NextRequest, { params }: { params: { orgId: string; integrationId: string } }) {
+  // live: exempt — checks the saved credentials against the provider; stores nothing
   if (!isDatabaseEnabled()) return NextResponse.json({ error: 'Database unavailable' }, { status: 503 });
   const access = await orgAccess(params.orgId, ['OWNER', 'ADMIN']);
   if (!access.ok) return access.response;

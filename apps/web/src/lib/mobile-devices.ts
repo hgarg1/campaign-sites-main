@@ -15,6 +15,8 @@ import { prisma } from './database';
 import { logSystemAdminAction } from './audit-log';
 import { sessionMaxAgeSeconds } from './security-config';
 import { isGlobalAdmin } from './admin-user-lifecycle';
+import { deviceSessionKey } from './live-session-key';
+import { endSession } from './live-publish';
 
 export const MOBILE_PLATFORMS = ['ios', 'android'] as const;
 export type MobilePlatform = (typeof MOBILE_PLATFORMS)[number];
@@ -59,7 +61,10 @@ export async function registerMobileDevice(input: {
 
 /**
  * Sign a device out. Returns false when there is no such device for that user,
- * or it was already signed out; nothing changes then.
+ * or it was already signed out; nothing changes then. When it was signed out,
+ * its live sockets close (PUSH-8: `control:session-ended:d-<id>`, 4401), whoever
+ * signed it out: the phone itself, its owner elsewhere, an admin, or a new
+ * sign-in on the phone replacing it.
  */
 export async function revokeMobileDevice(input: {
   deviceId: string;
@@ -70,6 +75,7 @@ export async function revokeMobileDevice(input: {
     where: { id: input.deviceId, userId: input.userId, revokedAt: null },
     data: { revokedAt: new Date(), revokedByUserId: input.revokedByUserId, pushToken: null },
   });
+  if (count > 0) endSession(deviceSessionKey(input.deviceId));
   return count > 0;
 }
 

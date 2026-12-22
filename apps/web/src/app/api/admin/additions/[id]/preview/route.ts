@@ -8,6 +8,7 @@ export const dynamic = 'force-dynamic';
 
 /** A short-lived link to the request's preview, for staff reviewing or signing it off. */
 export async function POST(_req: NextRequest, { params }: { params: { id: string } }) {
+  // live: exempt — mints a short-lived preview link; nothing stored changes
   const auth = await requireAdmin(ADDITION_CLAIMS.read);
   if (!auth.ok) return auth.error;
   const r = await prisma.additionRequest.findUnique({ where: { id: params.id }, select: { previewReleaseId: true, websiteId: true, status: true } });

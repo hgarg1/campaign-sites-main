@@ -20,6 +20,8 @@ import {
 } from '@/lib/mobile-admin-websites';
 import { isStepUpTarget } from '@/lib/mobile-step-up';
 import { logger } from '@/lib/logger';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,6 +43,9 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
       return NextResponse.json({ ...result.body, error: 'Its organization is suspended or deactivated, so it can’t be built' }, { status: 409 });
     }
     if (!result.ok) return NextResponse.json(result.body, { status: result.status });
+    // As the web's rebuild announces: the website's build, the admin lists and the jobs queue. Each
+    // stage after this is the build workflow's to publish (PUSH-7).
+    publishSoon(topics.site(params.id).build, topics.admin.websites, topics.admin.jobs);
     return NextResponse.json({ runId: result.runId, publishes: result.publishes }, { status: 202 });
   } catch (error) {
     logger.error('Mobile admin website rebuild failed', 'admin', error);

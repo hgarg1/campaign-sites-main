@@ -4,6 +4,8 @@ import { hasSystemAdminPermission } from '@/lib/rbac';
 import { emailService } from '@/lib/email-service';
 import { validateTemplateVariables } from '@/lib/email-template-utils';
 import { getRequestUserId } from '@/lib/request-session';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -134,6 +136,8 @@ export async function POST(
       message: `Test email sent successfully to ${to}`,
     };
 
+    // The send log row it wrote counts on the email overview.
+    publishSoon(topics.admin.email);
     return NextResponse.json(response, { status: 200 });
   } catch (error) {
     console.error(`Failed to send test email for template [${params.key}]:`, error);
@@ -154,6 +158,8 @@ export async function POST(
     } catch (auditError) {
       console.error('Failed to log test email failure to audit log:', auditError);
     }
+    // A send that failed for good is logged too (FAILED TO SEND), and counts on the overview.
+    publishSoon(topics.admin.email);
 
     return NextResponse.json(
       {

@@ -20,6 +20,7 @@ export async function POST(_req: NextRequest, { params }: Params) {
   if (!access.ok) return access.response;
   try {
     const websiteId = access.website!.id;
+    // live: published by askForApproval
     const asked = await askForApproval({ orgId: params.orgId, websiteId, additionId: params.additionId, userId: access.userId });
     if (!asked.ok) return NextResponse.json({ error: asked.error, ...(asked.reason ? { reason: asked.reason } : {}) }, { status: asked.status });
     await writeAuditLog({ orgId: params.orgId, actorUserId: access.userId, action: 'website.addition.request_approval', extra: { websiteId, additionId: params.additionId, selfApproval: asked.selfApproval } });

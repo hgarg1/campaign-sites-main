@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/require-admin';
 import { getTestSite, setTestSite } from '@/lib/test-sites';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,5 +24,6 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   const justification = typeof body.justification === 'string' ? body.justification.slice(0, 500) : undefined;
   const result = await setTestSite(params.id, body.testSite, { userId: auth.userId, justification });
   if (!result) return NextResponse.json({ error: 'Website not found' }, { status: 404 });
+  if (result.changed) publishSoon(topics.site(params.id).all, topics.admin.websites);
   return NextResponse.json(result);
 }

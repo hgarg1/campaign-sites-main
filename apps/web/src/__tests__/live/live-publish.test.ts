@@ -31,7 +31,7 @@ it('an addition is heard on its own page, its website, and the platform queue', 
   setLiveTransportForTests(bus);
   additionChanged('a1', 'w1');
   await settle();
-  expect(heard(bus).sort()).toEqual(['addition:a1', 'admin:additions', 'site:w1:additions']);
+  expect(heard(bus).sort()).toEqual(['addition:a1', 'admin:additions', 'admin:jobs', 'site:w1:additions', 'site:w1:build', 'site:w1:releases']);
   expect(waitUntil).toHaveBeenCalledTimes(1);
   expect(findUnique).not.toHaveBeenCalled();
 });
@@ -63,7 +63,7 @@ it('returns at once and never throws: no bus, a bus that fails, or outside a req
 
 it('the topics it publishes are the ones a page may relax its poll for', () => {
   for (const t of additionTopics('a1', 'w1')) expect(isPublished(t)).toBe(true);
-  expect(isPublished(topics.site('w1').build)).toBe(false);
+  expect(isPublished(topics.site('w1').build)).toBe(true);
   expect(isPublished(topics.org('o1').team)).toBe(false);
 });
 

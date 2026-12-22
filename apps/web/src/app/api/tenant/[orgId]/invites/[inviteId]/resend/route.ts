@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { getAuthUserId, verifyOrgAdmin, writeAuditLog } from '@/app/api/tenant/auth-utils';
 import { publicInvite, resendOrgInvite } from '@/lib/org-invites';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,6 +34,7 @@ export async function POST(
       targetEmail: updated.email,
     });
 
+    publishSoon(topics.org(params.orgId).team);
     return NextResponse.json({ ...publicInvite(updated), emailed: resent.emailed });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

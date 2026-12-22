@@ -11,6 +11,7 @@ import { deviceKnowsPasskey, PASSKEY_DEVICE_COOKIE } from '@/lib/passkey-device'
  * browser always gets no, so this says nothing about which emails exist.
  */
 export async function POST(request: NextRequest) {
+  // live: exempt — it only reads whether to point at the passkey button
   const body = (await request.json().catch(() => null)) as { email?: unknown } | null;
   const email = typeof body?.email === 'string' ? body.email.trim() : '';
   const no = () => NextResponse.json({ hint: false }, { headers: { 'cache-control': 'no-store' } });

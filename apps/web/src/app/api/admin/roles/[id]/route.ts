@@ -8,6 +8,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { hasSystemAdminPermission } from '@/lib/rbac';
 import { getRequestUserId } from '@/lib/request-session';
+import { accessChangedSoon, adminRoleHolderIds, publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -83,6 +85,7 @@ export async function PATCH(
       }
     });
 
+    publishSoon(topics.admin.rbac);
     return NextResponse.json(updated);
   } catch (error) {
     console.error('Failed to update role:', error);
@@ -129,10 +132,15 @@ export async function DELETE(
       );
     }
 
+    // PUSH-8: who holds it, read first: its assignments go with it.
+    const holders = await adminRoleHolderIds(params.id);
     await prisma.systemAdminRole.delete({
       where: { id: params.id },
     });
 
+    // Its holders lose it too, and their sockets ask again (PUSH-8).
+    publishSoon(topics.admin.rbac, topics.admin.users);
+    accessChangedSoon(...holders);
     return NextResponse.json({ message: 'Role deleted successfully' });
   } catch (error) {
     console.error('Failed to delete role:', error);

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { writeAuditLog } from '@/app/api/tenant/auth-utils';
 import { runEditorAiAction } from '@/lib/section-ai';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 // Up to three writer calls and three reviews on frontier models.
@@ -44,6 +46,8 @@ export async function POST(req: NextRequest, { params }: Params) {
         extra: { websiteId: access.website!.id, pageId: body.pageId, action: body.action, jobId: result.jobId, ok: result.ok },
       });
     }
+    // The section is not saved, but the action's job, its model calls and their cost are, failed or not.
+    if (result.jobId) publishSoon(topics.site(access.website!.id).build, topics.admin.jobs, topics.org(params.orgId).usage);
     if (!result.ok) {
       return NextResponse.json(
         {

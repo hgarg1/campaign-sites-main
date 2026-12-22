@@ -13,6 +13,7 @@ export const dynamic = 'force-dynamic';
  * invoices, plan changes and cancelling. An OWNER by direct membership (B7).
  */
 export async function POST(_req: Request, { params }: { params: { orgId: string } }) {
+  // live: exempt — opens Stripe's billing portal; changes made there arrive by webhook
   if (!isDatabaseEnabled()) return NextResponse.json({ error: 'Database unavailable' }, { status: 503 });
   const access = await orgAccess(params.orgId, ['OWNER']);
   if (!access.ok) return access.response.status === 403 ? NextResponse.json({ error: OWNER_ONLY }, { status: 403 }) : access.response;

@@ -9,6 +9,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { requireAdmin } from '@/lib/require-admin';
 import { logSystemAdminAction } from '@/lib/audit-log';
+import { accessChangedSoon, publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -90,6 +92,9 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
       status: 'success',
     });
 
+    publishSoon(topics.admin.rbac, topics.admin.users, topics.admin.user(targetAdmin.userId));
+    // PUSH-8: their claims changed; their sockets ask again.
+    accessChangedSoon(targetAdmin.userId);
     return NextResponse.json(assignment, { status: 201 });
   } catch (error) {
     console.error('Failed to assign role:', error);
@@ -154,6 +159,9 @@ export async function DELETE(request: NextRequest, { params }: { params: { id: s
       status: 'success',
     });
 
+    publishSoon(topics.admin.rbac, topics.admin.users, topics.admin.user(assignment.admin.userId));
+    // PUSH-8: their claims changed; their sockets ask again.
+    accessChangedSoon(assignment.admin.userId);
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error('Failed to revoke role:', error);

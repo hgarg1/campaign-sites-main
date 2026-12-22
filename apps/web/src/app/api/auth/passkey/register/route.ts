@@ -11,6 +11,8 @@ import { createSessionToken } from '@/lib/session-auth';
 import { PASSKEY_DEVICE_COOKIE, passkeyDeviceCookieOptions, rememberPasskeyDevice } from '@/lib/passkey-device';
 import { getRequestSession } from '@/lib/request-session';
 import { SESSION_COOKIE } from '@/lib/session-cookie';
+import { accessChangedSoon, publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 const RP_NAME = 'CampaignSites Admin';
 const CHALLENGE_TTL = 300; // seconds
@@ -168,6 +170,9 @@ export async function POST(request: NextRequest) {
     // passkey session. Otherwise an account that requires a passkey would be signed
     // out the moment its first one exists (lib/session-auth refuses its password
     // sessions from then on). Setup is done, so stop sending pages to it.
+    // PUSH-8: the cookie rotates, so this person's open tabs re-ticket with the new one (a later
+    // sign-out then names the session they hold).
+    accessChangedSoon(session.userId);
     response.cookies.set(SESSION_COOKIE, createSessionToken(session.userId, 'passkey'), {
       httpOnly: true,
       sameSite: 'lax',
@@ -185,6 +190,8 @@ export async function POST(request: NextRequest) {
         passkeyDeviceCookieOptions,
       );
     }
+    // The passkey lists, and the admin's user page (its passkey count).
+    publishSoon(topics.admin.security, topics.admin.user(session.userId));
     return response;
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Registration failed';

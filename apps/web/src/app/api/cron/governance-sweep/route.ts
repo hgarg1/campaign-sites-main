@@ -17,6 +17,8 @@ import { expireStaleProposals, reevaluateTieBreaks } from '@/lib/governance';
 import { cleanupExpiredOverrides } from '@/lib/rbac';
 import { logger } from '@/lib/logger';
 import { isCronAuthorized } from '@/lib/cron-auth';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,6 +37,16 @@ export async function GET(request: NextRequest) {
       expireStaleProposals(),
       cleanupExpiredOverrides(),
     ]);
+
+    // PUSH-7: lib/governance publishes each proposal it resolves or expires (the child's and every
+    // owner's governance, and on an executed action the child as a whole, the owners' hierarchies
+    // and admin:organizations). The platform's lists hear it once more here, awaited so the cron
+    // doesn't end before its publishes leave.
+    // An expired permission override changes the admins' RBAC screens.
+    await publishSoon(
+      ...(resolvedTieBreaks > 0 || expiredProposals > 0 ? [topics.admin.governance] : []),
+      ...(removedOverrides > 0 ? [topics.admin.rbac] : []),
+    );
 
     logger.info('Governance sweep completed', 'cron', {
       resolvedTieBreaks,

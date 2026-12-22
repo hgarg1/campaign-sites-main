@@ -24,6 +24,8 @@ import { factsText, runSectionAction, type AuditFinding, type CampaignFacts } fr
 import { contentHash } from '@campaignsites/provisioning-core';
 import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 import { getProvisioningLimits } from '@/lib/provisioning-limits';
 import { entitlements, requirePaidStanding } from '@/lib/billing/entitlements';
 import { budgetRefusal, monthlySpendUsd, type SpendDb } from '@/lib/billing/budget';
@@ -137,6 +139,8 @@ export async function runEditorAiAction(req: SectionAiRequest): Promise<SectionA
     },
     select: { id: true },
   });
+  // PUSH-7: the platform's jobs page shows the action running. Not awaited: a route calls this.
+  publishSoon(topics.admin.jobs);
 
   const finish = async (status: 'COMPLETED' | 'FAILED', data: { output?: Obj; error?: string }) => {
     const row = await prisma.buildJob.update({
@@ -144,6 +148,8 @@ export async function runEditorAiAction(req: SectionAiRequest): Promise<SectionA
       data: { status, completedAt: new Date(), ...(data.output ? { output: data.output as Prisma.InputJsonValue } : {}), ...(data.error ? { error: data.error } : {}) },
       select: { costUsd: true },
     });
+    // The job ended; its model calls (the site's AI logs) and their cost (the org's usage) are in.
+    publishSoon(topics.admin.jobs, topics.site(req.websiteId).build, topics.org(req.organizationId).usage);
     return row.costUsd === null ? null : Number(row.costUsd);
   };
 

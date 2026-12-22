@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAuthUserId, verifyOrgOwner } from '@/app/api/tenant/auth-utils';
 import { insertAncestry } from '@/lib/ancestry';
 import { prisma } from '@/lib/database';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -58,5 +60,11 @@ export async function PATCH(req: NextRequest, { params }: { params: { orgId: str
     },
   });
 
+  publishSoon(
+    topics.org(params.orgId).profile,
+    topics.org(params.orgId).hierarchy,
+    topics.admin.hierarchy,
+    ...(parentId ? [topics.org(parentId).hierarchy] : []),
+  );
   return NextResponse.json(updated);
 }

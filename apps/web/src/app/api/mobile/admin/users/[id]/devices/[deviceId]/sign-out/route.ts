@@ -11,6 +11,8 @@ import { CAPABILITY_CLAIMS, requireMobileAdmin } from '@/lib/mobile-admin';
 import { MIN_JUSTIFICATION, auditStepUpRefused, readReason, signOutDeviceFromApp } from '@/lib/mobile-admin-users';
 import { requireStepUp } from '@/lib/mobile-step-up';
 import { logger } from '@/lib/logger';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,6 +32,9 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
   try {
     const result = await signOutDeviceFromApp(auth, params.id, params.deviceId, justification);
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+    // As the web's sign-out: the user's page and their devices lists. The phone's live sockets close
+    // (PUSH-8) in revokeMobileDevice.
+    publishSoon(topics.admin.user(params.id), topics.user(params.id).devices);
     return NextResponse.json({ status: 'signed_out' });
   } catch (error) {
     logger.error('Mobile admin device sign-out failed', 'admin', error);

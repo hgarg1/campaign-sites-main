@@ -7,6 +7,8 @@ import { allowedStatuses, checkStaffEntry, isOffset, isStaffFeature } from '@/li
 import { logger } from '@/lib/logger';
 import { authorizeWebsiteRequest, type WebsitePermission } from '@/lib/website-access';
 import { writeAuditLog } from '@/app/api/tenant/auth-utils';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -125,6 +127,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       refreshed = await revalidateLiveFeed(websiteId, feed, { immediate: (wasPublic && !isPublic) || (isPublic && changes.includes('data')) });
       if (!refreshed) logger.warn('Could not refresh a live feed on the live site', 'render', { websiteId, feed, entryId: current.id });
     }
+    publishSoon(topics.site(websiteId).activity);
     return NextResponse.json({ id: current.id, status: nextStatus, changed: true, refreshed });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

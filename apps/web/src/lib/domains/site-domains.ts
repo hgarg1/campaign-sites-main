@@ -3,6 +3,8 @@ import { revalidateSite } from '@campaignsites/provisioning-core';
 import { ensurePrimary, holdEndsAt, serves } from './serving';
 import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
+import { topics } from '@/lib/live-topics';
+import { publishTracked } from '@/lib/live-tracked';
 import { parseHostname } from './hostnames';
 import { countCustomDomains, withinLimit } from '@/lib/billing/gates';
 import type { BillingRefusal } from '@/lib/billing/entitlements';
@@ -202,6 +204,8 @@ export async function moveDomain(
     },
   });
   if (!count) return false;
+  // PUSH-7: the site's domains page. Not awaited (routes call this); a workflow step awaits publishesSettled().
+  publishTracked(topics.site(row.websiteId).domains);
   await recordTransition(domainId, row.status, to, note);
   if (row.status === 'ACTIVE' || to === 'ACTIVE' || to === 'RETIRED') await purgeHost(row.websiteId, row.hostname);
   // SEO-45: the first domain to go ACTIVE becomes primary; a removed primary hands over.
@@ -453,6 +457,7 @@ export async function finishRemoval(domainId: string, opts: { cfg?: VercelDomain
     }),
     prisma.siteDomain.deleteMany({ where: { id: domainId, status: 'REMOVING' } }),
   ]);
+  publishTracked(topics.site(row.websiteId).domains);
   await recordTransition(domainId, 'REMOVING', 'REMOVING', 'Detached and deleted');
   return true;
 }

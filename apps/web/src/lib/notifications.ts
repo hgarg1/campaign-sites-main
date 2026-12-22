@@ -2,6 +2,8 @@ import { prisma } from './database';
 import { Prisma, NotificationEventType } from '@prisma/client';
 import { logger } from './logger';
 import { PUSH_TYPES, pushToUsers } from './push';
+import { topics } from './live-topics';
+import { publishTracked } from '@/lib/live-tracked';
 
 /** How long a notification waits on Expo before carrying on; the push itself still finishes. */
 const PUSH_WAIT_MS = 8000;
@@ -92,7 +94,7 @@ export async function createNotification(opts: CreateNotificationOpts): Promise<
   if (eligible.length === 0) return;
 
   const now = new Date();
-  await prisma.notification.createMany({
+  const created = await prisma.notification.createMany({
     data: eligible.map(({ id: recipientId, inApp }) => ({
       type: opts.type,
       title: opts.title,
@@ -105,6 +107,10 @@ export async function createNotification(opts: CreateNotificationOpts): Promise<
     })),
     skipDuplicates: true,
   });
+
+  // PUSH-7: each recipient's bell and list hear it. Not awaited, so a route that notifies doesn't
+  // wait for it; a workflow step that notifies awaits `publishesSettled()` before it returns.
+  if ((created?.count ?? 0) > 0) void publishTracked(...eligible.map((r) => topics.user(r.id).notifications));
 
   if (!PUSH_TYPES.has(opts.type)) return;
   const pushTo = eligible.filter((r) => r.push).map((r) => r.id);

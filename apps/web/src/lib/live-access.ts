@@ -1,5 +1,5 @@
 import 'server-only';
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import type { NextRequest } from 'next/server';
 import { liveCommands, liveKey, within } from './live-redis';
 import { prisma } from './database';
@@ -10,6 +10,9 @@ import { getRequestSession, readSessionToken } from './request-session';
 import { resolveSystemAdminPermissions } from './rbac';
 import { getSessionUser } from './session-auth';
 import { isTopic, topics } from './live-topics';
+import { deviceSessionKey, webSessionKey } from './live-session-key';
+
+export { deviceSessionKey, webSessionKey };
 
 /**
  * PUSH-3 (docs/LIVE_PUSH_PLAN.md, P4): who may hear which topics.
@@ -113,11 +116,6 @@ export function setTicketStoreForTests(next: TicketStore | null | undefined): vo
 
 /** Whether live updates are on here: without the bus there is nothing to hear. */
 export const liveEnabled = () => tickets() !== null;
-
-/** The web session's key: a hash of its token, so a sign-out can name it without the token itself. */
-export const webSessionKey = (token: string) => createHash('sha256').update(token).digest('hex').slice(0, 32);
-/** An app session's key: its device. */
-export const deviceSessionKey = (deviceId: string) => `d-${deviceId}`;
 
 export type TicketResult =
   | { ok: true; ticket: string; expiresIn: number }

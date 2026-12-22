@@ -11,6 +11,8 @@ import { CAPABILITY_CLAIMS, requireMobileAdmin } from '@/lib/mobile-admin';
 import { MIN_JUSTIFICATION, auditLifecycleError, auditStepUpRefused, changeUserFromApp, readReason, userDenial } from '@/lib/mobile-admin-users';
 import { requireStepUp } from '@/lib/mobile-step-up';
 import { logger } from '@/lib/logger';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,6 +30,8 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
   try {
     const result = await changeUserFromApp(auth, 'suspend', params.id, justification);
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+    // As the web's: the user's page, the list, and their own profile. Their live sockets close (PUSH-8) in changeUserLifecycle.
+    publishSoon(topics.admin.users, topics.admin.user(params.id), topics.user(params.id).profile);
     return NextResponse.json({ status: 'suspended' });
   } catch (error) {
     logger.error('Mobile admin suspend failed', 'admin', error);

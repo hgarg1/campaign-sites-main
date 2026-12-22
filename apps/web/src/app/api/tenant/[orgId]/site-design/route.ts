@@ -3,6 +3,8 @@ import { prisma } from '@/lib/database';
 import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { enforceSystemPolicy, getAuthUserId, writeAuditLog } from '@/app/api/tenant/auth-utils';
 import { emitDomainEvent } from '@/lib/domain-events';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 import { readSetting, resolveSiteDesignLock, siteDesignSetting } from '@campaignsites/provisioning-core';
 
 export const dynamic = 'force-dynamic';
@@ -64,6 +66,7 @@ export async function PUT(req: Request, { params }: { params: { orgId: string } 
     await writeAuditLog({ orgId: params.orgId, actorUserId: userId, action: 'org.site_design.update', extra: { setting } });
     // PW-305: the sites below this org are re-assembled with the new lock.
     await emitDomainEvent('org.branding_changed', { orgId: params.orgId, actorUserId: userId, source: 'tenant.site_design' });
+    publishSoon(topics.org(params.orgId).settings);
     return NextResponse.json({ setting });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

@@ -26,6 +26,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
   if (!auth.ok) return auth.error;
   const justification = readReason(await request.json().catch(() => null));
   if (!justification) return NextResponse.json({ error: `Give a reason of at least ${MIN_JUSTIFICATION} characters.` }, { status: 400 });
+  // live: exempt — it issues a signed link and records an audit entry; nothing a screen shows changes
   try {
     const issued = await previewLinkFromApp(auth, params.id, justification);
     if (!issued.ok) {

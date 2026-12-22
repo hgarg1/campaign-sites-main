@@ -10,6 +10,8 @@ import {
 } from '@/lib/passkey-sign-in';
 import { PASSKEY_DEVICE_COOKIE, passkeyDeviceCookieOptions, rememberPasskeyDevice } from '@/lib/passkey-device';
 import { SESSION_COOKIE } from '@/lib/session-cookie';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 /**
  * The web passkey sign-in. The challenge and the checks are in
@@ -74,5 +76,8 @@ export async function POST(request: NextRequest) {
     rememberPasskeyDevice(request.cookies.get(PASSKEY_DEVICE_COOKIE)?.value, user.email, request.headers),
     passkeyDeviceCookieOptions,
   );
+  // The passkey's last use and the last sign-in were stamped (lib/passkey-sign-in): the passkey lists,
+  // and the admin's page for this person, show them.
+  publishSoon(topics.admin.security, topics.admin.user(user.id));
   return res;
 }

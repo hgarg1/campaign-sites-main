@@ -5,6 +5,8 @@ import { logger } from '@/lib/logger';
 import { text } from '@/lib/billing/admin';
 import { offerEnterprise, withdrawEnterprise } from '@/lib/billing/enterprise';
 import { stripeClient, stripeWebhookSecret } from '@/lib/billing/stripe';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -46,6 +48,7 @@ async function handle(req: NextRequest, orgId: string, kind: 'offer' | 'withdraw
       return NextResponse.json({ error: r.error }, { status: r.status });
     }
     await audit('success', { ...r.changes, reason });
+    publishSoon(topics.org(orgId).billing, topics.admin.billing);
     return NextResponse.json({ ok: true, changes: r.changes });
   } catch (err) {
     logger.error('Enterprise price change failed', 'billing', err, { orgId, kind });
@@ -57,11 +60,13 @@ async function handle(req: NextRequest, orgId: string, kind: 'offer' | 'withdraw
 export async function POST(req: NextRequest, { params }: { params: { orgId: string } }) {
   const auth = await requireAdmin('system_admin_portal:billing:write');
   if (!auth.ok) return auth.error;
+  // live: published by handle
   return handle(req, params.orgId, 'offer', auth);
 }
 
 export async function DELETE(req: NextRequest, { params }: { params: { orgId: string } }) {
   const auth = await requireAdmin('system_admin_portal:billing:write');
   if (!auth.ok) return auth.error;
+  // live: published by handle
   return handle(req, params.orgId, 'withdraw', auth);
 }

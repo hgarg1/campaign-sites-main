@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { liveJson, useLiveRefresh } from '@/lib/live';
+import { topics } from '@/lib/live-topics';
 import { useParams } from 'next/navigation';
 import { FORM_DEFS, SUBMISSION_FORM_KINDS } from '@campaignsites/site-spec';
 
@@ -57,7 +58,7 @@ export default function SubmissionsPage() {
       setError(null);
     },
     // From the first answer or failure on: a failed first load recovers on its own.
-    { enabled: rows !== null || error !== null },
+    { enabled: rows !== null || error !== null, topics: [topics.site(websiteId).submissions] },
   );
 
   const columns = rows && rows.length ? [...new Set(rows.flatMap((r) => Object.keys(r.fields)))] : [];

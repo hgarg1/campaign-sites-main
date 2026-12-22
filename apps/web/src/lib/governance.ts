@@ -26,6 +26,8 @@ import { emitDomainEvent, GOVERNANCE_EVENTS } from '@/lib/domain-events';
 import { getSystemConfigValue as readConfig } from '@/lib/system-config';
 import { assertNoVoteConcentration } from '@/lib/governance-proxy';
 import { notifyVotersLater } from '@/lib/governance-push';
+import { accessChangedSoon, publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 import { tally as tallyBallots, type Ballot, type BallotDecision } from '@/lib/governance-math';
 import {
   evaluateOutcome,
@@ -34,6 +36,7 @@ import {
   type PolicyColumns,
   type PolicyConfig,
 } from '@/lib/governance-policy';
+import { trackPublish } from '@/lib/live-tracked';
 
 /** Roles a governance UPDATE_RBAC action may assign. */
 const ALLOWED_MEMBER_ROLES: MemberRole[] = ['MEMBER', 'ADMIN', 'OWNER'];
@@ -243,7 +246,12 @@ async function escalateToTieBreak(proposal: GovernanceProposal): Promise<Governa
         type: 'TIEBREAK_REQUESTED' as NotificationType,
       },
     });
+    publishSoon(topics.org(proposal.tieBreakOrgId).governance);
     await notifyOwners(proposal.id, proposal.childOrgId, 'TIEBREAK_REQUESTED');
+  }
+  if (count > 0 && !proposal.tieBreakOrgId) {
+    const childOrgId = proposal.childOrgId;
+    void trackPublish(getActiveOwners(childOrgId).then((owners) => publishGovernance(childOrgId, owners.map((o) => o.parentOrgId))));
   }
 
   return prisma.governanceProposal.findUniqueOrThrow({ where: { id: proposal.id } });
@@ -422,6 +430,12 @@ export async function reconcileElectorate(
         })
       )
     );
+    // PUSH-7: the proposal's electorate changed for the child and every voter.
+    publishSoon(
+      topics.org(proposal.childOrgId).governance,
+      ...snapshot.map((s) => topics.org(s.voterOrgId).governance),
+      topics.admin.governance,
+    );
   }
 
   const withdrawn = new Set(toWithdraw.map((w) => w.voterOrgId));
@@ -446,7 +460,10 @@ async function notifyOwners(
   const owners = await getActiveOwners(childOrgId);
   const recipients = excludeOrgId ? owners.filter((o) => o.parentOrgId !== excludeOrgId) : owners;
 
-  if (recipients.length === 0) return;
+  if (recipients.length === 0) {
+    publishGovernance(childOrgId, owners.map((o) => o.parentOrgId));
+    return;
+  }
 
   await prisma.governanceNotification.createMany({
     data: recipients.map((o) => ({
@@ -455,8 +472,53 @@ async function notifyOwners(
       type,
     })),
   });
+  // PUSH-7: every owner's governance screens (the excluded actor's too: its proposal changed), the
+  // child's, and the platform's. Only this lib knows the other owners; routes publish the acting org.
+  publishGovernance(childOrgId, owners.map((o) => o.parentOrgId));
   // And to the people who cast those organizations' votes, which is what reaches their phones.
   notifyVotersLater(proposalId, recipients.map((o) => o.parentOrgId), type);
+}
+
+/**
+ * PUSH-7: a proposal changed (created, voted, resolved, expired, cancelled). Every call site follows
+ * a proposal write that committed; it doesn't wait, and never throws.
+ */
+function publishGovernance(childOrgId: string, ownerOrgIds: string[]): Promise<void> {
+  return publishSoon(
+    topics.org(childOrgId).governance,
+    ...ownerOrgIds.map((id) => topics.org(id).governance),
+    topics.admin.governance,
+  );
+}
+
+/**
+ * PUSH-7: an approved proposal ran (or was found not to apply). The child changes as a whole; its
+ * owners' and any organization the payload names see their hierarchy change; a status change
+ * reaches every organization below the child. Routes publish for the acting org, but a proposal
+ * resolved by the sweep, a tie-break or another owner's vote has only this.
+ */
+async function publishExecuted(proposal: GovernanceProposal): Promise<void> {
+  try {
+    const payload = (proposal.actionPayload ?? {}) as ActionPayload;
+    const named = [payload.childOrgId, payload.parentOrgId].filter((id): id is string => typeof id === 'string' && id.length > 0);
+    const [owners, below] = await Promise.all([
+      getActiveOwners(proposal.childOrgId),
+      ['SUSPEND', 'REACTIVATE', 'DEACTIVATE'].includes(proposal.actionType) ? getDescendantIds(proposal.childOrgId) : Promise.resolve([] as string[]),
+    ]);
+    await publishSoon(
+      topics.org(proposal.childOrgId).all,
+      ...owners.map((o) => topics.org(o.parentOrgId).hierarchy),
+      ...owners.map((o) => topics.org(o.parentOrgId).governance),
+      ...named.map((id) => topics.org(id).all),
+      // Bounded: a tree past this many waits for its safety poll.
+      ...below.slice(0, 5_000).map((id) => topics.org(id).all),
+      topics.admin.organizations,
+      topics.admin.hierarchy,
+      topics.admin.governance,
+    );
+  } catch {
+    // Never fails the action: the screens catch up on their safety poll.
+  }
 }
 
 // ─── Create proposal ──────────────────────────────────────────────────────────
@@ -825,6 +887,16 @@ export async function evaluateProposal(proposalId: string): Promise<GovernancePr
  */
 export async function executeAction(proposal: GovernanceProposal): Promise<void> {
   try {
+    await executeAndRecord(proposal);
+  } finally {
+    // Published even when it threw: a status action can apply in part before failing. Its lookups
+    // run after the response (kept alive by waitUntil); a step awaits publishesSettled().
+    void trackPublish(publishExecuted(proposal));
+  }
+}
+
+async function executeAndRecord(proposal: GovernanceProposal): Promise<void> {
+  try {
     const notApplied = await performAction(proposal);
     if (notApplied) {
       // Approved, but the organization had changed meanwhile: recorded as such, not as done, and
@@ -911,6 +983,8 @@ async function performAction(proposal: GovernanceProposal): Promise<string | nul
           data: { ownStatus: 'SUSPENDED', suspendedAt: now, suspendedByOrgId: proposal.initiatorOrgId },
         });
       }
+      // PUSH-8: no re-ticket. Members of a suspended organization keep their portal access (it stops
+      // the sites, not the members), so their live grant is unchanged; publishExecuted tells their screens.
       break;
     }
 
@@ -945,6 +1019,7 @@ async function performAction(proposal: GovernanceProposal): Promise<string | nul
           data: { ownStatus: 'DEACTIVATED', suspendedAt: now, suspendedByOrgId: proposal.initiatorOrgId },
         });
       }
+      // PUSH-8: as for SUSPEND, no re-ticket.
       break;
     }
 
@@ -995,7 +1070,7 @@ async function performAction(proposal: GovernanceProposal): Promise<string | nul
       // could promote an arbitrary user in an arbitrary organization.
       const member = await prisma.organizationMember.findUnique({
         where: { id: payload.memberId },
-        select: { organizationId: true },
+        select: { organizationId: true, userId: true, role: true },
       });
       if (!member || member.organizationId !== childOrgId) {
         throw new Error('memberId does not belong to the governed organization');
@@ -1007,6 +1082,8 @@ async function performAction(proposal: GovernanceProposal): Promise<string | nul
         where: { id: payload.memberId },
         data: { role: payload.newRole as MemberRole },
       });
+      // PUSH-8: what they may hear follows their role; their sockets ask again.
+      if (member.role !== payload.newRole) accessChangedSoon(member.userId);
       break;
     }
 

@@ -9,6 +9,7 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // POST /api/admin/settings/email/test - Send a test email through Resend
 export async function POST(request: NextRequest) {
+  // live: exempt — a test email through emailService.deliver, which writes no send log row and changes no setting
   const userId = await getRequestUserId(request);
   if (!userId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

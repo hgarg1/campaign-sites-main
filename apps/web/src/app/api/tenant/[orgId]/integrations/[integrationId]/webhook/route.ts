@@ -7,6 +7,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { findOrgIntegration, orgAccess } from '@/lib/org-integrations';
 import { isWebhookProvider, issueWebhook } from '@/lib/contribution-webhooks';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,5 +20,7 @@ export async function POST(_req: NextRequest, { params }: { params: { orgId: str
   const row = await findOrgIntegration(params.orgId, params.integrationId);
   if (!row) return NextResponse.json({ error: 'Integration not found' }, { status: 404 });
   if (!isWebhookProvider(row.provider)) return NextResponse.json({ error: 'This integration has no contribution webhook.' }, { status: 400 });
-  return NextResponse.json(await issueWebhook({ kind: 'organization', id: row.id }, row.provider), { headers: { 'Cache-Control': 'no-store' } });
+  const issued = await issueWebhook({ kind: 'organization', id: row.id }, row.provider);
+  publishSoon(topics.org(params.orgId).integrations);
+  return NextResponse.json(issued, { headers: { 'Cache-Control': 'no-store' } });
 }

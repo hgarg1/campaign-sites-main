@@ -31,6 +31,8 @@ import { prisma } from '@/lib/database';
 import { logWebhookRejection } from '@/lib/webhook-intake';
 import { platformDomain } from '@/lib/build-notifications';
 import { startContributionSync } from '@/lib/contribution-sync';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const WEBHOOK_PROVIDERS = ['actblue', 'anedot', 'winred'] as const;
 export type WebhookProvider = (typeof WEBHOOK_PROVIDERS)[number];
@@ -361,6 +363,11 @@ export async function receiveWebhook(input: { provider: string; key: string; hea
   const seen = { webhookLastEventAt: new Date() };
   if (hook.target.kind === 'website') await prisma.integration.update({ where: { id: hook.target.id }, data: seen });
   else await prisma.organizationIntegration.update({ where: { id: hook.target.id }, data: seen });
+  // PUSH-7: the integration's "last contribution received", and the new contributions. Not awaited: a route calls this.
+  publishSoon(
+    hook.target.kind === 'website' && hook.websiteId ? topics.site(hook.websiteId).integrations : topics.org(hook.organizationId).integrations,
+    ...(created.count > 0 ? [topics.org(hook.organizationId).contributions] : []),
+  );
   // PW-405: send them to the CRM now; the schedule catches a start that fails.
   if (created.count > 0) await startContributionSync(hook.organizationId);
 

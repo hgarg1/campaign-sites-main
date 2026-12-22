@@ -11,6 +11,9 @@ import { castVote, cancelProposal, castTieBreak } from '@/lib/governance';
 import { resolveProxyForVote } from '@/lib/governance-proxy';
 import { buildProposalProgress } from '@/lib/governance-view';
 import { VoteDecision, Prisma } from '@prisma/client';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
+import { activeOwnerIds, publishAfter } from '@/lib/live-later';
 
 export const dynamic = 'force-dynamic';
 
@@ -73,6 +76,35 @@ export async function GET(
     Boolean(await verifyOrgOwner(userId, orgId));
 
   return NextResponse.json({ ...proposal, progress, canBreakTie });
+}
+
+/**
+ * PUSH-6: who sees a proposal change: the acting org's, the initiator's and the child's
+ * governance pages and the platform's. Once approved, its action has run on the child.
+ */
+function proposalTopics(p: { childOrgId: string; initiatorOrgId: string; status: string }, orgId: string): string[] {
+  return [
+    topics.org(orgId).governance,
+    topics.org(p.initiatorOrgId).governance,
+    topics.org(p.childOrgId).governance,
+    topics.admin.governance,
+    ...(p.status === 'APPROVED'
+      ? [topics.org(p.childOrgId).all, topics.org(orgId).hierarchy, topics.org(p.initiatorOrgId).hierarchy, topics.admin.organizations, topics.admin.hierarchy]
+      : []),
+  ];
+}
+
+/**
+ * PUSH-6: every co-owner of the child lists its proposals on its governance page too, and once
+ * one is approved its hierarchy may have moved. Found after the response, never before it.
+ */
+function publishToOwners(p: { childOrgId: string; status: string }): void {
+  publishAfter(async () =>
+    (await activeOwnerIds(p.childOrgId)).flatMap((id) => [
+      topics.org(id).governance,
+      ...(p.status === 'APPROVED' ? [topics.org(id).hierarchy] : []),
+    ]),
+  );
 }
 
 export async function POST(
@@ -153,6 +185,8 @@ export async function POST(
         extra: { proposalId, decision, resultingStatus: updated.status },
       });
 
+      publishSoon(...proposalTopics(updated, orgId));
+      publishToOwners(updated);
       return NextResponse.json(updated);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Failed to cast vote';
@@ -171,6 +205,8 @@ export async function POST(
         extra: { proposalId },
       });
 
+      publishSoon(...proposalTopics(updated, orgId));
+      publishToOwners(updated);
       return NextResponse.json(updated);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Failed to cancel proposal';
@@ -216,6 +252,8 @@ export async function POST(
         extra: { proposalId, decision, resultingStatus: updated.status },
       });
 
+      publishSoon(...proposalTopics(updated, orgId));
+      publishToOwners(updated);
       return NextResponse.json(updated);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Failed to break tie';

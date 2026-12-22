@@ -16,6 +16,8 @@ import {
   writeAuditLog,
 } from '@/app/api/tenant/auth-utils';
 import { grantProxy, revokeProxy } from '@/lib/governance-proxy';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -99,6 +101,7 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
       },
     });
 
+    publishSoon(topics.org(params.orgId).ownership);
     return NextResponse.json(proxy, { status: 201 });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Failed to grant proxy';
@@ -136,5 +139,6 @@ export async function DELETE(req: NextRequest, { params }: { params: { orgId: st
     extra: { proxyId },
   });
 
+  publishSoon(topics.org(params.orgId).ownership);
   return NextResponse.json({ success: true });
 }

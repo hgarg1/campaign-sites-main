@@ -26,6 +26,8 @@ import { ensureAccount } from '@/lib/billing/admin';
 import { validPayer } from '@/lib/billing/entitlements';
 import { ENDED_SUBSCRIPTION, idOf, STRIPE_APP_TAG } from '@/lib/billing/stripe';
 import { sendPlanNotices } from '@/lib/billing/notices';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const BILLING_ACCOUNT_LOCK = 7_310_003;
 
@@ -71,6 +73,24 @@ export interface EventContext {
 }
 
 type Tx = Prisma.TransactionClient;
+
+/**
+ * PUSH-7: an organization's account changed (after the commit). Its billing and usage screens
+ * look again, and so do those of the organizations it pays for, whose plan is its plan. Not
+ * awaited: the route or the sweep's own request keeps it alive; it never throws.
+ * `admin:billing` is the Stripe webhook route's, once per event.
+ */
+async function publishAccountChanged(organizationId: string): Promise<void> {
+  let payees: { organizationId: string }[] = [];
+  try {
+    payees = (await prisma.billingAccount.findMany({ where: { billedByOrgId: organizationId }, select: { organizationId: true } })) ?? [];
+  } catch {
+    // The organization's own topics still go.
+  }
+  publishSoon(
+    ...[organizationId, ...payees.map((p) => p.organizationId)].flatMap((id) => [topics.org(id).billing, topics.org(id).usage]),
+  );
+}
 
 const isUniqueViolation = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
 
@@ -264,6 +284,7 @@ export async function syncSubscription(stripe: Stripe, subscriptionId: string, c
   });
 
   if (outcome === 'applied') {
+    await publishAccountChanged(orgId);
     await writeAuditLog({
       orgId,
       actorUserId: 'stripe',
@@ -392,6 +413,9 @@ export async function handleStripeEvent(stripe: Stripe, event: Stripe.Event, now
           },
         });
         return 'applied' as const;
+      }).then(async (r) => {
+        if (r === 'applied') await publishAccountChanged(acct.organizationId);
+        return r;
       })) as SyncOutcome;
     }
     default:

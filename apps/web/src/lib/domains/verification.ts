@@ -1,6 +1,8 @@
 import type { DomainStatus, Prisma } from '@prisma/client';
 import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
+import { topics } from '@/lib/live-topics';
+import { publishTracked } from '@/lib/live-tracked';
 import { notifyOrgAdmins } from '@/lib/org-notices';
 import { recordDcEvent } from './domain-connect-flow';
 import { detailsOf, moveDomain, type DnsRecord, type DomainDetails } from './site-domains';
@@ -143,7 +145,9 @@ export async function verificationCheck(
     return 'waiting';
   }
   if (!ok(check)) {
-    await prisma.siteDomain.updateMany({ where: { id: domainId, status: 'VERIFYING' }, data: { lastCheckedAt: new Date(), verification: withCheck(details, check) } });
+    const updated = await prisma.siteDomain.updateMany({ where: { id: domainId, status: 'VERIFYING' }, data: { lastCheckedAt: new Date(), verification: withCheck(details, check) } });
+    // PUSH-7: the domains page shows what this check found.
+    if (updated?.count) publishTracked(topics.site(row.websiteId).domains);
     return 'waiting';
   }
   const moved = await moveDomain(domainId, 'ACTIVE', 'Verified: DNS, ownership and HTTPS', {
@@ -247,7 +251,9 @@ export async function recheckDomains(
     }
     // SEO-45: a primary that has failed for 14 days stops serving; another domain takes over.
     if (row.status === 'MISCONFIGURED') await ensurePrimary(row.websiteId, now);
-    await prisma.siteDomain.updateMany({ where: { id: row.id, status: row.status as DomainStatus }, data: { lastCheckedAt: now, verification } });
+    const updated = await prisma.siteDomain.updateMany({ where: { id: row.id, status: row.status as DomainStatus }, data: { lastCheckedAt: now, verification } });
+    // PUSH-7: the domains page shows when it was last checked and what was found.
+    if (updated?.count) publishTracked(topics.site(row.websiteId).domains);
     if (row.status === 'ACTIVE' && ok(check) && check.recordsChanged) {
       summary.recordsChanged++;
       await notifyDomain(row, 'records', check);

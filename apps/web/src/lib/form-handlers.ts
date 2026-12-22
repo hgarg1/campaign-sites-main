@@ -4,6 +4,8 @@ import { prisma } from '@/lib/database';
 import { checkSubmission, overRateLimit, type RawFields } from '@/lib/form-submissions';
 import { acceptWallMessage } from '@/lib/supporter-wall';
 import { acceptEntry } from '@/lib/entries';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 /**
  * PW-218: one handler per form kind. POST /api/render/forms has already
@@ -55,6 +57,8 @@ function acceptSubmission(kind: SubmissionFormKind): FormHandler {
         createdAt: now,
       },
     });
+    // PUSH-7: the website's submissions page shows it. Not awaited (the forms route's request keeps it alive).
+    publishSoon(topics.site(ctx.websiteId).submissions);
     return { status: 201, body: { ok: true } };
   };
 }

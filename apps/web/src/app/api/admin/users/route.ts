@@ -5,6 +5,8 @@ import { requireAdmin } from '@/lib/require-admin';
 import { listAdminUsers, UserFilterError } from '@/lib/admin-users';
 import { setSystemAdminRole } from '@/lib/admin-role-assignment';
 import { getRequestUserId } from '@/lib/request-session';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -201,6 +203,7 @@ export async function POST(request: NextRequest) {
       status: 'success',
     });
 
+    publishSoon(topics.admin.users, topics.admin.rbac);
     return NextResponse.json(
       {
         message: 'User created successfully',

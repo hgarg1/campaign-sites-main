@@ -16,6 +16,7 @@ import { getEffectiveStatus } from '@/lib/ancestry';
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
+  // live: exempt — a read-only simulation; nothing stored changes
   const auth = await requireAdmin('system_admin_portal:policies:read');
   if (!auth.ok) return auth.error;
 

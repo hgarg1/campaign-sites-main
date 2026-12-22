@@ -11,6 +11,8 @@ import { resolveSiteDesignLock } from '@campaignsites/provisioning-core';
 import { loadSiteTemplate, orgParty } from '@/lib/site-templates';
 import { countSites, refusalResponse, withinLimit } from '@/lib/billing/gates';
 import { entitlements } from '@/lib/billing/entitlements';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -212,7 +214,11 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
       );
       if (!created.ok) return refusalResponse(created);
       const website = created.value;
-      if (body.build !== true) return NextResponse.json(website, { status: 201 });
+      const listed = [topics.org(params.orgId).websites, topics.org(params.orgId).usage, topics.admin.websites];
+      if (body.build !== true) {
+        publishSoon(...listed);
+        return NextResponse.json(website, { status: 201 });
+      }
       // PW-203: the site exists either way; a refused run is reported beside it.
       const run = await admitRun({
         websiteId: website.id,
@@ -221,6 +227,7 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
         mode: 'initial',
         source: 'create',
       }).catch(() => null);
+      publishSoon(...listed, ...(run?.ok ? [topics.site(website.id).build, topics.admin.jobs] : []));
       if (run?.ok) return NextResponse.json({ ...website, runId: run.runId }, { status: 202 });
       return NextResponse.json(
         {

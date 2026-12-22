@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/require-admin';
 import { logSystemAdminAction } from '@/lib/audit-log';
 import { isMonth, monthOf, monthRollups, rollupMonth } from '@/lib/usage';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,5 +34,7 @@ export async function POST(request: NextRequest) {
     performedBy: auth.userId,
     status: 'success',
   });
+  // A whole month's recompute reaches each org's usage screens at their next poll.
+  publishSoon(topics.admin.analytics, ...(orgId ? [topics.org(orgId).usage] : []));
   return NextResponse.json(result);
 }

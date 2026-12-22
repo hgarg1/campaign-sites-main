@@ -9,6 +9,8 @@ import { requireAdmin } from '@/lib/require-admin';
 import { readJustification } from '@/lib/admin-passkeys';
 import { signOutDeviceAsAdmin } from '@/lib/mobile-devices';
 import { logger } from '@/lib/logger';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,6 +29,8 @@ export async function DELETE(request: Request, { params }: { params: { id: strin
       justification,
     });
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+    // Its live sockets close (PUSH-8) in revokeMobileDevice.
+    publishSoon(topics.admin.user(params.id), topics.user(params.id).devices);
     return NextResponse.json({ success: true });
   } catch (error) {
     logger.error('Failed to sign out a user’s device', 'mobile-devices', error, { userId: params.id });

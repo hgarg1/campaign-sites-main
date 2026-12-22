@@ -19,6 +19,8 @@ import {
   validateUpload,
   type UploadRules,
 } from '@/lib/private-file-store';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -267,6 +269,7 @@ export async function POST(request: NextRequest) {
     // The account this intake creates, if it creates one: it is signed in once the intake is saved.
     let createdUserId: string | null = null;
     let intakeOrgId: string | null = null;
+    let orgCreated = false;
 
     const intakeId: string = await prisma.$transaction(async (tx: any) => {
       let userId = existingUser?.id;
@@ -314,6 +317,7 @@ export async function POST(request: NextRequest) {
         });
 
         organizationId = organization.id;
+        orgCreated = true;
 
         if (userId) {
           await tx.organizationMember.create({
@@ -375,6 +379,10 @@ export async function POST(request: NextRequest) {
     // PW-306: the draft site, team invites and onboarding notice. Never fails the submission;
     // the hourly sweep retries an intake whose processing did not start.
     await startIntakeProcessing(intakeId);
+    // A new person, and a new organization, on the admin's lists. The draft site and invites are the
+    // intake run's (PUSH-7). No admin screen lists intakes.
+    const changed = [...(createdUserId ? [topics.admin.users] : []), ...(orgCreated ? [topics.admin.organizations, topics.admin.hierarchy] : [])];
+    if (changed.length) publishSoon(...changed);
 
     // A new account has just chosen its password here, so it is signed in, as the login route
     // would: otherwise "Continue" lands on a page that sends it back to log in. An existing

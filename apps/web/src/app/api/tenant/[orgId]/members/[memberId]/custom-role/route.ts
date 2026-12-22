@@ -13,6 +13,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { getAuthUserId, verifyOrgOwner, writeAuditLog } from '@/app/api/tenant/auth-utils';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -75,6 +77,8 @@ export async function PATCH(
       },
     });
 
+    publishSoon(topics.org(params.orgId).team, topics.org(params.orgId).roles);
+    // PUSH-8: no re-ticket: the live grant is per organization, not per custom role.
     return NextResponse.json({
       id: updated.id,
       userId: updated.userId,

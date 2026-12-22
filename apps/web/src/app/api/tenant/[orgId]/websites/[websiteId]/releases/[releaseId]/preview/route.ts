@@ -27,6 +27,7 @@ export async function POST(
       select: { id: true },
     });
     if (!release) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    // live: exempt — it only signs a short-lived preview link; nothing is stored
     const { token, expiresAt } = issuePreviewToken(release.id);
     // ADD-18: ?page=<slug> opens it on that page (an addition's own page); anything else opens the home page.
     const page = new URL(req.url).searchParams.get('page') ?? '';

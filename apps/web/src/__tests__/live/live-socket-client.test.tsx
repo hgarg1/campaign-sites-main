@@ -234,8 +234,9 @@ it('after a gap it reconnects and catches up once; a renew (4000) reconnects at 
   expect(FakeWebSocket.all).toHaveLength(3);
 });
 
-it('signed out (4401) it stops for good; the bus down (1013) it waits 30 s', async () => {
-  await render(<Probe refresh={jest.fn()} opts={{ topics: [topics.site('w1').additions] }} />);
+it('signed out (4401) it stops for good, each page loading once to find out; the bus down (1013) it waits 30 s', async () => {
+  const refresh = jest.fn();
+  await render(<Probe refresh={refresh} opts={{ topics: [topics.site('w1').additions] }} />);
   await flush();
   await connected();
   await act(async () => last().drop(1013));
@@ -245,7 +246,12 @@ it('signed out (4401) it stops for good; the bus down (1013) it waits 30 s', asy
   await flush();
   expect(FakeWebSocket.all).toHaveLength(2);
   await connected();
+  const before = refresh.mock.calls.length;
   await act(async () => last().drop(4401));
+  // Within the page's minimum gap, not its cadence.
+  await advance(MIN_GAP_MS);
+  await flush();
+  expect(refresh.mock.calls.length).toBeGreaterThan(before);
   await advance(SOCKET_MS.off * 2);
   expect(FakeWebSocket.all).toHaveLength(2);
   expect(liveSocketState()).toBe('off');

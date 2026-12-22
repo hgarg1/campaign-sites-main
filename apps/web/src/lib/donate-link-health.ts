@@ -20,6 +20,8 @@ import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
 import { createNotification } from '@/lib/notifications';
 import { notifyOrgAdmins } from '@/lib/org-notices';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const HOST_SPACING_MS = 1_000;
 const TIMEOUT_MS = 10_000;
@@ -176,5 +178,8 @@ export async function checkDonateLinks(opts: { now?: Date; limit?: number } & De
       logger.warn('Donate link check could not be recorded', 'donate-links', { id: row.id, error: error instanceof Error ? error.message : String(error) });
     }
   }
+  // PUSH-7: the platform's monitoring page (failing links, last check). Only it shows these, so no
+  // site topic. Not awaited: the cron's `waitUntil` keeps it alive.
+  if (out.checked) publishSoon(topics.admin.monitoring);
   return out;
 }

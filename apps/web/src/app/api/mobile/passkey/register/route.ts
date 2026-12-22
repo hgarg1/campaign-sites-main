@@ -36,6 +36,8 @@ import { clientIp } from '@/lib/auth-throttle';
 import { checkPasswordSignIn } from '@/lib/password-sign-in';
 import { logger } from '@/lib/logger';
 import { holdsMobileAdmin } from '@/lib/mobile-admin';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -76,6 +78,7 @@ export async function POST(request: NextRequest) {
     );
   }
   const body = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+  // live: published by verify (the 'options' step changes nothing)
   if (body.step === 'options') return options(request, session, body.password);
   if (body.step === 'verify') return verify(request, session, body.registrationToken, body.response);
   return NextResponse.json({ error: "step must be 'options' or 'verify'" }, { status: 400 });
@@ -160,6 +163,8 @@ async function verify(request: NextRequest, session: AppSession, token: unknown,
       select: { id: true, deviceName: true, createdAt: true },
     });
     logger.info('Passkey added from the app', 'auth', { userId: session.userId, deviceId: session.deviceId });
+    // The passkey lists, and the admin's user page (its passkey count).
+    publishSoon(topics.admin.security, topics.admin.user(session.userId));
     return NextResponse.json({ ok: true, credential: saved });
   } catch (error) {
     // A passkey that is already saved (the same credential id) lands here too.

@@ -4,6 +4,8 @@ import { MEDIA_KINDS } from '@campaignsites/site-spec';
 import { prisma } from '@/lib/database';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { writeAuditLog } from '@/app/api/tenant/auth-utils';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,6 +19,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   if (!access.ok) return access.response;
   const body = patch.safeParse(await req.json().catch(() => null));
   if (!body.success) return NextResponse.json({ error: 'Invalid request', issues: body.error.issues }, { status: 400 });
+  // live: exempt — an image's default description and kind show only in the editor's media picker, which has no live topic
   const res = await prisma.siteAsset.updateMany({ where: { id: params.assetId, websiteId: access.website!.id }, data: body.data });
   if (res.count !== 1) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   return NextResponse.json({ ok: true });
@@ -49,5 +52,6 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
   }
   await prisma.siteAsset.delete({ where: { id: asset.id } });
   await writeAuditLog({ orgId: params.orgId, actorUserId: access.userId, action: 'website.media.delete', extra: { websiteId, assetId: asset.id } });
+  publishSoon(topics.org(params.orgId).usage);
   return NextResponse.json({ ok: true });
 }

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { getRequestUserId } from '@/lib/request-session';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,6 +52,13 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
       include: { user: { select: { id: true, name: true, email: true } } },
     });
 
+    publishSoon(
+      topics.org(params.orgId).team,
+      topics.admin.organizations,
+      topics.admin.users,
+      topics.admin.user(invitedUser.id),
+      topics.user(invitedUser.id).profile,
+    );
     return NextResponse.json(
       {
         id: newMember.id,

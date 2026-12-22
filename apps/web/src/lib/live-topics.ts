@@ -36,6 +36,7 @@ const SITE_PARTS = [
   'activity',
   'wall',
   'showcase',
+  'submissions',
 ] as const;
 
 const ADMIN = {
@@ -92,9 +93,19 @@ export const topics = {
   },
 } as const;
 
-/** PUSH-5: what an addition changing touches: its own page, its website's list, and the platform's queue. */
+/**
+ * PUSH-5: what an addition changing touches: its own page, its website's list and releases (its
+ * preview release is made, approved, rejected or put live with it), the platform's queue, and the
+ * admin's jobs list (its fit is a job, and a decline or a sweep ends it).
+ */
 export function additionTopics(additionId: string, websiteId: string | null): string[] {
-  return [topics.addition(additionId), ...(websiteId ? [topics.site(websiteId).additions] : []), topics.admin.additions];
+  return [
+    topics.addition(additionId),
+    // The fit's model calls are filed under the site's build, so its logs viewer hears it too.
+    ...(websiteId ? [topics.site(websiteId).additions, topics.site(websiteId).releases, topics.site(websiteId).build] : []),
+    topics.admin.additions,
+    topics.admin.jobs,
+  ];
 }
 
 /**
@@ -103,11 +114,26 @@ export function additionTopics(additionId: string, websiteId: string | null): st
  * otherwise wait for the slow poll. Each story that adds publishers adds them here; PUSH-12
  * relaxes every cadence.
  */
+const site = (part: string) => (t: string) => new RegExp(`^site:[^:]+:${part}$`).test(t);
+const org = (part: string) => (t: string) => new RegExp(`^org:[^:]+:${part}$`).test(t);
 const PUBLISHED: readonly ((t: string) => boolean)[] = [
   // PUSH-5: site additions.
   (t) => t.startsWith('addition:'),
-  (t) => /^site:[^:]+:additions$/.test(t),
+  site('additions'),
   (t) => t === ADMIN.additions,
+  // PUSH-6/7: written only by routes and writers that publish them (the build workflow, domain
+  // checks, integration health, contribution sync, governance, notifications, form handlers).
+  site('build'),
+  site('releases'),
+  site('domains'),
+  site('integrations'),
+  site('submissions'),
+  org('integrations'),
+  org('contributions'),
+  org('governance'),
+  (t) => t === ADMIN.governance,
+  (t) => t === ADMIN.jobs,
+  (t) => t === ME.notifications,
 ];
 
 export const isPublished = (topic: string) => PUBLISHED.some((f) => f(topic));

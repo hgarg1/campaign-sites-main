@@ -7,6 +7,8 @@ import { checkSystemPolicy } from '@/lib/system-policy';
 import { checkOrgPolicy } from '@/lib/org-policy';
 import { logger } from '@/lib/logger';
 import { getRequestUserId } from '@/lib/request-session';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export async function getAuthUserId(): Promise<string | null> {
   return getRequestUserId(undefined, { allowMobile: true });
@@ -225,6 +227,8 @@ export async function writeAuditLog(payload: {
         metadata: { ...payload } as any,
       },
     });
+    // PUSH-7: the admin logs page (its server tab) hears each entry. One topic, not awaited.
+    publishSoon(topics.admin.logs);
   } catch {
     // Non-fatal
   }

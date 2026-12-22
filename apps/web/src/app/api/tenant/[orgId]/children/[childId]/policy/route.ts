@@ -13,6 +13,8 @@ import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { getAuthUserId, verifyOrgAdmin } from '@/app/api/tenant/auth-utils';
 import { isAncestor } from '@/lib/ancestry';
 import { invalidateOrgPolicyCache, validatePolicyRules } from '@/lib/org-policy';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -84,6 +86,7 @@ export async function PUT(req: NextRequest, { params }: { params: Params }) {
 
   await invalidateOrgPolicyCache(params.childId);
 
+  publishSoon(topics.org(params.childId).policies, topics.org(params.orgId).hierarchy);
   return NextResponse.json({ policy });
 }
 
@@ -98,11 +101,12 @@ export async function DELETE(req: NextRequest, { params }: { params: Params }) {
   const access = await verifyParentAccess(params.orgId, params.childId, userId);
   if (!access) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
-  await prisma.orgInheritedPolicy.deleteMany({
+  const removed = await prisma.orgInheritedPolicy.deleteMany({
     where: { parentOrgId: params.orgId, targetOrgId: params.childId },
   });
 
   await invalidateOrgPolicyCache(params.childId);
 
+  if (removed?.count) publishSoon(topics.org(params.childId).policies, topics.org(params.orgId).hierarchy);
   return new NextResponse(null, { status: 204 });
 }

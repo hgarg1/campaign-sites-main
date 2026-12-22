@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { cancelRun } from '@/lib/build-runs';
 import { writeAuditLog } from '@/app/api/tenant/auth-utils';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,6 +38,9 @@ export async function POST(
       action: 'website.build.cancel',
       extra: { websiteId: access.website!.id, runId: result.runId },
     });
+    // The run's jobs, the site's build slot, and any approval it was waiting on.
+    const site = topics.site(access.website!.id);
+    publishSoon(site.build, site.releases, topics.org(params.orgId).websites, topics.admin.websites, topics.admin.jobs);
     return NextResponse.json({ cancelled: true, runId: result.runId });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

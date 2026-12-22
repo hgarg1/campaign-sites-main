@@ -8,6 +8,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { hasSystemAdminPermission } from '@/lib/rbac';
 import { getRequestUserId } from '@/lib/request-session';
+import { publishSoon, roleHoldersAccessChanged } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -144,6 +146,9 @@ export async function PUT(
       },
     });
 
+    publishSoon(topics.admin.rbac);
+    // PUSH-8: every admin holding the role has other claims now; their sockets ask again.
+    roleHoldersAccessChanged(params.id);
     return NextResponse.json(updated?.permissions.map(rp => rp.permission));
   } catch (error) {
     console.error('Failed to update role permissions:', error);

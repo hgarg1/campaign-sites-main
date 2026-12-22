@@ -4,6 +4,8 @@ import { AUTHORIZATIONS, checkCompliance, compliance, COMPLIANCE_RULES, disclaim
 import { prisma } from '@/lib/database';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { writeAuditLog } from '@/app/api/tenant/auth-utils';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -75,5 +77,6 @@ export async function PUT(req: NextRequest, { params }: Params) {
     action: 'website.compliance.update',
     extra: { websiteId: website.id, jurisdiction: parsed.data.jurisdiction, authorization: parsed.data.authorization },
   });
+  publishSoon(topics.site(website.id).compliance);
   return NextResponse.json(summary(next));
 }

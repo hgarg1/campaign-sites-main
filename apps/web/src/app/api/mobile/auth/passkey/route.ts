@@ -20,6 +20,8 @@ import { createPasskeyChallenge, getRpConfig, verifyPasskeySignIn } from '@/lib/
 import { issueMobileSession, readDeviceInput } from '@/lib/mobile-sign-in';
 import { androidPasskeyOrigins } from '@/lib/mobile-app-links';
 import { logger } from '@/lib/logger';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,9 +53,11 @@ export async function POST(request: NextRequest) {
     if (!outcome.ok) return NextResponse.json({ error: outcome.error }, { status: outcome.status });
 
     const { requirePasskey: _requirePasskey, ...user } = outcome.user;
-    return NextResponse.json(
-      await issueMobileSession({ user, method: 'passkey', device, passkeyCredentialId: outcome.credentialId })
-    );
+    const session = await issueMobileSession({ user, method: 'passkey', device, passkeyCredentialId: outcome.credentialId });
+    // The phone is a new device on its devices lists; the passkey's last use and the sign-in were
+    // stamped (lib/passkey-sign-in), which the passkey lists and the admin's user page and list show.
+    publishSoon(topics.user(user.id).devices, topics.admin.security, topics.admin.user(user.id));
+    return NextResponse.json(session);
   } catch (error) {
     logger.error('Mobile passkey sign-in failed with exception', 'auth', error);
     return NextResponse.json({ error: 'Sign-in failed. Please try again.' }, { status: 500 });

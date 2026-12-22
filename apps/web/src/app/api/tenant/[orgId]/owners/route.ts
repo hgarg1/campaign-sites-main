@@ -6,6 +6,8 @@ import { getDescendantIds, insertAncestry, removeAncestry } from '@/lib/ancestry
 import { emitDomainEvent } from '@/lib/domain-events';
 import { OwnershipStatus } from '@prisma/client';
 import { entitlements } from '@/lib/billing/entitlements';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -152,6 +154,13 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
   }
   await emitDomainEvent('org.reparented', { orgId: params.orgId, actorUserId: userId, source: 'tenant.add_owner' });
 
+  publishSoon(
+    topics.org(params.orgId).ownership,
+    topics.org(params.orgId).hierarchy,
+    topics.org(parentOrgId).hierarchy,
+    topics.org(parentOrgId).governance,
+    topics.admin.hierarchy,
+  );
   return NextResponse.json({ data: ownership }, { status: 201 });
 }
 
@@ -226,5 +235,12 @@ export async function DELETE(req: NextRequest, { params }: { params: { orgId: st
   }
   await emitDomainEvent('org.reparented', { orgId: params.orgId, actorUserId: userId, source: 'tenant.remove_owner' });
 
+  publishSoon(
+    topics.org(params.orgId).ownership,
+    topics.org(params.orgId).hierarchy,
+    topics.org(parentOrgId).hierarchy,
+    topics.org(parentOrgId).governance,
+    topics.admin.hierarchy,
+  );
   return NextResponse.json({ data: updated });
 }

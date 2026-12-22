@@ -29,6 +29,8 @@ import { notifyOrgAdmins } from '@/lib/org-notices';
 import { crmClient, CrmError } from '@/lib/crm-clients';
 import { contributionSyncRun } from '@/workflows/contribution-sync';
 import { crmSyncPaused } from '@/lib/billing/crm-pause';
+import { topics } from '@/lib/live-topics';
+import { publishTracked } from '@/lib/live-tracked';
 
 export const MAX_ATTEMPTS = 6;
 export const BACKOFF_MS = [60_000, 15 * 60_000, 60 * 60_000, 4 * 3_600_000, 12 * 3_600_000];
@@ -89,7 +91,13 @@ export async function syncContribution(id: string, deps: Deps = {}): Promise<Syn
   });
   if (claimed.count === 0) return 'busy';
   const event = await prisma.contributionEvent.findUniqueOrThrow({ where: { id } });
-  const settle = (data: Prisma.ContributionEventUpdateInput) => prisma.contributionEvent.update({ where: { id }, data: { ...data, lockedUntil: null } });
+  // PUSH-7: the org's contributions page (and, for one given up on, the platform's monitoring page).
+  // Not awaited: a workflow step awaits publishesSettled().
+  const settle = async (data: Prisma.ContributionEventUpdateInput) => {
+    const row = await prisma.contributionEvent.update({ where: { id }, data: { ...data, lockedUntil: null } });
+    publishTracked(topics.org(event.organizationId).contributions, ...(data.syncStatus === 'dead' ? [topics.admin.monitoring] : []));
+    return row;
+  };
   const skip = async (reason: string) => {
     await settle({ syncStatus: 'skipped', syncError: reason, nextAttemptAt: null });
     return 'skipped' as const;
@@ -187,7 +195,10 @@ export async function retryDead(organizationId: string, ids?: string[]): Promise
     where: { organizationId, syncStatus: 'dead', ...(ids ? { id: { in: ids } } : {}) },
     data: { syncStatus: 'pending', syncAttempts: 0, syncError: null, nextAttemptAt: null, lockedUntil: null },
   });
-  if (count) await startContributionSync(organizationId);
+  if (count) {
+    publishTracked(topics.org(organizationId).contributions, topics.admin.monitoring);
+    await startContributionSync(organizationId);
+  }
   return count;
 }
 

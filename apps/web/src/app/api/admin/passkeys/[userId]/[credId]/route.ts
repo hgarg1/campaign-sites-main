@@ -3,6 +3,8 @@ import { hasSystemAdminPermission } from '@/lib/rbac';
 import { readJustification, revokePasskey } from '@/lib/admin-passkeys';
 import { logger } from '@/lib/logger';
 import { getRequestSession } from '@/lib/request-session';
+import { accessChangedSoon, publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 /**
  * Revoke one of an admin's passkeys: sets PasskeyCredential.revokedAt, which
@@ -30,6 +32,9 @@ export async function DELETE(
       justification,
     });
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+    publishSoon(topics.admin.security, topics.admin.user(params.userId), topics.user(params.userId).profile);
+    // PUSH-8: admin access in the app needs a live passkey; their sockets close and ask again.
+    accessChangedSoon(params.userId);
     return NextResponse.json(result.data);
   } catch (error) {
     logger.error('Failed to revoke passkey', 'admin-passkeys', error, { credentialId: params.credId });

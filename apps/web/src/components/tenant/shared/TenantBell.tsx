@@ -108,7 +108,7 @@ export function TenantBell({ orgId }: { orgId: string }) {
   useEffect(() => {
     load().catch(() => undefined);
   }, [load]);
-  useLiveRefresh(load, { indicator: false, cadence: 'slow', paused: marking || pendingReads > 0, topics: [topics.me.notifications] });
+  useLiveRefresh(load, { indicator: false, cadence: 'slow', paused: marking || pendingReads > 0, topics: [topics.me.notifications, topics.org(orgId).governance] });
 
   // Escape or a click outside closes it; Escape puts focus back on the bell.
   useEffect(() => {
@@ -132,6 +132,13 @@ export function TenantBell({ orgId }: { orgId: string }) {
 
   const total = governance.unread + mine.unread;
   const unreadHere = tab === 'mine' ? mine.unread : governance.unread;
+  // Read elsewhere (a co-owner, another device): "Mark these read" goes away under the keyboard's
+  // focus, so focus stays in the panel, on its tabs, instead of falling to the page.
+  useEffect(() => {
+    if (open && unreadHere === 0 && document.activeElement === document.body) {
+      wrap.current?.querySelector<HTMLButtonElement>('[role="group"] button')?.focus();
+    }
+  }, [open, unreadHere]);
 
   const toggle = () => {
     if (open) {

@@ -4,6 +4,8 @@ import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { createRelease, releaseSummary } from '@campaignsites/provisioning-core';
 import { canApprove } from '@/lib/release-approvals';
 import { additionsForReleases } from '@/lib/addition-mobile';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -73,6 +75,7 @@ export async function POST(_req: NextRequest, { params }: Params) {
       if (result.reason === 'not_found') return NextResponse.json({ error: 'Not found' }, { status: 404 });
       return NextResponse.json({ error: 'The site does not validate', issues: result.issues }, { status: 422 });
     }
+    if (result.created) publishSoon(topics.site(access.website!.id).releases);
     return NextResponse.json(
       { release: releaseSummary(result.release), created: result.created, warnings: result.warnings },
       { status: result.created ? 201 : 200 },

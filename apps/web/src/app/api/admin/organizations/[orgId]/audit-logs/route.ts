@@ -9,6 +9,7 @@ export async function POST(request: NextRequest, { params }: { params: { orgId: 
     const auth = await requireAdmin('system_admin_portal:logs:read');
     if (!auth.ok) return auth.error;
 
+    // live: exempt — deprecated; always answers 410 and writes nothing
     // Note: This endpoint is deprecated. Use direct organization API endpoints that log via appropriate mechanisms.
     // Audit logs should be created through API endpoints that properly validate user permissions.
     return NextResponse.json(

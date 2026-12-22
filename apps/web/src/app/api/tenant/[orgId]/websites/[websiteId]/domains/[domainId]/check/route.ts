@@ -25,6 +25,7 @@ export async function POST(_req: NextRequest, { params }: { params: { orgId: str
     if (!['AWAITING_DNS', 'VERIFYING', 'MISCONFIGURED'].includes(domain.status)) {
       return NextResponse.json({ error: `A ${domain.status.toLowerCase().replace('_', ' ')} domain has nothing to check.` }, { status: 409 });
     }
+    // live: exempt — it only starts the verification workflow, which changes the domain's status itself (PUSH-7)
     const recent = domain.status === 'VERIFYING' && Date.now() - domain.updatedAt.getTime() < DEBOUNCE_MS;
     const started = recent ? true : await startDomainVerification(params.domainId);
     if (!started) return NextResponse.json({ error: 'The check could not be started. Try again in a moment.' }, { status: 503 });

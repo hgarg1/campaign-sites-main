@@ -4,6 +4,8 @@ import { prisma } from '@/lib/database';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { resolveSiteDesignLock } from '@campaignsites/provisioning-core';
 import { validateThemeEdit } from '@/lib/site-editor';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,6 +28,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
     const website = access.website!;
     const draft = website.siteDraft && typeof website.siteDraft === 'object' && !Array.isArray(website.siteDraft) ? website.siteDraft : {};
     await prisma.website.update({ where: { id: website.id }, data: { siteDraft: { ...draft, theme: result.theme } as Prisma.InputJsonValue } });
+    publishSoon(topics.site(website.id).look);
     return NextResponse.json({ theme: result.theme });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

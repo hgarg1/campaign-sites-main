@@ -6,6 +6,8 @@ import { createSessionToken } from '@/lib/session-auth';
 import { clientIp } from '@/lib/auth-throttle';
 import { checkPasswordSignIn } from '@/lib/password-sign-in';
 import { SESSION_COOKIE } from '@/lib/session-cookie';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -124,6 +126,10 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // The sign-in was stamped (lib/password-sign-in): the admin's page for this person shows it.
+    // Not the user list: every sign-in on the platform would reload every open list.
+    // A web session is a cookie, with no row any devices list shows.
+    publishSoon(topics.admin.user(user.id));
     return response;
   } catch (error) {
     logger.error('Login request failed with exception', 'auth', error, {

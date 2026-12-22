@@ -616,10 +616,11 @@ export async function sweepAdditions(opts: { now?: Date } = {}): Promise<Record<
       data: { status: 'FIT_FAILED', fitAttempts: { increment: 1 }, fit: { kind: 'failed', error: 'The fit did not finish within two hours', summary: 'The preview could not be prepared automatically. Platform staff have been told and will follow up.' } },
     });
     if (moved.count !== 1) continue;
-    additionChanged(r.id, r.websiteId);
     if (r.buildJobId) {
       await prisma.buildJob.updateMany({ where: { id: r.buildJobId, websiteId: r.websiteId, status: { in: ['PENDING', 'IN_PROGRESS'] } }, data: { status: 'FAILED', completedAt: now, error: 'Timed out' } });
     }
+    // After the job is failed too: the jobs list hears both.
+    additionChanged(r.id, r.websiteId);
     await tellStaff(r.id, 'fit_failed');
     out.stuckFits += 1;
   }

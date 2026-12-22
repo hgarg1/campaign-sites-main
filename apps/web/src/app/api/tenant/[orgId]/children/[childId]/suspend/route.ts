@@ -3,6 +3,9 @@ import { getAuthUserId, verifyOrgAdmin } from '@/app/api/tenant/auth-utils';
 import { isAncestor } from '@/lib/ancestry';
 import { prisma } from '@/lib/database';
 import { createProposal } from '@/lib/governance';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
+import { activeOwnerIds, publishAfter } from '@/lib/live-later';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,9 +42,15 @@ export async function POST(
 
     if (result.autoExecuted) {
       const updated = await prisma.organization.findUnique({ where: { id: params.childId } });
+      publishSoon(topics.org(params.childId).all, topics.org(params.orgId).hierarchy, topics.org(params.orgId).governance, topics.admin.organizations, topics.admin.hierarchy, topics.admin.governance);
+      // Its co-owners' hierarchy and governance pages too (found after the response).
+      publishAfter(async () => (await activeOwnerIds(params.childId)).flatMap((id) => [topics.org(id).governance, topics.org(id).hierarchy]));
       return NextResponse.json({ ...updated, cascadedCount: 0, autoExecuted: true });
     }
 
+    publishSoon(topics.org(params.orgId).governance, topics.org(params.childId).governance, topics.admin.governance);
+    // Every co-owner votes on it and lists it (found after the response).
+    publishAfter(async () => (await activeOwnerIds(params.childId)).map((id) => topics.org(id).governance));
     return NextResponse.json({ proposalCreated: true, proposal: result.proposal }, { status: 202 });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to create suspension proposal';

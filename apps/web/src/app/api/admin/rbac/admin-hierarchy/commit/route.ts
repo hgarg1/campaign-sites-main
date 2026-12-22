@@ -9,6 +9,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { requireAdmin } from '@/lib/require-admin';
 import { logSystemAdminAction } from '@/lib/audit-log';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -151,6 +153,8 @@ export async function POST(request: NextRequest) {
         edgesCommitted: newDelegations.length,
       },
     });
+
+    publishSoon(topics.admin.rbac);
 
     return NextResponse.json({
       success: true,

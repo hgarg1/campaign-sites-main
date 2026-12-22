@@ -12,6 +12,9 @@ import { MIN_JUSTIFICATION, readReason } from '@/lib/mobile-admin-reason';
 import { auditOrgError, auditOrgStepUpRefused, changeOrganizationFromApp, orgDenial } from '@/lib/mobile-admin-organizations';
 import { requireStepUp } from '@/lib/mobile-step-up';
 import { logger } from '@/lib/logger';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
+import { orgIdsAbove, publishAfter } from '@/lib/live-later';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,6 +32,11 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
   try {
     const result = await changeOrganizationFromApp(auth, 'suspend', params.id, justification);
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+    // As the web's suspend and reactivate announce (lib/org-status-action): every page showing the
+    // organization, and the admin lists. Its members' live sockets close (PUSH-8) in changeOrganizationStatus.
+    publishSoon(topics.org(params.id).all, topics.admin.organizations, topics.admin.hierarchy);
+    // The hierarchy pages of the organizations above it, as the web's route does (found after the response).
+    publishAfter(async () => (await orgIdsAbove(params.id)).map((id) => topics.org(id).hierarchy));
     return NextResponse.json({ status: 'suspended' });
   } catch (error) {
     logger.error('Mobile admin organization suspend failed', 'admin', error);

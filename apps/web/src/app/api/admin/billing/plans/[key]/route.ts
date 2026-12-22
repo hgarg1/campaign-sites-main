@@ -3,6 +3,8 @@ import { requireAdmin } from '@/lib/require-admin';
 import { logSystemAdminAction } from '@/lib/audit-log';
 import { attemptSummary, text, updatePlan } from '@/lib/billing/admin';
 import { logger } from '@/lib/logger';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,6 +37,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { key: strin
       return NextResponse.json({ error: result.error }, { status: result.status });
     }
     await audit('success', result.changes);
+    publishSoon(topics.admin.billing);
     return NextResponse.json({ ok: true, changes: result.changes });
   } catch (err) {
     logger.error('Plan change failed', 'billing', err, { key });

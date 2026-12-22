@@ -9,6 +9,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { NotificationEventType } from '@prisma/client';
 import { prisma } from '@/lib/database';
 import { getRequestSession } from '@/lib/request-session';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,6 +58,8 @@ export async function PATCH(request: NextRequest) {
       create: { userId: session.userId, ...DEFAULTS, ...change },
       update: change,
     });
+    // The settings, on this person's other screens.
+    publishSoon(topics.user(session.userId).notifications);
     return NextResponse.json(settings);
   } catch {
     return NextResponse.json({ error: 'Failed to update settings' }, { status: 500 });

@@ -3,6 +3,8 @@ import { revalidatePath } from 'next/cache';
 import { revalidateSite } from '@campaignsites/provisioning-core';
 import { prisma } from '@/lib/database';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,6 +57,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
       revalidatePath('/examples');
       revalidatePath('/sitemap.xml');
     }
+    publishSoon(topics.site(w.id).showcase);
     return NextResponse.json({ gallery, credit, testSite: w.testSite });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

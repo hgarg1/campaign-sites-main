@@ -37,6 +37,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Please enter a valid email address.' }, { status: 400 });
   }
 
+  // live: exempt — a reset link is issued and emailed; no screen lists reset links
   waitUntil(
     issuePasswordReset({ email }).catch((error) => {
       logger.error('Password reset request failed', 'auth', error);

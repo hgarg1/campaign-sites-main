@@ -12,6 +12,8 @@ import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
 import { checkIntegration } from '@/lib/integration-checks';
 import { integrationHealthRun } from '@/workflows/integration-health';
+import { topics } from '@/lib/live-topics';
+import { publishTracked } from '@/lib/live-tracked';
 
 export type HealthTarget = { kind: 'website' | 'organization'; id: string };
 export type HealthOutcome = { status: string; message: string } | { skipped: 'not_found' | 'inactive' | 'no_key' };
@@ -22,16 +24,20 @@ export const HEALTH_RESET = { healthStatus: 'unchecked', healthMessage: null, la
 async function load(target: HealthTarget) {
   if (target.kind === 'website') {
     const row = await prisma.integration.findUnique({ where: { id: target.id }, select: { provider: true, config: true, isActive: true, websiteId: true } });
-    return row && { provider: row.provider, config: row.config, isActive: row.isActive, aad: aadFor(row.websiteId, row.provider) };
+    return row && { provider: row.provider, config: row.config, isActive: row.isActive, aad: aadFor(row.websiteId, row.provider), topic: topics.site(row.websiteId).integrations };
   }
   const row = await prisma.organizationIntegration.findUnique({ where: { id: target.id }, select: { provider: true, config: true, isActive: true, organizationId: true } });
-  return row && { provider: row.provider, config: row.config, isActive: row.isActive, aad: orgAadFor(row.organizationId, row.provider) };
+  return row && { provider: row.provider, config: row.config, isActive: row.isActive, aad: orgAadFor(row.organizationId, row.provider), topic: topics.org(row.organizationId).integrations };
 }
 
-async function store(target: HealthTarget, status: string, message: string, now: Date): Promise<void> {
+/** Stores the result, and tells the integrations page that shows it (PUSH-7; not awaited, a workflow step awaits publishesSettled()). */
+async function store(target: HealthTarget, topic: string, status: string, message: string, now: Date): Promise<void> {
   const data = { healthStatus: status, healthMessage: message, lastHealthAt: now };
-  if (target.kind === 'website') await prisma.integration.updateMany({ where: { id: target.id }, data });
-  else await prisma.organizationIntegration.updateMany({ where: { id: target.id }, data });
+  const r =
+    target.kind === 'website'
+      ? await prisma.integration.updateMany({ where: { id: target.id }, data })
+      : await prisma.organizationIntegration.updateMany({ where: { id: target.id }, data });
+  if (r?.count) publishTracked(topic);
 }
 
 export async function recordHealth(target: HealthTarget, opts: { now?: Date } = {}): Promise<HealthOutcome> {
@@ -45,11 +51,11 @@ export async function recordHealth(target: HealthTarget, opts: { now?: Date } = 
   } catch (error) {
     if (error instanceof IntegrationSecretsUnavailableError) return { skipped: 'no_key' };
     const message = 'The saved credentials could not be read. Save them again.';
-    await store(target, 'failing', message, now);
+    await store(target, row.topic, 'failing', message, now);
     return { status: 'failing', message };
   }
   const result = await checkIntegration(row.provider, config);
-  await store(target, result.status, result.message, now);
+  await store(target, row.topic, result.status, result.message, now);
   return { status: result.status, message: result.message };
 }
 

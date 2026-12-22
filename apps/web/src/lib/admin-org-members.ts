@@ -10,6 +10,7 @@
 import { prisma } from '@/lib/database';
 import { logSystemAdminAction } from '@/lib/audit-log';
 import { notifyOrgMembers } from '@/lib/notifications';
+import { accessChangedSoon } from '@/lib/live-publish';
 
 export const MEMBER_ROLES = ['OWNER', 'ADMIN', 'MEMBER'] as const;
 export type MemberRole = (typeof MEMBER_ROLES)[number];
@@ -93,6 +94,8 @@ export async function changeMemberRole(input: ChangeInput & { role: unknown }): 
     throw err;
   }
   if (!outcome.ok) return outcome;
+  // PUSH-8: what they may hear follows their role; their sockets ask again.
+  accessChangedSoon(outcome.member?.userId);
 
   await logSystemAdminAction({
     action: 'ORGANIZATION_MEMBER_ROLE_CHANGED',
@@ -140,6 +143,8 @@ export async function removeOrgMember(input: ChangeInput): Promise<MemberChange>
     throw err;
   }
   if (!outcome.ok) return outcome;
+  // PUSH-8: their access to this organization ended; their sockets close and ask again.
+  accessChangedSoon(outcome.userId);
 
   await logSystemAdminAction({
     action: 'ORGANIZATION_MEMBER_REMOVED',

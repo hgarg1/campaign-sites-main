@@ -38,6 +38,8 @@ import { monitoringAlerts, monitoringHealth } from '@/lib/site-monitor';
 import { usageReport } from '@/lib/usage';
 import { analyticsEngagement, analyticsGrowth, analyticsUsage, toCsv } from '@/lib/admin-analytics';
 import { changeMemberRole, listOrgMembers, removeOrgMember, type MemberChange } from '@/lib/admin-org-members';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -558,6 +560,7 @@ export async function POST(request: NextRequest, { params }: { params: { slug: s
       },
     });
     if (body.isDefault) await invalidateAllPolicyCaches();
+    publishSoon(topics.admin.policies);
     return NextResponse.json(policy, { status: 201 });
   }
 
@@ -586,6 +589,7 @@ export async function POST(request: NextRequest, { params }: { params: { slug: s
       orgId: second,
     }).catch(() => {});
 
+    publishSoon(topics.org(second).policies, topics.admin.policies);
     return NextResponse.json(assignment, { status: 201 });
   }
   if (first === 'organizations' && second && third === 'parent') {
@@ -639,6 +643,13 @@ export async function POST(request: NextRequest, { params }: { params: { slug: s
       data: { parentId: body.parentId },
     });
     await emitDomainEvent('org.reparented', { orgId: second, actorUserId: auth.userId, source: 'admin.set_parent' });
+    publishSoon(
+      topics.org(second).all,
+      topics.org(body.parentId).all,
+      ...(org.parentId && org.parentId !== body.parentId ? [topics.org(org.parentId).all] : []),
+      topics.admin.hierarchy,
+      topics.admin.organizations,
+    );
     return NextResponse.json(updated);
   }
 
@@ -651,6 +662,8 @@ export async function POST(request: NextRequest, { params }: { params: { slug: s
 
     const { addedEdges = [], removedEdges = [] } = body;
     const results = { successful: 0, failed: 0, errors: [] as string[] };
+    // Every organization a committed edge moved, and its old and new parents.
+    const touched = new Set<string>();
 
     // Process added edges (set parent relationships)
     for (const edge of addedEdges) {
@@ -688,6 +701,7 @@ export async function POST(request: NextRequest, { params }: { params: { slug: s
           data: { parentId: edge.sourceId },
         });
         await emitDomainEvent('org.reparented', { orgId: edge.targetId, actorUserId: auth.userId, source: 'admin.hierarchy_commit' });
+        for (const id of [edge.targetId, edge.sourceId, child.parentId]) if (id) touched.add(id);
 
         results.successful++;
       } catch (error) {
@@ -729,6 +743,7 @@ export async function POST(request: NextRequest, { params }: { params: { slug: s
           data: { parentId: null },
         });
         await emitDomainEvent('org.reparented', { orgId: childId, actorUserId: auth.userId, source: 'admin.hierarchy_commit' });
+        for (const id of [childId, child.parentId]) if (id) touched.add(id);
 
         results.successful++;
       } catch (error) {
@@ -739,6 +754,9 @@ export async function POST(request: NextRequest, { params }: { params: { slug: s
       }
     }
 
+    if (touched.size > 0) {
+      publishSoon(...[...touched].map((id) => topics.org(id).all), topics.admin.hierarchy, topics.admin.organizations);
+    }
     return NextResponse.json(results, { status: results.failed > 0 ? 207 : 200 });
   }
 
@@ -805,6 +823,9 @@ export async function POST(request: NextRequest, { params }: { params: { slug: s
       });
     }
 
+    // The organizations it touches (an approval can move or link them) and the co-owners who were voting.
+    const orgs = new Set([proposal.childOrgId, proposal.initiatorOrgId, ...owners.map((o) => o.parentOrgId)]);
+    publishSoon(topics.admin.governance, topics.admin.hierarchy, ...[...orgs].map((id) => topics.org(id).all));
     // The co-owners too, so the page can tell their open tenant pages (LIVE-13).
     return NextResponse.json({ ...updated, ownerOrgIds: owners.map((o) => o.parentOrgId) });
   }
@@ -857,15 +878,23 @@ export async function PATCH(request: NextRequest, { params }: { params: { slug: 
       performedBy: auth.userId,
       status: 'success',
     });
+    publishSoon(topics.org(second).all, topics.admin.organizations);
     return NextResponse.json(updated);
   }
 
   // A member's role (lib/admin-org-members: justified, audited, never the last owner).
   if (first === 'organizations' && second && third === 'members' && path[3] && !path[4]) {
     const body = (await request.json().catch(() => ({}))) as { role?: unknown; justification?: unknown };
-    return memberChangeResponse(
-      await changeMemberRole({ orgId: second, memberId: path[3], role: body.role, justification: body.justification, actorId: auth.userId })
-    );
+    const result = await changeMemberRole({ orgId: second, memberId: path[3], role: body.role, justification: body.justification, actorId: auth.userId });
+    // As the tenant route does: the team, the person's admin page and own profile, and the org lists.
+    if (result.ok) {
+      publishSoon(
+        topics.org(second).team,
+        topics.admin.organizations,
+        ...(result.member ? [topics.admin.user(result.member.userId), topics.user(result.member.userId).profile] : []),
+      );
+    }
+    return memberChangeResponse(result);
   }
 
   // ─── Hierarchy settings ──────────────────────────────────────────────────────
@@ -881,6 +910,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { slug: 
         ...(body.maxChildDepth !== undefined && { maxChildDepth: body.maxChildDepth }),
       },
     });
+    publishSoon(topics.org(second).all, topics.admin.hierarchy);
     return NextResponse.json(updated);
   }
 
@@ -904,6 +934,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { slug: 
       },
     });
     await invalidateAllPolicyCaches();
+    publishSoon(topics.admin.policies);
     return NextResponse.json(updated);
   }
 
@@ -935,6 +966,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { slug: 
         performedBy: auth.userId,
         status: 'success',
       });
+      publishSoon(topics.admin.governance);
       return NextResponse.json({ success: true });
     }
 
@@ -956,6 +988,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { slug: 
           ...(body.isActive !== undefined && { isActive: body.isActive }),
         },
       });
+      publishSoon(topics.admin.governance);
       return NextResponse.json(updated);
     }
   }
@@ -988,6 +1021,7 @@ export async function PUT(request: NextRequest, { params }: { params: { slug: st
       update: { organizationId: body.organizationId },
       include: { organization: { select: { id: true, name: true, slug: true } } },
     });
+    publishSoon(topics.admin.masterTenants);
     return NextResponse.json(mapping);
   }
 
@@ -1020,6 +1054,7 @@ export async function DELETE(request: NextRequest, { params }: { params: { slug:
       data: { parentId: null },
     });
     await emitDomainEvent('org.reparented', { orgId: second, actorUserId: auth.userId, source: 'admin.remove_parent' });
+    publishSoon(topics.org(second).all, topics.org(org.parentId).all, topics.admin.hierarchy, topics.admin.organizations);
     return NextResponse.json(updated);
   }
 
@@ -1028,6 +1063,7 @@ export async function DELETE(request: NextRequest, { params }: { params: { slug:
     await prisma.masterTenantMapping.delete({
       where: { partyAffiliation: second as PartyAffiliation },
     });
+    publishSoon(topics.admin.masterTenants);
     return new NextResponse(null, { status: 204 });
   }
 
@@ -1042,24 +1078,37 @@ export async function DELETE(request: NextRequest, { params }: { params: { slug:
     }
     await prisma.systemPermissionPolicy.delete({ where: { id: second } });
     await invalidateAllPolicyCaches();
+    publishSoon(topics.admin.policies);
     return new NextResponse(null, { status: 204 });
   }
 
   // ─── Unassign policy from org ─────────────────────────────────────────────────
   if (first === 'organizations' && second && third === 'policies' && path[3]) {
-    await prisma.orgPolicyAssignment.deleteMany({
+    const removed = await prisma.orgPolicyAssignment.deleteMany({
       where: { orgId: second, policyId: path[3] },
     });
     await invalidatePolicyCache(second);
+    if (removed.count > 0) publishSoon(topics.org(second).policies, topics.admin.policies);
     return new NextResponse(null, { status: 204 });
   }
 
   // Remove a member (lib/admin-org-members: justified, audited, never the last owner).
   if (first === 'organizations' && second && third === 'members' && path[3] && !path[4]) {
     const body = (await request.json().catch(() => ({}))) as { justification?: unknown };
-    return memberChangeResponse(
-      await removeOrgMember({ orgId: second, memberId: path[3], justification: body.justification, actorId: auth.userId })
-    );
+    // Whose membership it is, read first: removeOrgMember doesn't return it. One lookup by id.
+    const removed = await prisma.organizationMember
+      .findUnique({ where: { id: path[3] }, select: { userId: true, organizationId: true } })
+      .catch(() => null);
+    const removedUserId = removed?.organizationId === second ? removed.userId : null;
+    const result = await removeOrgMember({ orgId: second, memberId: path[3], justification: body.justification, actorId: auth.userId });
+    if (result.ok) {
+      publishSoon(
+        topics.org(second).team,
+        topics.admin.organizations,
+        ...(removedUserId ? [topics.admin.user(removedUserId), topics.user(removedUserId).profile] : []),
+      );
+    }
+    return memberChangeResponse(result);
   }
 
   return unsupported('DELETE', path);

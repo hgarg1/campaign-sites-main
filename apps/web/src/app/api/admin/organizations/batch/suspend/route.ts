@@ -18,6 +18,8 @@ import { hasSystemAdminPermission } from '@/lib/rbac';
 import { logSystemAdminAction } from '@/lib/audit-log';
 import { changeOrganizationStatus } from '@/lib/admin-org-status';
 import { getRequestUserId } from '@/lib/request-session';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -96,6 +98,7 @@ export async function POST(request: NextRequest) {
       status: suspended.length > 0 ? 'success' : 'failure',
       changes: { suspendedCount: suspended.length, failedCount: failed.length, suspendedIds: suspended },
     });
+    if (suspended.length > 0) publishSoon(...suspended.map((id) => topics.org(id).all), topics.admin.organizations, topics.admin.hierarchy);
 
     return NextResponse.json({
       success: true,

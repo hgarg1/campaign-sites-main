@@ -7,6 +7,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getRequestSession } from '@/lib/request-session';
 import { revokeMobileDevice } from '@/lib/mobile-devices';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,6 +18,9 @@ export async function POST(request: NextRequest) {
   if (session.channel !== 'mobile' || !session.deviceId) {
     return NextResponse.json({ error: 'This signs out the mobile app. On the web, use /api/auth/logout.' }, { status: 400 });
   }
-  await revokeMobileDevice({ deviceId: session.deviceId, userId: session.userId, revokedByUserId: session.userId });
+  // Its devices lists. Its live sockets close (PUSH-8) in revokeMobileDevice.
+  if (await revokeMobileDevice({ deviceId: session.deviceId, userId: session.userId, revokedByUserId: session.userId })) {
+    publishSoon(topics.user(session.userId).devices);
+  }
   return NextResponse.json({ success: true });
 }

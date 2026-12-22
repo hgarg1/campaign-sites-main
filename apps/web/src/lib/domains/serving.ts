@@ -2,6 +2,8 @@ import type { DomainStatus, Prisma } from '@prisma/client';
 import { revalidateSite } from '@campaignsites/provisioning-core';
 import { prisma } from '@/lib/database';
 import { logger } from '@/lib/logger';
+import { topics } from '@/lib/live-topics';
+import { publishTracked } from '@/lib/live-tracked';
 
 /**
  * SEO-45: which custom domains serve a site, and which one is canonical.
@@ -74,6 +76,7 @@ export async function makePrimary(websiteId: string, domainId: string): Promise<
     prisma.siteDomain.updateMany({ where: { websiteId, isPrimary: true, id: { not: domainId } }, data: { isPrimary: false } }),
     prisma.siteDomain.updateMany({ where: { id: domainId, websiteId }, data: { isPrimary: true } }),
   ]);
+  publishTracked(topics.site(websiteId).domains);
   const site = await prisma.website.findUnique({
     where: { id: websiteId },
     select: { slug: true, domains: { where: { status: { not: 'REMOVING' } }, select: { hostname: true } } },

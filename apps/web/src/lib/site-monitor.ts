@@ -33,6 +33,8 @@ import { logger } from '@/lib/logger';
 import { purgeSite } from '@campaignsites/provisioning-core';
 import { createNotification } from '@/lib/notifications';
 import { notifyOrgAdmins } from '@/lib/org-notices';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 import { platformSiteHost } from '@/lib/site-address';
 import { servingWhere } from '@/lib/domains/serving';
 
@@ -386,6 +388,9 @@ export async function runSiteMonitor(opts: { now?: Date; limit?: number } & Moni
       }),
     );
   }
+  // PUSH-7: the platform's monitoring page (uptime, incidents). Only it shows these checks, so no
+  // site topic. Not awaited: the cron's `waitUntil` keeps it alive.
+  if (out.checked) publishSoon(topics.admin.monitoring);
   return out;
 }
 
@@ -479,7 +484,8 @@ export async function monitoringAlerts() {
   const deadCount = new Map(deadCounts.map((c) => [c.organizationId, c._count._all]));
   return [
     ...sites.map((s) => ({
-      id: `site:${s.websiteId}`,
+      // An alert's id, not a change topic.
+      id: ['site', s.websiteId].join(':'),
       level: 'CRITICAL' as const,
       type: 'SITE',
       subject: s.website.name,

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { hasSystemAdminPermission } from '@/lib/rbac';
 import { getRequestUserId } from '@/lib/request-session';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -117,6 +119,7 @@ export async function POST(
       message: `Template ${isActive ? 'enabled' : 'disabled'} successfully`,
     };
 
+    publishSoon(topics.admin.email);
     return NextResponse.json(response, { status: 200 });
   } catch (error) {
     console.error(

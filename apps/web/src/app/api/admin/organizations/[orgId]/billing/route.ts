@@ -9,6 +9,8 @@ import { planUsage } from '@/lib/billing/plan-usage';
 import { ADMIN_BILLING_ACTIONS, applyAdminBillingAction, attemptSummary, signOffState, text } from '@/lib/billing/admin';
 import { expireOpenCheckout } from '@/lib/billing/checkout';
 import { stripeClient } from '@/lib/billing/stripe';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -101,6 +103,11 @@ export async function POST(req: NextRequest, { params }: { params: { orgId: stri
     // A checkout the owner opened before this must not be paid after it.
     const stripe = (action === 'set_comp' || action === 'bill_through') && stripeClient();
     if (stripe) await expireOpenCheckout(stripe, params.orgId);
+    // Its billing tab in both portals; the new and the previous payer's lists of the orgs billed
+    // through them (`changes.previous` is the payer it had before this, null when none).
+    const linked = action === 'bill_through' ? [body.payerOrgId, result.changes.previous] : [];
+    const payer = [...new Set(linked.filter((id): id is string => typeof id === 'string' && id.length > 0))].map((id) => topics.org(id).billing);
+    publishSoon(topics.org(params.orgId).billing, topics.org(params.orgId).usage, topics.admin.billing, ...payer);
     return NextResponse.json({ ok: true, changes: result.changes });
   } catch (err) {
     logger.error('Admin billing change failed', 'billing', err, { orgId: params.orgId, action });

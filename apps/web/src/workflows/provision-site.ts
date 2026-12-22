@@ -19,6 +19,9 @@
  *                         the policy wants a person to decide and the org has
  *                         approvers, waits for one (reminder at 48h, expiry
  *                         at 7 days) (PW-209)
+ *
+ * PUSH-7: every stage start and finish, and the run's end, publish the site's
+ * build topics (lib/live-tracked buildTopics), so the build panel needs no fast poll.
  */
 import { createHook, getWorkflowMetadata, sleep } from 'workflow';
 import type { ArtPlan, WriteResult } from '@campaignsites/ai-pipeline';
@@ -55,7 +58,7 @@ export async function provisionSite(input: ProvisionInput): Promise<RunOutcome> 
   try {
     await claimRun(input, runId);
 
-    await startStage(jobs.BUILDER);
+    await startStage(jobs.BUILDER, input);
     const ingest = await ingestStage(input, runId);
     const artDirection = await artDirectionStage(input, runId, ingest);
     let generation: Record<string, unknown> | null = null;
@@ -72,12 +75,10 @@ export async function provisionSite(input: ProvisionInput): Promise<RunOutcome> 
       await writeAll(sectionsToWrite(plan));
       generation = await assembleGenerationStep(input, runId, written);
     }
-    await completeStage(jobs.BUILDER, {
-      output: { ingest, artDirection, ...(generation ? { generation } : {}) },
-    });
+    await completeStage(jobs.BUILDER, { output: { ingest, artDirection, ...(generation ? { generation } : {}) } }, input);
 
     // PW-207: critical findings in generated sections go back to the writer, at most twice.
-    await startStage(jobs.AUDITOR_1);
+    await startStage(jobs.AUDITOR_1, input);
     let audit = await auditStep(input, runId, 0);
     let rewrites = 0;
     while (!audit.ok && !audit.blocking.length && generation && rewrites < MAX_AUDIT_REWRITES) {
@@ -89,20 +90,21 @@ export async function provisionSite(input: ProvisionInput): Promise<RunOutcome> 
       audit = await auditStep(input, runId, rewrites);
     }
     if (!audit.ok) throw new Error(auditFailure(audit, rewrites));
-    await completeStage(jobs.AUDITOR_1);
+    await completeStage(jobs.AUDITOR_1, {}, input);
 
-    await startStage(jobs.CICD_BUILDER);
+    await startStage(jobs.CICD_BUILDER, input);
     const release = await buildRelease(input, runId);
-    await completeStage(jobs.CICD_BUILDER, {
-      releaseId: release.releaseId,
-      output: { created: release.created, ...(release.applied ? { applied: release.applied } : {}) },
-    });
+    await completeStage(
+      jobs.CICD_BUILDER,
+      { releaseId: release.releaseId, output: { created: release.created, ...(release.applied ? { applied: release.applied } : {}) } },
+      input,
+    );
 
-    await startStage(jobs.AUDITOR_2);
+    await startStage(jobs.AUDITOR_2, input);
     const verified = await verifyReleaseStep(input, runId, release.releaseId);
-    await completeStage(jobs.AUDITOR_2, { releaseId: release.releaseId, output: { verified } });
+    await completeStage(jobs.AUDITOR_2, { releaseId: release.releaseId, output: { verified } }, input);
 
-    await startStage(jobs.DEPLOYMENT);
+    await startStage(jobs.DEPLOYMENT, input);
     let deploy: { live: boolean; held?: string; decision?: string } = await deployRelease(input, release.releaseId, runId);
     const approval = (deploy as { approval?: { token: string; expiresAt: string } }).approval;
     if (approval) {
@@ -116,13 +118,17 @@ export async function provisionSite(input: ProvisionInput): Promise<RunOutcome> 
       hook.dispose();
       deploy = await settleApprovalStep(input, runId, release.releaseId, received === 'expired' ? null : received);
     }
-    await completeStage(jobs.DEPLOYMENT, {
-      releaseId: release.releaseId,
-      output: {
-        ...(deploy.live ? { live: true } : { live: false, held: deploy.held }),
-        ...(deploy.decision ? { approval: deploy.decision } : {}),
+    await completeStage(
+      jobs.DEPLOYMENT,
+      {
+        releaseId: release.releaseId,
+        output: {
+          ...(deploy.live ? { live: true } : { live: false, held: deploy.held }),
+          ...(deploy.decision ? { approval: deploy.decision } : {}),
+        },
       },
-    });
+      input,
+    );
 
     outcome = { ok: true, releaseId: release.releaseId, live: deploy.live, ...(deploy.held ? { held: deploy.held } : {}) };
   } catch (error) {

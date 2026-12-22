@@ -14,6 +14,8 @@ import { requireAdmin } from '@/lib/require-admin';
 import { hasSystemAdminPermission } from '@/lib/rbac';
 import { logSystemAdminAction } from '@/lib/audit-log';
 import { setSystemAdminRole } from '@/lib/admin-role-assignment';
+import { accessChangedSoon, publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -85,6 +87,11 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
       });
     }
 
+    if (result.assigned || result.revoked.length > 0) {
+      publishSoon(topics.admin.rbac, topics.admin.users, topics.admin.user(user.id));
+      // PUSH-8: their claims changed; their sockets ask again.
+      accessChangedSoon(user.id);
+    }
     return NextResponse.json({
       message: result.assigned ? `${who} now holds ${result.role.name}` : `${who} already holds ${result.role.name}`,
       data: { systemAdminId: result.systemAdminId, role: result.role, revoked: result.revoked.map((r) => r.name) },

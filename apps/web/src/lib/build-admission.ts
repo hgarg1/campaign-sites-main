@@ -35,6 +35,9 @@ import { runHasEnded } from '@/lib/build-runs';
 import { getProvisioningLimits } from '@/lib/provisioning-limits';
 import { entitlements, requirePaidStanding } from '@/lib/billing/entitlements';
 import { budgetRefusal, monthlyUsage } from '@/lib/billing/budget';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
+import { buildTopics } from '@/lib/live-tracked';
 
 export { DEFAULT_LIMITS, getProvisioningLimits, LIMITS_CONFIG_KEY, type ProvisioningLimits } from '@/lib/provisioning-limits';
 
@@ -227,10 +230,13 @@ export async function admitRun(input: AdmitRunInput): Promise<AdmissionResult> {
       data: { activeRunId: run.runId },
     });
     await prisma.buildJob.updateMany({ where: { id: { in: Object.values(jobIds) } }, data: { runId: run.runId } });
+    // PUSH-7: the site is building, with its stages queued, and the month's build count grew. Not awaited: routes call this.
+    publishSoon(...buildTopics(websiteId, organizationId), topics.org(organizationId).usage);
     return { ok: true, runId: run.runId };
   } catch (error) {
     logger.error('Could not start a provisioning run', 'provisioning', error, { websiteId });
     await releaseSlot(websiteId, reservation, previousStatus, jobIds);
+    publishSoon(...buildTopics(websiteId, organizationId));
     return refuse(503, 'start_failed', 'The build could not be started. Try again in a moment.');
   }
 }

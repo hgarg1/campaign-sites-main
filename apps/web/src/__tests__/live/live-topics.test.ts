@@ -19,12 +19,15 @@ function sourceFiles(dir: string): string[] {
   return out;
 }
 
-/** The text of each `announceChange(…)` call's arguments and each `topics:` value. */
+/**
+ * The text of each call that names topics (`announceChange`, and the server's `publishSoon`,
+ * `publishChange`), each `topics:` value and each JSX `topics={…}` prop.
+ */
 function topicExpressions(src: string): string[] {
   const out: string[] = [];
-  for (const m of src.matchAll(/announceChange\(|\btopics: /g)) {
+  for (const m of src.matchAll(/\b(?:announceChange|publishSoon|publishChange)\(|\btopics: |\btopics=\{/g)) {
     if (src.slice(Math.max(0, m.index! - 9), m.index).endsWith('function ')) continue;
-    const isCall = m[0].startsWith('announceChange');
+    const isCall = m[0].endsWith('(') || m[0].endsWith('{');
     let depth = isCall ? 1 : 0;
     let i = m.index! + m[0].length;
     const start = i;
@@ -42,6 +45,8 @@ function topicExpressions(src: string): string[] {
   return out;
 }
 
+/** A string that starts like a topic: `'org:…'`, `'admin:…'`, `` `site:${…}` `` and so on. */
+const TOPIC_LITERAL = /['"`](org|site|addition|user|admin|control|notifications|profile|devices)\b[:'"`$]/;
 const HAND_WRITTEN = /`(org|site|addition|user):\$\{|`admin:user:\$\{|'admin:[a-z-]+'/;
 
 describe('topic names (PUSH-2)', () => {
@@ -50,6 +55,7 @@ describe('topic names (PUSH-2)', () => {
     expect(topics.org('o1').team).toBe('org:o1:team');
     expect(topics.site('w1').build).toBe('site:w1:build');
     expect(topics.site('w1').showcase).toBe('site:w1:showcase');
+    expect(topics.site('w1').submissions).toBe('site:w1:submissions');
     expect(topics.addition('a1')).toBe('addition:a1');
     expect(topics.admin.masterTenants).toBe('admin:master-tenants');
     expect(topics.admin.user('u1')).toBe('admin:user:u1');
@@ -84,12 +90,22 @@ describe('topic names (PUSH-2)', () => {
       const rel = relative(SRC, file).split(sep).join('/');
       if (rel === 'lib/live-topics.ts' || rel === 'lib/live/index.ts') continue;
       const src = readFileSync(file, 'utf8');
-      for (const expr of topicExpressions(src)) if (/['"`]/.test(expr)) offenders.push(`${rel}: ${expr.trim().slice(0, 80)}`);
-      if (/from '@\/lib\/live(\/[a-z]+)?'/.test(src)) {
+      for (const expr of topicExpressions(src)) if (TOPIC_LITERAL.test(expr.replace(/\/\/.*$/gm, ''))) offenders.push(`${rel}: ${expr.trim().slice(0, 80)}`);
+      if (/from '@\/lib\/live([/-][a-z]+)?'/.test(src)) {
         const hit = src.match(HAND_WRITTEN);
         if (hit) offenders.push(`${rel}: ${hit[0]}`);
       }
     }
     expect(offenders).toEqual([]);
   });
+
+  it('the guard reads server publishes and JSX props too', () => {
+    const seen = (src: string) => topicExpressions(src).some((e) => TOPIC_LITERAL.test(e));
+    expect(seen("publishSoon('admin:users');")).toBe(true);
+    expect(seen("<Panel topics={['admin:email']} />")).toBe(true);
+    expect(seen('publishSoon(topics.admin.users);')).toBe(false);
+    expect(seen("publishSoon(...(d.status === 'APPROVED' ? [topics.admin.websites] : []));")).toBe(false);
+    expect(seen("announceChange('notifications');")).toBe(true);
+  });
 });
+

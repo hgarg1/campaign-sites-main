@@ -11,6 +11,8 @@ import { getAuthUserId, verifyOrgMember, verifyOrgOwner, writeAuditLog } from '@
 import { checkOrgPolicy } from '@/lib/org-policy';
 import { permissionEntriesError } from '@/lib/member-policy';
 import { checkSystemPolicy } from '@/lib/system-policy';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -100,6 +102,7 @@ export async function PATCH(
       },
     });
 
+    publishSoon(topics.org(params.orgId).roles, topics.org(params.orgId).team);
     return NextResponse.json(updated);
   } catch (e: any) {
     if (e?.code === 'P2002') {
@@ -142,6 +145,7 @@ export async function DELETE(
       extra: { type: 'custom_role.delete', roleId: params.roleId, roleName: existing.name },
     });
 
+    publishSoon(topics.org(params.orgId).roles, topics.org(params.orgId).team);
     return new NextResponse(null, { status: 204 });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

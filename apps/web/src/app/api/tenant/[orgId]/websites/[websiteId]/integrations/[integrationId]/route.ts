@@ -15,6 +15,8 @@ import {
 
 import { HEALTH_RESET, startHealthCheck } from '@/lib/integration-health';
 import { featureGate, isCrmProvider, refusalResponse } from '@/lib/billing/gates';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -73,6 +75,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       await startHealthCheck({ kind: 'website', id: updated.id });
     }
 
+    publishSoon(topics.site(updated.websiteId).integrations);
     return NextResponse.json(serializeIntegration(updated));
   } catch (error) {
     if (error instanceof IntegrationSecretsUnavailableError) {
@@ -106,6 +109,7 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
     if (!result.ok) return result.response;
 
     await prisma.integration.delete({ where: { id: result.integration.id } });
+    publishSoon(topics.site(result.integration.websiteId).integrations);
     return new NextResponse(null, { status: 204 });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

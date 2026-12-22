@@ -7,6 +7,8 @@ import { toPlanInfo } from '@/lib/billing/entitlements';
 import { keyMode, stripeClient, stripeKeyStatus, stripeSecretKey, stripeWebhookSecret } from '@/lib/billing/stripe';
 import { syncCatalog } from '@/lib/billing/stripe-catalog';
 import { stripeTaxStatus } from '@/lib/billing/stripe-tax-status';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -62,6 +64,7 @@ export async function POST() {
       performedBy: auth.userId,
       status: 'success',
     });
+    publishSoon(topics.admin.billing);
     return NextResponse.json(summary);
   } catch (err) {
     logger.error('Stripe catalogue sync failed', 'billing', err);

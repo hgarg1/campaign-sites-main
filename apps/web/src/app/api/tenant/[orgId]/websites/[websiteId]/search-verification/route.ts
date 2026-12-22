@@ -3,6 +3,8 @@ import { revalidateSite } from '@campaignsites/provisioning-core';
 import { prisma } from '@/lib/database';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { parseVerification } from '@/lib/search-verification';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,6 +35,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
       select: { slug: true, liveReleaseId: true, domains: { select: { hostname: true } } },
     });
     if (site.liveReleaseId) await revalidateSite({ slug: site.slug, hostnames: site.domains.map((d) => d.hostname) }, { immediate: true });
+    publishSoon(topics.site(access.website!.id).domains);
     return NextResponse.json({ google, bing });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

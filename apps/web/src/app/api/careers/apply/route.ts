@@ -33,6 +33,7 @@ const toOptionalString = (value: FormDataEntryValue | null) => {
 };
 
 export async function POST(request: NextRequest) {
+  // live: exempt — a public application; no screen lists job applications
   try {
     if (!isDatabaseEnabled()) {
       return NextResponse.json({ error: 'Applications are temporarily unavailable.' }, { status: 503 });

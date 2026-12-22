@@ -38,6 +38,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     }
   }
   try {
+    // live: published by staffAct
     const result = await staffAct({
       id: params.id,
       action,

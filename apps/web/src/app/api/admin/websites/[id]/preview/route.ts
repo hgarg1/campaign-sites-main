@@ -16,6 +16,7 @@ export const dynamic = 'force-dynamic';
  * they stop working when they expire.
  */
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
+  // live: exempt — mints a signed preview link (audited); nothing a screen shows changes
   const auth = await requireAdmin(PREVIEW_CLAIM);
   if (!auth.ok) return auth.error;
 

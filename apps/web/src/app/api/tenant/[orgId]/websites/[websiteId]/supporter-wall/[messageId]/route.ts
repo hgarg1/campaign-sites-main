@@ -5,6 +5,8 @@ import { logger } from '@/lib/logger';
 import { isModerationStatus } from '@/lib/supporter-wall';
 import { authorizeWebsiteRequest } from '@/lib/website-access';
 import { writeAuditLog } from '@/app/api/tenant/auth-utils';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -57,6 +59,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       refreshed = await revalidateLiveFeed(websiteId, 'supporterWall', { immediate: to !== 'APPROVED' });
       if (!refreshed) logger.warn('Could not refresh the supporter wall on the live site', 'render', { websiteId, messageId: current.id });
     }
+    publishSoon(topics.site(websiteId).wall);
     return NextResponse.json({ id: current.id, status: to, changed: true, refreshed });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

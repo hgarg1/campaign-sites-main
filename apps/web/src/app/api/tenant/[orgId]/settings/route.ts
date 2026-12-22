@@ -3,6 +3,8 @@ import { prisma } from '@/lib/database';
 import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { enforceSystemPolicy } from '@/app/api/tenant/auth-utils';
 import { getRequestUserId } from '@/lib/request-session';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -145,6 +147,16 @@ export async function PATCH(req: NextRequest, { params }: { params: { orgId: str
 
     const branding = updated.branding as any;
 
+    // The admin's organization list shows the name, slug and domain, and the parent's list of
+    // children the name and slug: those hear only a change to one of them, not a branding save.
+    const renamed = updated.name !== currentOrg?.name || updated.slug !== currentOrg?.slug;
+    const listed = renamed || updated.customDomain !== currentOrg?.customDomain;
+    publishSoon(
+      topics.org(params.orgId).settings,
+      topics.org(params.orgId).profile,
+      ...(listed ? [topics.admin.organizations] : []),
+      ...(renamed && updated.parentId ? [topics.org(updated.parentId).hierarchy] : []),
+    );
     return NextResponse.json({
       name: updated.name,
       slug: updated.slug,

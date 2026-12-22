@@ -139,13 +139,16 @@ function close(reason: string) {
 function onClosed(code: number, reachedReady: boolean) {
   if (code === 4401) {
     stopped = true;
+    // Signed out (in another tab, or the session was ended): each page loads once now, meets its
+    // 401 and says so, rather than showing a live page whose buttons fail until its next poll.
+    listeners.forEach((l) => l.onChange());
     return;
   }
   if (!listeners.size || !visible()) return;
   // A renew only from a socket that worked (a server closing at once would otherwise loop), and
   // spread, so tabs that came together don't stay together.
   if (code === 4000 && reachedReady) return later(jitter());
-  if (code === 4403) return later(jitter() / 3);
+  if (code === 4403) return later(jitter());
   if (code === 1013) return later(SOCKET_MS.busDown + jitter(), true);
   later(backoff());
 }

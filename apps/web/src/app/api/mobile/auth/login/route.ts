@@ -21,6 +21,8 @@ import { clientIp } from '@/lib/auth-throttle';
 import { checkPasswordSignIn } from '@/lib/password-sign-in';
 import { issueMobileSession, readDeviceInput } from '@/lib/mobile-sign-in';
 import { logger } from '@/lib/logger';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -59,7 +61,11 @@ export async function POST(request: NextRequest) {
         { status: 403 }
       );
     }
-    return NextResponse.json(await issueMobileSession({ user: outcome.user, method: 'password', device }));
+    const session = await issueMobileSession({ user: outcome.user, method: 'password', device });
+    // The phone is a new device on its devices lists; the sign-in was stamped (lib/password-sign-in),
+    // which the admin's user page and list show.
+    publishSoon(topics.user(outcome.user.id).devices, topics.admin.user(outcome.user.id));
+    return NextResponse.json(session);
   } catch (error) {
     logger.error('Mobile sign-in failed with exception', 'auth', error);
     return NextResponse.json({ error: 'Sign-in failed. Please try again.' }, { status: 500 });

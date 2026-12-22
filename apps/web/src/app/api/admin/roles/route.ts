@@ -8,6 +8,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/database';
 import { hasSystemAdminPermission } from '@/lib/rbac';
 import { getRequestUserId } from '@/lib/request-session';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -97,6 +99,7 @@ export async function POST(request: NextRequest) {
       }
     });
 
+    publishSoon(topics.admin.rbac);
     return NextResponse.json(role, { status: 201 });
   } catch (error) {
     console.error('Failed to create role:', error);

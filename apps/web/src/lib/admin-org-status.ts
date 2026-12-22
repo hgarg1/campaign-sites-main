@@ -71,6 +71,8 @@ export async function changeOrganizationStatus(input: {
     },
   });
   if (count !== 1) return { ok: false, status: 409, error: CHANGED_FIRST };
+  // PUSH-8: no re-ticket. Members of a suspended or deactivated organization keep their portal
+  // access (the status stops its sites, not its members), so their live grant is unchanged.
 
   await logSystemAdminAction({
     action: rule.audit,

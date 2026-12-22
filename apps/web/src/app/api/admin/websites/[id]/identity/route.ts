@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/require-admin';
 import { getIdentity, setIdentity } from '@/lib/site-identity';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,5 +25,6 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   if (evidence.length < 5) return NextResponse.json({ error: 'Say how the candidate was confirmed (a filing, a call)' }, { status: 400 });
   const result = await setIdentity(params.id, body.confirmed, { userId: auth.userId, evidence });
   if (!result) return NextResponse.json({ error: 'Website not found' }, { status: 404 });
+  if (result.changed) publishSoon(topics.site(params.id).all, topics.admin.websites);
   return NextResponse.json(result);
 }

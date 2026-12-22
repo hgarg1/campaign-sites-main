@@ -4,6 +4,8 @@ import { hasSystemAdminPermission } from '@/lib/rbac';
 import { prisma } from '@/lib/database';
 import { logSystemAdminAction } from '@/lib/audit-log';
 import { passwordPolicyRequirementText } from '@/lib/password-policy';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 import {
   defaultSecurityConfig,
   getSecurityConfig,
@@ -90,5 +92,6 @@ export async function PUT(request: NextRequest) {
     performedBy: auth.userId,
     status: 'success',
   });
+  publishSoon(topics.admin.settings);
   return NextResponse.json(await view(auth.userId, after));
 }

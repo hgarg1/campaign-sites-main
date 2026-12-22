@@ -1,7 +1,7 @@
 import 'server-only';
 import { waitUntil } from '@vercel/functions';
 import { prisma } from './database';
-import { publishChange } from './live-bus';
+import { accessChanged, liveBusOn, publishChange, sessionEnded } from './live-bus';
 import { additionTopics } from './live-topics';
 
 /**
@@ -38,6 +38,61 @@ export function additionChanged(additionId: string, websiteId?: string | null): 
         (await prisma.additionRequest.findUnique({ where: { id: additionId }, select: { websiteId: true } }).catch(() => null))?.websiteId ??
         null;
       await publishChange(...additionTopics(additionId, site));
+    })(),
+  );
+}
+
+/*
+ * PUSH-8: access that ends or shrinks closes sockets at once, after the write commits and only
+ * when something changed. A socket that hears `control:session-ended:<its session>` closes with
+ * 4401 and its client stops; one that hears `control:access-changed:<its person>` closes with
+ * 4403, and its client asks for a new ticket, which is checked afresh (401 if the person can no
+ * longer sign in, else a grant for what they have now). The socket's `listening` set goes with it,
+ * so nothing needs pruning.
+ */
+
+/** The most people one change re-tickets at once (a role's holders). Past it, each screen's own checks still hold. */
+export const ACCESS_FANOUT_LIMIT = 5_000;
+
+/** A session ended (sign-out, a phone signed out): its sockets close (4401). Key from `webSessionKey` or `deviceSessionKey`. */
+export function endSession(sessionKey: string | null | undefined): Promise<void> {
+  if (!sessionKey) return Promise.resolve();
+  return keepAlive(sessionEnded(sessionKey));
+}
+
+/** These people's access ended or shrank: each one's sockets close (4403) and ask again. */
+export function accessChangedSoon(...userIds: (string | null | undefined)[]): Promise<void> {
+  const ids = [...new Set(userIds.filter((id): id is string => typeof id === 'string' && id.length > 0))];
+  if (ids.length === 0) return Promise.resolve();
+  return keepAlive(Promise.all(ids.map((id) => accessChanged(id))));
+}
+
+/**
+ * The people holding a system admin role, for `accessChangedSoon`: read before the role is
+ * deleted (its assignments go with it), or after its permissions change. Bounded; never throws
+ * (empty without a bus, or when the lookup fails).
+ */
+export async function adminRoleHolderIds(roleId: string): Promise<string[]> {
+  if (!liveBusOn()) return [];
+  try {
+    const admins = await prisma.systemAdmin.findMany({
+      where: { isActive: true, roleAssignments: { some: { roleId } } },
+      select: { userId: true },
+      take: ACCESS_FANOUT_LIMIT,
+    });
+    return admins.map((a) => a.userId);
+  } catch {
+    return [];
+  }
+}
+
+/** A system admin role's permissions changed: each active holder's sockets ask again. The lookup runs after the response. */
+export function roleHoldersAccessChanged(roleId: string): Promise<void> {
+  if (!liveBusOn()) return Promise.resolve();
+  return keepAlive(
+    (async () => {
+      const ids = await adminRoleHolderIds(roleId);
+      await Promise.all(ids.map((id) => accessChanged(id)));
     })(),
   );
 }

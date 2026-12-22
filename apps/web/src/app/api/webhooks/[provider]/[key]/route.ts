@@ -16,6 +16,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   try {
     const rawBody = await readBodyLimited(req, MAX_BODY_BYTES);
     if (rawBody === null) return NextResponse.json({ error: 'Too large' }, { status: 413 });
+    // live: published by receiveWebhook (the organization's contributions and the integration's last receipt)
     const result = await receiveWebhook({ provider: params.provider, key: params.key, headers: req.headers, rawBody, search: req.nextUrl.searchParams });
     return NextResponse.json(result.body, { status: result.status });
   } catch {

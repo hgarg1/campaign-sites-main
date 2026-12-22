@@ -3,6 +3,8 @@ import { prisma } from '@/lib/database';
 import { isDatabaseEnabled } from '@/lib/runtime-config';
 import { getRequestUserId } from '@/lib/request-session';
 import { effectiveWhiteLabel } from '@/lib/billing/gates';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -157,6 +159,12 @@ export async function PATCH(req: NextRequest, { params }: { params: { orgId: str
       },
     });
 
+    publishSoon(
+      topics.org(params.orgId).profile,
+      topics.org(params.orgId).settings,
+      topics.admin.organizations,
+      ...(updated.parentId ? [topics.org(updated.parentId).hierarchy] : []),
+    );
     return NextResponse.json(updated);
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

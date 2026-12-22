@@ -95,6 +95,7 @@ export async function GET(_request: NextRequest, { params }: { params: { key: st
 }
 
 export async function POST(request: NextRequest, { params }: { params: { key: string } }) {
+  // live: exempt — renders a preview; nothing stored changes
   const auth = await requireAdmin(CLAIM);
   if (!auth.ok) return auth.error;
   const body = (await request.json().catch(() => null)) as unknown;

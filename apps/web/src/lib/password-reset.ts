@@ -124,7 +124,7 @@ export async function findUsableResetToken(raw: string): Promise<{ id: string; u
 }
 
 export type ResetResult =
-  | { ok: true }
+  | { ok: true; userId: string }
   | { ok: false; reason: 'invalid_link' }
   | { ok: false; reason: 'weak_password' | 'whitespace' | 'reused' };
 
@@ -160,5 +160,5 @@ export async function resetPasswordWithToken(raw: string, newPassword: string): 
   // Every earlier session is now refused (issued before passwordChangedAt); tell the owner.
   const owner = await prisma.user.findUnique({ where: { id: token.userId }, select: { email: true, name: true } });
   if (owner) await notifyPasswordChanged(owner, 'reset', now);
-  return { ok: true };
+  return { ok: true, userId: token.userId };
 }

@@ -93,6 +93,9 @@ const handlers = new Set<(topics: string[], at: number) => void>();
 const downHandlers = new Set<() => void>();
 let subscribed: Promise<boolean> | null = null;
 
+/** Whether there is a bus to publish on (`LIVE_REDIS_URL`, or a test's transport): a lookup only for a publish can be skipped without one. */
+export const liveBusOn = (): boolean => bus() !== null;
+
 function bus(): LiveTransport | null {
   if (transport === undefined) {
     const url = process.env.LIVE_REDIS_URL;
@@ -125,7 +128,14 @@ async function send(t: LiveTransport, batch: string[]): Promise<void> {
     try {
       await withTimeout(t.publish(JSON.stringify({ topics: chunk, at: Date.now() } satisfies LiveMessage)));
     } catch (e) {
-      logger.warn('Live bus publish skipped', 'live-bus', { topics: chunk.length, error: e instanceof Error ? e.message : String(e) });
+      // The rest is skipped too: a bus that failed one chunk would make every caller sharing this
+      // flush wait a timeout per chunk. The screens catch up on their safety poll.
+      try {
+        logger.warn('Live bus publish skipped', 'live-bus', { topics: batch.length - i, error: e instanceof Error ? e.message : String(e) });
+      } catch {
+        // Never let logging hold up the flush.
+      }
+      return;
     }
   }
 }
@@ -148,7 +158,7 @@ export function publishChange(...list: string[]): Promise<void> {
         const batch = [...pending];
         pending = new Set();
         flush = null;
-        void send(t, batch).then(resolve);
+        void send(t, batch).finally(resolve);
       }, COALESCE_MS);
     });
   }

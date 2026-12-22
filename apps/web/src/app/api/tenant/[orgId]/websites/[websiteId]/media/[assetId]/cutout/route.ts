@@ -7,6 +7,8 @@ import { ASSET_SELECT, MediaRejected } from '@/lib/site-media';
 import { cutoutInput, cutoutProvider, CutoutUnavailable, MAX_CUTOUTS_PER_SITE, processCutout } from '@/lib/cutout';
 import { entitlements, requireFeature, requireLimit, requirePaidStanding } from '@/lib/billing/entitlements';
 import { countStorageBytes, refusalResponse, withinLimit } from '@/lib/billing/gates';
+import { publishSoon } from '@/lib/live-publish';
+import { topics } from '@/lib/live-topics';
 
 export const dynamic = 'force-dynamic';
 
@@ -80,6 +82,8 @@ export async function POST(_req: NextRequest, { params }: Params) {
       action: 'website.media.cutout',
       extra: { websiteId, assetId: asset.id, sourceAssetId: source.id, provider: provider.name },
     });
+    // The org's storage use. The media library itself has no live topic.
+    publishSoon(topics.org(params.orgId).usage);
     return NextResponse.json({ asset, src: `asset:${asset.id}` }, { status: 201 });
   } catch (e) {
     if (e instanceof CutoutUnavailable) return NextResponse.json({ error: e.message }, { status: 502 });
