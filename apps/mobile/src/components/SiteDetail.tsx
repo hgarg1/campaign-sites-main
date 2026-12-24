@@ -4,6 +4,7 @@ import type { PreviewLink, SiteRelease, SiteReleases } from '@campaignsites/api-
 import { topics } from '@campaignsites/api-types/live-topics';
 import { AREA, SIGN, STAGE } from '@campaignsites/design-tokens';
 import { Button, Card, Field, Heading, KeyboardSafe, T, usePageStyle } from '@/components/ui';
+import { Loading } from '@/components/Loading';
 import { SiteStatus, StatusChip } from '@/components/status';
 import { apiUrl } from '@/lib/config';
 import { failedWith, isRefusal, useLiveRefresh, type Loader } from '@/lib/live-load';
@@ -534,7 +535,7 @@ export function SiteDetail({ id }: { id: string }) {
             />
           </View>
         ) : !data ? (
-          <T tone="secondary">Loading…</T>
+          <Loading shape="detail" label="Loading the site" />
         ) : (
           <>
             {waiting && !confirm ? (

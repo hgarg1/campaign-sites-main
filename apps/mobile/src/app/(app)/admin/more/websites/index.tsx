@@ -9,6 +9,7 @@ import { AsOf } from '@/components/AsOf';
 import { WebsiteStanding, standingWord } from '@/components/AdminStatus';
 import { StatusChip } from '@/components/status';
 import { Card, Chevron, Field, Heading, KeyboardSafe, T, Tap, usePageStyle, useScreenEdges } from '@/components/ui';
+import { Loading } from '@/components/Loading';
 import { TryAgain } from '@/components/TryAgain';
 import { useAdminLoad } from '@/lib/admin-load';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -69,7 +70,7 @@ export default function AdminWebsites() {
             clearButtonMode="while-editing"
           />
           {load.status === 'loading' ? (
-            <T tone="secondary">Loading websites…</T>
+            <Loading shape="rows" count={6} label="Loading websites" />
           ) : load.status === 'error' ? (
             <Card>
               <Heading emoji={SIGN.warning} tone="danger" role="alert">

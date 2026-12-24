@@ -16,6 +16,7 @@ import {
   usePageStyle,
   useScreenEdges,
 } from '@/components/ui';
+import { Loading } from '@/components/Loading';
 import { AsOf } from '@/components/AsOf';
 import { ProposalDetail } from '@/components/ProposalDetail';
 import { SiteDetail } from '@/components/SiteDetail';
@@ -258,7 +259,7 @@ export default function Activity() {
       ) : null}
 
       {list.status === 'loading' ? (
-        <T tone="secondary">Loading…</T>
+        <Loading count={4} label="Loading activity" />
       ) : list.status === 'error' ? (
         <Heading emoji={SIGN.warning} tone="danger" role="alert">
           {list.message}

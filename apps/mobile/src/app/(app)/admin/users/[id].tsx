@@ -9,6 +9,7 @@ import { AsOf } from '@/components/AsOf';
 import { UserStatus } from '@/components/AdminStatus';
 import { ReasonSheet, type ReasonSheetProps } from '@/components/ReasonSheet';
 import { Button, Card, Chevron, Heading, KeyboardSafe, T, Tap, usePageStyle, useScreenEdges } from '@/components/ui';
+import { Loading } from '@/components/Loading';
 import { TryAgain } from '@/components/TryAgain';
 import { OpenInPortal } from '@/components/OpenInPortal';
 import { ApiError } from '@/lib/api';
@@ -156,7 +157,7 @@ export default function AdminUser() {
           }
         >
           {load.status === 'loading' ? (
-            <T tone="secondary">Loading…</T>
+            <Loading shape="detail" label="Loading the user" />
           ) : load.status === 'error' ? (
             <Card>
               <Heading emoji={SIGN.warning} tone="danger" role="alert">

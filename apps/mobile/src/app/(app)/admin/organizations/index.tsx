@@ -8,6 +8,7 @@ import { topics } from '@campaignsites/api-types/live-topics';
 import { AsOf } from '@/components/AsOf';
 import { OrgStatus } from '@/components/AdminStatus';
 import { Card, Chevron, Field, Heading, KeyboardSafe, T, Tap, usePageStyle, useScreenEdges } from '@/components/ui';
+import { Loading } from '@/components/Loading';
 import { TryAgain } from '@/components/TryAgain';
 import { WorkspaceHeader } from '@/components/WorkspaceHeader';
 import { useAdminLoad } from '@/lib/admin-load';
@@ -76,7 +77,7 @@ export default function AdminOrganizations() {
             clearButtonMode="while-editing"
           />
           {load.status === 'loading' ? (
-            <T tone="secondary">Loading organizations…</T>
+            <Loading shape="rows" count={6} label="Loading organizations" />
           ) : load.status === 'error' ? (
             <Card>
               <Heading emoji={SIGN.warning} tone="danger" role="alert">

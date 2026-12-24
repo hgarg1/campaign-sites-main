@@ -1,8 +1,9 @@
 import { useEffect } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Platform, ScrollView, View } from 'react-native';
+import { AccessibilityInfo, Platform, ScrollView, View } from 'react-native';
 import { Tabs } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ADMIN, AREA, SIGN } from '@campaignsites/design-tokens';
+import { Loading } from '@/components/Loading';
 import { TabEmoji, useTabBar } from '@/components/TabBar';
 import { Button, Emoji, T, usePageStyle } from '@/components/ui';
 import { leaveAdmin, useAdminAccess } from '@/lib/admin-access';
@@ -93,7 +94,7 @@ function LockCover({ lock, loading }: { lock: ReturnType<typeof useAdminLock>; l
       <ScrollView contentContainerStyle={[page, { flexGrow: 1, justifyContent: 'center', alignItems: 'center' }]}>
         {lock.state === 'open' ? (
           loading ? (
-            <ActivityIndicator color={t.colors.accent} accessibilityLabel="Loading" />
+            <Loading shape="mark" label="Loading platform admin" />
           ) : (
             // Open but away: the app switcher's snapshot shows the workspace's mark and nothing else.
             <Emoji size={36}>{ADMIN.portal}</Emoji>

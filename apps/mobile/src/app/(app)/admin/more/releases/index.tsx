@@ -10,6 +10,7 @@ import { PLATFORM, ReleaseStatus } from '@/components/AdminStatus';
 import { buildRowLabel, buildTitle, started, submissionRowLabel, submissionTitle } from '@/lib/admin-releases';
 import { Choice, Choices } from '@/components/Choices';
 import { Card, Chevron, Heading, T, Tap, usePageStyle, useScreenEdges } from '@/components/ui';
+import { Loading } from '@/components/Loading';
 import { TryAgain } from '@/components/TryAgain';
 import { useAdminLoad } from '@/lib/admin-load';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -68,7 +69,7 @@ export default function AdminReleases() {
           <Choice label="Android" selected={platform === 'android'} track="admin_releases.android" onPress={() => ((chosen.current = true), setPlatform('android'))} />
         </Choices>
         {load.status === 'loading' ? (
-          <T tone="secondary">Loading…</T>
+          <Loading shape="rows" count={6} label="Loading app releases" />
         ) : load.status === 'error' ? (
           <Card>
             <Heading emoji={SIGN.warning} tone="danger" role="alert">
@@ -96,39 +97,46 @@ export default function AdminReleases() {
                 Mobile App Operations on the web.
               </Heading>
             ) : null}
-            {switching ? (
-              <T kind="footnote" tone="caption">
-                Loading…
-              </T>
-            ) : load.data.items.length === 0 ? (
-              <T tone="secondary">{`No ${what} reported yet.`}</T>
-            ) : (
-              <Card style={{ gap: 0, paddingVertical: t.space(1) }}>
-                {load.data.kind === 'builds'
-                  ? load.data.items.map((b, i) => (
-                      <Row key={b.id} first={i === 0} label={buildRowLabel(b)} onPress={() => open(b.id, 'builds')}>
-                        <T kind="headline">{buildTitle(b)}</T>
-                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: t.space(2), paddingTop: 2 }}>
-                          <ReleaseStatus status={b.status} inRow />
-                          <T kind="footnote" tone="caption">
-                            {started(b.startedAt)}
-                          </T>
-                        </View>
-                      </Row>
-                    ))
-                  : load.data.items.map((s, i) => (
-                      <Row key={s.id} first={i === 0} label={submissionRowLabel(s)} onPress={() => open(s.id, 'submissions')}>
-                        <T kind="headline">{submissionTitle(s)}</T>
-                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: t.space(2), paddingTop: 2 }}>
-                          <ReleaseStatus status={s.status} inRow />
-                          <T kind="footnote" tone="caption">
-                            {started(s.startedAt)}
-                          </T>
-                        </View>
-                      </Row>
-                    ))}
-              </Card>
-            )}
+            {/* A new choice on its way: what is shown stays, dimmed, with a small loader above it. */}
+            {switching ? <Loading shape="inline" label="Loading app releases" /> : null}
+            <View
+              style={switching ? { opacity: 0.45 } : undefined}
+              pointerEvents={switching ? 'none' : 'auto'}
+              importantForAccessibility={switching ? 'no-hide-descendants' : 'auto'}
+              accessibilityElementsHidden={switching}
+            >
+              {load.data.items.length === 0 ? (
+                switching ? null : (
+                  <T tone="secondary">{`No ${what} reported yet.`}</T>
+                )
+              ) : (
+                <Card style={{ gap: 0, paddingVertical: t.space(1) }}>
+                  {load.data.kind === 'builds'
+                    ? load.data.items.map((b, i) => (
+                        <Row key={b.id} first={i === 0} label={buildRowLabel(b)} onPress={() => open(b.id, 'builds')}>
+                          <T kind="headline">{buildTitle(b)}</T>
+                          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: t.space(2), paddingTop: 2 }}>
+                            <ReleaseStatus status={b.status} inRow />
+                            <T kind="footnote" tone="caption">
+                              {started(b.startedAt)}
+                            </T>
+                          </View>
+                        </Row>
+                      ))
+                    : load.data.items.map((s, i) => (
+                        <Row key={s.id} first={i === 0} label={submissionRowLabel(s)} onPress={() => open(s.id, 'submissions')}>
+                          <T kind="headline">{submissionTitle(s)}</T>
+                          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: t.space(2), paddingTop: 2 }}>
+                            <ReleaseStatus status={s.status} inRow />
+                            <T kind="footnote" tone="caption">
+                              {started(s.startedAt)}
+                            </T>
+                          </View>
+                        </Row>
+                      ))}
+                </Card>
+              )}
+            </View>
             {load.data.more && !switching ? (
               <T kind="footnote" tone="caption">
                 The latest 25. Older ones are on the web, under Mobile App Operations.

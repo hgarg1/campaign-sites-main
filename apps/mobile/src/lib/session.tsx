@@ -39,7 +39,21 @@ type SessionContext = {
   signInWithPasskey: () => Promise<void>;
   signOut: () => Promise<void>;
   refreshMe: () => Promise<Me | null>;
+  /**
+   * The stored session has been read: signed in from it, or signed out. The app knows where to go,
+   * and the preloader (components/Preloader) gives way. Who the person is (`me`) may still be on its
+   * way: the screens show their own loaders for that, or `meProblem`.
+   */
+  restored: boolean;
+  /**
+   * The last attempt to learn who the person is failed (`refreshMe`): offline, or the server's
+   * error. Screens waiting on `me` say so, with a retry, instead of loading for ever. Cleared by an
+   * answer.
+   */
+  meProblem: MeProblem | null;
 };
+
+export type MeProblem = { offline: boolean; message: string };
 
 const Ctx = createContext<SessionContext | null>(null);
 
@@ -51,6 +65,8 @@ function tokenHolder() {
 
 export function SessionProvider({ children, apiOverride }: { children: ReactNode; apiOverride?: Api }) {
   const [state, setState] = useState<State>({ status: 'loading' });
+  const [meProblem, setMeProblem] = useState<MeProblem | null>(null);
+  const restored = state.status !== 'loading';
   const [holder] = useState(tokenHolder);
 
   const forget = useCallback(async (notice?: string) => {
@@ -62,6 +78,7 @@ export function SessionProvider({ children, apiOverride }: { children: ReactNode
     // Signed out at once: the screens go now, not after the store answers (each would otherwise
     // draw its own 401 as an error meanwhile).
     setState({ status: 'signedOut', notice });
+    setMeProblem(null);
     await deleteSecure(SESSION_KEY).catch(() => undefined);
   }, [holder]);
 
@@ -84,10 +101,15 @@ export function SessionProvider({ children, apiOverride }: { children: ReactNode
     try {
       const me = await api.get<Me>('/api/auth/me');
       setState((s) => (s.status === 'signedIn' ? { ...s, me } : s));
+      setMeProblem(null);
       return me;
     } catch (e) {
       // Offline: keep the session and what was loaded. A 401 has already signed out.
-      if (e instanceof ApiError && e.status === 0) return null;
+      if (e instanceof ApiError && e.status === 0) {
+        setMeProblem({ offline: true, message: e.message });
+        return null;
+      }
+      if (!(e instanceof ApiError && e.status === 401)) setMeProblem({ offline: false, message: e instanceof Error ? e.message : 'Couldn’t load your account.' });
       throw e;
     }
   }, [api]);
@@ -169,8 +191,8 @@ export function SessionProvider({ children, apiOverride }: { children: ReactNode
   }, [api, forget, holder]);
 
   const value = useMemo(
-    () => ({ state, api, signInWithPassword, signInWithPasskey, signOut, refreshMe }),
-    [state, api, signInWithPassword, signInWithPasskey, signOut, refreshMe],
+    () => ({ state, api, signInWithPassword, signInWithPasskey, signOut, refreshMe, restored, meProblem }),
+    [state, api, signInWithPassword, signInWithPasskey, signOut, refreshMe, restored, meProblem],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

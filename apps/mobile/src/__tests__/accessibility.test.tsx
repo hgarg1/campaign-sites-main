@@ -77,8 +77,22 @@ describe('accessibility rules', () => {
   });
 
   it('screens and sheets follow Reduce Motion', () => {
-    const layout = SOURCES.find((s) => s.path === 'app/(app)/_layout.tsx')!.text;
-    expect(layout).toMatch(/animation: reduceMotion \? 'fade' : 'default'/);
+    // Every stack takes its push from one place, which fades under Reduce Motion (lib/motion, checked in motion.test).
+    const stacks = SOURCES.filter((s) => /<Stack\b/.test(s.text) && s.path.endsWith('_layout.tsx') && s.path !== 'app/_layout.tsx');
+    expect(stacks.map((s) => s.path).sort()).toEqual([
+      'app/(app)/_layout.tsx',
+      'app/(app)/admin/more/_layout.tsx',
+      'app/(app)/admin/organizations/_layout.tsx',
+      'app/(app)/admin/users/_layout.tsx',
+    ]);
+    for (const { text } of stacks) {
+      expect(text).toContain('const motion = useStackMotion();');
+      expect(text).toContain('...motion,');
+    }
+    const root = SOURCES.find((s) => s.path === 'app/_layout.tsx')!.text;
+    expect(root).toContain('...rootMotion(reduceMotion)');
+    // And both tab bars, from the one they share.
+    expect(SOURCES.find((s) => s.path === 'components/TabBar.tsx')!.text).toContain('...tabMotion(reduceMotion, rail)');
     const sheet = SOURCES.find((s) => s.path === 'components/WorkspaceHeader.tsx')!.text;
     // A sized sheet on a wide window always fades; a phone's slides unless Reduce Motion is on.
     expect(sheet).toMatch(/animationType=\{reduceMotion( \|\| sized)? \? 'fade' : 'slide'\}/);

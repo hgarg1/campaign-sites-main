@@ -9,6 +9,7 @@ import { AsOf } from '@/components/AsOf';
 import { RunOutcome, StageStatus, stageWord } from '@/components/AdminStatus';
 import { Titled } from '@/components/HeaderTitle';
 import { Card, Chevron, Heading, T, Tap, usePageStyle, useScreenEdges } from '@/components/ui';
+import { Loading } from '@/components/Loading';
 import { TryAgain } from '@/components/TryAgain';
 import { dollars, OUTCOME_WORD, SOURCE_WORD, took } from '@/lib/admin-builds';
 import { useAdminAccess } from '@/lib/admin-access';
@@ -79,7 +80,7 @@ export default function AdminBuild() {
       />
       <ScrollView contentContainerStyle={page} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={t.colors.accent} />}>
         {load.status === 'loading' ? (
-          <T tone="secondary">Loading…</T>
+          <Loading shape="detail" label="Loading the build" />
         ) : load.status === 'error' ? (
           <Card>
             <Heading emoji={SIGN.warning} tone="danger" role="alert">

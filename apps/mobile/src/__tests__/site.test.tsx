@@ -148,7 +148,8 @@ describe('a site', () => {
     await fireEvent.press(await screen.findByLabelText('Open site'));
     expect(open).toHaveBeenCalledWith('https://janeforsenate.org');
     expect(screen.getByLabelText('Share link')).toBeTruthy();
-    expect(screen.getByText('Loading…')).toBeTruthy();
+    // Its versions are still on the way: the shared loader holds their place (components/Loading).
+    expect(screen.getByLabelText('Loading the site')).toBeTruthy();
   });
 
   it('says what its address shows in maintenance, suspended or archived, and opens the maintenance page (MOB-37)', async () => {

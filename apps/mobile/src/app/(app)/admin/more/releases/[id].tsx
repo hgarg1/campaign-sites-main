@@ -8,6 +8,7 @@ import { AsOf } from '@/components/AsOf';
 import { ReleaseStatus } from '@/components/AdminStatus';
 import { Titled } from '@/components/HeaderTitle';
 import { Button, Card, Chevron, Heading, T, Tap, usePageStyle, useScreenEdges } from '@/components/ui';
+import { Loading } from '@/components/Loading';
 import { TryAgain } from '@/components/TryAgain';
 import { useAdminLoad } from '@/lib/admin-load';
 import { buildTitle, distributionWord, STATUS_WORD, submissionTitle } from '@/lib/admin-releases';
@@ -64,7 +65,7 @@ export default function AdminRelease() {
       />
       <ScrollView contentContainerStyle={page} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={t.colors.accent} />}>
         {load.status === 'loading' ? (
-          <T tone="secondary">Loading…</T>
+          <Loading shape="detail" label="Loading the release" />
         ) : load.status === 'error' ? (
           <Card>
             <Heading emoji={SIGN.warning} tone="danger" role="alert">

@@ -86,7 +86,11 @@ export function KeyboardSafe({ children }: { children: ReactNode }) {
   if (Platform.OS !== 'android') return <>{children}</>;
   return (
     // Touches outside what it holds reach what is behind it (a sheet's dimmed backdrop).
-    <KeyboardAvoidingView behavior="padding" style={styles.fill} pointerEvents="box-none">
+    // It always takes its parent's full width. Inside a centring parent (a sheet
+    // on a tablet) it would otherwise shrink to its content, and a card's
+    // `width: '100%'` would then measure against nothing: the content was laid
+    // out page-wide and cut off on both sides of the 540 dp card.
+    <KeyboardAvoidingView behavior="padding" style={[styles.fill, { alignSelf: 'stretch' }]} pointerEvents="box-none">
       {children}
     </KeyboardAvoidingView>
   );

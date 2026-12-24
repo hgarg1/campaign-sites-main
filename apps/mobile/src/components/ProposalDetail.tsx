@@ -3,6 +3,7 @@ import { RefreshControl, ScrollView, View } from 'react-native';
 import type { CastVote, ProposalDetail as ProposalData } from '@campaignsites/api-types';
 import { SIGN, STAGE } from '@campaignsites/design-tokens';
 import { Button, Card, Field, Heading, KeyboardSafe, T, usePageStyle } from '@/components/ui';
+import { Loading } from '@/components/Loading';
 import { StatusChip } from '@/components/status';
 import { topics } from '@campaignsites/api-types/live-topics';
 import { failedWith, isRefusal, useLiveRefresh, type Loader } from '@/lib/live-load';
@@ -117,7 +118,7 @@ export function ProposalDetail({
   if (load.status === 'loading') {
     return (
       <View style={page}>
-        <T tone="secondary">Loading…</T>
+        <Loading shape="detail" label="Loading the proposal" />
       </View>
     );
   }

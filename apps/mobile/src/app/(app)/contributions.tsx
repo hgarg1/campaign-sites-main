@@ -4,6 +4,7 @@ import type { MobileContribution, MobileContributions } from '@campaignsites/api
 import { topics } from '@campaignsites/api-types/live-topics';
 import { SIGN } from '@campaignsites/design-tokens';
 import { Button, Card, Emoji, Heading, T, Tap, usePageStyle } from '@/components/ui';
+import { Loading } from '@/components/Loading';
 import { apiUrl } from '@/lib/config';
 import { failedWith, isRefusal, useLiveRefresh, type Loader } from '@/lib/live-load';
 import { ago } from '@/lib/open-target';
@@ -114,7 +115,7 @@ export default function Contributions() {
         </Heading>
       ) : null}
       {load.status === 'loading' ? (
-        <T tone="secondary">Loading…</T>
+        <Loading shape="rows" label="Loading contributions" />
       ) : load.status === 'error' ? (
         <View style={{ gap: t.space(2) }}>
           <Heading emoji={SIGN.warning} kind="body" tone="danger" role="alert">

@@ -8,6 +8,7 @@ import { topics } from '@campaignsites/api-types/live-topics';
 import { AsOf } from '@/components/AsOf';
 import { UserStatus } from '@/components/AdminStatus';
 import { Card, Chevron, Field, Heading, KeyboardSafe, T, Tap, usePageStyle, useScreenEdges } from '@/components/ui';
+import { Loading } from '@/components/Loading';
 import { TryAgain } from '@/components/TryAgain';
 import { WorkspaceHeader } from '@/components/WorkspaceHeader';
 import { useAdminLoad } from '@/lib/admin-load';
@@ -73,7 +74,7 @@ export default function AdminUsers() {
             clearButtonMode="while-editing"
           />
           {load.status === 'loading' ? (
-            <T tone="secondary">Loading users…</T>
+            <Loading shape="rows" count={6} label="Loading users" />
           ) : load.status === 'error' ? (
             <Card>
               <Heading emoji={SIGN.warning} tone="danger" role="alert">

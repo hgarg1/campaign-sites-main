@@ -5,8 +5,8 @@
  * cost; the website opens from there, and a website's last build opens
  * here. Read only; the model calls' text stays on the web.
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { AccessibilityInfo } from 'react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { AccessibilityInfo, StyleSheet } from 'react-native';
 import type { MobileAdminBuildRun, MobileAdminBuildRunDetail, MobileAdminBuildRunList, MobileAdminMe } from '@campaignsites/api-types';
 import { AdminAccessProvider, allowedAreas } from '@/lib/admin-access';
 import { ApiError } from '@/lib/api';
@@ -145,6 +145,39 @@ describe('the list', () => {
     await fireEvent.press(screen.getByLabelText('Failed'));
     await waitFor(() => expect(mockGet).toHaveBeenCalledWith('/api/mobile/admin/builds?show=failed'));
     await waitFor(() => expect(announce).toHaveBeenLastCalledWith('2 failed builds.'));
+  });
+
+  it('a first load holds its place with the loader; a new choice keeps the list shown, dimmed, under a small one', async () => {
+    let failed: (v: MobileAdminBuildRunList) => void = () => undefined;
+    let first: (v: MobileAdminBuildRunList) => void = () => undefined;
+    mockGet.mockImplementation(async (path: string) => {
+      if (path === '/api/mobile/admin/me') return BUILDS_ONLY;
+      if (path === '/api/mobile/admin/builds?show=all') return new Promise((res) => (first = res));
+      if (path === '/api/mobile/admin/builds?show=failed') return new Promise((res) => (failed = res));
+      throw new Error(`unexpected ${path}`);
+    });
+    await wrap(<AdminBuilds />);
+    expect(await screen.findByLabelText('Loading builds')).toBeTruthy();
+    expect(screen.queryByText('Loading…')).toBeNull();
+    await act(async () => first({ ...LIST, show: 'all' } as MobileAdminBuildRunList));
+    expect(screen.getByText('Lee for Mayor')).toBeTruthy();
+    expect(screen.queryByLabelText('Loading builds')).toBeNull();
+
+    await fireEvent.press(screen.getByLabelText('Failed'));
+    await waitFor(() => expect(mockGet).toHaveBeenCalledWith('/api/mobile/admin/builds?show=failed'));
+    // The small loader, not the skeleton; what was shown stays, dimmed and out of reach.
+    expect(screen.getByLabelText('Loading builds')).toBeTruthy();
+    expect(screen.getByText('Loading…', { includeHiddenElements: true })).toBeTruthy();
+    const kept = screen.getByText('Lee for Mayor', { includeHiddenElements: true });
+    let dimmed = false;
+    for (let n: typeof kept | null = kept; n; n = n.parent) if (n.props.style && StyleSheet.flatten(n.props.style)?.opacity === 0.45) dimmed = true;
+    expect(dimmed).toBe(true);
+    expect(screen.queryByText('Lee for Mayor')).toBeNull();
+
+    await act(async () => failed({ ...LIST, show: 'failed', runs: [FAILED] } as MobileAdminBuildRunList));
+    expect(screen.queryByLabelText('Loading builds')).toBeNull();
+    expect(screen.getByText('Garcia for Council')).toBeTruthy();
+    expect(screen.queryByText('Lee for Mayor')).toBeNull();
   });
 
   it('says when there are none', async () => {

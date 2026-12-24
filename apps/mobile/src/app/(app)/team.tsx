@@ -3,7 +3,9 @@ import { RefreshControl, ScrollView, Share, View } from 'react-native';
 import type { InviteResult, MemberRole, TeamInvite, TeamMember } from '@campaignsites/api-types';
 import { topics } from '@campaignsites/api-types/live-topics';
 import { AREA, SIGN } from '@campaignsites/design-tokens';
-import { Button, Card, Field, Heading, KeyboardSafe, T, Tap, usePageStyle } from '@/components/ui';
+import { Button, Card, EmptyState, Field, Heading, KeyboardSafe, T, Tap, usePageStyle } from '@/components/ui';
+import { Loading } from '@/components/Loading';
+import { MembershipState } from '@/components/Membership';
 import { StatusChip } from '@/components/status';
 import { failedWith, isRefusal, useLiveRefresh, type Loader } from '@/lib/live-load';
 import { useSession } from '@/lib/session';
@@ -34,7 +36,7 @@ export default function TeamScreen() {
   const t = useTheme();
   const page = usePageStyle();
   const { api, state } = useSession();
-  const { current, overview } = useWorkspace();
+  const { current, overview, membership } = useWorkspace();
   const me = state.status === 'signedIn' ? state.session.user.id : null;
   const myRole = overview.status === 'ready' && overview.data.organization.id === current?.id ? overview.data.organization.role : null;
   const manages = myRole === 'OWNER' || myRole === 'ADMIN';
@@ -193,10 +195,24 @@ export default function TeamScreen() {
     </View>
   );
 
+  // No campaign open: not yet known (loading, or offline), or none at all.
+  if (!current) {
+    return (
+      <View style={[page, { flex: 1 }]}>
+        {membership === 'ready' ? (
+          <EmptyState emoji={AREA.organization} title="No campaign yet">
+            Your account isn’t part of a campaign yet.
+          </EmptyState>
+        ) : (
+          <MembershipState />
+        )}
+      </View>
+    );
+  }
   if (load.status === 'loading') {
     return (
       <View style={[page, { flex: 1 }]}>
-        <T tone="secondary">Loading…</T>
+        <Loading shape="rows" label="Loading the team" />
       </View>
     );
   }

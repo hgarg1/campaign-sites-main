@@ -13,6 +13,8 @@ import {
   usePageStyle,
   useScreenEdges,
 } from '@/components/ui';
+import { Loading } from '@/components/Loading';
+import { MembershipState } from '@/components/Membership';
 import { SiteStatus, StatusChip } from '@/components/status';
 import { AsOf } from '@/components/AsOf';
 import { SiteDetail } from '@/components/SiteDetail';
@@ -35,7 +37,7 @@ export default function Sites() {
   const page = usePageStyle();
   const edges = useScreenEdges();
   const { focus } = useLocalSearchParams<{ focus?: string }>();
-  const { current, overview } = useWorkspace();
+  const { current, overview, membership } = useWorkspace();
   const { split, open, select } = useSelection(isId, siteScreen, current?.id);
   const [refreshing, setRefreshing] = useState(false);
   // PUSH-10: while Sites is in front it follows the campaign's changes.
@@ -63,7 +65,9 @@ export default function Sites() {
       <Heading emoji={AREA.websites} kind="largeTitle">
         Sites
       </Heading>
-      {!current ? (
+      {!current && membership !== 'ready' ? (
+        <MembershipState />
+      ) : !current ? (
         <EmptyState emoji={AREA.organization} title="No campaign yet">
           Your account isn’t part of a campaign yet.
         </EmptyState>
@@ -72,7 +76,7 @@ export default function Sites() {
           {overview.message}
         </Heading>
       ) : !data ? (
-        <T tone="secondary">Loading…</T>
+        <Loading label="Loading sites" />
       ) : ordered === null ? (
         <EmptyState emoji={SIGN.locked} title="Not part of your role">
           {`Your role in ${current.name} doesn’t include its websites.`}

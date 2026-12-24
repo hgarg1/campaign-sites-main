@@ -4,6 +4,7 @@ import { useFocusEffect } from 'expo-router';
 import type { NotificationSettings } from '@campaignsites/api-types';
 import { AREA, SIGN } from '@campaignsites/design-tokens';
 import { Button, Card, Heading, T, usePageStyle } from '@/components/ui';
+import { Loading } from '@/components/Loading';
 import { GROUP_EMOJI } from '@/lib/emoji';
 import { failedWith, isRefusal, useLiveRefresh, type Loader } from '@/lib/live-load';
 import { NOTIFICATION_GROUPS as GROUPS } from '@/lib/notification-kinds';
@@ -98,7 +99,7 @@ export default function NotificationPreferences() {
         </Heading>
       ) : null}
       {load.status === 'loading' ? (
-        <T tone="secondary">Loading…</T>
+        <Loading shape="rows" count={5} label="Loading notification settings" />
       ) : load.status === 'error' ? (
         <View style={{ gap: t.space(2) }}>
           <Heading emoji={SIGN.warning} kind="body" tone="danger" role="alert">

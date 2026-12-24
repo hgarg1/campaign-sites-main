@@ -13,7 +13,7 @@ import type { MobileOverview, OrganizationSummary } from '@campaignsites/api-typ
 import { topics } from '@campaignsites/api-types/live-topics';
 import { failedWith, isOffline, isRefusal, useLiveRefresh, type Loader, type LoadOutcome } from './live-load';
 import { readSecure, writeSecure } from './secure-storage';
-import { useSession } from './session';
+import { useSession, type MeProblem } from './session';
 import { describeUse } from './telemetry';
 import { useSetCampaignColor } from '@/theme/ThemeProvider';
 
@@ -38,7 +38,18 @@ type Overview =
     }
   | { status: 'error'; message: string };
 
+/**
+ * Whether the account's campaigns are known yet: `loading` until the server has said who the person
+ * is (and the remembered campaign is read), `failed` when it couldn't (offline, an error: see
+ * `membershipProblem`), else `ready`. Until it is ready, "no campaign" isn't known to be true.
+ */
+export type Membership = 'loading' | 'ready' | 'failed';
+
 type WorkspaceContext = {
+  membership: Membership;
+  membershipProblem: MeProblem | null;
+  /** Asks the server again who the person is (after `failed`). */
+  retryMembership: () => Promise<void>;
   organizations: OrganizationSummary[];
   current: OrganizationSummary | null;
   choose: (orgId: string) => void;
@@ -62,7 +73,7 @@ export function pickWorkspace(orgs: OrganizationSummary[], remembered: string | 
 }
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
-  const { state, api } = useSession();
+  const { state, api, meProblem, refreshMe } = useSession();
   const setCampaignColor = useSetCampaignColor();
   const organizations = useMemo(() => (state.status === 'signedIn' ? (state.me?.organizations ?? []) : []), [state]);
   const [remembered, setRemembered] = useState<string | null | undefined>(undefined);
@@ -75,6 +86,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const current = remembered === undefined ? null : pickWorkspace(organizations, remembered);
+  const meKnown = state.status === 'signedIn' && state.me !== null;
+  const membership: Membership = !meKnown ? (meProblem ? 'failed' : 'loading') : remembered === undefined ? 'loading' : 'ready';
+  const retryMembership = useCallback(async () => {
+    await refreshMe().catch(() => undefined);
+  }, [refreshMe]);
 
   const choose = useCallback((orgId: string) => {
     setRemembered(orgId);
@@ -165,8 +181,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [currentId, siteIds]);
 
   const value = useMemo(
-    () => ({ organizations, current, choose, overview, reload, overviewTopics, refreshOverview }),
-    [organizations, current, choose, overview, reload, overviewTopics, refreshOverview],
+    () => ({ membership, membershipProblem: meKnown ? null : meProblem, retryMembership, organizations, current, choose, overview, reload, overviewTopics, refreshOverview }),
+    [membership, meKnown, meProblem, retryMembership, organizations, current, choose, overview, reload, overviewTopics, refreshOverview],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

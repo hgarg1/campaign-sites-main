@@ -1,10 +1,11 @@
 import { Redirect, Stack } from 'expo-router';
-import { ActivityIndicator, Platform, View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { Titled } from '@/components/HeaderTitle';
+import { Loading } from '@/components/Loading';
 import { PushRouter } from '@/components/PushRouter';
 import { AdminAccessProvider } from '@/lib/admin-access';
 import { SCREEN_EMOJI } from '@/lib/emoji';
-import { useReduceMotion } from '@/lib/motion';
+import { useStackMotion } from '@/lib/motion';
 import { useSession } from '@/lib/session';
 import { WorkspaceProvider } from '@/lib/workspace';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -22,12 +23,13 @@ const titled = (name: keyof typeof SCREEN_EMOJI, title: string) => ({
 export default function SignedInLayout() {
   const t = useTheme();
   const { state } = useSession();
-  const reduceMotion = useReduceMotion();
+  const motion = useStackMotion();
 
+  // Behind the preloader at launch; shown only should the session still be loading after it has gone.
   if (state.status === 'loading') {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: t.colors.background }}>
-        <ActivityIndicator color={t.colors.accent} accessibilityLabel="Loading" />
+      <View style={{ flex: 1, justifyContent: 'center', backgroundColor: t.colors.background }}>
+        <Loading shape="mark" />
       </View>
     );
   }
@@ -44,7 +46,8 @@ export default function SignedInLayout() {
             headerStyle: { backgroundColor: t.colors.surface },
             headerTintColor: t.colors.accent,
             headerTitleStyle: { color: t.colors.text },
-            animation: reduceMotion ? 'fade' : 'default',
+            // A push slides in from the right; a short crossfade under Reduce Motion (lib/motion).
+            ...motion,
           }}
         >
           <Stack.Screen name="(tabs)" />

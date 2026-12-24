@@ -1,7 +1,7 @@
 import { Stack } from 'expo-router';
 import { ADMIN } from '@campaignsites/design-tokens';
 import { Titled } from '@/components/HeaderTitle';
-import { useReduceMotion } from '@/lib/motion';
+import { useStackMotion } from '@/lib/motion';
 import { useTheme } from '@/theme/ThemeProvider';
 
 /** Opened from elsewhere (the Overview), More itself still sits underneath, so Back and the tab reach it. */
@@ -15,7 +15,7 @@ export const unstable_settings = { initialRouteName: 'index' };
  */
 export default function AdminMoreStack() {
   const t = useTheme();
-  const reduceMotion = useReduceMotion();
+  const motion = useStackMotion();
   return (
     <Stack
       screenOptions={{
@@ -24,7 +24,8 @@ export default function AdminMoreStack() {
         headerStyle: { backgroundColor: t.colors.surface },
         headerTintColor: t.colors.accent,
         headerTitleStyle: { color: t.colors.text },
-        animation: reduceMotion ? 'fade' : 'default',
+        // Pushed and popped as every stack in the app is (lib/motion).
+        ...motion,
       }}
     >
       <Stack.Screen name="index" />

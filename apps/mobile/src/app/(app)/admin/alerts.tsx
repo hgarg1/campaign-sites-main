@@ -6,6 +6,7 @@ import { topics } from '@campaignsites/api-types/live-topics';
 import { AsOf } from '@/components/AsOf';
 import { CAUTION, StatusChip } from '@/components/status';
 import { Card, Emoji, Heading, KeyboardSafe, T, usePageStyle, useScreenEdges } from '@/components/ui';
+import { Loading } from '@/components/Loading';
 import { TryAgain } from '@/components/TryAgain';
 import { WorkspaceHeader } from '@/components/WorkspaceHeader';
 import { useAdminLoad } from '@/lib/admin-load';
@@ -65,7 +66,7 @@ export default function AdminAlerts() {
           </View>
 
           {load.status === 'loading' ? (
-            <T tone="secondary">Loading alerts…</T>
+            <Loading label="Loading alerts" />
           ) : load.status === 'error' ? (
             <Card>
               <Heading emoji={SIGN.warning} tone="danger" role="alert">

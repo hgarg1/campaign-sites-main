@@ -9,6 +9,7 @@ import { AsOf } from '@/components/AsOf';
 import { RunOutcome } from '@/components/AdminStatus';
 import { Choice, Choices } from '@/components/Choices';
 import { Card, Chevron, Heading, T, Tap, usePageStyle, useScreenEdges } from '@/components/ui';
+import { Loading } from '@/components/Loading';
 import { TryAgain } from '@/components/TryAgain';
 import { dollars, runLine, runRowLabel, showWords } from '@/lib/admin-builds';
 import { useAdminLoad } from '@/lib/admin-load';
@@ -67,7 +68,7 @@ export default function AdminBuilds() {
           <Choice label="Running" selected={show === 'running'} track="admin_builds.running" onPress={() => choose('running')} />
         </Choices>
         {load.status === 'loading' ? (
-          <T tone="secondary">Loading…</T>
+          <Loading shape="rows" count={6} label="Loading builds" />
         ) : load.status === 'error' ? (
           <Card>
             <Heading emoji={SIGN.warning} tone="danger" role="alert">
@@ -89,49 +90,56 @@ export default function AdminBuilds() {
                 {`${load.problem} Showing what was loaded before.`}
               </Heading>
             ) : null}
-            {switching ? (
-              <T kind="footnote" tone="caption">
-                Loading…
-              </T>
-            ) : load.data.runs.length === 0 ? (
-              <T tone="secondary">{show === 'all' ? 'No builds yet.' : `No ${what}.`}</T>
-            ) : (
-              <Card style={{ gap: 0, paddingVertical: t.space(1) }}>
-                {load.data.runs.map((run, i) => (
-                  <Tap
-                    key={run.id}
-                    track="admin_builds.open"
-                    accessibilityRole="button"
-                    accessibilityLabel={runRowLabel(run)}
-                    accessibilityHint="Shows its stages"
-                    onPress={() => router.push(`/admin/more/builds/${encodeURIComponent(run.id)}`)}
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: t.space(3),
-                      minHeight: 56,
-                      paddingVertical: t.space(2),
-                      borderTopWidth: i === 0 ? 0 : 1,
-                      borderTopColor: t.colors.border,
-                    }}
-                  >
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <T kind="headline">{run.website.name}</T>
-                      <T kind="footnote" tone="secondary">
-                        {run.organization.name}
-                      </T>
-                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: t.space(2), paddingTop: 2 }}>
-                        <RunOutcome outcome={run.outcome} inRow />
-                        <T kind="footnote" tone="caption">
-                          {runLine(run)}
+            {/* A new choice on its way: what is shown stays, dimmed, with a small loader above it. */}
+            {switching ? <Loading shape="inline" label="Loading builds" /> : null}
+            <View
+              style={switching ? { opacity: 0.45 } : undefined}
+              pointerEvents={switching ? 'none' : 'auto'}
+              importantForAccessibility={switching ? 'no-hide-descendants' : 'auto'}
+              accessibilityElementsHidden={switching}
+            >
+              {load.data.runs.length === 0 ? (
+                switching ? null : (
+                  <T tone="secondary">{show === 'all' ? 'No builds yet.' : `No ${what}.`}</T>
+                )
+              ) : (
+                <Card style={{ gap: 0, paddingVertical: t.space(1) }}>
+                  {load.data.runs.map((run, i) => (
+                    <Tap
+                      key={run.id}
+                      track="admin_builds.open"
+                      accessibilityRole="button"
+                      accessibilityLabel={runRowLabel(run)}
+                      accessibilityHint="Shows its stages"
+                      onPress={() => router.push(`/admin/more/builds/${encodeURIComponent(run.id)}`)}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: t.space(3),
+                        minHeight: 56,
+                        paddingVertical: t.space(2),
+                        borderTopWidth: i === 0 ? 0 : 1,
+                        borderTopColor: t.colors.border,
+                      }}
+                    >
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <T kind="headline">{run.website.name}</T>
+                        <T kind="footnote" tone="secondary">
+                          {run.organization.name}
                         </T>
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: t.space(2), paddingTop: 2 }}>
+                          <RunOutcome outcome={run.outcome} inRow />
+                          <T kind="footnote" tone="caption">
+                            {runLine(run)}
+                          </T>
+                        </View>
                       </View>
-                    </View>
-                    <Chevron />
-                  </Tap>
-                ))}
-              </Card>
-            )}
+                      <Chevron />
+                    </Tap>
+                  ))}
+                </Card>
+              )}
+            </View>
             {load.data.more && !switching ? (
               <T kind="footnote" tone="caption">
                 The latest 25. Older ones are on the web, on each website’s page.

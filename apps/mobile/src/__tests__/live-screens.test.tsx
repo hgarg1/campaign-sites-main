@@ -642,3 +642,79 @@ describe('a screen holds while the person is in the middle of something', () => 
     expect(calls('/api/tenant/o1/mobile/contributions')).toBe(2);
   });
 });
+
+describe('the shared loader (components/Loading)', () => {
+  /** The pull-to-refresh of the scroll view holding `node`. */
+  function pullFrom(node: { parent: unknown; props: Record<string, unknown> } | null): () => Promise<void> {
+    for (let n = node; n; n = n.parent as typeof node) {
+      const control = n.props.refreshControl as { props: { onRefresh: () => Promise<void> } } | undefined;
+      if (control) return control.props.onRefresh;
+    }
+    throw new Error('no refresh control');
+  }
+
+  it('shows on a first load only: a quiet live refresh and a pull to refresh keep what is shown', async () => {
+    const { api, hold, release, calls } = fakeApi();
+    hold(GOV);
+    goLive();
+    await render(inApp(api, <Votes />));
+    await tick();
+    // The first load: its place held by the loader, said once as what is loading.
+    expect(screen.getByLabelText('Loading votes')).toBeTruthy();
+    await release(GOV);
+    expect(screen.getByText('Nothing waiting')).toBeTruthy();
+    expect(screen.queryByLabelText('Loading votes')).toBeNull();
+    await says({ ready: true });
+    await tick(MIN_GAP_MS);
+
+    // A change heard: refreshed quietly. While it is on its way the list stays, with no loader.
+    const before = calls(GOV);
+    hold(GOV);
+    await says({ changed: [topics.org('o1').governance] });
+    expect(calls(GOV)).toBe(before + 1);
+    expect(screen.queryByLabelText('Loading votes')).toBeNull();
+    expect(screen.getByText('Nothing waiting')).toBeTruthy();
+    await release(GOV);
+
+    // A pull: the same.
+    await tick(MIN_GAP_MS);
+    hold(GOV);
+    const pull = pullFrom(screen.getByText('Nothing waiting') as never);
+    await act(async () => void pull());
+    expect(calls(GOV)).toBe(before + 2);
+    expect(screen.queryByLabelText('Loading votes')).toBeNull();
+    expect(screen.getByText('Nothing waiting')).toBeTruthy();
+    await release(GOV);
+    expect(screen.queryByLabelText('Loading votes')).toBeNull();
+  });
+});
+
+describe('a cold start that can’t learn who the person is', () => {
+  it.each([
+    ['offline', new ApiError('You’re offline.', 0, 'offline'), 'You’re offline, so your campaigns couldn’t load.'],
+    ['a server error', new ApiError('Something went wrong on our side. Try again in a moment.', 503), 'Something went wrong on our side. Try again in a moment.'],
+  ])('%s: Home, Sites and Team say so with a way to try again, not a loader for ever', async (_label, failure, said) => {
+    const { api, failNext } = fakeApi();
+    failNext('/api/auth/me', failure);
+    await render(
+      inApp(
+        api,
+        <View>
+          <Home />
+          <Sites />
+          <TeamScreen />
+        </View>,
+      ),
+    );
+    await tick();
+    expect(screen.getAllByText(said)).toHaveLength(3);
+    expect(screen.queryByLabelText('Loading your campaigns')).toBeNull();
+    // Not "no campaign": that isn't known.
+    expect(screen.queryByText('No campaign yet')).toBeNull();
+
+    await fireEvent.press(screen.getAllByLabelText('Try again')[0]);
+    await tick();
+    expect(screen.queryByText(said)).toBeNull();
+    expect(screen.getAllByText('Jane for Senate').length).toBeGreaterThan(0);
+  });
+});

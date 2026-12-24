@@ -4,6 +4,8 @@ import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AREA, SIGN } from '@campaignsites/design-tokens';
 import { Card, Chevron, EmptyState, Heading, KeyboardSafe, T, Tap, usePageStyle, useScreenEdges } from '@/components/ui';
+import { Loading } from '@/components/Loading';
+import { MembershipState } from '@/components/Membership';
 import { SiteStatus, StatusChip } from '@/components/status';
 import { PlatformAdminRow, WorkspaceHeader } from '@/components/WorkspaceHeader';
 import { openAdmin } from '@/lib/admin-access';
@@ -26,7 +28,7 @@ export default function Home() {
   const edges = useScreenEdges();
   const router = useRouter();
   const { state, refreshMe } = useSession();
-  const { current, overview } = useWorkspace();
+  const { current, overview, membership } = useWorkspace();
   const [refreshing, setRefreshing] = useState(false);
   // PUSH-10: while Home is in front it follows the campaign's changes.
   const follow = useFollowOverview();
@@ -63,8 +65,9 @@ export default function Home() {
             </Heading>
           </View>
   
-          {state.me === null ? (
-            <T tone="secondary">Loading your campaigns…</T>
+          {membership !== 'ready' ? (
+            // Who the person is is still on its way, or couldn't be had: loading, or offline with a retry.
+            <MembershipState />
           ) : !current ? (
             <>
               <EmptyState emoji={AREA.organization} title="No campaign yet">
@@ -82,7 +85,7 @@ export default function Home() {
               </T>
             </Card>
           ) : !data ? (
-            <T tone="secondary">Loading {current.name}…</T>
+            <Loading label={`Loading ${current.name}`} />
           ) : (
             <>
               {overview.status === 'ready' ? <AsOf loadedAt={overview.loadedAt} offline={overview.offline} live={follow.live} /> : null}

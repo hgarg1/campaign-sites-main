@@ -8,6 +8,7 @@
 import type { ComponentProps } from 'react';
 import { Text, View, type ColorValue } from 'react-native';
 import type { Tabs } from 'expo-router';
+import { tabMotion, useReduceMotion } from '@/lib/motion';
 import { track } from '@/lib/telemetry';
 import { useWindowClass } from '@/lib/window-class';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -65,8 +66,12 @@ type TabOptions = Exclude<
 export function useTabBar(prefix: 'tab' | 'admin_tab') {
   const t = useTheme();
   const rail = useWindowClass().windowClass === 'expanded';
+  const reduceMotion = useReduceMotion();
   const screenOptions: TabOptions = {
     headerShown: false,
+    // Changing tab: the page comes in from its tab's side, along the bar or down the rail; a short
+    // crossfade under Reduce Motion (lib/motion). Split panes (MOB-22) move as one page.
+    ...tabMotion(reduceMotion, rail),
     tabBarActiveTintColor: t.colors.accent,
     tabBarInactiveTintColor: t.colors.caption,
     tabBarPosition: rail ? 'left' : 'bottom',

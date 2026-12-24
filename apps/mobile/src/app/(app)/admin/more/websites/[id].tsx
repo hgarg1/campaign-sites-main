@@ -10,6 +10,7 @@ import { WebsiteStanding } from '@/components/AdminStatus';
 import { ReasonSheet } from '@/components/ReasonSheet';
 import { StatusChip } from '@/components/status';
 import { Button, Card, Chevron, Heading, KeyboardSafe, T, Tap, usePageStyle, useScreenEdges } from '@/components/ui';
+import { Loading } from '@/components/Loading';
 import { OpenInPortal } from '@/components/OpenInPortal';
 import { TryAgain } from '@/components/TryAgain';
 import { ApiError } from '@/lib/api';
@@ -253,7 +254,7 @@ export default function AdminWebsite() {
           }
         >
           {load.status === 'loading' ? (
-            <T tone="secondary">Loading…</T>
+            <Loading shape="detail" label="Loading the website" />
           ) : load.status === 'error' ? (
             <Card>
               <Heading emoji={SIGN.warning} tone="danger" role="alert">

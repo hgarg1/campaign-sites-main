@@ -13,6 +13,8 @@ import {
   usePageStyle,
   useScreenEdges,
 } from '@/components/ui';
+import { Loading } from '@/components/Loading';
+import { MembershipState } from '@/components/Membership';
 import { AsOf } from '@/components/AsOf';
 import { ProposalDetail } from '@/components/ProposalDetail';
 import { SplitView } from '@/components/SplitView';
@@ -49,7 +51,7 @@ export default function Votes() {
   const page = usePageStyle();
   const edges = useScreenEdges();
   const { api } = useSession();
-  const { current, overview, reload } = useWorkspace();
+  const { current, overview, reload, membership } = useWorkspace();
   const { split, open, select } = useSelection(isId, proposalScreen, current?.id);
   const canVote = overview.status === 'ready' && overview.data.votes.canVote;
   const [list, setList] = useState<List>({ status: 'loading' });
@@ -114,12 +116,14 @@ export default function Votes() {
       <Heading emoji={AREA.governance} kind="largeTitle">
         Votes
       </Heading>
-      {!current ? (
+      {!current && membership !== 'ready' ? (
+        <MembershipState />
+      ) : !current ? (
         <EmptyState emoji={AREA.organization} title="No campaign yet">
           Your account isn’t part of a campaign yet.
         </EmptyState>
       ) : list.status === 'loading' ? (
-        <T tone="secondary">Loading…</T>
+        <Loading label="Loading votes" />
       ) : list.status === 'error' ? (
         <Heading emoji={SIGN.warning} tone="danger" role="alert">
           {list.message}

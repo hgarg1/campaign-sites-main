@@ -1,7 +1,7 @@
 import { Stack } from 'expo-router';
 import { ADMIN } from '@campaignsites/design-tokens';
 import { Titled } from '@/components/HeaderTitle';
-import { useReduceMotion } from '@/lib/motion';
+import { useStackMotion } from '@/lib/motion';
 import { useTheme } from '@/theme/ThemeProvider';
 
 /** Opened from elsewhere, the search still sits underneath, so Back and the tab reach it. */
@@ -10,7 +10,7 @@ export const unstable_settings = { initialRouteName: 'index' };
 /** The Users tab (MOB-31): the search, and a user pushed above it with a back button and swipe-back. */
 export default function UsersStack() {
   const t = useTheme();
-  const reduceMotion = useReduceMotion();
+  const motion = useStackMotion();
   return (
     <Stack
       screenOptions={{
@@ -19,7 +19,8 @@ export default function UsersStack() {
         headerStyle: { backgroundColor: t.colors.surface },
         headerTintColor: t.colors.accent,
         headerTitleStyle: { color: t.colors.text },
-        animation: reduceMotion ? 'fade' : 'default',
+        // Pushed and popped as every stack in the app is (lib/motion).
+        ...motion,
       }}
     >
       <Stack.Screen name="index" />
